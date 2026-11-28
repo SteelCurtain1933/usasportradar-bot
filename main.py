@@ -1,4 +1,7 @@
 # USA Sport Radar - V275 FINAL - FIX: Nach dem Schliessen eines Live-Spiels ging die naechste Zahl nicht mehr! Flag war One-Shot! Jetzt: Flag bleibt nach dem Tippen an, alle anderen Listen schalten ihn beim Oeffnen aus - so geht jede Zahl, bis eine andere Liste kommt! NFL-Regeln + alle 32 Team-Seiten + alle HOF-Listen + HOF-Detailseiten fuer Steelers + groesste Legenden! Alle Fakten kuratiert & geprueft (keine Live-API fuer Geschichte/HOF) - Detailseiten fuer Rest der Liga folgen in Phase 2!
+# V295: Stumm-Funktion pro Spiel wie bei SofaScore! 🔇 auf Live-Nachricht = nur dieses Spiel stumm, DND nicht noetig, auto-weg nach Spielende!
+# V294: Persoenliche Endstand-Nachricht komplett raus! Nur noch sauberer Endstand!
+# V292: Nr.6 - Suche im Nerd-Modus! 🔍 Suche-Knopf + Brady/Steelers tippen -> direkt zur Seite, mehrere Treffer -> nummerierte Liste!
 # V291: Nr.5b - Countdown auch in Heute/Morgen! Slot-Zeile: ⏰ 21:00 • ⏳ in 47 Min statt nur 21:00!
 # V290: Nr.5 - Countdown in Naechste Spiele! Jede Zeile kriegt ⏳ in X Std. Y Min / in X Tg + **-Bug im Tages-Header fix!
 # V289: NCAAF-Emojis! Navy ⚓, Texas 🐂, Alabama 🌊, Georgia 🐶 etc. - vorher nur 🏈-Fallback bei College!
@@ -253,6 +256,24 @@ def dnd_active(uid, now=None):
         if d["start"] > d["end"]: return h >= d["start"] or h < d["end"]
         return d["start"] <= h < d["end"]
     except: return False
+def get_muted_games(uid):
+    try:
+        v=_redis_get(f"muted_games_{uid}")
+        if isinstance(v, list): return [str(x) for x in v]
+    except: pass
+    return []
+def is_game_muted(uid, eid):
+    try: return str(eid) in get_muted_games(uid)
+    except: return False
+def mute_game(uid, eid):
+    try:
+        lst=get_muted_games(uid)
+        if str(eid) not in lst: lst.append(str(eid)); _redis_set(f"muted_games_{uid}", lst)
+    except: pass
+def unmute_game(uid, eid):
+    try:
+        lst=[x for x in get_muted_games(uid) if x!=str(eid)]; _redis_set(f"muted_games_{uid}", lst)
+    except: pass
 def get_pending(uid):
     try:
         v = _redis_get(f"dnd_pending_{uid}")
@@ -270,13 +291,17 @@ def clear_pending(uid):
     try: _redis_set(f"dnd_pending_{uid}", [])
     except: pass
 async def _live_send_dnd(context, uid, eid, lg, name, text):
+    # V295: Stumm fuer dieses Spiel? -> NIX schicken!
+    try:
+        if is_game_muted(uid, eid): return None
+    except: pass
     # V203: DND an? -> NIX schicken, nur auf den Zettel schreiben! Sonst normal schicken!
     try:
         if dnd_active(uid):
             add_pending(uid, eid, lg, name)
             return None
     except: pass
-    return await _live_send(context, uid, eid, text)
+    return await _live_send(context, uid, eid, text, lg=lg)
 def _dnd_final_text(lg, eid, name):
     # V203: Endergebnis + Torschuetzen aus ESPN-Summary (nix erfunden - was ESPN nicht liefert, steht nicht da!)
     try:
@@ -3228,7 +3253,10 @@ async def game_info_detail_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE, e
     lines.append("Playoffs kommen näher – jeder Sieg zählt! Keine Wetten, nur Sport! 😅")
     try: await _loading_done(ctx, update.effective_user.id if update.effective_user else 0, _load)
     except: pass
-    await target.reply_text("\n".join(lines), reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton("⬅️ Zurück zu den Spielen", callback_data="game_info_leagues")], [InlineKeyboardButton("✖️ Fenster schließen", callback_data="close")]]))
+    _uid295 = update.effective_user.id if update.effective_user else 0
+    _muted295 = is_game_muted(_uid295, eid)
+    _mute_row295 = [InlineKeyboardButton("🔊 Stumm aus", callback_data=f"game_unmute:{eid}:{_lg}")] if _muted295 else [InlineKeyboardButton("🔇 Stumm für dieses Spiel", callback_data=f"game_mute:{eid}:{_lg}")]
+    await target.reply_text("\n".join(lines), reply_markup=InlineKeyboardMarkup([_mute_row295, [InlineKeyboardButton("⬅️ Zurück zu den Spielen", callback_data="game_info_leagues")], [InlineKeyboardButton("✖️ Fenster schließen", callback_data="close")]]))
 async def fav_remove_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     target=update.message or update.callback_query.message
     _favs=favs_for(update.effective_user.id)
@@ -4505,20 +4533,30 @@ def _save_live_msg_ids():
         _d = {f"{k[0]}|{k[1]}": list(v) for k,v in _LIVE_MSG_IDS.items()}
         open(_LIVE_MSG_FILE,'w').write(_json2.dumps(_d))
     except: pass
-async def _live_send(context, uid, eid, text):
+async def _live_send(context, uid, eid, text, lg=None, kb=None):
+    # V295: Stumm? -> nix schicken!
+    try:
+        if is_game_muted(uid, eid): return None
+    except: pass
     # V222: Rollend! Vor jeder neuen Live-Nachricht die alte(n) dieses Spiels loeschen - nur die neueste steht im Chat!
     # (Nur TD->XP wird NICHT hier geloescht, sondern per Edit geaendert - siehe Poller + Scorer-Job!)
     try:
         try: await _live_delete_prev(context, uid, eid)
         except: pass
-        m = await context.bot.send_message(chat_id=uid, text=text)
+        _kb295 = kb
+        if _kb295 is None and lg:
+            _kb295 = InlineKeyboardMarkup([[InlineKeyboardButton("🔇 Stumm für dieses Spiel", callback_data=f"game_mute:{eid}:{lg}")]])
+        m = await context.bot.send_message(chat_id=uid, text=text, reply_markup=_kb295)
         if m and getattr(m, "message_id", None):
             _LIVE_MSG_IDS.setdefault((uid, str(eid)), []).append(int(m.message_id))
         _LIVE_LAST_TXT[(uid, str(eid))] = text
         return m
     except Exception:
         try:
-            m2 = await context.bot.send_message(chat_id=uid, text=text)
+            _kb295b = kb
+            if _kb295b is None and lg:
+                _kb295b = InlineKeyboardMarkup([[InlineKeyboardButton("🔇 Stumm für dieses Spiel", callback_data=f"game_mute:{eid}:{lg}")]])
+            m2 = await context.bot.send_message(chat_id=uid, text=text, reply_markup=_kb295b)
             if m2 and getattr(m2, "message_id", None):
                 _LIVE_MSG_IDS.setdefault((uid, str(eid)), []).append(int(m2.message_id))
             _LIVE_LAST_TXT[(uid, str(eid))] = text
@@ -6071,11 +6109,15 @@ async def live_score_job(context):
                     if dnd_active(uid) and cfg.get("final") and state == "post" and prev["state"] != "post":
                         try: add_pending(uid, eid, lg, _fav_disp)
                         except: pass
+                    elif cfg.get("final") and state == "post" and prev["state"] != "post" and is_game_muted(uid, eid):
+                        # V295: Stumm -> kein Endstand, Stumm-Eintrag loeschen (Spiel vorbei)!
+                        try: unmute_game(uid, eid)
+                        except: pass
                     elif cfg.get("final") and state == "post" and prev["state"] != "post":
                         try:
                             _fs_kb = InlineKeyboardMarkup([[InlineKeyboardButton("📊 Final Stats", callback_data=f"finalstats:{eid}:{lg}")]])
                             # V124: Endstand custom! Fav gewonnen/verloren? Bye Week?
-                            _final_txt = f"🏁 Endstand! • {LEAGUES[lg]['emoji']} {_score_line_short(ev, lg)} • Was ein Spiel!"
+                            _final_txt = f"🏁 Endstand! • {LEAGUES[lg]['emoji']} {_score_line_short(ev, lg)}"
                             try:
                                 if not _is_oneoff and fav and lg:
                                     _fav_nm = fav.split(" (")[0].strip()
@@ -6095,13 +6137,13 @@ async def live_score_job(context):
                                     if _fav_sc2 is not None and _opp_sc2 is not None and not _both_fav:
                                         _short_fav=_short_team(_fav_nm)
                                         if _fav_sc2 > _opp_sc2:
-                                            _final_txt = f"🏁 Sieg! {_short_fav} gewinnen! 🎉 • {LEAGUES[lg]['emoji']} {_score_line_short(ev, lg)} • Jaaaa! Was ein Spiel!"
+                                            _final_txt = f"🏁 Sieg! {_short_fav} gewinnen! 🎉 • {LEAGUES[lg]['emoji']} {_score_line_short(ev, lg)}"
                                         elif _fav_sc2 < _opp_sc2:
                                             _has_next=_has_game_next_week(_fav_nm, lg)
                                             if _has_next:
-                                                _final_txt = f"🏁 Schade... {_short_fav} verlieren 😔 • {LEAGUES[lg]['emoji']} {_score_line_short(ev, lg)} • Hm, schade... Aber nächste Woche wird weiter gekämpft! 💪"
+                                                _final_txt = f"🏁 {_short_fav} verlieren 😔 • {LEAGUES[lg]['emoji']} {_score_line_short(ev, lg)}"
                                             else:
-                                                _final_txt = f"🏁 Schade... {_short_fav} verlieren 😔 • {LEAGUES[lg]['emoji']} {_score_line_short(ev, lg)} • Hm, schade... Jetzt erstmal Bye Week, Pause! Danach wird weiter gekämpft! 💪"
+                                                _final_txt = f"🏁 {_short_fav} verlieren 😔 • {LEAGUES[lg]['emoji']} {_score_line_short(ev, lg)} • Jetzt erstmal Bye Week! 💪"
                             except: pass
                             # V222: Rollend! Endstand ersetzt die letzte Live-Nachricht - nur der Endstand steht da!
                             try: await _live_delete_prev(context, uid, eid)
@@ -6349,6 +6391,22 @@ async def on_text(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
             await team_window_cmd(update, ctx, _tl214.get("league", ""), _trows214[_tn214-1], _tn214, _tl214.get("div", ""), _tl214.get("back", ""), num_mid=update.message.message_id)
             return
 
+    # V292: Nerd-Suche! Zahl = Kandidat, Text = Suchwort!
+    if ctx.user_data.get("awaiting_nerd_search"):
+        if txt.isdigit() and ctx.user_data.get("nerd_search_candidates"):
+            _sc292 = ctx.user_data.get("nerd_search_candidates") or []
+            _n292 = int(txt)
+            if 1 <= _n292 <= len(_sc292):
+                ctx.user_data["awaiting_nerd_search"] = False
+                ctx.user_data["nerd_search_candidates"] = None
+                _kind292, _lg292, _k292, _idx292, _lbl292 = _sc292[_n292-1]
+                if _kind292 == "team":
+                    await nerd_league_team_cmd(update, ctx, _lg292, _k292)
+                else:
+                    await nerd_league_hof_detail_cmd(update, ctx, _lg292, _k292, _idx292)
+                return
+        elif not txt.isdigit() and len(txt) >= 2:
+            await nerd_search_do_cmd(update, ctx, txt); return
     # V242: Zahl für Nerd-Modus Teams (1-32)!
     if txt.isdigit() and ctx.user_data.get("nerd_teams_list") and not ctx.user_data.get("awaiting_fav"):
         _nt242 = ctx.user_data.get("nerd_teams_list") or []
@@ -8898,6 +8956,7 @@ async def nerd_cmd(update, ctx):
             [InlineKeyboardButton("🏒 NHL", callback_data="nerd_league:NHL")],
             [InlineKeyboardButton("⚾ MLB", callback_data="nerd_league:MLB")],
             [InlineKeyboardButton("🎓 NCAAF", callback_data="nerd_league:NCAAF")],
+            [InlineKeyboardButton("🔍 Suche", callback_data="nerd_search")],
             [InlineKeyboardButton("⬅️ Zurück", callback_data="back")],
         ])
         await _nerd_show(update, ctx, "🧠 Nerd-Modus\nDein Lexikon für US-Sport – Regeln, Teams & Legenden!\n\n🏈 NFL – Regeln, alle 32 Teams + Hall of Famers\n🏀 NBA – Regeln, alle 30 Teams + Hall of Fame\n🏒 NHL – Regeln, alle 32 Teams + Hockey Hall of Fame\n⚾ MLB – Regeln, alle 30 Teams + Baseball Hall of Fame\n🎓 NCAAF – Regeln, 28 Top-Teams + Legenden", _kb)
@@ -9059,6 +9118,64 @@ async def nerd_hof_detail_cmd(update, ctx, key, idx):
 
 
 
+
+async def nerd_search_prompt_cmd(update, ctx, league=""):
+    try:
+        ctx.user_data["awaiting_nerd_search"] = True
+        ctx.user_data["nerd_search_league"] = league or ""
+        ctx.user_data["nerd_search_candidates"] = None
+        _kb = InlineKeyboardMarkup([[InlineKeyboardButton("⬅️ Zurück", callback_data=f"nerd_league:{league}" if league else "nerd")]])
+        _lg_txt = f" in {league}" if league else ""
+        await _nerd_show(update, ctx, f"🔍 Suche im Nerd-Modus{_lg_txt}\n\nTippe einfach ein Wort — z.B.:\n• Brady → direkt zur Legende\n• Steelers → direkt zur Team-Seite\n• Jordan → alle Jordans\n\nEinfach hier in den Chat tippen!", _kb)
+    except Exception:
+        pass
+
+async def nerd_search_do_cmd(update, ctx, query):
+    try:
+        _q = (query or "").strip().lower()
+        _league_filter = ctx.user_data.get("nerd_search_league") or ""
+        _cands = []  # (kind, league, key, idx, label)
+        # Teams
+        for _lg, _teams in (NERD_TEAMS or {}).items():
+            if _league_filter and _lg != _league_filter: continue
+            for _k, _t in (_teams or {}).items():
+                _nm = (_t.get("name") or "").lower()
+                _city = (_t.get("city") or "").lower()
+                if _q and (_q in _nm or _q in _city):
+                    _cands.append(("team", _lg, _k, -1, f"{_t.get('name','')} ({_lg}) — Team"))
+        # HOF / Legenden
+        for _lg, _by_team in (NERD_HOF or {}).items():
+            if _league_filter and _lg != _league_filter: continue
+            for _k, _names in (_by_team or {}).items():
+                for _idx, _entry in enumerate(_names or []):
+                    _nm2 = _entry[0] if isinstance(_entry, (list, tuple)) else str(_entry)
+                    if _q and _q in _nm2.lower():
+                        _t2 = (NERD_TEAMS.get(_lg) or {}).get(_k) or {}
+                        _cands.append(("hof", _lg, _k, _idx, f"{_nm2} — {_t2.get('name', _k)} ({_lg}) — Legende"))
+        if not _cands:
+            ctx.user_data["awaiting_nerd_search"] = True
+            _kb = InlineKeyboardMarkup([[InlineKeyboardButton("⬅️ Zurück", callback_data=f"nerd_league:{_league_filter}" if _league_filter else "nerd")]])
+            await _nerd_show(update, ctx, f"🔍 Suche: \"{query}\"\n\nNix gefunden 😅\nProbier mal einen anderen Namen — z.B. Brady, Jordan, Steelers!", _kb)
+            return
+        if len(_cands) == 1:
+            ctx.user_data["awaiting_nerd_search"] = False
+            ctx.user_data["nerd_search_candidates"] = None
+            _kind, _lg, _k, _idx, _lbl = _cands[0]
+            if _kind == "team":
+                await nerd_league_team_cmd(update, ctx, _lg, _k)
+            else:
+                await nerd_league_hof_detail_cmd(update, ctx, _lg, _k, _idx)
+            return
+        # Mehrere -> nummerierte Liste
+        ctx.user_data["nerd_search_candidates"] = _cands
+        _lines = [f"🔍 Suche: \"{query}\" — {len(_cands)} Treffer!", "Tippe die Zahl!", ""]
+        for _i, (_, _, _, _, _lbl) in enumerate(_cands[:20], 1):
+            _lines.append(f"{_i}. {_lbl}")
+        _kb = InlineKeyboardMarkup([[InlineKeyboardButton("⬅️ Zurück", callback_data=f"nerd_league:{_league_filter}" if _league_filter else "nerd")]])
+        await _nerd_show(update, ctx, "\n".join(_lines), _kb)
+    except Exception:
+        pass
+
 async def nerd_league_cmd(update, ctx, league):
     # V259: Liga-Hub! Regeln + Teams + zurück zum Nerd-Modus!
     try:
@@ -9067,6 +9184,7 @@ async def nerd_league_cmd(update, ctx, league):
             _kb_nfl = InlineKeyboardMarkup([
                 [InlineKeyboardButton("📖 NFL Regeln", callback_data="nerd_rules")],
                 [InlineKeyboardButton("🏈 NFL Teams", callback_data="nerd_teams")],
+                [InlineKeyboardButton("🔍 Suche", callback_data="nerd_search:NFL")],
                 [InlineKeyboardButton("⬅️ Zurück", callback_data="nerd")],
             ])
             await _nerd_show(update, ctx, "🏈 NFL\nDein Lexikon für NFL – Regeln, Teams & Legenden!\n\n📖 NFL Regeln – so funktioniert Football\n🏈 NFL Teams – alle 32 Teams + Hall of Famers\n\nTippe auf einen Knopf – los geht's!", _kb_nfl)
@@ -9078,6 +9196,7 @@ async def nerd_league_cmd(update, ctx, league):
         _kb = InlineKeyboardMarkup([
             [InlineKeyboardButton(f"📖 {_m['label']} Regeln", callback_data=f"nerd_rules:{league}")],
             [InlineKeyboardButton(f"{_m['emoji']} {_m['teams']}", callback_data=f"nerd_teams:{league}")],
+            [InlineKeyboardButton("🔍 Suche", callback_data=f"nerd_search:{league}")],
             [InlineKeyboardButton("⬅️ Zurück", callback_data="nerd")],
         ])
         _teams_label = "die 28 größten Teams" if league == "NCAAF" else "alle Teams"
@@ -9407,6 +9526,24 @@ async def on_cb(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
                 try: await ctx.bot.delete_message(chat_id=_uid237r, message_id=int(_num237r))
                 except: pass
         except: pass
+    elif data.startswith("game_mute:"):
+        _p295 = data.split(":", 2)
+        if len(_p295) == 3:
+            try: mute_game(update.effective_user.id, _p295[1])
+            except: pass
+            try: await q.answer("🔇 Stumm! Für dieses Spiel kommen keine Benachrichtigungen mehr!")
+            except: pass
+            try: await q.edit_message_text("🔇 Stumm für dieses Spiel!\nKeine Live- / Endstand-Benachrichtigungen mehr für dieses Spiel.\n\nIn der Spiel-Info kannst du es wieder anmachen (🔊 Stumm aus).", reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton("🔊 Stumm aus", callback_data=f"game_unmute:{_p295[1]}:{_p295[2]}")]]))
+            except: pass
+    elif data.startswith("game_unmute:"):
+        _p295 = data.split(":", 2)
+        if len(_p295) == 3:
+            try: unmute_game(update.effective_user.id, _p295[1])
+            except: pass
+            try: await q.answer("🔊 Stumm aus! Benachrichtigungen kommen wieder!")
+            except: pass
+            try: await q.edit_message_text("🔊 Stumm aus!\nBenachrichtigungen für dieses Spiel kommen wieder! 🎉", reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton("🔇 Stumm für dieses Spiel", callback_data=f"game_mute:{_p295[1]}:{_p295[2]}")]]))
+            except: pass
     elif data.startswith("live_clean_yes:"):
         _eid = data.split(":")[1]; _uid = update.effective_user.id if update.effective_user else 0
         _ids = list(_LIVE_MSG_IDS.get((_uid, str(_eid)), []))
@@ -9491,6 +9628,8 @@ async def on_cb(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     elif data.startswith("news_league:"): await news_league_cmd(update, ctx, data.split(":")[1])
     elif data.startswith("news_team:"): await news_team_cmd(update, ctx, int(data.split(":")[1]))
     elif data == "draft_preview": await draft_preview_cmd(update, ctx)
+    elif data == "nerd_search": await nerd_search_prompt_cmd(update, ctx, "")
+    elif data.startswith("nerd_search:"): await nerd_search_prompt_cmd(update, ctx, data.split(":", 1)[1])
     elif data == "nerd": await nerd_cmd(update, ctx)
     elif data == "nerd_rules": await nerd_rules_cmd(update, ctx)
     elif data == "nerd_teams": await nerd_teams_cmd(update, ctx)
