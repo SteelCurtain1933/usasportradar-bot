@@ -1,4 +1,5 @@
 # USA Sport Radar - V275 FINAL - FIX: Nach dem Schliessen eines Live-Spiels ging die naechste Zahl nicht mehr! Flag war One-Shot! Jetzt: Flag bleibt nach dem Tippen an, alle anderen Listen schalten ihn beim Oeffnen aus - so geht jede Zahl, bis eine andere Liste kommt! NFL-Regeln + alle 32 Team-Seiten + alle HOF-Listen + HOF-Detailseiten fuer Steelers + groesste Legenden! Alle Fakten kuratiert & geprueft (keine Live-API fuer Geschichte/HOF) - Detailseiten fuer Rest der Liga folgen in Phase 2!
+# V291: Nr.5b - Countdown auch in Heute/Morgen! Slot-Zeile: ⏰ 21:00 • ⏳ in 47 Min statt nur 21:00!
 # V290: Nr.5 - Countdown in Naechste Spiele! Jede Zeile kriegt ⏳ in X Std. Y Min / in X Tg + **-Bug im Tages-Header fix!
 # V289: NCAAF-Emojis! Navy ⚓, Texas 🐂, Alabama 🌊, Georgia 🐶 etc. - vorher nur 🏈-Fallback bei College!
 # V288: **-Bug in Verletzungen-meine-Teams fix (**Pittsburgh Steelers:** -> 🌉 Steelers:) - kein Markdown, nur Klartext wie V279!
@@ -3360,13 +3361,28 @@ async def heute_morgen(update: Update, ctx: ContextTypes.DEFAULT_TYPE, morgen=Fa
             _gi_hm = 0 if _hh_hm < 6 else 1 if _hh_hm < 18 else 2
             _slot_hm = _dt_hm.strftime("%H:%M") if _dt_hm else "??:??"
             _n227 += 1; _ng227.append((_lg227b, _eid227b))  # V227: Nummer in Anzeige-Reihenfolge!
-            _groups_hm[_gi_hm][1].setdefault(_slot_hm, []).append(f"{_n227}. {_ln_hm}")
+            _groups_hm[_gi_hm][1].setdefault(_slot_hm, []).append((_dt_hm, f"{_n227}. {_ln_hm}"))
         for _gt_hm, _slots_hm in _groups_hm:
             if _slots_hm:
                 lines.append(f"\n{_gt_hm}:")
                 for _slot_hm, _items_hm in _slots_hm.items():
-                    lines.append(f"⏰ {_slot_hm}")
-                    lines.extend(_items_hm)
+                    # V291: Countdown in Slot-Zeile!
+                    _cd291 = ""
+                    try:
+                        _dt291 = _items_hm[0][0] if _items_hm else None
+                        _now291 = datetime.now(BERLIN)
+                        if _dt291:
+                            _sec291 = int((_dt291 - _now291).total_seconds())
+                            if _sec291 > 0:
+                                _d291 = _sec291 // 86400; _h291 = (_sec291 % 86400) // 3600; _m291 = (_sec291 % 3600) // 60
+                                if _d291 > 0: _cd291 = f" • ⏳ in {_d291} Tg {_h291} Std"
+                                elif _h291 > 0: _cd291 = f" • ⏳ in {_h291} Std {_m291} Min"
+                                else: _cd291 = f" • ⏳ in {_m291} Min"
+                            elif _sec291 > -7200: _cd291 = " • 🔴 läuft grad"
+                    except Exception:
+                        pass
+                    lines.append(f"⏰ {_slot_hm}{_cd291}")
+                    lines.extend([_t291 for _, _t291 in _items_hm])
     if live_lines or _up_hm:
         lines.append("\n✍️ Zahl schreiben für Details + Benachrichtigungen! (z.B. 1 für Spiel 1)")
         try:
