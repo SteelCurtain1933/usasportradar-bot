@@ -1,4 +1,5 @@
 # USA Sport Radar - V275 FINAL - FIX: Nach dem Schliessen eines Live-Spiels ging die naechste Zahl nicht mehr! Flag war One-Shot! Jetzt: Flag bleibt nach dem Tippen an, alle anderen Listen schalten ihn beim Oeffnen aus - so geht jede Zahl, bis eine andere Liste kommt! NFL-Regeln + alle 32 Team-Seiten + alle HOF-Listen + HOF-Detailseiten fuer Steelers + groesste Legenden! Alle Fakten kuratiert & geprueft (keine Live-API fuer Geschichte/HOF) - Detailseiten fuer Rest der Liga folgen in Phase 2!
+# V296: Developer-Engine mit Guide! Nur Owner (OWNER_CHAT_ID), geheim /dev, kein Menue-Eintrag, kein Feedback-Knopf - Guide fuehrt Schritt fuer Schritt!
 # V295: Stumm-Funktion pro Spiel wie bei SofaScore! 🔇 auf Live-Nachricht = nur dieses Spiel stumm, DND nicht noetig, auto-weg nach Spielende!
 # V294: Persoenliche Endstand-Nachricht komplett raus! Nur noch sauberer Endstand!
 # V292: Nr.6 - Suche im Nerd-Modus! 🔍 Suche-Knopf + Brady/Steelers tippen -> direkt zur Seite, mehrere Treffer -> nummerierte Liste!
@@ -70,7 +71,7 @@ for _n in ["apscheduler", "apscheduler.executors.default", "apscheduler.schedule
 # TOKEN: Auf Render kommt der Token aus der geheimen Variable BOT_TOKEN (auf der Render-Website eintragen).
 # In dieser Datei steht KEIN echter Token - so ist sie sicher fuer GitHub.
 TOKEN = os.getenv("BOT_TOKEN") or "DEIN_TOKEN_HIER_EINTRAGEN"
-BOT_VERSION = "V266"
+BOT_VERSION = "V296"
 OWNER_CHAT_ID = os.getenv("OWNER_CHAT_ID", "").strip()  # V262: NUR diese ID kriegt die Start-Nachricht - sonst niemand!
 BERLIN = ZoneInfo("Europe/Berlin")
 FAV_FILE = "favorites.json"
@@ -1348,6 +1349,106 @@ async def start(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
 async def help_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     _hkb = _help_cats_kb()
     await update.message.reply_text("❓ Hilfe - Was willst du wissen?\n\nTippe eine Kategorie an - nur das Thema, kein Batzen Text!", reply_markup=_hkb)
+
+
+def _is_dev(uid):
+    try: return str(uid or "") == str(OWNER_CHAT_ID or "").strip() and str(OWNER_CHAT_ID or "").strip() != ""
+    except: return False
+# V296: Developer-Engine Steps: (titel, guide-text, sim-nachricht, sim-kb-callback)
+DEV_STEPS = {
+ "live": [
+  ("Live - Touchdown", "Schritt 1: Live-Touchdown!\nGuck dir an: Score richtig? Text gut? 🔇 Stumm-Knopf da?", "🏈 TOUCHDOWN! Steelers! • 🏈 PIT 14:10 DEN • ⏰ 4. Quarter, 08:32 • Jetzt wird's wild! 🔥", "game_mute:999999:NFL"),
+  ("Live - Führung wechselt", "Schritt 2: Führung wechselt!\nGuck dir an: Steht der neue Spielstand richtig da?", "🔄 Führung wechselt! Broncos gehen in Führung! • 🏈 DEN 17:14 PIT • ⏰ 4. Quarter, 03:12", "game_mute:999999:NFL"),
+  ("Live - 2-Minute Warning", "Schritt 3: 2-Minute Warning!\nNur wenn eng - hier ist es eng!", "⏰ 2-Minute Warning! • 🏈 PIT 24:24 DEN • Noch 2:00 im 4. Quarter! • Jetzt wird's ernst! 👀", "game_mute:999999:NFL"),
+  ("Endstand - Sieg", "Schritt 4: Endstand Sieg!\nSauberer Endstand, kein Spruch (V294)!", "🏁 Sieg! Steelers gewinnen! 🎉 • 🏈 PIT 27:24 DEN", None),
+  ("Endstand - Niederlage Low-Scoring", "Schritt 5: Endstand Niederlage, Low-Scoring!\nAuch hier: kein Spruch, nur Score!", "🏁 Steelers verlieren 😔 • 🏈 PIT 10:13 DEN", None),
+  ("Endstand - Blowout", "Schritt 6: Endstand Blowout!", "🏁 Sieg! Steelers gewinnen! 🎉 • 🏈 PIT 45:10 DEN", None),
+ ],
+ "notify": [
+  ("Erinnerung", "Schritt 1: Erinnerung!\nSo sieht 'Spiel startet gleich' aus.", "⏰ Gleich geht's los!\n🏈 Steelers @ Broncos • ⏰ 19:00 Uhr (01:00 Uhr DE) • 🏟️ Empower Field", None),
+  ("Stumm-Test", "Schritt 2: Stumm-Test!\nTippe auf 🔇 in der Nachricht unten - danach muss für DIESES Spiel Ruhe sein!", "🏈 Steelers führen! • 🏈 PIT 14:10 DEN • ⏰ 3. Quarter", "game_mute:999999:NFL"),
+  ("Aufräumen-Frage", "Schritt 3: Aufräumen-Frage nach Spielende!", "🏁 Spiel zu Ende! Steelers @ Broncos\n\nSoll ich die Live-Nachrichten von diesem Spiel löschen?", "live_clean_yes:999999"),
+ ],
+ "news": [
+  ("Breaking - Verletzung", "Schritt 1: Breaking Verletzung!", "🚨 BREAKING! • 🏈 Steelers: QB fällt aus - RULED OUT! • Jetzt wird's eng... 👀", None),
+  ("Breaking - Trade", "Schritt 2: Breaking Trade / News!", "📰 BREAKING! • 🏈 Steelers: Trade! Star-Spieler wechselt das Team! 👀", None),
+ ],
+ "flows": [
+  ("Meine Woche", "Schritt 1: Meine Woche - so sieht die Übersicht aus!", "📅 Meine Woche\n\n⭐ Steelers - Nächstes Spiel: Steelers @ Broncos, So 19:00 Uhr\n📰 News: 2 neue News für deine Teams", None),
+  ("Nerd-Modus Suche", "Schritt 2: Nerd-Suche!", "🔍 Suche im Nerd-Modus\n\nTippe einfach ein Wort - z.B. Brady, Steelers, Jordan!", None),
+  ("Spiel-Info", "Schritt 3: Spiel-Info mit Stumm-Knopf!", "ℹ️ Steelers @ Broncos - So 19:00 Uhr\n🏟️ Empower Field\n\n[🔇 Stumm für dieses Spiel] steht unten in der echten Spiel-Info!", "game_mute:999999:NFL"),
+ ],
+ "system": [
+  ("Online-Nachricht", "Schritt 1: Online-Nachricht - nur du kriegst sie!", "🟢 Bot ist wieder online!\nVersion V296 • Alles läuft! 💪", None),
+  ("Fehler-Fall", "Schritt 2: Fehler-Fall - ESPN langsam!", "😅 Grad noch keine Stats vorhanden!\nESPN ist noch langsam!\nSoll ich in 5 Min nochmal schauen?", None),
+ ],
+}
+async def dev_cmd(update, ctx):
+    _uid = update.effective_user.id if update.effective_user else 0
+    if not _is_dev(_uid):
+        try: await update.message.reply_text("😅 Hmm, den Befehl kenn ich nicht!")
+        except: pass
+        return
+    _kb = InlineKeyboardMarkup([
+        [InlineKeyboardButton("🏈 Live & Endstand", callback_data="dev_cat:live")],
+        [InlineKeyboardButton("📣 Benachrichtigungen", callback_data="dev_cat:notify")],
+        [InlineKeyboardButton("📰 News & Breaking", callback_data="dev_cat:news")],
+        [InlineKeyboardButton("🧠 Bot-Flows", callback_data="dev_cat:flows")],
+        [InlineKeyboardButton("⚙️ System", callback_data="dev_cat:system")],
+        [InlineKeyboardButton("✖️ Schließen", callback_data="close")],
+    ])
+    try: await update.message.reply_text("🧪 Developer-Engine - Hey Boss! 😁\n\nWas willst du heute testen?\nIch führ dich durch!\n\nWähl eine Kategorie 👇", reply_markup=_kb)
+    except: pass
+async def dev_cat_cmd(update, ctx, cat):
+    _uid = update.effective_user.id if update.effective_user else 0
+    if not _is_dev(_uid): return
+    await dev_step_cmd(update, ctx, cat, 0)
+async def dev_step_cmd(update, ctx, cat, idx):
+    _uid = update.effective_user.id if update.effective_user else 0
+    if not _is_dev(_uid): return
+    _steps = DEV_STEPS.get(cat) or []
+    if idx >= len(_steps):
+        _kb = InlineKeyboardMarkup([[InlineKeyboardButton("🧪 Zurück zur Engine", callback_data="dev")], [InlineKeyboardButton("✖️ Schließen", callback_data="close")]])
+        _txt = "🎉 Alles durchgetestet, Boss!\n\nAlle Schritte in dieser Kategorie fertig!\nWenn was nicht passt, sag's einfach hier im Chat - ich fix es! 😁"
+        try:
+            q = update.callback_query
+            if q: await q.edit_message_text(_txt, reply_markup=_kb)
+            else: await update.message.reply_text(_txt, reply_markup=_kb)
+        except: pass
+        return
+    _title, _guide, _sim, _cb = _steps[idx]
+    _kb = InlineKeyboardMarkup([
+        [InlineKeyboardButton("▶️ Los! Schick die Nachricht!", callback_data=f"dev_run:{cat}:{idx}")],
+        [InlineKeyboardButton("➡️ Nächster Schritt", callback_data=f"dev_step:{cat}:{idx+1}")],
+        [InlineKeyboardButton("🧪 Zurück zur Engine", callback_data="dev")],
+    ])
+    _txt = f"🧪 Developer-Engine • {cat.upper()} • Schritt {idx+1}/{len(_steps)}\n\n{_title}\n\n{_guide}"
+    try:
+        q = update.callback_query
+        if q: await q.edit_message_text(_txt, reply_markup=_kb)
+        else: await update.message.reply_text(_txt, reply_markup=_kb)
+    except: pass
+async def dev_run_cmd(update, ctx, cat, idx):
+    _uid = update.effective_user.id if update.effective_user else 0
+    if not _is_dev(_uid): return
+    _steps = DEV_STEPS.get(cat) or []
+    if idx >= len(_steps): return
+    _title, _guide, _sim, _cb = _steps[idx]
+    try:
+        _kb2 = None
+        if _cb:
+            _kb2 = InlineKeyboardMarkup([[InlineKeyboardButton("🔇 Stumm für dieses Spiel", callback_data=_cb)]]) if _cb.startswith("game_mute") else InlineKeyboardMarkup([[InlineKeyboardButton("✅ Ja, löschen", callback_data=_cb), InlineKeyboardButton("❌ Nein, behalten", callback_data="live_clean_no:999999")]])
+        await ctx.bot.send_message(chat_id=_uid, text=f"🧪 SIMULATION - {_title}\n\n{_sim}", reply_markup=_kb2)
+    except: pass
+    _kb = InlineKeyboardMarkup([
+        [InlineKeyboardButton("➡️ Nächster Schritt", callback_data=f"dev_step:{cat}:{idx+1}")],
+        [InlineKeyboardButton("🔁 Nochmal schicken", callback_data=f"dev_run:{cat}:{idx}")],
+        [InlineKeyboardButton("🧪 Zurück zur Engine", callback_data="dev")],
+    ])
+    try:
+        q = update.callback_query
+        if q: await q.edit_message_text(f"✅ Geschickt! Guck dir die Nachricht oben an! 👆\n\n{_title} - fertig!\nWeiter? 👇", reply_markup=_kb)
+    except: pass
 
 async def myid_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     # V262: Zeigt die eigene Chat-ID - die kommt auf Render als OWNER_CHAT_ID rein! Nur fuer den Owner gedacht!
@@ -9544,6 +9645,20 @@ async def on_cb(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
             except: pass
             try: await q.edit_message_text("🔊 Stumm aus!\nBenachrichtigungen für dieses Spiel kommen wieder! 🎉", reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton("🔇 Stumm für dieses Spiel", callback_data=f"game_mute:{_p295[1]}:{_p295[2]}")]]))
             except: pass
+    elif data == "dev":
+        pass  # V296: dev_home unten behandelt - Platzhalter, echte Logik in dev_home
+    elif data in ("dev", "dev_home"):
+        _uid296 = update.effective_user.id if update.effective_user else 0
+        if _is_dev(_uid296):
+            try: await q.edit_message_text("🧪 Developer-Engine - Hey Boss! 😁\n\nWas willst du heute testen? Ich führ dich durch!\n\nWähl eine Kategorie 👇", reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton("🏈 Live & Endstand", callback_data="dev_cat:live")],[InlineKeyboardButton("📣 Benachrichtigungen", callback_data="dev_cat:notify")],[InlineKeyboardButton("📰 News & Breaking", callback_data="dev_cat:news")],[InlineKeyboardButton("🧠 Bot-Flows", callback_data="dev_cat:flows")],[InlineKeyboardButton("⚙️ System", callback_data="dev_cat:system")],[InlineKeyboardButton("✖️ Schließen", callback_data="close")]]))
+            except: pass
+    elif data.startswith("dev_cat:"): await dev_cat_cmd(update, ctx, data.split(":",1)[1])
+    elif data.startswith("dev_step:"):
+        _p296 = data.split(":")
+        if len(_p296)==3: await dev_step_cmd(update, ctx, _p296[1], int(_p296[2]))
+    elif data.startswith("dev_run:"):
+        _p296 = data.split(":")
+        if len(_p296)==3: await dev_run_cmd(update, ctx, _p296[1], int(_p296[2]))
     elif data.startswith("live_clean_yes:"):
         _eid = data.split(":")[1]; _uid = update.effective_user.id if update.effective_user else 0
         _ids = list(_LIVE_MSG_IDS.get((_uid, str(_eid)), []))
@@ -9878,6 +9993,9 @@ def main():
     app = Application.builder().token(TOKEN).post_init(_startup_notify).build()
     app.add_handler(CommandHandler("start", start))
     app.add_handler(CommandHandler("myid", myid_cmd))
+    app.add_handler(CommandHandler("dev", dev_cmd))
+    app.add_handler(CommandHandler("simulate", dev_cmd))
+    app.add_handler(CommandHandler("developer", dev_cmd))
     app.add_handler(CommandHandler("help", help_cmd))
     app.add_handler(CommandHandler("fav", fav_cmd))
     app.add_handler(CommandHandler("next", next_hub_cmd))
