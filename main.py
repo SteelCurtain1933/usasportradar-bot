@@ -1,4 +1,5 @@
 # USA Sport Radar - V275 FINAL - FIX: Nach dem Schliessen eines Live-Spiels ging die naechste Zahl nicht mehr! Flag war One-Shot! Jetzt: Flag bleibt nach dem Tippen an, alle anderen Listen schalten ihn beim Oeffnen aus - so geht jede Zahl, bis eine andere Liste kommt! NFL-Regeln + alle 32 Team-Seiten + alle HOF-Listen + HOF-Detailseiten fuer Steelers + groesste Legenden! Alle Fakten kuratiert & geprueft (keine Live-API fuer Geschichte/HOF) - Detailseiten fuer Rest der Liga folgen in Phase 2!
+# V314: Klick-Baum statt Zahlen-Liste! Liga -> Conference -> Division -> Team (max 4-8 Knöpfe)!
 # V313: MEGA MEGA FINALE - International Stars + Legenden-Zitate + Glossar!
 # V312: MEGA MEGA Teil 5 - Alle Champions seit 2000 + Retired Numbers!
 # V311: MEGA MEGA Teil 4 - Hall of Fame komplett + Awards + Historie!
@@ -88,7 +89,7 @@ for _n in ["apscheduler", "apscheduler.executors.default", "apscheduler.schedule
 # TOKEN: Auf Render kommt der Token aus der geheimen Variable BOT_TOKEN (auf der Render-Website eintragen).
 # In dieser Datei steht KEIN echter Token - so ist sie sicher fuer GitHub.
 TOKEN = os.getenv("BOT_TOKEN") or "DEIN_TOKEN_HIER_EINTRAGEN"
-BOT_VERSION = "V313"
+BOT_VERSION = "V314"
 OWNER_CHAT_ID = os.getenv("OWNER_CHAT_ID", "").strip()  # V262: NUR diese ID kriegt die Start-Nachricht - sonst niemand!
 BERLIN = ZoneInfo("Europe/Berlin")
 FAV_FILE = "favorites.json"
@@ -10141,39 +10142,88 @@ async def nerd_league_rules_cmd(update, ctx, league):
             await target.reply_text("😅 Regeln konnten grad nicht geladen werden!", reply_markup=small_kb())
         except: pass
 
+
+def _nerd_conf_div(div):
+    # "NFC West" -> ("NFC","West") | "Eastern – Atlantic" -> ("Eastern","Atlantic") | "AL East" -> ("AL","East") | "SEC" -> ("SEC","")
+    d=(div or "").replace("–","-").replace("—","-").strip()
+    if " - " in d:
+        conf, divn = d.split(" - ",1); return conf.strip(), divn.strip()
+    parts=d.split()
+    if len(parts)>=2: return parts[0], " ".join(parts[1:])
+    return d, ""
+def _nerd_team_conf_div(team):
+    return _nerd_conf_div(team.get("div",""))
+async def nerd_conf_cmd(update, ctx, league, conf):
+    # V314: Division-Auswahl in einer Conference!
+    try:
+        _m = NERD_LEAGUES.get(league); _teams = NERD_TEAMS.get(league) or {}
+        if not _m or not _teams: return
+        # NCAAF: Conference = Division -> direkt Teams!
+        if league=="NCAAF":
+            await nerd_div_cmd(update, ctx, league, conf, ""); return
+        divs=[]; seen=set()
+        for k,t in _teams.items():
+            c,dv=_nerd_team_conf_div(t)
+            if c==conf and dv not in seen: seen.add(dv); divs.append(dv)
+        rows=[]
+        for i in range(0,len(divs),2):
+            rows.append([InlineKeyboardButton(f"{conf} {d}", callback_data=f"nerd_div:{league}:{conf}:{d.replace(' ','_')}") for d in divs[i:i+2]])
+        rows.append([InlineKeyboardButton("⬅️ Zurück", callback_data=f"nerd_teams:{league}")])
+        await _nerd_show(update, ctx, f"{_m['emoji']} {_m['teams']} - {conf}\n\nWelche Division? 👇", InlineKeyboardMarkup(rows))
+    except Exception:
+        try:
+            target = update.message or update.callback_query.message
+            await target.reply_text("😅 Konnte grad nicht laden!", reply_markup=small_kb())
+        except: pass
+async def nerd_div_cmd(update, ctx, league, conf, div):
+    # V314: Team-Knöpfe in einer Division (max 8)!
+    try:
+        _m = NERD_LEAGUES.get(league); _teams = NERD_TEAMS.get(league) or {}
+        if not _m or not _teams: return
+        div=div.replace("_"," ")
+        rows=[]; shown=[]
+        for k,t in _teams.items():
+            c,dv=_nerd_team_conf_div(t)
+            if league=="NCAAF":
+                if c!=conf: continue
+            else:
+                if c!=conf or dv!=div: continue
+            shown.append((k,t))
+            # Kurzname für Knopf: Stadt weg, nur Spitzname? Nein - voller Name, 1 pro Zeile, klar!
+            rows.append([InlineKeyboardButton(f"{t['name']}", callback_data=f"nerd_team:{league}:{k}")])
+        title = f"{conf}" if league=="NCAAF" else f"{conf} {div}"
+        back_cb = f"nerd_teams:{league}" if league=="NCAAF" else f"nerd_conf:{league}:{conf}"
+        rows.append([InlineKeyboardButton("⬅️ Zurück", callback_data=back_cb)])
+        await _nerd_show(update, ctx, f"{_m['emoji']} {_m['teams']} - {title} ({len(shown)} Teams)\n\nWelches Team? 👇", InlineKeyboardMarkup(rows))
+    except Exception:
+        try:
+            target = update.message or update.callback_query.message
+            await target.reply_text("😅 Konnte grad nicht laden!", reply_markup=small_kb())
+        except: pass
 async def nerd_league_teams_cmd(update, ctx, league):
-    # V259: Team-Liste pro Liga, gruppiert nach Division/Conference!
+    # V314: Klick-Baum! Liga -> Conference -> Division -> Team! Keine Zahlen-Liste mehr!
     try:
         _nerd_clear_lists(ctx)
-        _m = NERD_LEAGUES.get(league)
-        _teams = NERD_TEAMS.get(league) or {}
+        _m = NERD_LEAGUES.get(league); _teams = NERD_TEAMS.get(league) or {}
         if not _m or not _teams:
             target = update.message or update.callback_query.message
             await target.reply_text("😅 Team-Liste nicht gefunden!", reply_markup=small_kb()); return
-        _uid265 = update.effective_user.id if update.effective_user else 0
-        _keys = list(_teams.keys())
-        ctx.user_data["nerd_teams_list"] = {"league": league, "keys": _keys}  # V259: Dict-Format (NFL = alte Liste)!
-        if league == "NCAAF":
-            lines = [f"{_m['emoji']} {_m['teams']} – die {len(_keys)} größten!", "Tippe die Zahl für dein Team!", "", "Insgesamt gibt es über 130 FBS-Teams – hier sind die 28 größten & bekanntesten!", ""]
-        else:
-            lines = [f"{_m['emoji']} {_m['teams']} – alle {len(_keys)}!", "Tippe die Zahl für dein Team!", ""]
-        _last_div = ""
-        for _i, _k in enumerate(_keys, 1):
-            _t = _teams[_k]
-            if _t["div"] != _last_div:
-                _last_div = _t["div"]
-                lines.append(f"{_last_div}:")
-            lines.append(f"{_i}. {('⭐ ' if _nerd_is_fav(_t['name'], league, _uid265) else '')}{_t['name']}")
-        _kb = InlineKeyboardMarkup([
-            [InlineKeyboardButton("⬅️ Zurück", callback_data=f"nerd_league:{league}")],
-        ])
-        await _nerd_show(update, ctx, "\n".join(lines), _kb)
+        confs=[]; seen=set()
+        for k,t in _teams.items():
+            c,dv=_nerd_team_conf_div(t)
+            if c not in seen: seen.add(c); confs.append(c)
+        rows=[]
+        for i in range(0,len(confs),2):
+            rows.append([InlineKeyboardButton(f"{c}", callback_data=f"nerd_conf:{league}:{c}") for c in confs[i:i+2]])
+        rows.append([InlineKeyboardButton("🔍 Suche", callback_data=f"nerd_search:{league}")])
+        rows.append([InlineKeyboardButton("⬅️ Zurück", callback_data=f"nerd_league:{league}")])
+        label = "Conference" if league!="NCAAF" else "Conference"
+        await _nerd_show(update, ctx, f"{_m['emoji']} {_m['teams']} - {len(_teams)} Teams!\n\nWelche {label}? \U0001f447\n\nOder \U0001f50d Suche, wenn du weißt was du willst!", InlineKeyboardMarkup(rows))
     except Exception:
         try:
             target = update.message or update.callback_query.message
             await target.reply_text("😅 Team-Liste konnte grad nicht geladen werden!", reply_markup=small_kb())
         except: pass
-
 async def nerd_league_team_cmd(update, ctx, league, key):
     # V259: Team-Seite pro Liga!
     try:
@@ -10195,7 +10245,7 @@ async def nerd_league_team_cmd(update, ctx, league, key):
             [InlineKeyboardButton(("⭐ Favorit entfernen" if _is_fav265 else "⭐ Als Favorit setzen"), callback_data=f"nerd_fav:{league}:{key}")],
             [InlineKeyboardButton(f"⭐ {_m['hof']}", callback_data=f"nerd_hof:{league}:{key}")],
             [InlineKeyboardButton(f"{_m['emoji']} Alle Teams", callback_data=f"nerd_teams:{league}")],
-            [InlineKeyboardButton("⬅️ Zurück", callback_data=f"nerd_teams:{league}")],
+            [InlineKeyboardButton("⬅️ Zurück", callback_data=f"nerd_div:{league}:{_nerd_team_conf_div(_t)[0]}:{_nerd_team_conf_div(_t)[1].replace(' ','_')}" if league!="NCAAF" else f"nerd_div:{league}:{_nerd_team_conf_div(_t)[0]}:")],
         ])
         await _nerd_show(update, ctx, "\n".join(lines), _kb)
     except Exception:
@@ -10595,6 +10645,12 @@ async def on_cb(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     elif data.startswith("nerd_fav:"):
         _parts265 = data.split(":", 2)
         if len(_parts265) == 3: await nerd_fav_toggle_cmd(update, ctx, _parts265[1], _parts265[2])
+    elif data.startswith("nerd_conf:"):
+        _p314=data.split(":",2)
+        if len(_p314)==3: await nerd_conf_cmd(update, ctx, _p314[1], _p314[2])
+    elif data.startswith("nerd_div:"):
+        _p314=data.split(":",3)
+        if len(_p314)==4: await nerd_div_cmd(update, ctx, _p314[1], _p314[2], _p314[3])
     elif data.startswith("nerd_team:"):
         _parts259 = data.split(":")
         if len(_parts259) == 3: await nerd_league_team_cmd(update, ctx, _parts259[1], _parts259[2])
