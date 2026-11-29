@@ -1,4 +1,6 @@
 # USA Sport Radar - V275 FINAL - FIX: Nach dem Schliessen eines Live-Spiels ging die naechste Zahl nicht mehr! Flag war One-Shot! Jetzt: Flag bleibt nach dem Tippen an, alle anderen Listen schalten ihn beim Oeffnen aus - so geht jede Zahl, bis eine andere Liste kommt! NFL-Regeln + alle 32 Team-Seiten + alle HOF-Listen + HOF-Detailseiten fuer Steelers + groesste Legenden! Alle Fakten kuratiert & geprueft (keine Live-API fuer Geschichte/HOF) - Detailseiten fuer Rest der Liga folgen in Phase 2!
+# V298: Dev-Engine Mini-Fixes! 1) oben->unten 2) Online-Version dynamisch 3) Fehler-Fall mit Knoepfen 4) Feedback-Satz raus!
+# V297: Dev-Engine Fix! Zurueck-zur-Engine geht jetzt wirklich + 🧹 Alle Simulationen loeschen! Sim-IDs werden getrackt!
 # V296: Developer-Engine mit Guide! Nur Owner (OWNER_CHAT_ID), geheim /dev, kein Menue-Eintrag, kein Feedback-Knopf - Guide fuehrt Schritt fuer Schritt!
 # V295: Stumm-Funktion pro Spiel wie bei SofaScore! 🔇 auf Live-Nachricht = nur dieses Spiel stumm, DND nicht noetig, auto-weg nach Spielende!
 # V294: Persoenliche Endstand-Nachricht komplett raus! Nur noch sauberer Endstand!
@@ -71,7 +73,7 @@ for _n in ["apscheduler", "apscheduler.executors.default", "apscheduler.schedule
 # TOKEN: Auf Render kommt der Token aus der geheimen Variable BOT_TOKEN (auf der Render-Website eintragen).
 # In dieser Datei steht KEIN echter Token - so ist sie sicher fuer GitHub.
 TOKEN = os.getenv("BOT_TOKEN") or "DEIN_TOKEN_HIER_EINTRAGEN"
-BOT_VERSION = "V296"
+BOT_VERSION = "V298"
 OWNER_CHAT_ID = os.getenv("OWNER_CHAT_ID", "").strip()  # V262: NUR diese ID kriegt die Start-Nachricht - sonst niemand!
 BERLIN = ZoneInfo("Europe/Berlin")
 FAV_FILE = "favorites.json"
@@ -1379,8 +1381,8 @@ DEV_STEPS = {
   ("Spiel-Info", "Schritt 3: Spiel-Info mit Stumm-Knopf!", "ℹ️ Steelers @ Broncos - So 19:00 Uhr\n🏟️ Empower Field\n\n[🔇 Stumm für dieses Spiel] steht unten in der echten Spiel-Info!", "game_mute:999999:NFL"),
  ],
  "system": [
-  ("Online-Nachricht", "Schritt 1: Online-Nachricht - nur du kriegst sie!", "🟢 Bot ist wieder online!\nVersion V296 • Alles läuft! 💪", None),
-  ("Fehler-Fall", "Schritt 2: Fehler-Fall - ESPN langsam!", "😅 Grad noch keine Stats vorhanden!\nESPN ist noch langsam!\nSoll ich in 5 Min nochmal schauen?", None),
+  ("Online-Nachricht", "Schritt 1: Online-Nachricht - nur du kriegst sie!", "🟢 Bot ist wieder online!\nVersion {BOT_VERSION} • Alles läuft! 💪", None),
+  ("Fehler-Fall", "Schritt 2: Fehler-Fall - ESPN langsam!", "😅 Grad noch keine Stats vorhanden!\nESPN ist noch langsam!\nSoll ich in 5 Min nochmal schauen?", "dev_noop_error"),
  ],
 }
 async def dev_cmd(update, ctx):
@@ -1408,8 +1410,8 @@ async def dev_step_cmd(update, ctx, cat, idx):
     if not _is_dev(_uid): return
     _steps = DEV_STEPS.get(cat) or []
     if idx >= len(_steps):
-        _kb = InlineKeyboardMarkup([[InlineKeyboardButton("🧪 Zurück zur Engine", callback_data="dev")], [InlineKeyboardButton("✖️ Schließen", callback_data="close")]])
-        _txt = "🎉 Alles durchgetestet, Boss!\n\nAlle Schritte in dieser Kategorie fertig!\nWenn was nicht passt, sag's einfach hier im Chat - ich fix es! 😁"
+        _kb = InlineKeyboardMarkup([[InlineKeyboardButton("🧹 Alle Simulationen löschen", callback_data="dev_clear")], [InlineKeyboardButton("🧪 Zurück zur Engine", callback_data="dev")], [InlineKeyboardButton("✖️ Schließen", callback_data="close")]])
+        _txt = "🎉 Alles durchgetestet, Boss!\n\nAlle Schritte in dieser Kategorie fertig!"
         try:
             q = update.callback_query
             if q: await q.edit_message_text(_txt, reply_markup=_kb)
@@ -1437,17 +1439,28 @@ async def dev_run_cmd(update, ctx, cat, idx):
     try:
         _kb2 = None
         if _cb:
-            _kb2 = InlineKeyboardMarkup([[InlineKeyboardButton("🔇 Stumm für dieses Spiel", callback_data=_cb)]]) if _cb.startswith("game_mute") else InlineKeyboardMarkup([[InlineKeyboardButton("✅ Ja, löschen", callback_data=_cb), InlineKeyboardButton("❌ Nein, behalten", callback_data="live_clean_no:999999")]])
-        await ctx.bot.send_message(chat_id=_uid, text=f"🧪 SIMULATION - {_title}\n\n{_sim}", reply_markup=_kb2)
+            if _cb.startswith("game_mute"):
+                _kb2 = InlineKeyboardMarkup([[InlineKeyboardButton("🔇 Stumm für dieses Spiel", callback_data=_cb)]])
+            elif _cb == "dev_noop_error":
+                _kb2 = InlineKeyboardMarkup([[InlineKeyboardButton("✅ Ja, nochmal schauen!", callback_data="dev_noop"), InlineKeyboardButton("❌ Nein, danke!", callback_data="dev_noop")]])
+            else:
+                _kb2 = InlineKeyboardMarkup([[InlineKeyboardButton("✅ Ja, löschen", callback_data=_cb), InlineKeyboardButton("❌ Nein, behalten", callback_data="live_clean_no:999999")]])
+        _sent297 = await ctx.bot.send_message(chat_id=_uid, text=f"🧪 SIMULATION - {_title}\n\n{_sim}".replace("{BOT_VERSION}", BOT_VERSION), reply_markup=_kb2)
+        try:
+            _lst297 = list(ctx.user_data.get("dev_sim_ids") or [])
+            if _sent297 and getattr(_sent297, "message_id", None): _lst297.append(int(_sent297.message_id))
+            ctx.user_data["dev_sim_ids"] = _lst297
+        except: pass
     except: pass
     _kb = InlineKeyboardMarkup([
         [InlineKeyboardButton("➡️ Nächster Schritt", callback_data=f"dev_step:{cat}:{idx+1}")],
         [InlineKeyboardButton("🔁 Nochmal schicken", callback_data=f"dev_run:{cat}:{idx}")],
+        [InlineKeyboardButton("🧹 Alle Simulationen löschen", callback_data="dev_clear")],
         [InlineKeyboardButton("🧪 Zurück zur Engine", callback_data="dev")],
     ])
     try:
         q = update.callback_query
-        if q: await q.edit_message_text(f"✅ Geschickt! Guck dir die Nachricht oben an! 👆\n\n{_title} - fertig!\nWeiter? 👇", reply_markup=_kb)
+        if q: await q.edit_message_text(f"✅ Geschickt! Guck dir die Nachricht unten an! 👇\n\n{_title} - fertig!\nWeiter? 👇", reply_markup=_kb)
     except: pass
 
 async def myid_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
@@ -9645,12 +9658,26 @@ async def on_cb(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
             except: pass
             try: await q.edit_message_text("🔊 Stumm aus!\nBenachrichtigungen für dieses Spiel kommen wieder! 🎉", reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton("🔇 Stumm für dieses Spiel", callback_data=f"game_mute:{_p295[1]}:{_p295[2]}")]]))
             except: pass
-    elif data == "dev":
-        pass  # V296: dev_home unten behandelt - Platzhalter, echte Logik in dev_home
     elif data in ("dev", "dev_home"):
         _uid296 = update.effective_user.id if update.effective_user else 0
         if _is_dev(_uid296):
-            try: await q.edit_message_text("🧪 Developer-Engine - Hey Boss! 😁\n\nWas willst du heute testen? Ich führ dich durch!\n\nWähl eine Kategorie 👇", reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton("🏈 Live & Endstand", callback_data="dev_cat:live")],[InlineKeyboardButton("📣 Benachrichtigungen", callback_data="dev_cat:notify")],[InlineKeyboardButton("📰 News & Breaking", callback_data="dev_cat:news")],[InlineKeyboardButton("🧠 Bot-Flows", callback_data="dev_cat:flows")],[InlineKeyboardButton("⚙️ System", callback_data="dev_cat:system")],[InlineKeyboardButton("✖️ Schließen", callback_data="close")]]))
+            try: await q.edit_message_text("🧪 Developer-Engine - Hey Boss! 😁\n\nWas willst du heute testen? Ich führ dich durch!\n\nWähl eine Kategorie 👇", reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton("🏈 Live & Endstand", callback_data="dev_cat:live")],[InlineKeyboardButton("📣 Benachrichtigungen", callback_data="dev_cat:notify")],[InlineKeyboardButton("📰 News & Breaking", callback_data="dev_cat:news")],[InlineKeyboardButton("🧠 Bot-Flows", callback_data="dev_cat:flows")],[InlineKeyboardButton("⚙️ System", callback_data="dev_cat:system")],[InlineKeyboardButton("🧹 Alle Simulationen löschen", callback_data="dev_clear")],[InlineKeyboardButton("✖️ Schließen", callback_data="close")]]))
+            except: pass
+    elif data == "dev_noop":
+        try: await q.answer("🧪 Nur Simulation - passiert nix!")
+        except: pass
+    elif data == "dev_clear":
+        _uid297 = update.effective_user.id if update.effective_user else 0
+        if _is_dev(_uid297):
+            _ids297 = list(ctx.user_data.get("dev_sim_ids") or [])
+            _n297 = 0
+            for _mid297 in _ids297:
+                try: await ctx.bot.delete_message(chat_id=_uid297, message_id=int(_mid297)); _n297 += 1
+                except: pass
+            ctx.user_data["dev_sim_ids"] = []
+            try: await q.answer(f"🧹 {_n297} Simulationen gelöscht!")
+            except: pass
+            try: await q.edit_message_text(f"🧹 Fertig! {_n297} Simulationen gelöscht!\n\nChat ist wieder sauber! 😁", reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton("🧪 Zurück zur Engine", callback_data="dev")],[InlineKeyboardButton("✖️ Schließen", callback_data="close")]]))
             except: pass
     elif data.startswith("dev_cat:"): await dev_cat_cmd(update, ctx, data.split(":",1)[1])
     elif data.startswith("dev_step:"):
