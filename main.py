@@ -90,7 +90,7 @@ for _n in ["apscheduler", "apscheduler.executors.default", "apscheduler.schedule
 # TOKEN: Auf Render kommt der Token aus der geheimen Variable BOT_TOKEN (auf der Render-Website eintragen).
 # In dieser Datei steht KEIN echter Token - so ist sie sicher fuer GitHub.
 TOKEN = os.getenv("BOT_TOKEN") or "DEIN_TOKEN_HIER_EINTRAGEN"
-BOT_VERSION = "V315"
+BOT_VERSION = "V316"
 OWNER_CHAT_ID = os.getenv("OWNER_CHAT_ID", "").strip()  # V262: NUR diese ID kriegt die Start-Nachricht - sonst niemand!
 BERLIN = ZoneInfo("Europe/Berlin")
 FAV_FILE = "favorites.json"
@@ -9131,6 +9131,7 @@ def _v215_nfl_overall_records():
 
 # V259: Nerd-Modus Phase 2 (Teil 1: NBA + NHL)! Generische Liga-Daten: Regeln, Teams, Hall of Famers, Detail-Seiten!
 NERD_LEAGUES = {
+    "NFL": {"emoji": "🏈", "label": "NFL", "teams": "NFL Teams", "hof": "Hall of Famers"},
     "NBA": {"emoji": "🏀", "label": "NBA", "teams": "NBA Teams", "hof": "Hall of Fame"},
     "NHL": {"emoji": "🏒", "label": "NHL", "teams": "NHL Teams", "hof": "Hockey Hall of Fame"},
     "MLB": {"emoji": "⚾", "label": "MLB", "teams": "MLB Teams", "hof": "Baseball Hall of Fame"},
@@ -9332,6 +9333,8 @@ NERD_TEAMS = {
         "tennessee": {"name": "Tennessee Volunteers", "city": "Knoxville", "stadion": "Neyland Stadium", "gegr": "1891", "div": "SEC", "farben": "Orange-Weiß", "titel": "6× National Champion (zuletzt 1998)", "geschichte": "Neyland Stadium (101.000) – eines der größten Stadien der Welt. 1998: Letzter Titel mit Tee Martin."},
         "auburn": {"name": "Auburn Tigers", "city": "Auburn", "stadion": "Jordan-Hare Stadium", "gegr": "1892", "div": "SEC", "farben": "Marineblau-Orange", "titel": "2× National Champion (1957, 2010)", "geschichte": "2010: Cam Newton und der Titel. Die Iron Bowl gegen Alabama ist eine der größten Rivalitäten im Sport."},
         "texas": {"name": "Texas Longhorns", "city": "Austin", "stadion": "Darrell K Royal–Texas Memorial Stadium", "gegr": "1893", "div": "SEC", "farben": "Orange-Weiß", "titel": "4× National Champion (1963, 1969, 1970, 2005)", "geschichte": "2005: Vince Young und der legendäre Rose-Bowl-Sieg gegen USC. 'Hook 'em Horns!' – 2024 in die SEC gewechselt."},
+        "navy": {"name": "Navy Midshipmen", "city": "Annapolis", "stadion": "Navy-Marine Corps Memorial Stadium", "gegr": "1879", "div": "AAC", "farben": "Marineblau-Gold", "titel": "1× National Champion (1926)", "geschichte": "Die Midshipmen von der US Naval Academy! Berühmt für die Triple-Option-Offense und das Army-Navy Game – eines der größten Rivalitätsspiele im Sport. 'Beat Army!'"},
+        "pitt": {"name": "Pittsburgh Panthers", "city": "Pittsburgh", "stadion": "Acrisure Stadium", "gegr": "1889", "div": "ACC", "farben": "Blau-Gold", "titel": "9× National Champion (zuletzt 1976)", "geschichte": "Pitt – die Panthers aus Pittsburgh! 1976: Letzter Titel mit Tony Dorsett (Heisman). Spielen im Acrisure Stadium, der Heimat der Steelers. 'Hail to Pitt!'"},
         "oklahoma": {"name": "Oklahoma Sooners", "city": "Norman", "stadion": "Gaylord Family–Oklahoma Memorial Stadium", "gegr": "1895", "div": "SEC", "farben": "Purpur-Creme", "titel": "7× National Champion (zuletzt 2000)", "geschichte": "7 Titel, 7 Heisman-Gewinner – eines der erfolgreichsten Programme aller Zeiten. 2024 in die SEC gewechselt."},
         "texasam": {"name": "Texas A&M Aggies", "city": "College Station", "stadion": "Kyle Field", "gegr": "1894", "div": "SEC", "farben": "Kastanienbraun-Weiß", "titel": "3× National Champion (1919, 1927, 1939)", "geschichte": "Kyle Field (102.000) – 'The 12th Man'! Die Fans stehen das ganze Spiel – eine der besten Atmosphären im College Football."},
         "olemiss": {"name": "Ole Miss Rebels", "city": "Oxford", "stadion": "Vaught-Hemingway Stadium", "gegr": "1893", "div": "SEC", "farben": "Marineblau-Rot", "titel": "6× National Champion (zuletzt 1962)", "geschichte": "Ole Miss – 'The Grove' ist die berühmteste Tailgate-Party Amerikas. Archie und Eli Manning: Vater und Sohn als Rebels-Stars."},
@@ -9940,8 +9943,6 @@ async def nerd_team_cmd(update, ctx, key):
         if _t['name'] in PROFESSOR_TEAM_FACTS: lines += ["", PROFESSOR_TEAM_FACTS[_t['name']]]
         _sb = stadium_block_for(_t['name'])
         if _sb: lines += ["", _sb]
-        _sb = stadium_block_for(_t['name'])
-        if _sb: lines += ["", _sb]
         if _is_fav265: lines += ["", "⭐ Dein Favorit!"]
         _kb = InlineKeyboardMarkup([
             [InlineKeyboardButton(("⭐ Favorit entfernen" if _is_fav265 else "⭐ Als Favorit setzen"), callback_data=f"nerd_fav:NFL:{key}")],
@@ -10162,6 +10163,7 @@ async def nerd_div_cmd(update, ctx, league, conf, div):
         _m = NERD_LEAGUES.get(league); _teams = NERD_TEAMS.get(league) or {}
         if not _m or not _teams: return
         div=div.replace("_"," ")
+        _uid316 = update.effective_user.id if update.effective_user else 0
         rows=[]; shown=[]
         for k,t in _teams.items():
             c,dv=_nerd_team_conf_div(t)
@@ -10171,7 +10173,8 @@ async def nerd_div_cmd(update, ctx, league, conf, div):
                 if c!=conf or dv!=div: continue
             shown.append((k,t))
             # Kurzname für Knopf: Stadt weg, nur Spitzname? Nein - voller Name, 1 pro Zeile, klar!
-            rows.append([InlineKeyboardButton(f"{t['name']}", callback_data=f"nerd_team:{league}:{k}")])
+            _star316 = "⭐ " if _nerd_is_fav(t['name'], league, _uid316) else ""
+            rows.append([InlineKeyboardButton(f"{_star316}{t['name']}", callback_data=f"nerd_team:{league}:{k}")])
         title = f"{conf}" if league=="NCAAF" else f"{conf} {div}"
         back_cb = f"nerd_teams:{league}" if league=="NCAAF" else f"nerd_conf:{league}:{conf}"
         rows.append([InlineKeyboardButton("⬅️ Zurück", callback_data=back_cb)])
@@ -10194,8 +10197,8 @@ async def nerd_league_teams_cmd(update, ctx, league):
             c,dv=_nerd_team_conf_div(t)
             if c not in seen: seen.add(c); confs.append(c)
         rows=[]
-        for i in range(0,len(confs),2):
-            rows.append([InlineKeyboardButton(f"{c}", callback_data=f"nerd_conf:{league}:{c}") for c in confs[i:i+2]])
+        for c in confs:
+            rows.append([InlineKeyboardButton(f"{c}", callback_data=f"nerd_conf:{league}:{c}")])
         rows.append([InlineKeyboardButton("🔍 Suche", callback_data=f"nerd_search:{league}")])
         rows.append([InlineKeyboardButton("⬅️ Zurück", callback_data=f"nerd_league:{league}")])
         label = "Conference" if league!="NCAAF" else "Conference"
@@ -10217,8 +10220,6 @@ async def nerd_league_team_cmd(update, ctx, league, key):
         _is_fav265 = _nerd_is_fav(_t['name'], league, _uid265)
         lines = [f"{_m['emoji']} {_t['name']}", f"📍 {_t['city']} | 🏟️ {_t['stadion']}", f"📅 Gegründet: {_t['gegr']}", f"🏆 {_t['titel']}", f"🎨 Farben: {_t['farben']}", f"📂 Division/Conference: {_t['div']}", "", "📖 Geschichte:", _t["geschichte"]]
         if _t['name'] in PROFESSOR_TEAM_FACTS: lines += ["", PROFESSOR_TEAM_FACTS[_t['name']]]
-        _sb = stadium_block_for(_t['name'])
-        if _sb: lines += ["", _sb]
         _sb = stadium_block_for(_t['name'])
         if _sb: lines += ["", _sb]
         if _is_fav265: lines += ["", "⭐ Dein Favorit!"]
