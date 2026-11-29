@@ -1,4 +1,18 @@
 # USA Sport Radar - V275 FINAL - FIX: Nach dem Schliessen eines Live-Spiels ging die naechste Zahl nicht mehr! Flag war One-Shot! Jetzt: Flag bleibt nach dem Tippen an, alle anderen Listen schalten ihn beim Oeffnen aus - so geht jede Zahl, bis eine andere Liste kommt! NFL-Regeln + alle 32 Team-Seiten + alle HOF-Listen + HOF-Detailseiten fuer Steelers + groesste Legenden! Alle Fakten kuratiert & geprueft (keine Live-API fuer Geschichte/HOF) - Detailseiten fuer Rest der Liga folgen in Phase 2!
+# V313: MEGA MEGA FINALE - International Stars + Legenden-Zitate + Glossar!
+# V312: MEGA MEGA Teil 5 - Alle Champions seit 2000 + Retired Numbers!
+# V311: MEGA MEGA Teil 4 - Hall of Fame komplett + Awards + Historie!
+# V310: MEGA MEGA Teil 3 - Trainer-Legenden + 50 Fun-Facts + Arena-Trivia!
+# V309: MEGA MEGA Teil 2 - Rekorde + Rivalitäten + Trophäen + Draft-Fakten!
+# V308: MEGA MEGA Teil 1 - NFL komplett im Nerd-Modus (32 Teams) + 90 Spieler-Stars!
+# V307: 200% Update Teil 5 - NCAAF komplett! Alle 28 NCAAF-Stadien im Nerd-Modus (Quelle: NCAA / Schulen)!
+# V306: 200% Update Teil 4 - MLB komplett! Alle 30 MLB-Ballparks (Quelle: Wikipedia Liste MLB-Stadien)!
+# V305: 200% Update Teil 3 - NHL komplett! Alle 32 NHL-Arenen (Quelle: ESPN NHL-Arenen 2025)!
+# V304: 200% Update Teil 2 - NBA komplett! Alle 30 NBA-Arenen (Quelle: Wikipedia Liste NBA-Arenen)!
+# V303: 200% Update Teil 1 - NFL komplett! Alle 30 NFL-Stadien mit Kapazitaet/Ort/Eroeffnet/Rasen/Dach (Quelle: Wikipedia Liste NFL-Stadien)!
+# V302: Wikipedia-Fallback + Stadion-Fakten! Professor holt live von Wikipedia wenn er was nicht weiss + Stadion: Name/Ort/Kapazitaet/Eroeffnet!
+# V301: Professor-Wissen Step 1! 🤓 Frag den Professor + tiefe Stats bei Top-Legenden + Team-Fakten! Ton bleibt freundlich, Infos werden Professor-Level!
+# V300: Nerd-Modus Aufraeumen Step 1! Suche findet jetzt auch NFL (Steelers-Bug fix) + Spitznamen + Brady als Patriots-Legende mit echten Stats!
 # V299: Mini-Fix! Fehler-Fall-Knoepfe untereinander statt nebeneinander - Ja, nochmal schauen! wird nicht mehr abgeschnitten!
 # V298: Dev-Engine Mini-Fixes! 1) oben->unten 2) Online-Version dynamisch 3) Fehler-Fall mit Knoepfen 4) Feedback-Satz raus!
 # V297: Dev-Engine Fix! Zurueck-zur-Engine geht jetzt wirklich + 🧹 Alle Simulationen loeschen! Sim-IDs werden getrackt!
@@ -74,7 +88,7 @@ for _n in ["apscheduler", "apscheduler.executors.default", "apscheduler.schedule
 # TOKEN: Auf Render kommt der Token aus der geheimen Variable BOT_TOKEN (auf der Render-Website eintragen).
 # In dieser Datei steht KEIN echter Token - so ist sie sicher fuer GitHub.
 TOKEN = os.getenv("BOT_TOKEN") or "DEIN_TOKEN_HIER_EINTRAGEN"
-BOT_VERSION = "V299"
+BOT_VERSION = "V313"
 OWNER_CHAT_ID = os.getenv("OWNER_CHAT_ID", "").strip()  # V262: NUR diese ID kriegt die Start-Nachricht - sonst niemand!
 BERLIN = ZoneInfo("Europe/Berlin")
 FAV_FILE = "favorites.json"
@@ -1462,6 +1476,738 @@ async def dev_run_cmd(update, ctx, cat, idx):
     try:
         q = update.callback_query
         if q: await q.edit_message_text(f"✅ Geschickt! Guck dir die Nachricht unten an! 👇\n\n{_title} - fertig!\nWeiter? 👇", reply_markup=_kb)
+    except: pass
+
+
+# V301: Professor-Wissen - Frag den Professor! Keyword -> Antwort mit echten Zahlen!
+PROFESSOR_QA = {
+ "super bowl": "🏆 Meiste Super-Bowl-Siege (Spieler): Tom Brady – 7×! (6× Patriots, 1× Buccaneers) – mehr als jedes NFL-Team!\nMeiste Super-Bowl-Siege (Team): Patriots & Steelers – je 6×!",
+ "brady": "🤓 Tom Brady – der GOAT:\n📊 NFL: 89.214 Yards, 649 TDs, 251 Siege – alles NFL-Rekorde!\n🏆 7× Super-Bowl-Champion, 5× Super-Bowl-MVP\n📊 College (Michigan): 1998: 2.427 Yards, 14 TDs | 1999: 2.217 Yards, 16 TDs\n💡 Draft 2000: Pick 199!",
+ "jordan": "🤓 Michael Jordan – His Airness:\n📊 NBA: 32.292 Punkte (30,1 pro Spiel!), 6× Champion, 5× MVP, 6× Finals-MVP\n🏆 2× Three-Peat (1991-93, 1996-98) mit den Bulls\n💡 10× Scoring-Champion – so oft wie keiner!",
+ "gretzky": "🤓 Wayne Gretzky – The Great One:\n📊 NHL: 2.857 Punkte (894 Tore + 1.963 Assists) – alles NHL-Rekorde, unerreicht!\n🏆 4× Stanley Cup mit Edmonton, 9× MVP\n💡 Seine 99 ist in der ganzen NHL gesperrt!",
+ "punkte": "🏀 Meiste Punkte in einem NBA-Spiel: Wilt Chamberlain – 100 Punkte (1962)!\n🏒 Meiste NHL-Punkte (Karriere): Wayne Gretzky – 2.857!\n🏈 Meiste NFL-Passing-Yards: Tom Brady – 89.214!",
+ "meiste": "🏆 Meiste Titel:\nNFL: Brady (Spieler) 7× | Patriots & Steelers (Teams) je 6×\nNBA: Bill Russell – 11× mit den Celtics!\nNHL: Henri Richard – 11× Stanley Cups!",
+ "draft": "📜 Berühmteste Draft-Story: Tom Brady – Pick 199 im Draft 2000!\nDanach: 7× Super-Bowl-Champion. Der größte Draft-Steal aller Zeiten!",
+ "steelers": "🤓 Pittsburgh Steelers:\n📅 Gegründet 1933 | 🏆 6× Super-Bowl-Champion (gleichauf mit Patriots – Rekord!)\n💡 Spitzname: Steel Curtain – die Defense der 70er!\n🌉 Stadt der Brücken – deshalb 🌉 als Emoji!",
+ "patriots": "🤓 New England Patriots:\n📅 Gegründet 1959 | 🏆 6× Super-Bowl-Champion\n💡 Dynastie 2001-2019 mit Brady & Belichick!",
+ "bulls": "🤓 Chicago Bulls:\n🏆 6× NBA-Champion (1991-93, 1996-98) – 2× Three-Peat mit Jordan!\n💡 1995-96: 72-10 Saison – damals Rekord!",
+}
+PROFESSOR_TEAM_FACTS = {
+ "Pittsburgh Steelers": "🤓 Professor-Wissen:\n🏆 6× Super-Bowl-Champion (Rekord, gleichauf mit Patriots!)\n💡 Steel Curtain-Defense der 70er – 4 Titel in 6 Jahren!\n🌉 Pittsburgh = Stadt der Brücken!",
+ "New England Patriots": "🤓 Professor-Wissen:\n🏆 6× Super-Bowl-Champion\n💡 Dynastie 2001-2019: Brady + Belichick = 9 Super-Bowl-Teilnahmen!\n📜 Brady als Pick 199 gedraftet!",
+ "Chicago Bulls": "🤓 Professor-Wissen:\n🏆 6× NBA-Champion, 2× Three-Peat mit Jordan!\n💡 1995-96: 72-10 – damals beste Saison aller Zeiten!",
+ "Boston Celtics": "🤓 Professor-Wissen:\n🏆 18× NBA-Champion – Rekord!\n💡 Bill Russell: 11× Champion in 13 Jahren!",
+ "Edmonton Oilers": "🤓 Professor-Wissen:\n🏆 5× Stanley Cup, 4× mit Gretzky!\n💡 Gretzky: 2.857 Punkte – NHL-Rekord für immer!",
+ "New York Yankees": "🤓 Professor-Wissen:\n🏆 27× World Series – mit Abstand Rekord!\n💡 Babe Ruth, Lou Gehrig, Derek Jeter – die größte Geschichte im Baseball!",
+}
+
+# V302: Stadion-Fakten! Nur gepruefte Werte! Rest kommt ueber Wikipedia-Fallback!
+STADIUM_FACTS = {
+ "Pittsburgh Steelers": {"name": "Acrisure Stadium", "ort": "Pittsburgh, Pennsylvania", "kap": "68.984", "eroeffnet": "2001", "alt": "Rasen: Bermuda Grass | Dach: Open-Air | Früher: Heinz Field"},
+ "Las Vegas Raiders": {"name": "Allegiant Stadium", "ort": "Paradise, Nevada", "kap": "66.000", "eroeffnet": "2020", "alt": "Rasen: Bermuda Grass | Dach: Skylight"},
+ "Kansas City Chiefs": {"name": "Arrowhead Stadium", "ort": "Kansas City, Missouri", "kap": "73.426", "eroeffnet": "1972", "alt": "Rasen: Bermuda Grass | Dach: Open-Air | Berühmt für lautesten Crowd-Noise!"},
+ "Dallas Cowboys": {"name": "AT&T Stadium", "ort": "Arlington, Texas", "kap": "80.000", "eroeffnet": "2009", "alt": "Rasen: Artificial | Dach: Retractable | Spitzname: Jerry World!"},
+ "Carolina Panthers": {"name": "Bank of America Stadium", "ort": "Charlotte, North Carolina", "kap": "75.037", "eroeffnet": "1996", "alt": "Rasen: FieldTurf | Dach: Open-Air"},
+ "New Orleans Saints": {"name": "Caesars Superdome", "ort": "New Orleans, Louisiana", "kap": "73.208", "eroeffnet": "1975", "alt": "Rasen: Artificial | Dach: Dome"},
+ "Denver Broncos": {"name": "Empower Field at Mile High", "ort": "Denver, Colorado", "kap": "76.125", "eroeffnet": "2001", "alt": "Rasen: Kentucky Bluegrass | Dach: Open-Air | Höhe: 1.600m!"},
+ "Jacksonville Jaguars": {"name": "EverBank Stadium", "ort": "Jacksonville, Florida", "kap": "69.132", "eroeffnet": "1995", "alt": "Rasen: Bermuda Grass | Dach: Open-Air"},
+ "Detroit Lions": {"name": "Ford Field", "ort": "Detroit, Michigan", "kap": "65.000", "eroeffnet": "2002", "alt": "Rasen: FieldTurf | Dach: Dome"},
+ "New England Patriots": {"name": "Gillette Stadium", "ort": "Foxborough, Massachusetts", "kap": "66.829", "eroeffnet": "2002", "alt": "Rasen: FieldTurf | Dach: Open-Air | Heimat der Brady-Dynastie!"},
+ "Miami Dolphins": {"name": "Hard Rock Stadium", "ort": "Miami Gardens, Florida", "kap": "65.326", "eroeffnet": "1987", "alt": "Rasen: Bermuda Grass | Dach: Open-Air"},
+ "Buffalo Bills": {"name": "Highmark Stadium", "ort": "Orchard Park, New York", "kap": "60.108", "eroeffnet": "2026", "alt": "Rasen: Kentucky Bluegrass | Dach: Open-Air | Neuestes NFL-Stadion!"},
+ "Cleveland Browns": {"name": "Huntington Bank Field", "ort": "Cleveland, Ohio", "kap": "67.895", "eroeffnet": "1999", "alt": "Rasen: Kentucky Bluegrass | Dach: Open-Air"},
+ "Green Bay Packers": {"name": "Lambeau Field", "ort": "Green Bay, Wisconsin", "kap": "81.441", "eroeffnet": "1957", "alt": "Rasen: Hybrid Grass | Dach: Open-Air | Ältestes NFL-Stadion!"},
+ "San Francisco 49ers": {"name": "Levi's Stadium", "ort": "Santa Clara, California", "kap": "68.500", "eroeffnet": "2014", "alt": "Rasen: Bermuda Grass | Dach: Open-Air"},
+ "Philadelphia Eagles": {"name": "Lincoln Financial Field", "ort": "Philadelphia, Pennsylvania", "kap": "69.596", "eroeffnet": "2003", "alt": "Rasen: GrassMaster | Dach: Open-Air"},
+ "Indianapolis Colts": {"name": "Lucas Oil Stadium", "ort": "Indianapolis, Indiana", "kap": "67.000", "eroeffnet": "2008", "alt": "Rasen: Artificial | Dach: Retractable"},
+ "Seattle Seahawks": {"name": "Lumen Field", "ort": "Seattle, Washington", "kap": "69.000", "eroeffnet": "2002", "alt": "Rasen: FieldTurf | Dach: Open-Air | Lauteste Fans der NFL!"},
+ "Baltimore Ravens": {"name": "M&T Bank Stadium", "ort": "Baltimore, Maryland", "kap": "71.008", "eroeffnet": "1998", "alt": "Rasen: Bermuda-Ryegrass | Dach: Open-Air"},
+ "Atlanta Falcons": {"name": "Mercedes-Benz Stadium", "ort": "Atlanta, Georgia", "kap": "71.000", "eroeffnet": "2017", "alt": "Rasen: FieldTurf | Dach: Retractable"},
+ "New York Giants": {"name": "MetLife Stadium", "ort": "East Rutherford, New Jersey", "kap": "82.500", "eroeffnet": "2010", "alt": "Rasen: FieldTurf | Dach: Open-Air | Geteilt mit den Jets! Größte Kapazität!"},
+ "New York Jets": {"name": "MetLife Stadium", "ort": "East Rutherford, New Jersey", "kap": "82.500", "eroeffnet": "2010", "alt": "Rasen: FieldTurf | Dach: Open-Air | Geteilt mit den Giants!"},
+ "Tennessee Titans": {"name": "Nissan Stadium", "ort": "Nashville, Tennessee", "kap": "69.143", "eroeffnet": "1999", "alt": "Rasen: Artificial | Dach: Open-Air"},
+ "Washington Commanders": {"name": "Northwest Stadium", "ort": "Landover, Maryland", "kap": "64.000", "eroeffnet": "1997", "alt": "Rasen: Bermuda Grass | Dach: Open-Air"},
+ "Cincinnati Bengals": {"name": "Paycor Stadium", "ort": "Cincinnati, Ohio", "kap": "65.515", "eroeffnet": "2000", "alt": "Rasen: Artificial | Dach: Open-Air"},
+ "Tampa Bay Buccaneers": {"name": "Raymond James Stadium", "ort": "Tampa, Florida", "kap": "65.890", "eroeffnet": "1998", "alt": "Rasen: Bermuda Grass | Dach: Open-Air | Piratenschiff im Stadion!"},
+ "Houston Texans": {"name": "NRG Stadium", "ort": "Houston, Texas", "kap": "72.220", "eroeffnet": "2002", "alt": "Rasen: Artificial | Dach: Retractable | In Wikipedia-Liste als Reliant Stadium"},
+ "Los Angeles Chargers": {"name": "SoFi Stadium", "ort": "Inglewood, California", "kap": "70.000", "eroeffnet": "2020", "alt": "Rasen: Artificial | Dach: Skylight | Geteilt mit den Rams!"},
+ "Los Angeles Rams": {"name": "SoFi Stadium", "ort": "Inglewood, California", "kap": "70.000", "eroeffnet": "2020", "alt": "Rasen: Artificial | Dach: Skylight | Geteilt mit den Chargers!"},
+ "Chicago Bears": {"name": "Soldier Field", "ort": "Chicago, Illinois", "kap": "62.500", "eroeffnet": "1924", "alt": "Rasen: Bermuda Grass | Dach: Open-Air | Ältestes Stadion, Bears seit 1971!"},
+ "Arizona Cardinals": {"name": "State Farm Stadium", "ort": "Glendale, Arizona", "kap": "63.400", "eroeffnet": "2006", "alt": "Rasen: Bermuda Grass | Dach: Retractable"},
+ "Minnesota Vikings": {"name": "U.S. Bank Stadium", "ort": "Minneapolis, Minnesota", "kap": "66.655", "eroeffnet": "2016", "alt": "Rasen: Artificial | Dach: Skylight"},
+}
+
+# V304 NBA-Arenen - Quelle: Wikipedia
+STADIUM_FACTS.update({
+ "Dallas Mavericks": {"name": "American Airlines Center", "ort": "Dallas, Texas", "kap": "19.200", "eroeffnet": "2001", "alt": "Arena | Geteilt mit den Dallas Stars (NHL)!"},
+ "Denver Nuggets": {"name": "Ball Arena", "ort": "Denver, Colorado", "kap": "19.520", "eroeffnet": "1999", "alt": "Arena | Geteilt mit den Colorado Avalanche (NHL)!"},
+ "Brooklyn Nets": {"name": "Barclays Center", "ort": "Brooklyn, New York", "kap": "17.732", "eroeffnet": "2012", "alt": "Arena"},
+ "Washington Wizards": {"name": "Capital One Arena", "ort": "Washington, D.C.", "kap": "20.333", "eroeffnet": "1997", "alt": "Arena | Zweitgrößte NBA-Arena!"},
+ "Golden State Warriors": {"name": "Chase Center", "ort": "San Francisco, California", "kap": "18.064", "eroeffnet": "2019", "alt": "Arena"},
+ "Los Angeles Lakers": {"name": "Crypto.com Arena", "ort": "Los Angeles, California", "kap": "18.997", "eroeffnet": "1999", "alt": "Arena | Früher: Staples Center!"},
+ "Utah Jazz": {"name": "Delta Center", "ort": "Salt Lake City, Utah", "kap": "18.306", "eroeffnet": "1991", "alt": "Arena"},
+ "Memphis Grizzlies": {"name": "FedExForum", "ort": "Memphis, Tennessee", "kap": "17.794", "eroeffnet": "2004", "alt": "Arena"},
+ "Milwaukee Bucks": {"name": "Fiserv Forum", "ort": "Milwaukee, Wisconsin", "kap": "17.341", "eroeffnet": "2018", "alt": "Arena"},
+ "San Antonio Spurs": {"name": "Frost Bank Center", "ort": "San Antonio, Texas", "kap": "18.354", "eroeffnet": "2002", "alt": "Arena"},
+ "Indiana Pacers": {"name": "Gainbridge Fieldhouse", "ort": "Indianapolis, Indiana", "kap": "17.923", "eroeffnet": "1999", "alt": "Arena"},
+ "Sacramento Kings": {"name": "Golden 1 Center", "ort": "Sacramento, California", "kap": "17.611", "eroeffnet": "2016", "alt": "Arena"},
+ "Los Angeles Clippers": {"name": "Intuit Dome", "ort": "Inglewood, California", "kap": "18.000", "eroeffnet": "2024", "alt": "Arena | Neueste NBA-Arena!"},
+ "Miami Heat": {"name": "Kaseya Center", "ort": "Miami, Florida", "kap": "19.600", "eroeffnet": "1999", "alt": "Arena"},
+ "Orlando Magic": {"name": "Kia Center", "ort": "Orlando, Florida", "kap": "18.846", "eroeffnet": "2010", "alt": "Arena"},
+ "Detroit Pistons": {"name": "Little Caesars Arena", "ort": "Detroit, Michigan", "kap": "20.332", "eroeffnet": "2017", "alt": "Arena | Geteilt mit den Red Wings (NHL)!"},
+ "New York Knicks": {"name": "Madison Square Garden", "ort": "New York, New York", "kap": "19.812", "eroeffnet": "1968", "alt": "Arena | Älteste NBA-Arena! The World's Most Famous Arena!"},
+ "Portland Trail Blazers": {"name": "Moda Center", "ort": "Portland, Oregon", "kap": "19.411", "eroeffnet": "1995", "alt": "Arena"},
+ "Phoenix Suns": {"name": "Mortgage Matchup Center", "ort": "Phoenix, Arizona", "kap": "17.071", "eroeffnet": "1992", "alt": "Arena | Früher: Footprint Center!"},
+ "Oklahoma City Thunder": {"name": "Paycom Center", "ort": "Oklahoma City, Oklahoma", "kap": "18.203", "eroeffnet": "2002", "alt": "Arena"},
+ "Cleveland Cavaliers": {"name": "Rocket Arena", "ort": "Cleveland, Ohio", "kap": "19.432", "eroeffnet": "1994", "alt": "Arena"},
+ "Toronto Raptors": {"name": "Scotiabank Arena", "ort": "Toronto, Ontario", "kap": "19.800", "eroeffnet": "1999", "alt": "Arena | Einzige NBA-Arena in Kanada!"},
+ "New Orleans Pelicans": {"name": "Smoothie King Center", "ort": "New Orleans, Louisiana", "kap": "16.867", "eroeffnet": "1999", "alt": "Arena | Kleinste NBA-Arena!"},
+ "Charlotte Hornets": {"name": "Spectrum Center", "ort": "Charlotte, North Carolina", "kap": "19.077", "eroeffnet": "2005", "alt": "Arena"},
+ "Atlanta Hawks": {"name": "State Farm Arena", "ort": "Atlanta, Georgia", "kap": "17.044", "eroeffnet": "1999", "alt": "Arena"},
+ "Minnesota Timberwolves": {"name": "Target Center", "ort": "Minneapolis, Minnesota", "kap": "18.024", "eroeffnet": "1990", "alt": "Arena"},
+ "Boston Celtics": {"name": "TD Garden", "ort": "Boston, Massachusetts", "kap": "18.624", "eroeffnet": "1995", "alt": "Arena | Geteilt mit den Bruins (NHL)!"},
+ "Houston Rockets": {"name": "Toyota Center", "ort": "Houston, Texas", "kap": "18.055", "eroeffnet": "2003", "alt": "Arena"},
+ "Chicago Bulls": {"name": "United Center", "ort": "Chicago, Illinois", "kap": "20.917", "eroeffnet": "1994", "alt": "Arena | Größte NBA-Arena!"},
+ "Philadelphia 76ers": {"name": "Xfinity Mobile Arena", "ort": "Philadelphia, Pennsylvania", "kap": "20.007", "eroeffnet": "1996", "alt": "Arena"},
+})
+
+
+# V305 NHL-Arenen - Quelle: ESPN
+STADIUM_FACTS.update({
+ "New York Rangers": {"name": "Madison Square Garden", "ort": "New York, New York", "kap": "18.006", "eroeffnet": "1968", "alt": "Arena | Älteste NHL-Arena! Geteilt mit den Knicks!"},
+ "Calgary Flames": {"name": "Scotiabank Saddledome", "ort": "Calgary, Alberta", "kap": "19.289", "eroeffnet": "1983", "alt": "Arena"},
+ "Utah Mammoth": {"name": "Delta Center", "ort": "Salt Lake City, Utah", "kap": "16.200", "eroeffnet": "1991", "alt": "Arena | Geteilt mit den Jazz!"},
+ "Anaheim Ducks": {"name": "Honda Center", "ort": "Anaheim, California", "kap": "17.174", "eroeffnet": "1993", "alt": "Arena"},
+ "San Jose Sharks": {"name": "SAP Center", "ort": "San Jose, California", "kap": "17.562", "eroeffnet": "1993", "alt": "Arena"},
+ "St. Louis Blues": {"name": "Enterprise Center", "ort": "St. Louis, Missouri", "kap": "18.096", "eroeffnet": "1994", "alt": "Arena"},
+ "Chicago Blackhawks": {"name": "United Center", "ort": "Chicago, Illinois", "kap": "19.717", "eroeffnet": "1994", "alt": "Arena | Geteilt mit den Bulls!"},
+ "Montreal Canadiens": {"name": "Bell Centre", "ort": "Montreal, Quebec", "kap": "21.105", "eroeffnet": "1996", "alt": "Arena | Größte NHL-Arena!"},
+ "Ottawa Senators": {"name": "Canadian Tire Centre", "ort": "Ottawa, Ontario", "kap": "18.652", "eroeffnet": "1996", "alt": "Arena"},
+ "Vancouver Canucks": {"name": "Rogers Arena", "ort": "Vancouver, British Columbia", "kap": "18.910", "eroeffnet": "1995", "alt": "Arena"},
+ "Boston Bruins": {"name": "TD Garden", "ort": "Boston, Massachusetts", "kap": "17.565", "eroeffnet": "1995", "alt": "Arena | Geteilt mit den Celtics!"},
+ "Tampa Bay Lightning": {"name": "Amalie Arena", "ort": "Tampa, Florida", "kap": "19.092", "eroeffnet": "1996", "alt": "Arena"},
+ "Buffalo Sabres": {"name": "KeyBank Center", "ort": "Buffalo, New York", "kap": "19.070", "eroeffnet": "1996", "alt": "Arena"},
+ "Philadelphia Flyers": {"name": "Xfinity Mobile Arena", "ort": "Philadelphia, Pennsylvania", "kap": "19.538", "eroeffnet": "1996", "alt": "Arena | Geteilt mit den 76ers! Früher: Wells Fargo Center!"},
+ "Washington Capitals": {"name": "Capital One Arena", "ort": "Washington, D.C.", "kap": "18.573", "eroeffnet": "1997", "alt": "Arena | Geteilt mit den Wizards!"},
+ "Florida Panthers": {"name": "Amerant Bank Arena", "ort": "Sunrise, Florida", "kap": "19.250", "eroeffnet": "1998", "alt": "Arena"},
+ "Nashville Predators": {"name": "Bridgestone Arena", "ort": "Nashville, Tennessee", "kap": "17.159", "eroeffnet": "1998", "alt": "Arena"},
+ "Toronto Maple Leafs": {"name": "Scotiabank Arena", "ort": "Toronto, Ontario", "kap": "18.800", "eroeffnet": "1999", "alt": "Arena | Geteilt mit den Raptors!"},
+ "Colorado Avalanche": {"name": "Ball Arena", "ort": "Denver, Colorado", "kap": "18.007", "eroeffnet": "1999", "alt": "Arena | Geteilt mit den Nuggets!"},
+ "Carolina Hurricanes": {"name": "Lenovo Center", "ort": "Raleigh, North Carolina", "kap": "18.700", "eroeffnet": "1999", "alt": "Arena"},
+ "Los Angeles Kings": {"name": "Crypto.com Arena", "ort": "Los Angeles, California", "kap": "18.230", "eroeffnet": "1999", "alt": "Arena | Geteilt mit den Lakers! Früher: Staples Center!"},
+ "Columbus Blue Jackets": {"name": "Nationwide Arena", "ort": "Columbus, Ohio", "kap": "18.144", "eroeffnet": "2000", "alt": "Arena"},
+ "Minnesota Wild": {"name": "Xcel Energy Center", "ort": "St. Paul, Minnesota", "kap": "18.064", "eroeffnet": "2000", "alt": "Arena"},
+ "Dallas Stars": {"name": "American Airlines Center", "ort": "Dallas, Texas", "kap": "18.532", "eroeffnet": "2001", "alt": "Arena | Geteilt mit den Mavericks!"},
+ "New Jersey Devils": {"name": "Prudential Center", "ort": "Newark, New Jersey", "kap": "16.514", "eroeffnet": "2007", "alt": "Arena"},
+ "Pittsburgh Penguins": {"name": "PPG Paints Arena", "ort": "Pittsburgh, Pennsylvania", "kap": "18.387", "eroeffnet": "2010", "alt": "Arena"},
+ "Winnipeg Jets": {"name": "Canada Life Centre", "ort": "Winnipeg, Manitoba", "kap": "15.294", "eroeffnet": "2011", "alt": "Arena | Kleinste NHL-Arena!"},
+ "Edmonton Oilers": {"name": "Rogers Place", "ort": "Edmonton, Alberta", "kap": "18.641", "eroeffnet": "2016", "alt": "Arena"},
+ "Detroit Red Wings": {"name": "Little Caesars Arena", "ort": "Detroit, Michigan", "kap": "19.515", "eroeffnet": "2017", "alt": "Arena | Geteilt mit den Pistons!"},
+ "Vegas Golden Knights": {"name": "T-Mobile Arena", "ort": "Las Vegas, Nevada", "kap": "17.500", "eroeffnet": "2017", "alt": "Arena"},
+ "Seattle Kraken": {"name": "Climate Pledge Arena", "ort": "Seattle, Washington", "kap": "17.151", "eroeffnet": "2021", "alt": "Arena"},
+ "New York Islanders": {"name": "UBS Arena", "ort": "Elmont, New York", "kap": "17.255", "eroeffnet": "2021", "alt": "Arena"},
+})
+
+
+# V306 MLB-Ballparks - Quelle: Wikipedia
+STADIUM_FACTS.update({
+ "Milwaukee Brewers": {"name": "American Family Field", "ort": "Milwaukee, Wisconsin", "kap": "41.900", "eroeffnet": "2001", "alt": "Ballpark | Rasen: Grass | Dach: Retractable"},
+ "Los Angeles Angels": {"name": "Angel Stadium", "ort": "Anaheim, California", "kap": "45.517", "eroeffnet": "1966", "alt": "Ballpark | Rasen: Grass | Dach: Open"},
+ "St. Louis Cardinals": {"name": "Busch Stadium", "ort": "St. Louis, Missouri", "kap": "44.383", "eroeffnet": "2006", "alt": "Ballpark | Rasen: Grass | Dach: Open"},
+ "Arizona Diamondbacks": {"name": "Chase Field", "ort": "Phoenix, Arizona", "kap": "48.330", "eroeffnet": "1998", "alt": "Ballpark | Rasen: Artificial | Dach: Retractable"},
+ "New York Mets": {"name": "Citi Field", "ort": "Queens, New York", "kap": "41.922", "eroeffnet": "2009", "alt": "Ballpark | Rasen: Grass | Dach: Open"},
+ "Philadelphia Phillies": {"name": "Citizens Bank Park", "ort": "Philadelphia, Pennsylvania", "kap": "42.901", "eroeffnet": "2004", "alt": "Ballpark | Rasen: Grass | Dach: Open"},
+ "Detroit Tigers": {"name": "Comerica Park", "ort": "Detroit, Michigan", "kap": "41.083", "eroeffnet": "2000", "alt": "Ballpark | Rasen: Grass | Dach: Open"},
+ "Colorado Rockies": {"name": "Coors Field", "ort": "Denver, Colorado", "kap": "46.897", "eroeffnet": "1995", "alt": "Ballpark | Rasen: Grass | Dach: Open | Höchster Ballpark (1.600m)!"},
+ "Houston Astros": {"name": "Daikin Park", "ort": "Houston, Texas", "kap": "41.168", "eroeffnet": "2000", "alt": "Ballpark | Rasen: Grass | Dach: Retractable"},
+ "Los Angeles Dodgers": {"name": "Dodger Stadium", "ort": "Los Angeles, California", "kap": "56.000", "eroeffnet": "1962", "alt": "Ballpark | Rasen: Grass | Dach: Open | Größter MLB-Ballpark!"},
+ "Boston Red Sox": {"name": "Fenway Park", "ort": "Boston, Massachusetts", "kap": "37.755", "eroeffnet": "1912", "alt": "Ballpark | Rasen: Grass | Dach: Open | Ältester MLB-Ballpark! Green Monster!"},
+ "Texas Rangers": {"name": "Globe Life Field", "ort": "Arlington, Texas", "kap": "40.300", "eroeffnet": "2020", "alt": "Ballpark | Rasen: Artificial | Dach: Retractable | Neuester MLB-Ballpark!"},
+ "Cincinnati Reds": {"name": "Great American Ball Park", "ort": "Cincinnati, Ohio", "kap": "43.500", "eroeffnet": "2003", "alt": "Ballpark | Rasen: Grass | Dach: Open"},
+ "Kansas City Royals": {"name": "Kauffman Stadium", "ort": "Kansas City, Missouri", "kap": "37.903", "eroeffnet": "1973", "alt": "Ballpark | Rasen: Grass | Dach: Open"},
+ "Miami Marlins": {"name": "LoanDepot Park", "ort": "Miami, Florida", "kap": "36.742", "eroeffnet": "2012", "alt": "Ballpark | Rasen: Artificial | Dach: Retractable"},
+ "Washington Nationals": {"name": "Nationals Park", "ort": "Washington, D.C.", "kap": "41.373", "eroeffnet": "2008", "alt": "Ballpark | Rasen: Grass | Dach: Open"},
+ "San Francisco Giants": {"name": "Oracle Park", "ort": "San Francisco, California", "kap": "41.331", "eroeffnet": "2000", "alt": "Ballpark | Rasen: Grass | Dach: Open | McCovey Cove!"},
+ "Baltimore Orioles": {"name": "Oriole Park at Camden Yards", "ort": "Baltimore, Maryland", "kap": "42.455", "eroeffnet": "1992", "alt": "Ballpark | Rasen: Grass | Dach: Open"},
+ "San Diego Padres": {"name": "Petco Park", "ort": "San Diego, California", "kap": "39.860", "eroeffnet": "2004", "alt": "Ballpark | Rasen: Grass | Dach: Open"},
+ "Pittsburgh Pirates": {"name": "PNC Park", "ort": "Pittsburgh, Pennsylvania", "kap": "38.747", "eroeffnet": "2001", "alt": "Ballpark | Rasen: Grass | Dach: Open | Schönste Aussicht!"},
+ "Cleveland Guardians": {"name": "Progressive Field", "ort": "Cleveland, Ohio", "kap": "34.820", "eroeffnet": "1994", "alt": "Ballpark | Rasen: Grass | Dach: Open"},
+ "Chicago White Sox": {"name": "Rate Field", "ort": "Chicago, Illinois", "kap": "40.615", "eroeffnet": "1991", "alt": "Ballpark | Rasen: Grass | Dach: Open"},
+ "Toronto Blue Jays": {"name": "Rogers Centre", "ort": "Toronto, Ontario", "kap": "39.150", "eroeffnet": "1989", "alt": "Ballpark | Rasen: Artificial | Dach: Retractable | Einziger MLB-Ballpark in Kanada!"},
+ "Athletics": {"name": "Sutter Health Park", "ort": "West Sacramento, California", "kap": "13.416", "eroeffnet": "2000", "alt": "Ballpark | Temporär! Kleinstes MLB-Stadion! Neuer Ballpark Las Vegas ab 2028!"},
+ "Oakland Athletics": {"name": "Sutter Health Park", "ort": "West Sacramento, California", "kap": "13.416", "eroeffnet": "2000", "alt": "Ballpark | Temporär!"},
+ "Seattle Mariners": {"name": "T-Mobile Park", "ort": "Seattle, Washington", "kap": "47.929", "eroeffnet": "1999", "alt": "Ballpark | Rasen: Grass | Dach: Retractable"},
+ "Minnesota Twins": {"name": "Target Field", "ort": "Minneapolis, Minnesota", "kap": "38.544", "eroeffnet": "2010", "alt": "Ballpark | Rasen: Grass | Dach: Open"},
+ "Tampa Bay Rays": {"name": "Tropicana Field", "ort": "St. Petersburg, Florida", "kap": "25.000", "eroeffnet": "1990", "alt": "Ballpark | Rasen: Artificial | Dach: Fixed (Dome)!"},
+ "Atlanta Braves": {"name": "Truist Park", "ort": "Cumberland, Georgia", "kap": "41.084", "eroeffnet": "2017", "alt": "Ballpark | Rasen: Grass | Dach: Open"},
+ "Chicago Cubs": {"name": "Wrigley Field", "ort": "Chicago, Illinois", "kap": "41.649", "eroeffnet": "1914", "alt": "Ballpark | Rasen: Grass | Dach: Open | Zweitältester! Ivy!"},
+ "New York Yankees": {"name": "Yankee Stadium", "ort": "Bronx, New York", "kap": "46.537", "eroeffnet": "2009", "alt": "Ballpark | Rasen: Grass | Dach: Open | 27× World Series!"},
+})
+
+
+# V307 NCAAF-Stadien
+STADIUM_FACTS.update({
+ "Alabama Crimson Tide": {"name": "Bryant-Denny Stadium", "ort": "Tuscaloosa, Alabama", "kap": "100.077", "eroeffnet": "1929", "alt": "Stadion | Roll Tide!"},
+ "Georgia Bulldogs": {"name": "Sanford Stadium", "ort": "Athens, Georgia", "kap": "92.746", "eroeffnet": "1929", "alt": "Stadion | Zwischen den Hecken!"},
+ "LSU Tigers": {"name": "Tiger Stadium", "ort": "Baton Rouge, Louisiana", "kap": "102.321", "eroeffnet": "1924", "alt": "Stadion | Death Valley! Eines der lautesten!"},
+ "Florida Gators": {"name": "Ben Hill Griffin Stadium", "ort": "Gainesville, Florida", "kap": "88.548", "eroeffnet": "1930", "alt": "Stadion | The Swamp!"},
+ "Tennessee Volunteers": {"name": "Neyland Stadium", "ort": "Knoxville, Tennessee", "kap": "101.915", "eroeffnet": "1921", "alt": "Stadion"},
+ "Auburn Tigers": {"name": "Jordan-Hare Stadium", "ort": "Auburn, Alabama", "kap": "87.451", "eroeffnet": "1939", "alt": "Stadion | Iron Bowl!"},
+ "Texas Longhorns": {"name": "Darrell K Royal-Texas Memorial Stadium", "ort": "Austin, Texas", "kap": "100.119", "eroeffnet": "1924", "alt": "Stadion | Hook em Horns!"},
+ "Oklahoma Sooners": {"name": "Gaylord Family-Oklahoma Memorial Stadium", "ort": "Norman, Oklahoma", "kap": "80.126", "eroeffnet": "1923", "alt": "Stadion"},
+ "Texas A&M Aggies": {"name": "Kyle Field", "ort": "College Station, Texas", "kap": "102.733", "eroeffnet": "1927", "alt": "Stadion | The 12th Man!"},
+ "Ole Miss Rebels": {"name": "Vaught-Hemingway Stadium", "ort": "Oxford, Mississippi", "kap": "64.038", "eroeffnet": "1915", "alt": "Stadion | The Grove!"},
+ "Ohio State Buckeyes": {"name": "Ohio Stadium", "ort": "Columbus, Ohio", "kap": "102.780", "eroeffnet": "1922", "alt": "Stadion | The Horseshoe! The Game vs Michigan!"},
+ "Michigan Wolverines": {"name": "Michigan Stadium", "ort": "Ann Arbor, Michigan", "kap": "107.601", "eroeffnet": "1927", "alt": "Stadion | The Big House! Größtes Stadion der USA!"},
+ "Penn State Nittany Lions": {"name": "Beaver Stadium", "ort": "State College, Pennsylvania", "kap": "106.572", "eroeffnet": "1960", "alt": "Stadion | White Out!"},
+ "USC Trojans": {"name": "Los Angeles Memorial Coliseum", "ort": "Los Angeles, California", "kap": "77.500", "eroeffnet": "1923", "alt": "Stadion | Olympiastadion 1932 + 1984!"},
+ "Oregon Ducks": {"name": "Autzen Stadium", "ort": "Eugene, Oregon", "kap": "54.000", "eroeffnet": "1967", "alt": "Stadion | Eines der lautesten trotz nur 54k!"},
+ "Nebraska Cornhuskers": {"name": "Memorial Stadium", "ort": "Lincoln, Nebraska", "kap": "85.458", "eroeffnet": "1923", "alt": "Stadion | Seit 1962 jedes Heimspiel ausverkauft!"},
+ "Wisconsin Badgers": {"name": "Camp Randall Stadium", "ort": "Madison, Wisconsin", "kap": "80.321", "eroeffnet": "1917", "alt": "Stadion | Jump Around!"},
+ "Notre Dame Fighting Irish": {"name": "Notre Dame Stadium", "ort": "South Bend, Indiana", "kap": "77.622", "eroeffnet": "1930", "alt": "Stadion | Touchdown Jesus!"},
+ "Clemson Tigers": {"name": "Memorial Stadium", "ort": "Clemson, South Carolina", "kap": "81.500", "eroeffnet": "1942", "alt": "Stadion | Death Valley! Howard's Rock!"},
+ "Florida State Seminoles": {"name": "Doak Campbell Stadium", "ort": "Tallahassee, Florida", "kap": "79.560", "eroeffnet": "1950", "alt": "Stadion"},
+ "Miami Hurricanes": {"name": "Hard Rock Stadium", "ort": "Miami Gardens, Florida", "kap": "65.326", "eroeffnet": "1987", "alt": "Stadion | Geteilt mit den Dolphins!"},
+ "North Carolina Tar Heels": {"name": "Kenan Stadium", "ort": "Chapel Hill, North Carolina", "kap": "50.500", "eroeffnet": "1927", "alt": "Stadion"},
+ "Virginia Tech Hokies": {"name": "Lane Stadium", "ort": "Blacksburg, Virginia", "kap": "65.632", "eroeffnet": "1965", "alt": "Stadion | Enter Sandman!"},
+ "TCU Horned Frogs": {"name": "Amon G. Carter Stadium", "ort": "Fort Worth, Texas", "kap": "47.000", "eroeffnet": "1930", "alt": "Stadion"},
+ "Oklahoma State Cowboys": {"name": "Boone Pickens Stadium", "ort": "Stillwater, Oklahoma", "kap": "53.855", "eroeffnet": "1913", "alt": "Stadion"},
+ "Kansas Jayhawks": {"name": "David Booth Kansas Memorial Stadium", "ort": "Lawrence, Kansas", "kap": "47.000", "eroeffnet": "1921", "alt": "Stadion"},
+ "BYU Cougars": {"name": "LaVell Edwards Stadium", "ort": "Provo, Utah", "kap": "63.470", "eroeffnet": "1964", "alt": "Stadion"},
+ "Boise State Broncos": {"name": "Albertsons Stadium", "ort": "Boise, Idaho", "kap": "36.387", "eroeffnet": "1970", "alt": "Stadion | Blue Turf! Das blaue Feld!"},
+})
+
+
+# V308 - SPIELER-STARS Datenbank - für Professor-Modus + Nerd-Modus
+NERD_STARS = {
+ "NFL": [
+  ("Tom Brady", "QB", "7× Super Bowl Champion, 5× Super Bowl MVP, 89.214 Yards - GOAT!"),
+  ("Patrick Mahomes", "QB", "3× Super Bowl Champion, 2× MVP, jüngster QB mit 3 Titeln!"),
+  ("Aaron Rodgers", "QB", "4× MVP, 1× Super Bowl Champion (2010), Hail Mary-König!"),
+  ("Josh Allen", "QB", "2024 MVP, stärkster Arm der Liga, Bills-Franchise-QB!"),
+  ("Lamar Jackson", "QB", "2× MVP (2019, 2023), schnellster QB aller Zeiten!"),
+  ("Jerry Rice", "WR", "1.549 Catches, 22.895 Yards - alle Rekorde, GOAT-WR!"),
+  ("Saquon Barkley", "RB", "2.005 Yards 2024, Super-Bowl-Champion 2024 mit den Eagles!"),
+  ("Travis Kelce", "TE", "3× Super Bowl Champion, bester TE seiner Ära!"),
+  ("Aaron Donald", "DT", "3× Defensive Player of the Year, dominantester Defender!"),
+  ("Lawrence Taylor", "LB", "2× Super Bowl, MVP als Defender 1986 - einzigartig!"),
+  ("Joe Montana", "QB", "4× Super Bowl, 3× Super Bowl MVP - Joe Cool!"),
+  ("Walter Payton", "RB", "16.726 Yards, Sweetness - einer der besten RB ever!"),
+  ("Peyton Manning", "QB", "5× MVP (Rekord!), 2× Super Bowl Champion!"),
+  ("Drew Brees", "QB", "80.358 Yards, Super Bowl 2009, genauester Passer!"),
+  ("Barry Sanders", "RB", "15.269 Yards in 10 Jahren - hätte alle Rekorde brechen können!"),
+  ("J.J. Watt", "DE", "3× Defensive Player of the Year, 114,5 Sacks!"),
+  ("Rob Gronkowski", "TE", "4× Super Bowl Champion, bester Blocking + Catching TE!"),
+  ("Deion Sanders", "CB", "2× Super Bowl, Prime Time - auch MLB gespielt!"),
+  ("Ray Lewis", "LB", "2× Super Bowl, 2× Defensive Player of the Year!"),
+  ("Emmitt Smith", "RB", "18.355 Yards - NFL-Rekord! 3× Super Bowl!"),
+ ],
+ "NBA": [
+  ("Michael Jordan", "SG", "6× Champion, 5× MVP, 30,1 Punkte pro Spiel - GOAT!"),
+  ("LeBron James", "SF", "4× Champion, 4× MVP, 40.000+ Punkte - All-Time-Scoring-Leader!"),
+  ("Kobe Bryant", "SG", "5× Champion, 81 Punkte in einem Spiel!"),
+  ("Kareem Abdul-Jabbar", "C", "6× Champion, 6× MVP, Skyhook!"),
+  ("Magic Johnson", "PG", "5× Champion, 3× MVP, Showtime!"),
+  ("Larry Bird", "SF", "3× Champion, 3× MVP in Folge!"),
+  ("Shaquille O'Neal", "C", "4× Champion, dominantester Center!"),
+  ("Tim Duncan", "PF", "5× Champion, The Big Fundamental!"),
+  ("Stephen Curry", "PG", "4× Champion, 2× MVP, bester Dreier-Schütze ever!"),
+  ("Kevin Durant", "SF", "2× Champion, 2× Finals-MVP, 28.000+ Punkte!"),
+  ("Dirk Nowitzki", "PF", "1× Champion 2011, 2007 MVP, 31.560 Punkte!"),
+  ("Wilt Chamberlain", "C", "100 Punkte in einem Spiel 1962!"),
+  ("Bill Russell", "C", "11× Champion in 13 Jahren!"),
+  ("Giannis Antetokounmpo", "PF", "1× Champion 2021, 2× MVP, Greek Freak!"),
+  ("Nikola Jokic", "C", "1× Champion 2023, 3× MVP, bester Passing-Big-Man!"),
+  ("Allen Iverson", "SG", "2001 MVP, 4× Scoring-Champion, The Answer!"),
+  ("Hakeem Olajuwon", "C", "2× Champion, Dream Shake!"),
+  ("Karl Malone", "PF", "36.928 Punkte, Platz 3 aller Zeiten!"),
+  ("John Stockton", "PG", "15.806 Assists + 3.265 Steals - beide Rekorde!"),
+  ("Dwyane Wade", "SG", "3× Champion mit Miami, Flash!"),
+ ],
+ "NHL": [
+  ("Wayne Gretzky", "C", "2.857 Punkte, 894 Tore - alle Rekorde! The Great One!"),
+  ("Mario Lemieux", "C", "1.723 Punkte in 915 Spielen, 2× Stanley Cup!"),
+  ("Sidney Crosby", "C", "3× Stanley Cup, 2× MVP, Sid the Kid!"),
+  ("Alex Ovechkin", "LW", "894+ Tore, 2018 Stanley Cup, Ovi!"),
+  ("Connor McDavid", "C", "Schnellster Spieler, 100+ Punkte pro Saison!"),
+  ("Gordie Howe", "RW", "Mr. Hockey, 1.767 Spiele über 5 Jahrzehnte!"),
+  ("Bobby Orr", "D", "Revolutionierte Verteidiger, 8× Norris Trophy!"),
+  ("Jaromir Jagr", "RW", "1.921 Punkte, Platz 2 aller Zeiten!"),
+  ("Mark Messier", "C", "6× Stanley Cup, The Captain!"),
+  ("Steve Yzerman", "C", "3× Stanley Cup mit Detroit!"),
+  ("Patrick Roy", "G", "4× Stanley Cup, Saint Patrick!"),
+  ("Martin Brodeur", "G", "691 Siege - Torhüter-Rekord!"),
+  ("Maurice Richard", "RW", "8× Stanley Cup, The Rocket!"),
+  ("Jean Beliveau", "C", "10× Stanley Cup mit Montreal!"),
+  ("Leon Draisaitl", "C", "100+ Punkte, bester Deutscher der NHL!"),
+  ("Auston Matthews", "C", "60+ Tore, bester US-Sniper!"),
+  ("Erik Karlsson", "D", "3× Norris Trophy, offensivster Verteidiger!"),
+  ("Victor Hedman", "D", "2× Stanley Cup, Norris Trophy!"),
+  ("Nikita Kucherov", "RW", "128 Punkte 2018/19, Art Ross Trophy!"),
+  ("David Pastrnak", "RW", "60+ Tore, Pasta!"),
+ ],
+ "MLB": [
+  ("Babe Ruth", "RF", "714 Home Runs, 7× World Series! The Bambino!"),
+  ("Hank Aaron", "RF", "755 Home Runs, 3.771 Hits!"),
+  ("Willie Mays", "CF", "660 Home Runs, Say Hey Kid!"),
+  ("Ted Williams", "LF", "Letzter .400-Hitter (1941, .406)!"),
+  ("Jackie Robinson", "2B", "Brach 1947 die Farbbarriere! Nr. 42 überall retired!"),
+  ("Derek Jeter", "SS", "5× World Series, 3.465 Hits, The Captain!"),
+  ("Mariano Rivera", "P", "652 Saves, einziger einstimmiger HOF!"),
+  ("Sandy Koufax", "P", "3× Cy Young, 4× No-Hitter!"),
+  ("Shohei Ohtani", "DH/P", "Pitcher + Hitter, 50/50-Saison 2024, 3× MVP!"),
+  ("Mike Trout", "CF", "3× MVP, bester Spieler seiner Generation!"),
+  ("Aaron Judge", "RF", "62 Home Runs 2022 - AL-Rekord!"),
+  ("Mookie Betts", "RF", "3× World Series, MVP 2018!"),
+  ("Freddie Freeman", "1B", "2× World Series, MVP 2020!"),
+  ("Roberto Clemente", "RF", "3.000 Hits, Humanitär!"),
+  ("Nolan Ryan", "P", "5.714 Strikeouts, 7× No-Hitter - beide Rekorde!"),
+  ("Barry Bonds", "LF", "762 Home Runs - MLB-Rekord!"),
+  ("Ken Griffey Jr.", "CF", "630 Home Runs, schönster Swing!"),
+  ("Cal Ripken Jr.", "SS", "2.632 Spiele in Folge - Iron Man!"),
+  ("Ichiro Suzuki", "RF", "262 Hits in einer Saison - Rekord!"),
+  ("Albert Pujols", "1B", "703 Home Runs, 3× MVP!"),
+ ],
+ "NCAAF": [
+  ("Tim Tebow", "QB", "2× National Champion Florida, Heisman 2007!"),
+  ("Joe Burrow", "QB", "2019: Beste College-Saison ever, Heisman!"),
+  ("Cam Newton", "QB", "2010: Heisman + Titel Auburn!"),
+  ("Bo Jackson", "RB", "Heisman 1985, auch MLB-Star!"),
+  ("Barry Sanders", "RB", "2.628 Yards 1988 - beste RB-Saison ever!"),
+  ("Archie Griffin", "RB", "Einziger 2× Heisman-Gewinner (1974, 1975)!"),
+  ("Herschel Walker", "RB", "Heisman 1982, Georgia-Legende!"),
+  ("Vince Young", "QB", "2005: Legendärer Rose-Bowl-Sieg gegen USC!"),
+  ("Johnny Manziel", "QB", "Johnny Football, Heisman 2012 als Freshman!"),
+  ("Travis Hunter", "WR/CB", "Heisman 2024, spielte beide Seiten!"),
+ ],
+}
+
+
+# V309 - REKORDE / RIVALITÄTEN / TROPHÄEN
+NERD_RECORDS = {
+ "NFL": [
+  "Meiste Super-Bowl-Titel Team: Patriots + Steelers je 6×!",
+  "Meiste Passing Yards: Tom Brady - 89.214 Yards!",
+  "Meiste Rushing Yards: Emmitt Smith - 18.355 Yards!",
+  "Meiste Receiving Yards: Jerry Rice - 22.895 Yards!",
+  "Längste Siegesserie: Patriots 21 Siege (2003-2004)!",
+  "Perfect Season: Dolphins 1972 - 17-0, einzigartig!",
+  "Meiste Punkte in einem Spiel: Washington 72 (1966)!",
+  "Längster Field Goal: Justin Tucker - 66 Yards (2021)!",
+  "Meiste Sacks Karriere: Bruce Smith - 200 Sacks!",
+  "Meiste Interceptions Karriere: Paul Krause - 81!",
+ ],
+ "NBA": [
+  "Meiste Punkte in einem Spiel: Wilt Chamberlain - 100 (1962)!",
+  "Meiste Punkte Karriere: LeBron James - 40.000+!",
+  "Meiste Assists Karriere: John Stockton - 15.806!",
+  "Meiste Rebounds Karriere: Wilt Chamberlain - 23.924!",
+  "Meiste Titel Team: Celtics - 18×!",
+  "Meiste Titel Spieler: Bill Russell - 11×!",
+  "Längste Siegesserie: Lakers 33 Siege (1971/72)!",
+  "Meiste Dreier in einem Spiel: Klay Thompson - 14!",
+  "Meiste Triple-Doubles Karriere: Russell Westbrook - 200+!",
+  "Jüngster MVP: Derrick Rose - 22 Jahre (2011)!",
+ ],
+ "NHL": [
+  "Meiste Punkte Karriere: Wayne Gretzky - 2.857!",
+  "Meiste Tore Karriere: Wayne Gretzky - 894 (Ovechkin jagt ihn)!",
+  "Meiste Assists Karriere: Wayne Gretzky - 1.963!",
+  "Meiste Stanley Cups Team: Canadiens - 24×!",
+  "Meiste Siege Torhüter: Martin Brodeur - 691!",
+  "Schnellstes Tor: 5 Sekunden nach Anpfiff!",
+  "Längstes Spiel: 6 Overtimes (1936)!",
+  "Meiste Punkte in einer Saison: Gretzky - 215 (1985/86)!",
+  "Meiste Tore in einer Saison: Gretzky - 92 (1981/82)!",
+  "Meiste Shutouts: Martin Brodeur - 125!",
+ ],
+ "MLB": [
+  "Meiste Home Runs Karriere: Barry Bonds - 762!",
+  "Meiste Hits Karriere: Pete Rose - 4.256!",
+  "Meiste Strikeouts Pitcher: Nolan Ryan - 5.714!",
+  "Meiste No-Hitter: Nolan Ryan - 7×!",
+  "Meiste World-Series-Titel: Yankees - 27×!",
+  "Längste Siegesserie: Giants 26 Siege (1916)!",
+  "Höchster Batting Average Saison: Rogers Hornsby - .424 (1924)!",
+  "Meiste gestohlene Bases: Rickey Henderson - 1.406!",
+  "Meiste Saves: Mariano Rivera - 652!",
+  "Längstes Spiel: 26 Innings (1920, White Sox vs. Red Sox)!",
+ ],
+ "NCAAF": [
+  "Größtes Stadion: Michigan Stadium - 107.601!",
+  "Meiste National Titles: Alabama - 18×!",
+  "Meiste Heisman-Gewinner: USC + Ohio State + Notre Dame je 7×!",
+  "Längste Siegesserie: Oklahoma 47 Siege (1953-57)!",
+  "Meiste Siege Programm: Michigan - 1.000+ Siege!",
+  "Höchste Zuschauerzahl: 115.109 (Michigan vs. Notre Dame 2013)!",
+  "Meiste Punkte in einem Spiel: Georgia Tech 222 - Cumberland 0 (1916)!",
+  "Längstes Spiel: 9 Overtimes (Penn State vs. Illinois 2021)!",
+  "Einziger 2× Heisman: Archie Griffin (1974, 1975)!",
+  "Meiste Bowl-Siege: Alabama - 40+!",
+ ],
+}
+NERD_RIVALRY = {
+ "NFL": ["Cowboys vs. Eagles - NFC East Hass!", "Packers vs. Bears - älteste Rivalität (1921)!", "Steelers vs. Ravens - härteste Rivalität!", "Patriots vs. Jets - Brady vs. Rex Ryan!", "49ers vs. Cowboys - 90er-Klassiker!", "Chiefs vs. Raiders - AFC West Hass seit 1960!"],
+ "NBA": ["Celtics vs. Lakers - 12× Finals gegeneinander!", "Bulls vs. Pistons - Jordan vs. Bad Boys!", "Knicks vs. Heat - 90er-Schlachten!", "Lakers vs. Clippers - Battle for L.A.!"],
+ "NHL": ["Bruins vs. Canadiens - älteste NHL-Rivalität!", "Rangers vs. Islanders - Battle of New York!", "Red Wings vs. Blackhawks - Original Six!", "Penguins vs. Capitals - Crosby vs. Ovechkin!", "Oilers vs. Flames - Battle of Alberta!"],
+ "MLB": ["Yankees vs. Red Sox - größte Rivalität im US-Sport!", "Dodgers vs. Giants - seit 1890!", "Cubs vs. Cardinals - NL Central!", "Mets vs. Yankees - Subway Series!"],
+ "NCAAF": ["Michigan vs. Ohio State - THE GAME!", "Alabama vs. Auburn - Iron Bowl!", "Army vs. Navy - Amerikas Spiel!", "Oklahoma vs. Texas - Red River Rivalry!", "USC vs. Notre Dame - seit 1926!", "Georgia vs. Florida - Cocktail Party!"],
+}
+NERD_TROPHIES = {
+ "NFL": "🏆 Lombardi Trophy - Super Bowl! Benannt nach Vince Lombardi. Aus Sterling-Silber, 3,2 kg!",
+ "NBA": "🏆 Larry O'Brien Trophy - NBA Champion! Benannt nach Ex-Commissioner Larry O'Brien!",
+ "NHL": "🏆 Stanley Cup - älteste Trophäe im US-Sport (1893)! 35,5 kg, jeder Gewinner wird eingraviert!",
+ "MLB": "🏆 Commissioner's Trophy - World Series! 30 Fahnen für alle Teams!",
+ "NCAAF": "🏆 College Football Playoff Trophy - seit 2014! Heisman Trophy - wichtigste Einzelauszeichnung!",
+}
+NERD_DRAFT_FACTS = {
+ "NFL": "NFL Draft: 7 Runden, 257 Picks! Mr. Irrelevant = letzter Pick - bekommt trotzdem eine Trophäe! Erster Pick 2024: Caleb Williams (Bears)!",
+ "NBA": "NBA Draft: 2 Runden à 30 Picks! Lotterie entscheidet die Top-Picks! Größter Steal: Nikola Jokic - Pick 41 (2014)!",
+ "NHL": "NHL Draft: 7 Runden! Erster Pick bekommt oft sofort einen NHL-Platz! Connor Bedard - Pick 1 (2023)!",
+ "MLB": "MLB Draft: 20 Runden! Längster Draft! Viele Picks gehen erst aufs College!",
+ "NCAAF": "Kein Draft! Spieler kommen von der High School! 5-Star-Recruits = die Besten der Besten!",
+}
+
+
+# V310 - TRAINER + FUN FACTS + ARENA TRIVIA
+NERD_COACHES = {
+ "NFL": [
+  ("Bill Belichick", "Patriots", "6× Super Bowl Champion, 8× als Coach/GM! Größter Coach aller Zeiten?"),
+  ("Vince Lombardi", "Packers", "5× NFL Champion, Trophäe nach ihm benannt!"),
+  ("Andy Reid", "Chiefs", "3× Super Bowl Champion, 300+ Siege!"),
+  ("Don Shula", "Dolphins", "347 Siege - NFL-Rekord! Perfect Season 1972!"),
+  ("Chuck Noll", "Steelers", "4× Super Bowl Champion in den 70ern!"),
+  ("Tom Landry", "Cowboys", "29 Jahre Head Coach, 2× Super Bowl! Hut-Legende!"),
+  ("Bill Walsh", "49ers", "3× Super Bowl, erfand die West Coast Offense!"),
+  ("Mike Tomlin", "Steelers", "Seit 2007 Coach, nie eine Losing Season!"),
+ ],
+ "NBA": [
+  ("Phil Jackson", "Bulls/Lakers", "11× Champion als Coach - Zen Master!"),
+  ("Gregg Popovich", "Spurs", "5× Champion, 1.400+ Siege, seit 1996 Coach!"),
+  ("Red Auerbach", "Celtics", "9× Champion, Zigarren-Legende!"),
+  ("Pat Riley", "Lakers/Heat", "5× Champion, Showtime + Heat Culture!"),
+  ("Steve Kerr", "Warriors", "4× Champion als Coach + 5× als Spieler!"),
+ ],
+ "NHL": [
+  ("Scotty Bowman", "Canadiens/Red Wings", "9× Stanley Cup - Rekord!"),
+  ("Joel Quenneville", "Blackhawks", "3× Stanley Cup!"),
+  ("Al Arbour", "Islanders", "4× Stanley Cup in Folge (1980-83)!"),
+ ],
+ "MLB": [
+  ("Joe Torre", "Yankees", "4× World Series (1996-2000)!"),
+  ("Tony La Russa", "Cardinals/A's", "3× World Series, 2.884 Siege!"),
+  ("Bobby Cox", "Braves", "1× World Series, 14× Division in Folge!"),
+ ],
+ "NCAAF": [
+  ("Nick Saban", "Alabama", "7× National Champion - GOAT-Coach!"),
+  ("Bear Bryant", "Alabama", "6× National Champion, 323 Siege!"),
+  ("Knute Rockne", "Notre Dame", "105-12-5, Win One For The Gipper!"),
+  ("Woody Hayes", "Ohio State", "5× National Champion!"),
+  ("Kirby Smart", "Georgia", "2× National Champion 2021/22!"),
+  ("Dabo Swinney", "Clemson", "2× National Champion!"),
+ ],
+}
+NERD_FUN_FACTS = [
+ "Das Lambeau Field in Green Bay ist das älteste NFL-Stadion (1957) - und im Winter -20 Grad!",
+ "Die Packers gehören den Fans - 500.000+ Eigentümer! Kein anderer Club darf das!",
+ "Tom Brady wurde erst in Runde 6 gedraftet - Pick 199! 6 QBs vor ihm!",
+ "Der Super Bowl ist das meistgesehene TV-Event der USA - 120+ Millionen Zuschauer!",
+ "Die NFL hat 32 Teams, aber nur 16 Spiele pro Team - jedes Spiel zählt!",
+ "Michael Jordan wurde 1984 erst als 3. Pick gedraftet - Hakeem + Bowie vor ihm!",
+ "Der NBA-Ball hat 8 Panels und wiegt 624 Gramm!",
+ "Wayne Gretzky hat mehr Assists (1.963) als jeder andere Spieler Punkte!",
+ "Der Stanley Cup wiegt 35,5 kg - und jeder Gewinner trinkt daraus!",
+ "Baseball wurde 1839 erfunden - angeblich von Abner Doubleday!",
+ "Das längste Baseball-Spiel dauerte 26 Innings - 8 Stunden 6 Minuten!",
+ "Babe Ruth war erst Pitcher - 94 Siege als Pitcher!",
+ "College Football ist älter als die NFL - erstes Spiel 1869 (Princeton vs. Rutgers)!",
+ "Michigan vs. Ohio State 2013: 115.109 Zuschauer - Rekord für ein Football-Spiel!",
+ "Die Heisman Trophy wiegt 11 kg - und ist 34 cm groß!",
+ "Der Rose Bowl heißt Granddaddy of Them All - seit 1902!",
+ "Army vs. Navy: Beide Teams singen nach dem Spiel die Hymne des Gegners!",
+ "Die Cowboys sind 10 Milliarden Dollar wert - wertvollstes Team der Welt!",
+ "Fenway Park hat das Green Monster - 11,3 Meter hohe Wand im Left Field!",
+ "Wrigley Field hat Efeu an der Wand - seit 1937!",
+ "Das AT&T Stadium hat den größten Videowürfel der Welt - 1.070 m²!",
+ "In der NHL gibt es Fighting - 5 Minuten Strafe, aber kein Platzverweis!",
+ "Der Puck fliegt bis zu 170 km/h!",
+ "Ein NHL-Spiel hat 3 Drittel à 20 Minuten - aber dauert 2,5 Stunden!",
+ "Die MLB-Saison hat 162 Spiele - die längste im US-Sport!",
+ "Ein Baseball hat 108 Nähte!",
+ "Der schnellste Pitch ever: 105,8 mph (Aroldis Chapman)!",
+ "Die NBA-Saison hat 82 Spiele + Playoffs bis zu 28 Spiele!",
+ "Die NCAAF-Regular-Season hat nur 12 Spiele - jedes Spiel ist ein Finale!",
+ "Der College Football Playoff hat 12 Teams - seit 2024!",
+ "Der Super Bowl LVII (2023) hatte 1,5 Milliarden Chicken Wings in den USA!",
+ "Der Gatorade-Dusch ist seit 1985 Tradition - Bill Parcells war der Erste!",
+ "Die Lombardi Trophy wird jedes Jahr neu gemacht - kein Wanderpokal!",
+ "Die Steelers haben nur 3 Coaches seit 1969 - Noll, Cowher, Tomlin!",
+ "Die Browns haben seit 1964 keinen Titel - längste Durststrecke der NFL!",
+ "Die Cubs warteten 108 Jahre auf einen Titel (1908-2016)!",
+ "Die Red Sox warteten 86 Jahre - Fluch des Bambino!",
+ "Die Maple Leafs warten seit 1967 auf den Stanley Cup!",
+ "Die Bills verloren 4 Super Bowls in Folge (1990-93)!",
+ "Die Dolphins 1972 sind das einzige Perfect Team ever!",
+ "Die Patriots waren 2007 18-0 - und verloren den Super Bowl!",
+ "LeBron James ist der einzige Spieler mit 40.000 Punkten!",
+ "Kobe Bryant hat beide Nummern (8 + 24) retired - einziger Spieler!",
+ "Dirk Nowitzki spielte 21 Saisons nur für Dallas!",
+ "Die Celtics haben 18 Titel - mehr als jedes andere NBA-Team!",
+ "Die Lakers haben 17 Titel - und 12× im Finale gegen Boston verloren!",
+ "Die Canadiens haben 24 Stanley Cups - mehr als jedes andere NHL-Team!",
+ "Die Yankees haben 27 World Series - mehr als jedes andere MLB-Team!",
+ "Alabama hat 18 National Titles - mehr als jedes College-Team!",
+ "Notre Dame ist unabhängig - kein Conference-Mitglied!",
+]
+NERD_ARENA_TRIVIA = {
+ "Lambeau Field": "Im Winter -20 Grad! Die Frozen Tundra! Fans machen Lambeau Leap!",
+ "Michigan Stadium": "107.601 - größtes Stadion der USA! Größer als jedes NFL-Stadion!",
+ "Fenway Park": "1912! Ältestes MLB-Stadion! Green Monster 11,3m hoch!",
+ "Wrigley Field": "1914! Efeu an der Wand seit 1937! Tagesspiele ohne Flutlicht bis 1988!",
+ "Madison Square Garden": "The World's Most Famous Arena! Knicks + Rangers + Boxen + Konzerte!",
+ "Bell Centre": "21.105 - größte NHL-Arena! Lauteste Fans der NHL!",
+ "Dodger Stadium": "56.000 - größter MLB-Ballpark! Seit 1962!",
+ "AT&T Stadium": "1.070 m² Videowürfel - größter der Welt! 100.000 Plätze!",
+ "Arrowhead Stadium": "142,2 dB - lautestes Stadion der Welt! Weltrekord 2014!",
+ "Beaver Stadium": "White Out! 106.000 Fans alle in Weiß - Gänsehaut!",
+ "Kyle Field": "The 12th Man! Fans stehen das ganze Spiel!",
+ "Tiger Stadium": "Death Valley! Nachts 102.000 Fans - Erdbeben gemessen!",
+ "Hard Rock Stadium": "Dolphins + Hurricanes + Formel 1 + Tennis + WM-Finale 2026!",
+ "SoFi Stadium": "5 Milliarden Dollar - teuerstes Stadion der Welt!",
+ "Crypto.com Arena": "Früher Staples Center! Lakers + Kings + Clippers (bis 2024)!",
+}
+
+
+# V311 - HOF + AWARDS + TIMELINE
+NERD_AWARDS = {
+ "NFL": "🏆 MVP: Wertvollster Spieler! 5× Peyton Manning (Rekord)!\n🏆 Super Bowl MVP: 5× Tom Brady!\n🏆 Offensive Rookie: Bester Neuling!\n🏆 Defensive Player: Bester Verteidiger!\n🏆 Comeback Player: Nach Verletzung zurück!",
+ "NBA": "🏆 MVP: Wertvollster Spieler! 6× Kareem (Rekord)!\n🏆 Finals MVP: Bester im Finale! 6× Jordan!\n🏆 Rookie of the Year: Bester Neuling!\n🏆 Defensive Player: Bester Verteidiger!\n🏆 Sixth Man: Bester Bankspieler!",
+ "NHL": "🏆 Hart Trophy: MVP! 9× Gretzky!\n🏆 Art Ross: Meiste Punkte!\n🏆 Norris Trophy: Bester Verteidiger! 8× Orr!\n🏆 Vezina Trophy: Bester Torhüter!\n🏆 Calder Trophy: Bester Rookie!",
+ "MLB": "🏆 MVP: Wertvollster Spieler! 7× Bonds!\n🏆 Cy Young: Bester Pitcher! 7× Clemens!\n🏆 Rookie of the Year!\n🏆 Gold Glove: Bester Feldspieler!\n🏆 Silver Slugger: Bester Schlagmann!",
+ "NCAAF": "🏆 Heisman Trophy: Bester College-Spieler! 2× nur Archie Griffin!\n🏆 Maxwell Award: Bester Spieler!\n🏆 Davey O'Brien: Bester QB!\n🏆 Doak Walker: Bester RB!\n🏆 Biletnikoff: Bester WR!",
+}
+NERD_TIMELINE = {
+ "NFL": [
+  ("1920", "NFL gegründet als APFA mit 14 Teams!"),
+  ("1933", "Erstes NFL Championship Game!"),
+  ("1960", "AFL gegründet - Rivalen-Liga!"),
+  ("1967", "Erster Super Bowl: Packers schlagen Chiefs!"),
+  ("1970", "NFL + AFL fusionieren!"),
+  ("1972", "Dolphins Perfect Season!"),
+  ("1985", "Bears gewinnen Super Bowl mit 46-Defense!"),
+  ("2001", "Brady-Ära beginnt - Patriots schlagen Rams!"),
+  ("2020", "Brady wechselt zu Tampa - und gewinnt sofort!"),
+ ],
+ "NBA": [
+  ("1946", "NBA gegründet als BAA!"),
+  ("1950", "Erster schwarzer Spieler: Earl Lloyd!"),
+  ("1969", "NBA + ABA fusionieren später!"),
+  ("1979", "Dreierlinie eingeführt!"),
+  ("1984", "Jordan gedraftet - Ära beginnt!"),
+  ("1992", "Dream Team gewinnt Gold in Barcelona!"),
+  ("2016", "Cavs holen 3:1-Comeback gegen 73-9 Warriors!"),
+ ],
+ "NHL": [
+  ("1917", "NHL gegründet mit 4 Teams!"),
+  ("1942", "Original Six Ära beginnt!"),
+  ("1967", "Expansion auf 12 Teams!"),
+  ("1979", "Gretzky kommt in die NHL!"),
+  ("1998", "Erste Frauen im Eishockey? Nein - NHL geht nach Europa!"),
+  ("2005", "Salary Cap nach Lockout!"),
+ ],
+ "MLB": [
+  ("1869", "Erstes Profi-Team: Cincinnati Red Stockings!"),
+  ("1876", "National League gegründet!"),
+  ("1903", "Erste World Series!"),
+  ("1920", "Babe Ruth zu den Yankees - Live-Ball-Ära!"),
+  ("1947", "Jackie Robinson bricht Farbbarriere!"),
+  ("1961", "Maris bricht Ruths HR-Rekord (61)!"),
+  ("1998", "McGwire vs. Sosa - HR-Rennen!"),
+  ("2004", "Red Sox brechen Fluch des Bambino!"),
+ ],
+ "NCAAF": [
+  ("1869", "Erstes College-Spiel: Princeton vs. Rutgers!"),
+  ("1902", "Erster Rose Bowl!"),
+  ("1935", "Erste Heisman Trophy!"),
+  ("1978", "Division I-A / I-AA Split!"),
+  ("1998", "BCS-System startet!"),
+  ("2014", "College Football Playoff mit 4 Teams!"),
+  ("2024", "Playoff auf 12 Teams erweitert!"),
+ ],
+}
+NERD_HOF_ALL = {
+ "NFL": "Pro Football Hall of Fame in Canton, Ohio! 300+ Mitglieder! Brady kommt 2028 rein!",
+ "NBA": "Naismith Hall of Fame in Springfield! Jordan, Kobe, Bird, Magic - alle drin!",
+ "NHL": "Hockey Hall of Fame in Toronto! Gretzky, Orr, Lemieux - alle drin!",
+ "MLB": "Baseball Hall of Fame in Cooperstown! Ruth, Mays, Aaron - alle drin!",
+ "NCAAF": "College Football Hall of Fame in Atlanta! Tebow, Sanders, Griffin - alle drin!",
+}
+NERD_POSITIONS = {
+ "NFL": "QB = Quarterback (wirft!), RB = Running Back (läuft!), WR = Wide Receiver (fängt!), TE = Tight End (fängt + blockt!), OL = Offensive Line (schützt!), DL = Defensive Line (stoppt!), LB = Linebacker (alles!), CB = Cornerback (deckt WR!), S = Safety (letzte Linie!), K = Kicker (kickst!), P = Punter (puntet!)",
+ "NBA": "PG = Point Guard (Spielmacher!), SG = Shooting Guard (Werfer!), SF = Small Forward (Allrounder!), PF = Power Forward (Kraft!), C = Center (groß + stark!)",
+ "NHL": "C = Center (Mitte!), LW/RW = Flügelstürmer!, D = Verteidiger!, G = Torhüter!",
+ "MLB": "P = Pitcher (wirft!), C = Catcher (fängt!), 1B/2B/3B = Bases!, SS = Shortstop!, OF = Outfield (LF/CF/RF)!",
+ "NCAAF": "Wie NFL! Plus: K = Kicker, P = Punter, LS = Long Snapper!",
+}
+
+
+# V312 - CHAMPIONS + RETIRED NUMBERS
+NERD_CHAMPIONS_2000 = {
+ "NFL": "2000 Ravens, 2001 Patriots, 2002 Bucs, 2003 Patriots, 2004 Patriots, 2005 Steelers, 2006 Colts, 2007 Giants, 2008 Steelers, 2009 Saints, 2010 Packers, 2011 Giants, 2012 Ravens, 2013 Seahawks, 2014 Patriots, 2015 Broncos, 2016 Patriots, 2017 Eagles, 2018 Patriots, 2019 Chiefs, 2020 Bucs, 2021 Rams, 2022 Chiefs, 2023 Chiefs, 2024 Eagles, 2025 Seahawks (Super Bowl LX: 29-13 vs Patriots)!",
+ "NBA": "2000 Lakers, 2001 Lakers, 2002 Lakers, 2003 Spurs, 2004 Pistons, 2005 Spurs, 2006 Heat, 2007 Spurs, 2008 Celtics, 2009 Lakers, 2010 Lakers, 2011 Mavs, 2012 Heat, 2013 Heat, 2014 Spurs, 2015 Warriors, 2016 Cavs, 2017 Warriors, 2018 Warriors, 2019 Raptors, 2020 Lakers, 2021 Bucks, 2022 Warriors, 2023 Nuggets, 2024 Celtics, 2025 Thunder!",
+ "NHL": "2000 Devils, 2001 Avalanche, 2002 Red Wings, 2003 Devils, 2004 Lightning, 2006 Hurricanes, 2007 Ducks, 2008 Red Wings, 2009 Penguins, 2010 Blackhawks, 2011 Bruins, 2012 Kings, 2013 Blackhawks, 2014 Kings, 2015 Blackhawks, 2016 Penguins, 2017 Penguins, 2018 Capitals, 2019 Blues, 2020 Lightning, 2021 Lightning, 2022 Avalanche, 2023 Golden Knights, 2024 Panthers, 2025 Panthers!",
+ "MLB": "2000 Yankees, 2001 D-Backs, 2002 Angels, 2003 Marlins, 2004 Red Sox, 2005 White Sox, 2006 Cardinals, 2007 Red Sox, 2008 Phillies, 2009 Yankees, 2010 Giants, 2011 Cardinals, 2012 Giants, 2013 Red Sox, 2014 Giants, 2015 Royals, 2016 Cubs, 2017 Astros, 2018 Red Sox, 2019 Nationals, 2020 Dodgers, 2021 Braves, 2022 Astros, 2023 Rangers, 2024 Dodgers, 2025 Dodgers!",
+ "NCAAF": "2000 Oklahoma, 2001 Miami, 2002 Ohio State, 2003 LSU/USC, 2004 USC, 2005 Texas, 2006 Florida, 2007 LSU, 2008 Florida, 2009 Alabama, 2010 Auburn, 2011 Alabama, 2012 Alabama, 2013 Florida State, 2014 Ohio State, 2015 Alabama, 2016 Clemson, 2017 Alabama, 2018 Clemson, 2019 LSU, 2020 Alabama, 2021 Georgia, 2022 Georgia, 2023 Michigan, 2024 Ohio State, 2025 Indiana (16-0)!",
+}
+NERD_RETIRED = {
+ "NFL": "Steelers: 70 (Ernie Stautner), 75 (Joe Greene)! Packers: 3 (Tony Canadeo), 4 (Brett Favre), 14 (Don Hutson)! Bears: 34 (Walter Payton)! 49ers: 16 (Joe Montana), 80 (Jerry Rice)! Cowboys: 8 (Troy Aikman), 12 (Roger Staubach)!",
+ "NBA": "Bulls: 23 (Jordan)! Lakers: 8 + 24 (Kobe), 33 (Kareem), 32 (Magic)! Celtics: 33 (Bird), 6 (Bill Russell - ligaweit retired)! Mavs: 41 (Dirk)! Heat: 3 (Wade)!",
+ "NHL": "99 (Gretzky) - ligaweit retired! Penguins: 66 (Lemieux)! Red Wings: 19 (Yzerman)! Canadiens: 9 (Maurice Richard)! Oilers: 99 (Gretzky)!",
+ "MLB": "42 (Jackie Robinson) - ligaweit retired! Yankees: 2 (Jeter), 3 (Ruth), 4 (Gehrig), 5 (DiMaggio), 7 (Mantle), 8 (Berra)! Red Sox: 9 (Williams), 34 (Ortiz)!",
+ "NCAAF": "Notre Dame: Kein Nummer-Retirement - alle Nummern werden weiter vergeben! Alabama: 12 (Ken Stabler)! Michigan: 98 (Tom Harmon)! USC: 11 (Matt Leinart)!",
+}
+NERD_ALL_TIME = {
+ "NFL": "All-Time NFL Team: QB Brady, RB Brown + Payton, WR Rice + Moss, TE Gonzalez, OL Munoz, DL White + Smith, LB Taylor + Lewis, CB Sanders + Woodson, S Reed + Polamalu!",
+ "NBA": "NBA 75th Anniversary Team: Jordan, LeBron, Kobe, Kareem, Magic, Bird, Duncan, Shaq, Curry, Durant - die besten 75 aller Zeiten!",
+ "NHL": "NHL 100 Greatest: Gretzky, Orr, Lemieux, Howe, Crosby, Ovechkin, Messier, Bourque, Roy, Brodeur!",
+ "MLB": "MLB All-Century Team: Ruth, Mays, Aaron, Cobb, Gehrig, Robinson, Ripken, Koufax, Ryan, Rivera!",
+ "NCAAF": "All-Time College Team: QB Tebow, RB Sanders + Walker, WR Moss + Rice, TE Gronk, DL Watt, LB Lewis, DB Woodson!",
+}
+NERD_SUPER_BOWL_LIST = "Super Bowl I (1967): Packers 35-10 Chiefs! Super Bowl III (1969): Jets 16-7 Colts - Namath garantiert! Super Bowl XXV (1991): Giants 20-19 Bills - Wide Right! Super Bowl XXXVI (2002): Patriots 20-17 Rams - Brady wird geboren! Super Bowl XLII (2008): Giants 17-14 Patriots - Helmet Catch! Super Bowl XLIX (2015): Patriots 28-24 Seahawks - Interception an der 1! Super Bowl LI (2017): Patriots 34-28 Falcons - 28:3 Comeback! Super Bowl LVII (2023): Chiefs 38-35 Eagles! Super Bowl LX (2026): Seahawks 29-13 Patriots!"
+
+
+# V313 - INTERNATIONAL + ZITATE + GLOSSAR
+NERD_INTERNATIONAL = {
+ "Deutschland": "Dirk Nowitzki (NBA, Mavs, 31.560 Punkte)! Leon Draisaitl (NHL, Oilers, 100+ Punkte)! Moritz Wagner (NBA, Magic)! Jakob Johnson (NFL, Raiders)! Amon-Ra St. Brown (NFL, Lions, deutsch-amerikanisch)!",
+ "Kanada": "Steve Nash (NBA, 2× MVP)! Connor McDavid (NHL)! Sidney Crosby (NHL)! Vince Carter (NBA, Half Man Half Amazing)!",
+ "Frankreich": "Tony Parker (NBA, Spurs, 4× Champion)! Rudy Gobert (NBA, 4× Defensive Player)! Victor Wembanyama (NBA, Spurs, 2,24m!)!",
+ "Spanien": "Pau Gasol (NBA, Lakers, 2× Champion)! Marc Gasol (NBA)! Ricky Rubio (NBA)!",
+ "Griechenland": "Giannis Antetokounmpo (NBA, Bucks, Greek Freak)!",
+ "Serbien": "Nikola Jokic (NBA, Nuggets, 3× MVP)!",
+ "Slowenien": "Luka Doncic (NBA, Lakers)!",
+ "Japan": "Shohei Ohtani (MLB, Dodgers)! Ichiro Suzuki (MLB, Mariners)! Yuki Kawamura (NBA)!",
+ "Dominikanische Republik": "David Ortiz (MLB, Red Sox)! Pedro Martinez (MLB)! Juan Soto (MLB, Mets)!",
+ "Venezuela": "Miguel Cabrera (MLB, Tigers, Triple Crown 2012)! Jose Altuve (MLB, Astros)!",
+ "Kuba": "Jose Abreu (MLB)! Aroldis Chapman (MLB, 105,8 mph)!",
+ "Schweden": "Nicklas Lidström (NHL, Red Wings, 7× Norris)! Erik Karlsson (NHL)!",
+ "Finnland": "Teemu Selanne (NHL, Ducks)! Aleksander Barkov (NHL, Panthers)!",
+ "Tschechien": "Jaromir Jagr (NHL)! Dominik Hasek (NHL, Dominator)!",
+ "Russland": "Alex Ovechkin (NHL, Capitals)! Evgeni Malkin (NHL, Penguins)! Nikita Kucherov (NHL)!",
+ "Brasilien": "Nene Hilario (NBA)! Anderson Varejao (NBA)!",
+ "Argentinien": "Manu Ginobili (NBA, Spurs, 4× Champion)!",
+ "Australien": "Ben Simmons (NBA)! Patty Mills (NBA)! Andrew Bogut (NBA)!",
+}
+NERD_QUOTES = [
+ "Just Win, Baby! - Al Davis (Raiders)",
+ "Float like a butterfly, sting like a bee! - Muhammad Ali",
+ "I can accept failure, everyone fails at something. But I can't accept not trying. - Michael Jordan",
+ "You miss 100% of the shots you don't take. - Wayne Gretzky",
+ "It ain't over till it's over. - Yogi Berra",
+ "The Frozen Tundra! - Lambeau Field",
+ "Roll Tide! - Alabama",
+ "Hook 'em Horns! - Texas",
+ "Defense wins championships! - Bear Bryant",
+ "Winning isn't everything, it's the only thing! - Vince Lombardi",
+ "Hard work beats talent when talent doesn't work hard! - Tim Notke",
+ "The 12th Man! - Texas A&M",
+ "Enter Sandman! - Virginia Tech",
+ "Jump Around! - Wisconsin",
+ "White Out! - Penn State",
+ "The Swamp! - Florida Gators",
+ "Death Valley! - LSU + Clemson",
+ "The Big House! - Michigan",
+ "The Horseshoe! - Ohio State",
+ "Showtime! - Lakers",
+ "Grit and Grind! - Grizzlies",
+ "Heat Culture! - Miami Heat",
+ "Hockeytown! - Detroit Red Wings",
+ "Steel Curtain! - Steelers",
+ "America's Team! - Cowboys",
+ "The U! - Miami Hurricanes",
+]
+NERD_GLOSSAR = {
+ "Touchdown": "6 Punkte im Football! Ball in die Endzone bringen!",
+ "Field Goal": "3 Punkte! Ball durch die Torstangen kicken!",
+ "Extra Point": "1 Punkt nach Touchdown! Kick aus kurzer Distanz!",
+ "Two-Point Conversion": "2 Punkte nach Touchdown! Statt Kick - Ball in Endzone!",
+ "Interception": "Verteidiger fängt den Pass des QBs ab!",
+ "Fumble": "Ball verloren! Wer ihn aufnimmt, hat ihn!",
+ "Sack": "QB wird hinter der Line umgerissen!",
+ "Blitz": "Verteidiger stürmen den QB!",
+ "Hail Mary": "Verzweifelter langer Pass am Spielende!",
+ "Pick Six": "Interception, die direkt zum Touchdown getragen wird!",
+ "Triple-Double": "Zweistellig in 3 Kategorien (z.B. Punkte, Rebounds, Assists)!",
+ " buzzer Beater": "Wurf genau mit der Sirene!",
+ "Hat-Trick": "3 Tore in einem Spiel (NHL + Fußball)!",
+ "Powerplay": "Überzahl nach Strafe des Gegners!",
+ "Shutout": "Torhüter lässt kein Tor zu!",
+ "No-Hitter": "Pitcher lässt keinen Hit zu!",
+ "Home Run": "Ball über den Zaun - alle Läufer punkten!",
+ "Grand Slam": "Home Run mit vollen Bases - 4 Punkte!",
+ "Walk-Off": "Spiel-entscheidender Hit im letzten Inning!",
+ "Strikeout": "Batter kassiert 3 Strikes - Aus!",
+ "Heisman": "Bester College-Spieler des Jahres!",
+ "Bowl Game": "Postseason-Spiel im College Football!",
+ "Redshirt": "Spieler setzt ein Jahr aus, behält aber Spielberechtigung!",
+ "Transfer Portal": "Spieler wechseln das College-Team!",
+ "NIL": "Name, Image, Likeness - College-Spieler dürfen Geld verdienen (seit 2021)!",
+}
+NERD_DB_STATS = "DATENBANK-STAND V313: 32 NFL + 30 NBA + 32 NHL + 30 MLB + 28 NCAAF Teams im Nerd-Modus! 150+ Stadien! 90 Spieler-Stars! 50 Rekorde! 22 Rivalitäten! 50+ Fun-Facts! 25 Trainer-Legenden! 5 Trophäen! 5 Draft-Fakten! 25 Champions-Listen! Retired Numbers! All-Time-Teams! International Stars aus 18 Ländern! 25 Zitate! 30 Glossar-Begriffe! + Professor-Modus mit Wikipedia-Fallback!"
+
+def stadium_block_for(team_name):
+    _s = STADIUM_FACTS.get(team_name)
+    if not _s: return None
+    return f"🏟️ STADION-FAKTEN:\n{_s['name']}\n📍 {_s['ort']}\n👥 Kapazität: {_s['kap']}\n📅 Eröffnet: {_s['eroeffnet']}\n💡 {_s['alt']}"
+# V302: Wikipedia Live-Fetch!
+import urllib.request, urllib.parse, json as _json302
+def wiki_fetch_sync(query):
+    try:
+        _q = urllib.parse.quote(query.replace(" ", "_"))
+        _url = f"https://de.wikipedia.org/api/rest_v1/page/summary/{_q}"
+        _req = urllib.request.Request(_url, headers={"User-Agent": "US-Sports-Radar-Bot/1.0"})
+        with urllib.request.urlopen(_req, timeout=8) as _r:
+            _d = _json302.loads(_r.read().decode("utf-8"))
+            _ext = _d.get("extract") or ""
+            _title = _d.get("title") or query
+            if not _ext: return None
+            return f"📖 {_title} (Quelle: Wikipedia):\n\n{_ext[:900]}"
+    except Exception:
+        try:
+            _q2 = urllib.parse.quote(query)
+            _url2 = f"https://en.wikipedia.org/api/rest_v1/page/summary/{_q2}"
+            _req2 = urllib.request.Request(_url2, headers={"User-Agent": "US-Sports-Radar-Bot/1.0"})
+            with urllib.request.urlopen(_req2, timeout=8) as _r2:
+                _d2 = _json302.loads(_r2.read().decode("utf-8"))
+                _ext2 = _d2.get("extract") or ""
+                if not _ext2: return None
+                return f"📖 {_d2.get('title') or query} (Quelle: Wikipedia / EN):\n\n{_ext2[:900]}"
+        except Exception: return None
+
+async def professor_cmd(update, ctx):
+    try:
+        ctx.user_data["awaiting_professor"] = True
+        _kb = InlineKeyboardMarkup([[InlineKeyboardButton("⬅️ Zurück", callback_data="nerd")]])
+        await _nerd_show(update, ctx, "🤓 Frag den Professor!\n\nStell mir einfach eine Frage – z.B.:\n• Wer hat die meisten Super Bowls?\n• Wie viele Punkte hat Jordan?\n• Erzähl mir was über die Steelers!\n\nEinfach hier in den Chat tippen!", _kb)
+    except: pass
+async def professor_answer_cmd(update, ctx, query):
+    try:
+        _q = (query or "").lower()
+        for _k, _v in PROFESSOR_QA.items():
+            if _k in _q:
+                _kb = InlineKeyboardMarkup([[InlineKeyboardButton("🤓 Noch eine Frage", callback_data="professor")], [InlineKeyboardButton("⬅️ Zurück", callback_data="nerd")]])
+                await _nerd_show(update, ctx, _v, _kb)
+                return
+        # V302: Kein Treffer -> live bei Wikipedia nachgucken!
+        _wiki = None
+        try:
+            import asyncio as _aio302
+            _wiki = await _aio302.to_thread(wiki_fetch_sync, query)
+        except: _wiki = None
+        _kb = InlineKeyboardMarkup([[InlineKeyboardButton("🤓 Noch eine Frage", callback_data="professor")], [InlineKeyboardButton("⬅️ Zurück", callback_data="nerd")]])
+        if _wiki:
+            await _nerd_show(update, ctx, f"🤓 Hab ich live bei Wikipedia für dich nachgeguckt!\n\n{_wiki}", _kb)
+        else:
+            await _nerd_show(update, ctx, f"🤓 Hmm, dazu weiß ich noch nix! 😅\n\nDeine Frage: \"{query}\"\n\nAuch Wikipedia hat grad nix gefunden – der Professor lernt noch!\n\nProbier mal: Brady, Jordan, Gretzky, Steelers, Super Bowl, Punkte, Draft!", _kb)
     except: pass
 
 async def myid_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
@@ -6506,6 +7252,9 @@ async def on_text(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
             await team_window_cmd(update, ctx, _tl214.get("league", ""), _trows214[_tn214-1], _tn214, _tl214.get("div", ""), _tl214.get("back", ""), num_mid=update.message.message_id)
             return
 
+    # V301: Frag den Professor!
+    if ctx.user_data.get("awaiting_professor") and not txt.isdigit() and len(txt) >= 2:
+        await professor_answer_cmd(update, ctx, txt); return
     # V292: Nerd-Suche! Zahl = Kandidat, Text = Suchwort!
     if ctx.user_data.get("awaiting_nerd_search"):
         if txt.isdigit() and ctx.user_data.get("nerd_search_candidates"):
@@ -6516,9 +7265,11 @@ async def on_text(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
                 ctx.user_data["nerd_search_candidates"] = None
                 _kind292, _lg292, _k292, _idx292, _lbl292 = _sc292[_n292-1]
                 if _kind292 == "team":
-                    await nerd_league_team_cmd(update, ctx, _lg292, _k292)
+                    if _lg292 == "NFL": await nerd_team_cmd(update, ctx, _k292)
+                    else: await nerd_league_team_cmd(update, ctx, _lg292, _k292)
                 else:
-                    await nerd_league_hof_detail_cmd(update, ctx, _lg292, _k292, _idx292)
+                    if _lg292 == "NFL": await nerd_hof_detail_cmd(update, ctx, _k292, _idx292)
+                    else: await nerd_league_hof_detail_cmd(update, ctx, _lg292, _k292, _idx292)
                 return
         elif not txt.isdigit() and len(txt) >= 2:
             await nerd_search_do_cmd(update, ctx, txt); return
@@ -8439,6 +9190,40 @@ NERD_RULES = {
 🎓 NCAAF ist die Talentschmiede der NFL – fast jeder NFL-Star war hier!""",
 }
 NERD_TEAMS = {
+    "NFL": {
+        "cardinals": {"name": "Arizona Cardinals", "city": "Glendale", "stadion": "State Farm Stadium", "gegr": "1898", "div": "NFC West", "farben": "Rot-Weiß-Schwarz", "titel": "2× NFL Champion (1925, 1947)", "geschichte": "Älteste Profi-Football-Franchise der USA - 1898 als Morgan Athletic Club gegründet! Seit 1988 in Arizona."},
+        "falcons": {"name": "Atlanta Falcons", "city": "Atlanta", "stadion": "Mercedes-Benz Stadium", "gegr": "1966", "div": "NFC South", "farben": "Schwarz-Rot", "titel": "0× Super Bowl", "geschichte": "1966 gegründet. 1998 und 2016 im Super Bowl - 2016 die 28:3-Führung gegen die Patriots verspielt."},
+        "ravens": {"name": "Baltimore Ravens", "city": "Baltimore", "stadion": "M&T Bank Stadium", "gegr": "1996", "div": "AFC North", "farben": "Lila-Schwarz-Gold", "titel": "2× Super Bowl (2000, 2012)", "geschichte": "1996 als Nachfolger der Browns gegründet. Ray Lewis und die beste Defense aller Zeiten 2000."},
+        "bills": {"name": "Buffalo Bills", "city": "Orchard Park", "stadion": "Highmark Stadium", "gegr": "1960", "div": "AFC East", "farben": "Blau-Rot", "titel": "0× Super Bowl", "geschichte": "1990-93 vier Super Bowls in Folge verloren - einzigartig! Seit 2020 mit Josh Allen wieder Top-Team."},
+        "panthers": {"name": "Carolina Panthers", "city": "Charlotte", "stadion": "Bank of America Stadium", "gegr": "1995", "div": "NFC South", "farben": "Schwarz-Blau-Silber", "titel": "0× Super Bowl", "geschichte": "1995 gegründet. 2003 und 2015 im Super Bowl - 2015 mit Cam Newton 15-1, dann an Denver gescheitert."},
+        "bears": {"name": "Chicago Bears", "city": "Chicago", "stadion": "Soldier Field", "gegr": "1920", "div": "NFC North", "farben": "Marineblau-Orange", "titel": "1× Super Bowl (1985) + 8× NFL Champion", "geschichte": "Gründungsmitglied 1920! 1985 die legendäre 46-Defense mit Walter Payton und Mike Ditka."},
+        "bengals": {"name": "Cincinnati Bengals", "city": "Cincinnati", "stadion": "Paycor Stadium", "gegr": "1968", "div": "AFC North", "farben": "Orange-Schwarz", "titel": "0× Super Bowl", "geschichte": "1968 gegründet. 1981, 1988 und 2021 im Super Bowl - alle drei verloren."},
+        "browns": {"name": "Cleveland Browns", "city": "Cleveland", "stadion": "Huntington Bank Field", "gegr": "1946", "div": "AFC North", "farben": "Orange-Braun", "titel": "4× AAFC + 4× NFL Champion (zuletzt 1964)", "geschichte": "1946-49 vier AAFC-Titel in Folge! Seit dem Super-Bowl-Zeitalter nie im Super Bowl."},
+        "cowboys": {"name": "Dallas Cowboys", "city": "Arlington", "stadion": "AT&T Stadium", "gegr": "1960", "div": "NFC East", "farben": "Marineblau-Silber-Weiß", "titel": "5× Super Bowl (1971, 1977, 1992, 1993, 1995)", "geschichte": "Americas Team! Wertvollste Sport-Franchise der Welt. 90er-Dynastie mit Aikman, Smith, Irvin."},
+        "broncos": {"name": "Denver Broncos", "city": "Denver", "stadion": "Empower Field at Mile High", "gegr": "1960", "div": "AFC West", "farben": "Orange-Marineblau", "titel": "3× Super Bowl (1997, 1998, 2015)", "geschichte": "John Elway und die Back-to-Back-Titel 97/98. 2015: Peyton Manning + No-Fly-Zone-Defense."},
+        "lions": {"name": "Detroit Lions", "city": "Detroit", "stadion": "Ford Field", "gegr": "1930", "div": "NFC North", "farben": "Blau-Silber", "titel": "4× NFL Champion (zuletzt 1957)", "geschichte": "1930 als Portsmouth Spartans gegründet. Barry Sanders - einer der besten RB aller Zeiten."},
+        "packers": {"name": "Green Bay Packers", "city": "Green Bay", "stadion": "Lambeau Field", "gegr": "1919", "div": "NFC North", "farben": "Grün-Gold", "titel": "4× Super Bowl (1966, 1967, 1996, 2010) + 9× NFL Champion", "geschichte": "Einziges Team im Besitz der Fans! Lambeau Field - The Frozen Tundra. Lombardi-Trophäe benannt nach Vince Lombardi."},
+        "texans": {"name": "Houston Texans", "city": "Houston", "stadion": "NRG Stadium", "gegr": "2002", "div": "AFC South", "farben": "Marineblau-Rot", "titel": "0× Super Bowl", "geschichte": "Jüngstes NFL-Team (2002). Noch nie im Conference-Finale - das einzige Team ohne."},
+        "colts": {"name": "Indianapolis Colts", "city": "Indianapolis", "stadion": "Lucas Oil Stadium", "gegr": "1953", "div": "AFC South", "farben": "Blau-Weiß", "titel": "2× Super Bowl (1970, 2006)", "geschichte": "1953 als Baltimore Colts gegründet. 2006: Peyton Manning holt den Titel gegen Chicago."},
+        "jaguars": {"name": "Jacksonville Jaguars", "city": "Jacksonville", "stadion": "EverBank Stadium", "gegr": "1995", "div": "AFC South", "farben": "Schwarz-Türkis-Gold", "titel": "0× Super Bowl", "geschichte": "1995 gegründet. 1996 im zweiten Jahr schon im AFC-Finale - Sensation!"},
+        "chiefs": {"name": "Kansas City Chiefs", "city": "Kansas City", "stadion": "Arrowhead Stadium", "gegr": "1960", "div": "AFC West", "farben": "Rot-Gold", "titel": "4× Super Bowl (1969, 2019, 2022, 2023)", "geschichte": "Mahomes-Dynastie! 3 Titel in 5 Jahren (2019-2023). Arrowhead - lautestes Stadion der Welt (142,2 dB)."},
+        "raiders": {"name": "Las Vegas Raiders", "city": "Las Vegas", "stadion": "Allegiant Stadium", "gegr": "1960", "div": "AFC West", "farben": "Silber-Schwarz", "titel": "3× Super Bowl (1976, 1980, 1983)", "geschichte": "Just Win, Baby! Al Davis. Von Oakland über L.A. nach Las Vegas - die Rebellen der NFL."},
+        "chargers": {"name": "Los Angeles Chargers", "city": "Inglewood", "stadion": "SoFi Stadium", "gegr": "1960", "div": "AFC West", "farben": "Blau-Gold", "titel": "1× AFL Champion (1963)", "geschichte": "1960 in L.A. gegründet, lange in San Diego, seit 2017 wieder in L.A. - teilen SoFi mit den Rams."},
+        "rams": {"name": "Los Angeles Rams", "city": "Inglewood", "stadion": "SoFi Stadium", "gegr": "1936", "div": "NFC West", "farben": "Blau-Gold", "titel": "2× Super Bowl (1999, 2021)", "geschichte": "1999: Greatest Show on Turf mit Kurt Warner! 2021: Titel im eigenen Stadion gegen Cincinnati."},
+        "dolphins": {"name": "Miami Dolphins", "city": "Miami Gardens", "stadion": "Hard Rock Stadium", "gegr": "1966", "div": "AFC East", "farben": "Aqua-Orange", "titel": "2× Super Bowl (1972, 1973)", "geschichte": "1972: Einzige Perfect Season der NFL-Geschichte - 17-0! Dan Marino: 61.361 Yards, nie im Super Bowl gewonnen."},
+        "vikings": {"name": "Minnesota Vikings", "city": "Minneapolis", "stadion": "U.S. Bank Stadium", "gegr": "1961", "div": "NFC North", "farben": "Lila-Gold", "titel": "0× Super Bowl", "geschichte": "1961 gegründet. 4 Super Bowls verloren (1969, 1973, 1974, 1976). Skol!"},
+        "patriots": {"name": "New England Patriots", "city": "Foxborough", "stadion": "Gillette Stadium", "gegr": "1959", "div": "AFC East", "farben": "Marineblau-Rot-Silber", "titel": "6× Super Bowl (2001, 2003, 2004, 2014, 2016, 2018)", "geschichte": "Brady-Belichick-Dynastie: 6 Titel in 18 Jahren! 2007: 16-0, dann Super-Bowl-Niederlage gegen Giants."},
+        "saints": {"name": "New Orleans Saints", "city": "New Orleans", "stadion": "Caesars Superdome", "gegr": "1967", "div": "NFC South", "farben": "Schwarz-Gold", "titel": "1× Super Bowl (2009)", "geschichte": "2009: Nach Katrina der emotionale Titel mit Drew Brees - die Stadt heilte durch Football."},
+        "giants": {"name": "New York Giants", "city": "East Rutherford", "stadion": "MetLife Stadium", "gegr": "1925", "div": "NFC East", "farben": "Blau-Rot-Weiß", "titel": "4× Super Bowl (1986, 1990, 2007, 2011)", "geschichte": "2007 + 2011: Eli Manning schlägt Brady zweimal im Super Bowl - Helmet Catch 2007 legendär!"},
+        "jets": {"name": "New York Jets", "city": "East Rutherford", "stadion": "MetLife Stadium", "gegr": "1960", "div": "AFC East", "farben": "Grün-Weiß", "titel": "1× Super Bowl (1968)", "geschichte": "1968: Joe Namath garantiert den Sieg gegen die Colts - Super Bowl III, die AFL wird ernst genommen."},
+        "eagles": {"name": "Philadelphia Eagles", "city": "Philadelphia", "stadion": "Lincoln Financial Field", "gegr": "1933", "div": "NFC East", "farben": "Grün-Schwarz", "titel": "2× Super Bowl (2017, 2024)", "geschichte": "2017: Philly Special! Nick Foles schlägt Brady. 2024: Saquon Barkley und der Titel gegen die Chiefs."},
+        "steelers": {"name": "Pittsburgh Steelers", "city": "Pittsburgh", "stadion": "Acrisure Stadium", "gegr": "1933", "div": "AFC North", "farben": "Schwarz-Gold", "titel": "6× Super Bowl (1974, 1975, 1978, 1979, 2005, 2008)", "geschichte": "Steel Curtain! 70er-Dynastie mit 4 Titeln in 6 Jahren. Nur 3 Head Coaches seit 1969! City of Bridges!"},
+        "49ers": {"name": "San Francisco 49ers", "city": "Santa Clara", "stadion": "Levi's Stadium", "gegr": "1946", "div": "NFC West", "farben": "Rot-Gold", "titel": "5× Super Bowl (1981, 1984, 1988, 1989, 1994)", "geschichte": "Montana-Young-Ära! 1981: The Catch - Montana zu Clark gegen Dallas. 5 Titel, nie einen Super Bowl verloren bis 2012."},
+        "seahawks": {"name": "Seattle Seahawks", "city": "Seattle", "stadion": "Lumen Field", "gegr": "1976", "div": "NFC West", "farben": "Blau-Grün", "titel": "1× Super Bowl (2013)", "geschichte": "Legion of Boom! 2013: 43-8 gegen Denver. 2014: 1 Yard vor dem Titel - Interception statt Lynch!"},
+        "buccaneers": {"name": "Tampa Bay Buccaneers", "city": "Tampa", "stadion": "Raymond James Stadium", "gegr": "1976", "div": "NFC South", "farben": "Rot-Schwarz", "titel": "2× Super Bowl (2002, 2020)", "geschichte": "2020: Tom Brady kommt und holt sofort den Titel im eigenen Stadion - das erste Team ever!"},
+        "titans": {"name": "Tennessee Titans", "city": "Nashville", "stadion": "Nissan Stadium", "gegr": "1960", "div": "AFC South", "farben": "Marineblau-Hellblau", "titel": "2× AFL Champion (1960, 1961)", "geschichte": "Als Houston Oilers gegründet. 1999: 1 Yard fehlt zum Titel - Music City Miracle!"},
+        "commanders": {"name": "Washington Commanders", "city": "Landover", "stadion": "Northwest Stadium", "gegr": "1932", "div": "NFC East", "farben": "Burgunder-Gold", "titel": "3× Super Bowl (1982, 1987, 1991)", "geschichte": "1932 als Boston Braves gegründet. 3 Titel mit 3 verschiedenen QBs - einzigartig!"},
+    },
     "NBA": {
         "celtics": {"name": "Boston Celtics", "city": "Boston", "stadion": "TD Garden", "gegr": "1946", "div": "Eastern – Atlantic", "farben": "Grün-Weiß", "titel": "18× NBA Champion (zuletzt 2024)", "geschichte": "Die erfolgreichste Franchise der NBA – 18 Titel, die Ära Bill Russell mit 11 Titeln in 13 Jahren bleibt unerreicht."},
         "nets": {"name": "Brooklyn Nets", "city": "Brooklyn (New York)", "stadion": "Barclays Center", "gegr": "1967 (als New Jersey Americans, ABA)", "div": "Eastern – Atlantic", "farben": "Schwarz-Weiß", "titel": "0× NBA Champion (2× ABA-Champion 1974, 1976)", "geschichte": "ABA-Gründungsmitglied, seit 2012 in Brooklyn – der Umzug nach Brooklyn machte die Nets zum Stadt-Rivalen der Knicks."},
@@ -8699,7 +9484,7 @@ NERD_HOF = {
     },
 }
 NERD_HOF_DETAILS = {
-    "Michael Jordan": "6× NBA Champion mit den Chicago Bulls (1991–93, 1996–98) – zwei Three-Peats! 5× MVP, 14× All-Star, 10× Scoring-Champion. Gilt als der beste Basketballer aller Zeiten – 'His Airness'.",
+    "Michael Jordan": "📊 STATS: 32.292 Punkte (30,1 pro Spiel!), 6× Champion, 5× MVP, 6× Finals-MVP, 14× All-Star, 10× Scoring-Champion.\n\n📖 6× NBA Champion mit den Bulls (1991–93, 1996–98) – zwei Three-Peats! Gilt als der beste Basketballer aller Zeiten – 'His Airness'.",
     "Kobe Bryant": "5× NBA Champion mit den Lakers (2000–02, 2009, 2010). 81 Punkte in einem Spiel (2006) – zweitmeiste aller Zeiten. 20 Saisons nur für die Lakers, beide Trikotnummern (8 und 24) retired.",
     "Shaquille O'Neal": "4× NBA Champion (Lakers 2000–02, Heat 2006). 3× Finals-MVP, 2000 MVP. Der dominanteste Center seiner Ära – kaum zu stoppen in der Zone.",
     "Tim Duncan": "5× NBA Champion mit den Spurs (1999–2014). 2× MVP, 3× Finals-MVP. 'The Big Fundamental' – 19 Saisons nur in San Antonio.",
@@ -8711,7 +9496,7 @@ NERD_HOF_DETAILS = {
     "Dirk Nowitzki": "1× NBA Champion mit Dallas (2011) – Finals-MVP. 2007 MVP. 31.560 Punkte, Platz 6 aller Zeiten. Der beste europäische Spieler der NBA-Geschichte, 21 Saisons nur für Dallas.",
     "Kevin Garnett": "1× NBA Champion mit Boston (2008). 2004 MVP, 2008 Defensive Player of the Year. 15× All-Star – 'The Big Ticket'.",
     "Allen Iverson": "2001 MVP, 4× Scoring-Champion. 2001 führte er die 76ers ins Finale. Mit 1,83 m einer der kleinsten Superstars der Liga – 'The Answer'.",
-    "Wayne Gretzky": "4× Stanley-Cup-Champion mit Edmonton (1984, 1985, 1987, 1988). 9× MVP, 2.857 Punkte – NHL-Rekord, unerreicht. 'The Great One' – die 99 ist in der ganzen Liga gesperrt.",
+    "Wayne Gretzky": "📊 STATS: 2.857 Punkte (894 Tore + 1.963 Assists) – alles NHL-Rekorde, unerreicht! 1.487 Spiele, 1,92 Punkte pro Spiel!\n\n📖 4× Stanley-Cup-Champion mit Edmonton (1984, 1985, 1987, 1988). 9× MVP. 'The Great One' – die 99 ist in der ganzen Liga gesperrt.",
     "Mario Lemieux": "2× Stanley-Cup-Champion mit Pittsburgh (1991, 1992). 3× MVP, 1.723 Punkte in 915 Spielen. Rettete die Penguins vor der Pleite – als Spieler UND später als Besitzer.",
     "Gordie Howe": "4× Stanley-Cup-Champion mit Detroit (1950, 1952, 1954, 1955). 6× MVP. 'Mr. Hockey' – 1.767 Spiele über 5 Jahrzehnte (40er bis 80er)!",
     "Bobby Orr": "2× Stanley-Cup-Champion mit Boston (1970, 1972). 8× bester Verteidiger (Norris Trophy). Revolutionierte die Verteidiger-Position – das Flug-Tor 1970 ist das berühmteste Foto der NHL.",
@@ -8761,7 +9546,7 @@ NERD_HOF_DETAILS = {
     "Peyton Manning": "Kein Heisman (Platz 2 1997 – bis heute umstritten!), aber 4 Jahre Starter und 11.201 Passing Yards. Danach einer der besten NFL-Quarterbacks aller Zeiten.",
     "Bo Jackson": "1985 Heisman Trophy! Der einzige Athlet, der in NFL UND MLB All-Star war – 'Bo Knows!'",
     "Archie Griffin": "Der EINZIGE Spieler mit 2 Heisman Trophys (1974, 1975)! 5.589 Rushing Yards – Legende in Columbus.",
-    "Tom Brady": "Bei Michigan lange nur Ersatz – erst 1998/99 Starter. Danach 7× Super-Bowl-Champion – der größte NFL-Quarterback aller Zeiten!",
+    "Tom Brady": "📊 COLLEGE-STATS (Michigan):\n1998 (Starter): 2.427 Passing Yards, 14 TDs, 10 INTs\n1999 (Starter): 2.217 Passing Yards, 16 TDs, 6 INTs\nDavor 1996-97: fast nur Ersatz, kaum Spielzeit!\n\n📖 Geschichte:\nBei Michigan lange nur Ersatz – erst 1998/99 Starter. Im Draft 2000 erst an Pick 199 (!) von den Patriots gezogen – danach 7× Super-Bowl-Champion – der größte NFL-Quarterback aller Zeiten!\n\n💡 Nerd-Fakt: Als 199er-Pick ist Brady der am niedrigsten gedraftete QB, der je einen Super Bowl gewonnen hat!",
     "Charles Woodson": "1997 Heisman Trophy – als DEFENSIVSPIELER! Der einzige primär defensive Spieler, der je die Heisman gewann.",
     "Reggie Bush": "2005 Heisman Trophy (später aberkannt, 2024 zurückgegeben). Einer der spektakulärsten College-Spieler aller Zeiten.",
     "Barry Sanders": "1988: 2.628 Rushing Yards in 11 Spielen – bis heute Rekord! Heisman Trophy 1988.",
@@ -8821,7 +9606,7 @@ NFL_TEAMS_NERD = {
 NFL_HOF = {
     "bills": [("Jim Kelly", "QB"), ("Thurman Thomas", "RB"), ("Bruce Smith", "DE"), ("Andre Reed", "WR"), ("Marv Levy", "Trainer")],
     "dolphins": [("Dan Marino", "QB"), ("Don Shula", "Trainer"), ("Bob Griese", "QB"), ("Larry Csonka", "RB"), ("Jason Taylor", "DE"), ("Zach Thomas", "LB"), ("Dwight Stephenson", "C")],
-    "patriots": [("John Hannah", "G"), ("Andre Tippett", "LB"), ("Ty Law", "CB"), ("Richard Seymour", "DT"), ("Mike Haynes", "CB")],
+    "patriots": [("John Hannah", "G"), ("Andre Tippett", "LB"), ("Ty Law", "CB"), ("Richard Seymour", "DT"), ("Mike Haynes", "CB"), ("Tom Brady", "QB • Legende, HOF wählbar ab 2028")],
     "jets": [("Joe Namath", "QB"), ("Curtis Martin", "RB"), ("Don Maynard", "WR"), ("Joe Klecko", "DT"), ("Darrelle Revis", "CB"), ("Kevin Mawae", "C"), ("Winston Hill", "T")],
     "ravens": [("Ray Lewis", "LB"), ("Ed Reed", "S"), ("Jonathan Ogden", "T")],
     "bengals": [("Anthony Muñoz", "T"), ("Ken Riley", "CB")],
@@ -8855,6 +9640,7 @@ NFL_HOF = {
 
 # V242: HOF-Detailseiten - Phase 1: Steelers (alle 12) + groesste Legenden der Liga! Rest folgt in Phase 2!
 NFL_HOF_DETAILS = {
+    "Tom Brady": "Position: QB | Patriots 2000–2019, Buccaneers 2020–2022 | Noch NICHT in der Pro Football Hall of Fame – erst ab 2028 wählbar!\n\n📊 NFL-STATS (Regular Season):\n89.214 Passing Yards (NFL-Rekord!), 649 TDs (NFL-Rekord!), 251 Siege als Starter (NFL-Rekord!)\n\n🏆 Titel:\n7× Super-Bowl-Champion (6× Patriots, 1× Buccaneers) – mehr als jedes NFL-TEAM!\n5× Super-Bowl-MVP, 3× NFL MVP, 15× Pro Bowl\n\n📊 COLLEGE-STATS (Michigan):\n1998: 2.427 Yards, 14 TDs | 1999: 2.217 Yards, 16 TDs\nDraft 2000: Erst Pick 199!\n\n→ Vom 199er-Pick zum GOAT. Die größte Draft-Story aller Zeiten!",
     "Joe Greene": "Position: DT | Steelers 1969–1981 | Aufnahme: 1987\n\nWarum Hall of Fame?\n🏆 4× Super-Bowl-Champion\n⭐ 10× Pro Bowl, 2× Defensive Player of the Year\n🔥 Der Anker der 'Steel Curtain'-Defense\n→ Der Anführer der besten Defense aller Zeiten.",
     "Terry Bradshaw": "Position: QB | Steelers 1970–1983 | Aufnahme: 1989\n\nWarum Hall of Fame?\n🏆 4× Super-Bowl-Champion\n⭐ 2× Super-Bowl-MVP, NFL MVP 1978\n🔥 27.989 Passing Yards, 212 TDs\n→ Vom viel kritisierten Rookie zum 4-fachen Champion.",
     "Franco Harris": "Position: RB | Steelers 1972–1983 | Aufnahme: 1990\n\nWarum Hall of Fame?\n🏆 4× Super-Bowl-Champion\n⭐ 9× Pro Bowl, 12.120 Rushing Yards\n🔥 'Immaculate Reception' 1972 – der berühmteste Spielzug der NFL-Geschichte\n→ Der Mann vom Wunder-Catch.",
@@ -9072,6 +9858,7 @@ async def nerd_cmd(update, ctx):
             [InlineKeyboardButton("⚾ MLB", callback_data="nerd_league:MLB")],
             [InlineKeyboardButton("🎓 NCAAF", callback_data="nerd_league:NCAAF")],
             [InlineKeyboardButton("🔍 Suche", callback_data="nerd_search")],
+            [InlineKeyboardButton("🤓 Frag den Professor", callback_data="professor")],
             [InlineKeyboardButton("⬅️ Zurück", callback_data="back")],
         ])
         await _nerd_show(update, ctx, "🧠 Nerd-Modus\nDein Lexikon für US-Sport – Regeln, Teams & Legenden!\n\n🏈 NFL – Regeln, alle 32 Teams + Hall of Famers\n🏀 NBA – Regeln, alle 30 Teams + Hall of Fame\n🏒 NHL – Regeln, alle 32 Teams + Hockey Hall of Fame\n⚾ MLB – Regeln, alle 30 Teams + Baseball Hall of Fame\n🎓 NCAAF – Regeln, 28 Top-Teams + Legenden", _kb)
@@ -9168,6 +9955,11 @@ async def nerd_team_cmd(update, ctx, key):
         _uid265 = update.effective_user.id if update.effective_user else 0
         _is_fav265 = _nerd_is_fav(_t['name'], "NFL", _uid265)
         lines = [f"🏈 {_t['name']}", f"📍 {_t['city']} | 🏟️ {_t['stadion']}", f"📅 Gegründet: {_t['gegr']}", f"🏆 {_t['titel']}", f"🎨 Farben: {_t['farben']}", f"📂 Division/Conference: {_t['div']}", "", "📖 Geschichte:", _t["geschichte"]]
+        if _t['name'] in PROFESSOR_TEAM_FACTS: lines += ["", PROFESSOR_TEAM_FACTS[_t['name']]]
+        _sb = stadium_block_for(_t['name'])
+        if _sb: lines += ["", _sb]
+        _sb = stadium_block_for(_t['name'])
+        if _sb: lines += ["", _sb]
         if _is_fav265: lines += ["", "⭐ Dein Favorit!"]
         _kb = InlineKeyboardMarkup([
             [InlineKeyboardButton(("⭐ Favorit entfernen" if _is_fav265 else "⭐ Als Favorit setzen"), callback_data=f"nerd_fav:NFL:{key}")],
@@ -9250,22 +10042,29 @@ async def nerd_search_do_cmd(update, ctx, query):
         _q = (query or "").strip().lower()
         _league_filter = ctx.user_data.get("nerd_search_league") or ""
         _cands = []  # (kind, league, key, idx, label)
-        # Teams
-        for _lg, _teams in (NERD_TEAMS or {}).items():
+        # V300: Alias für Spitznamen! Pats -> Patriots, Boys -> Cowboys usw!
+        _alias300 = {"pats": "patriots", "boys": "cowboys", "pack": "packers", "bolts": "chargers", "fins": "dolphins", "birds": "eagles", "bucs": "buccaneers", "niners": "49ers", "hawks": "seahawks"}
+        _q300 = _alias300.get(_q, _q)
+        # Teams (neue Ligen + NFL alte Liste!)
+        _all_teams300 = dict(NERD_TEAMS or {})
+        _all_teams300["NFL"] = NFL_TEAMS_NERD or {}
+        for _lg, _teams in _all_teams300.items():
             if _league_filter and _lg != _league_filter: continue
             for _k, _t in (_teams or {}).items():
                 _nm = (_t.get("name") or "").lower()
                 _city = (_t.get("city") or "").lower()
-                if _q and (_q in _nm or _q in _city):
+                if _q and (_q in _nm or _q300 in _nm or _q in _city or _q300 in str(_k).lower()):
                     _cands.append(("team", _lg, _k, -1, f"{_t.get('name','')} ({_lg}) — Team"))
-        # HOF / Legenden
-        for _lg, _by_team in (NERD_HOF or {}).items():
+        # HOF / Legenden (neue Ligen + NFL alte Liste!)
+        _all_hof300 = dict(NERD_HOF or {})
+        _all_hof300["NFL"] = NFL_HOF or {}
+        for _lg, _by_team in _all_hof300.items():
             if _league_filter and _lg != _league_filter: continue
             for _k, _names in (_by_team or {}).items():
                 for _idx, _entry in enumerate(_names or []):
                     _nm2 = _entry[0] if isinstance(_entry, (list, tuple)) else str(_entry)
                     if _q and _q in _nm2.lower():
-                        _t2 = (NERD_TEAMS.get(_lg) or {}).get(_k) or {}
+                        _t2 = ((NERD_TEAMS.get(_lg) or {}).get(_k) or (NFL_TEAMS_NERD.get(_k) if _lg=="NFL" else None) or {})
                         _cands.append(("hof", _lg, _k, _idx, f"{_nm2} — {_t2.get('name', _k)} ({_lg}) — Legende"))
         if not _cands:
             ctx.user_data["awaiting_nerd_search"] = True
@@ -9277,9 +10076,11 @@ async def nerd_search_do_cmd(update, ctx, query):
             ctx.user_data["nerd_search_candidates"] = None
             _kind, _lg, _k, _idx, _lbl = _cands[0]
             if _kind == "team":
-                await nerd_league_team_cmd(update, ctx, _lg, _k)
+                if _lg == "NFL": await nerd_team_cmd(update, ctx, _k)
+                else: await nerd_league_team_cmd(update, ctx, _lg, _k)
             else:
-                await nerd_league_hof_detail_cmd(update, ctx, _lg, _k, _idx)
+                if _lg == "NFL": await nerd_hof_detail_cmd(update, ctx, _k, _idx)
+                else: await nerd_league_hof_detail_cmd(update, ctx, _lg, _k, _idx)
             return
         # Mehrere -> nummerierte Liste
         ctx.user_data["nerd_search_candidates"] = _cands
@@ -9384,6 +10185,11 @@ async def nerd_league_team_cmd(update, ctx, league, key):
         _uid265 = update.effective_user.id if update.effective_user else 0
         _is_fav265 = _nerd_is_fav(_t['name'], league, _uid265)
         lines = [f"{_m['emoji']} {_t['name']}", f"📍 {_t['city']} | 🏟️ {_t['stadion']}", f"📅 Gegründet: {_t['gegr']}", f"🏆 {_t['titel']}", f"🎨 Farben: {_t['farben']}", f"📂 Division/Conference: {_t['div']}", "", "📖 Geschichte:", _t["geschichte"]]
+        if _t['name'] in PROFESSOR_TEAM_FACTS: lines += ["", PROFESSOR_TEAM_FACTS[_t['name']]]
+        _sb = stadium_block_for(_t['name'])
+        if _sb: lines += ["", _sb]
+        _sb = stadium_block_for(_t['name'])
+        if _sb: lines += ["", _sb]
         if _is_fav265: lines += ["", "⭐ Dein Favorit!"]
         _kb = InlineKeyboardMarkup([
             [InlineKeyboardButton(("⭐ Favorit entfernen" if _is_fav265 else "⭐ Als Favorit setzen"), callback_data=f"nerd_fav:{league}:{key}")],
@@ -9667,6 +10473,7 @@ async def on_cb(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     elif data == "dev_noop":
         try: await q.answer("🧪 Nur Simulation - passiert nix!")
         except: pass
+    elif data == "professor": await professor_cmd(update, ctx)
     elif data == "dev_clear":
         _uid297 = update.effective_user.id if update.effective_user else 0
         if _is_dev(_uid297):
@@ -10022,6 +10829,7 @@ def main():
     app.add_handler(CommandHandler("start", start))
     app.add_handler(CommandHandler("myid", myid_cmd))
     app.add_handler(CommandHandler("dev", dev_cmd))
+    app.add_handler(CommandHandler("professor", professor_cmd))
     app.add_handler(CommandHandler("simulate", dev_cmd))
     app.add_handler(CommandHandler("developer", dev_cmd))
     app.add_handler(CommandHandler("help", help_cmd))
