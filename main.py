@@ -1,4 +1,5 @@
-# USA Sport Radar - V339 FINAL
+# USA Sport Radar - V340 FINAL
+# V340: HOF-Knöpfe jetzt Name (Position) – kein Abschneiden mehr! + EIGENE STADION-SEITE (🏟️ Stadion-Knopf auf jeder Team-Seite, alle Ligen) mit mehr Stadion-Fakten! Mehr-Fakten-Seite ohne Stadion-Block = mehr Platz!
 # V339: KOMPAKT 2.0! Conference- + Team-Listen jetzt auch 2 Knöpfe nebeneinander + lange HOF-Namen gekürzt (Marshall ohne Positions-Anhang)! Divisions waren schon 2er!
 # V338: KOMPAKT-MODUS! Nerd-Menü + HOF-Listen jetzt 2 Knöpfe nebeneinander statt kilometerlange 1er-Spalte! 9 Knöpfe -> 5 Reihen!
 # V337: HOF-PAGINATION! Hall-of-Famers-Listen jetzt 5 Leute pro Seite als Knöpfe + Weiter/Zurück – genau wie bei der Team-Auswahl! Alle Ligen + NFL-Pfad!
@@ -108,7 +109,7 @@ for _n in ["apscheduler", "apscheduler.executors.default", "apscheduler.schedule
 # TOKEN: Auf Render kommt der Token aus der geheimen Variable BOT_TOKEN (auf der Render-Website eintragen).
 # In dieser Datei steht KEIN echter Token - so ist sie sicher fuer GitHub.
 TOKEN = os.getenv("BOT_TOKEN") or "DEIN_TOKEN_HIER_EINTRAGEN"
-BOT_VERSION = "V339"
+BOT_VERSION = "V340"
 OWNER_CHAT_ID = os.getenv("OWNER_CHAT_ID", "").strip()  # V262: NUR diese ID kriegt die Start-Nachricht - sonst niemand!
 BERLIN = ZoneInfo("Europe/Berlin")
 FAV_FILE = "favorites.json"
@@ -12038,12 +12039,12 @@ async def nerd_team_cmd(update, ctx, key):
         _is_fav265 = _nerd_is_fav(_t['name'], "NFL", _uid265)
         lines = [f"🏈 {_t['name']}", f"📍 {_t['city']} | 🏟️ {_t['stadion']}", f"📅 Gegründet: {_t['gegr']}", f"🏆 {_t['titel']}", f"🎨 Farben: {_t['farben']}", f"📂 Division/Conference: {_t['div']}", "", "📖 Geschichte:", _t["geschichte"]]
         if _t['name'] in PROFESSOR_TEAM_FACTS: lines += ["", PROFESSOR_TEAM_FACTS[_t['name']]]
-        lines += ["", "📊 Stadion-Details, Zahlen & Meilensteine → Knopf 📊 Mehr Fakten!"]
+        lines += ["", "📊 Zahlen & Meilensteine → 📊 Mehr Fakten! | 🏟️ Stadion → eigene Stadion-Seite!"]
         if _is_fav265: lines += ["", "⭐ Dein Favorit!"]
         _kb = InlineKeyboardMarkup([
             [InlineKeyboardButton(("⭐ Favorit entfernen" if _is_fav265 else "⭐ Als Favorit setzen"), callback_data=f"nerd_fav:NFL:{key}")],
             [InlineKeyboardButton("⭐ Hall of Famers", callback_data=f"nerd_hof:{key}")],
-            [InlineKeyboardButton("📊 Mehr Fakten", callback_data=f"nerd_facts:NFL:{key}")],
+            [InlineKeyboardButton("📊 Mehr Fakten", callback_data=f"nerd_facts:NFL:{key}"), InlineKeyboardButton("🏟️ Stadion", callback_data=f"nerd_stadium:NFL:{key}")],
             [InlineKeyboardButton("🏈 Alle Teams", callback_data="nerd_teams:NFL")],
             [InlineKeyboardButton("⬅️ Zurück", callback_data="nerd_teams:NFL")],
         ])
@@ -12068,7 +12069,7 @@ async def nerd_hof_cmd(update, ctx, key, page=0):
         _chunk337 = _names[_page337 * 5:(_page337 + 1) * 5]
         lines = [f"⭐ Hall of Famers – {_t['name']}", f"Seite {_page337 + 1} von {_pages337} – tippe auf einen Namen für die Story! (Zahl geht auch noch)", ""]
         _rows337 = []
-        _items338 = [(_gi338, (f"{_nm338} – {_pos338}" if len(f"{_nm338} – {_pos338}") <= 26 else _nm338)) for _gi338, (_nm338, _pos338) in enumerate(_chunk337, start=_page337 * 5)]
+        _items338 = [(_gi338, (f"{_nm338} ({_pos338})" if len(f"{_nm338} ({_pos338})") <= 26 else _nm338)) for _gi338, (_nm338, _pos338) in enumerate(_chunk337, start=_page337 * 5)]
         for _s338 in range(0, len(_items338), 2):
             _rows337.append([InlineKeyboardButton(_lbl338, callback_data=f"nerd_hof_pick_nfl:{key}:{_gi338}:{_page337}") for _gi338, _lbl338 in _items338[_s338:_s338 + 2]])
         _nav337 = []
@@ -12585,6 +12586,69 @@ EROEFFNUNGSNAME = {
  "Oklahoma State Cowboys": "Lewis Field",
 }
 
+
+async def nerd_stadium_cmd(update, ctx, league, key):
+    # V340: Eigene Stadion-Seite! Alle Stadion-Fakten + extra ausgerechnete Fakten (Rang, Schnitt, Teiler, Team-vs-Stadion-Alter)!
+    try:
+        import re as _re340
+        _m = NERD_LEAGUES.get(league); _t = (NERD_TEAMS.get(league) or {}).get(key)
+        if not _m or not _t: return
+        _sf = STADIUM_FACTS.get(_t['name']) or {}
+        _lines = [f"🏟️ {_sf.get('name') or _t.get('stadion','Stadion')} – {_t['name']}"]
+        _sb = stadium_block_for(_t['name'])
+        if _sb: _lines += ["", _sb]
+        else: _lines += ["", "😅 Für dieses Stadion stehen noch keine Fakten im Lexikon – folgt mit einem späteren Update!"]
+        _extra = []
+        _ey = _re340.search(r"\d{4}", str(_sf.get('eroeffnet','')))
+        if _ey: _extra.append(f"🎂 Stadion-Alter: {2026-int(_ey.group(0))} Jahre (eröffnet {_ey.group(0)})")
+        _open340 = EROEFFNUNGSNAME.get(_t['name'])
+        if _open340 and _open340 != _sf.get('name'): _extra.append(f"🏁 Eröffnet als: {_open340}")
+        _gy = _re340.search(r"\d{4}", str(_t.get('gegr','')))
+        if _gy and _ey:
+            _diff340 = int(_ey.group(0)) - int(_gy.group(0))
+            if _diff340 > 0: _extra.append(f"⏳ Das Team ist {_diff340} Jahre älter als sein heutiges Stadion!")
+            elif _diff340 < 0: _extra.append(f"⏳ Das Stadion ist {-_diff340} Jahre älter als das Team!")
+        _caps = []
+        for _nm in (NERD_TEAMS.get(league) or {}).values():
+            _s2 = STADIUM_FACTS.get(_nm['name']) or {}
+            try: _caps.append((float(str(_s2.get('kap','0')).replace('.','').replace(',','.')), _nm['name']))
+            except Exception: pass
+        _caps = [c for c in _caps if c[0] > 0]
+        if _caps and _sf.get('kap'):
+            try:
+                _my = float(str(_sf['kap']).replace('.','').replace(',','.'))
+                _rank = [c[1] for c in sorted(_caps, reverse=True)].index(_t['name']) + 1
+                _avg = sum(c[0] for c in _caps) / len(_caps)
+                _diff = round((_my - _avg) / _avg * 100)
+                _extra.append(f"👥 Kapazitäts-Rang: Platz {_rank} von {len(_caps)} in der {_m['label']}")
+                _extra.append(f"📈 Kapazität: {f'{_diff:+d}'}% vs. Liga-Schnitt ({int(_avg):,})".replace(',','.'))
+                if _rank == 1: _extra.append(f"🏆 Größtes Stadion der {_m['label']}!")
+                if _rank == len(_caps): _extra.append(f"🏟️ Kleinstes Stadion der {_m['label']}!")
+                _years = []
+                for _nm in (NERD_TEAMS.get(league) or {}).values():
+                    _yy = _re340.search(r"\d{4}", str(STADIUM_FACTS.get(_nm['name'],{}).get('eroeffnet','0')))
+                    if _yy: _years.append(int(_yy.group(0)))
+                if _years and _ey:
+                    if int(_ey.group(0)) == min(_years): _extra.append(f"🕰️ Ältestes Stadion der {_m['label']}!")
+                    if int(_ey.group(0)) == max(_years): _extra.append(f"✨ Neuestes Stadion der {_m['label']}!")
+            except Exception: pass
+        _teiler = []
+        for _lg340, _teams340 in (NERD_TEAMS or {}).items():
+            for _k340, _t340 in (_teams340 or {}).items():
+                _s340 = STADIUM_FACTS.get(_t340.get('name','')) or {}
+                if _s340.get('name') == _sf.get('name') and _t340.get('name') != _t['name']:
+                    _teiler.append(f"{_t340['name']} ({_lg340})")
+        if _teiler: _extra.append(f"🤝 Stadion-Teiler: {', '.join(_teiler)}")
+        elif _sf.get('name'): _extra.append("🏠 Nur dieses Team spielt hier – kein Stadion-Teiler!")
+        if _extra: _lines += ["", "📊 STADION-EXTRA:"] + _extra
+        _kb = InlineKeyboardMarkup([
+            [InlineKeyboardButton(f"{_m['emoji']} Team-Seite", callback_data=f"nerd_team:{league}:{key}"), InlineKeyboardButton("📊 Mehr Fakten", callback_data=f"nerd_facts:{league}:{key}")],
+            [InlineKeyboardButton("⬅️ Zurück", callback_data=f"nerd_team:{league}:{key}")],
+        ])
+        await _nerd_show(update, ctx, "\n".join(_lines), _kb)
+    except Exception:
+        pass
+
 async def nerd_facts_cmd(update, ctx, league, key):
     # V325: Mehr-Fakten NEU! Stadion-Details (NUR hier!) + Zahlen & Rekorde (ausgerechnet!) + Meilensteine-Zeitleiste + Rivalität! KEINE Geschichte mehr (steht auf Team-Seite)!
     try:
@@ -12592,9 +12656,8 @@ async def nerd_facts_cmd(update, ctx, league, key):
         _m = NERD_LEAGUES.get(league); _t = (NERD_TEAMS.get(league) or {}).get(key)
         if not _m or not _t: return
         _lines=[f"📊 {_t['name']} – Mehr Fakten"]
-        # --- Stadion-Details (nur hier!) ---
-        _sb = stadium_block_for(_t['name'])
-        if _sb: _lines+=["", _sb]
+        # V340: Stadion hat jetzt eine EIGENE Seite! Hier ist mehr Platz für Zahlen, Meilensteine & Rivalität!
+        _lines+=["", "🏟️ Stadion hat jetzt eine eigene Seite → Knopf 🏟️ Stadion auf der Team-Seite!"]
         # --- Zahlen & Rekorde (ausgerechnet aus den Daten!) ---
         _zahlen=[]
         _gy = _re325.search(r"\d{4}", str(_t.get('gegr','')))
@@ -12646,7 +12709,7 @@ async def nerd_facts_cmd(update, ctx, league, key):
         _riv = RIVALEN.get(_t['name'])
         if _riv: _lines+=["", f"🏆 RIVALITÄT:\n{_riv}"]
         else: _lines+=["", "🏆 RIVALITÄT:\nNoch kein Rivale eingetragen – schreib dem Professor, wenn du einen kennst!"]
-        _kb = InlineKeyboardMarkup([[InlineKeyboardButton(f"{_m['emoji']} Team-Seite", callback_data=f"nerd_team:{league}:{key}")],[InlineKeyboardButton(f"⭐ {_m['hof']}", callback_data=f"nerd_hof:{league}:{key}")],[InlineKeyboardButton("⬅️ Zurück", callback_data=f"nerd_team:{league}:{key}")]])
+        _kb = InlineKeyboardMarkup([[InlineKeyboardButton(f"{_m['emoji']} Team-Seite", callback_data=f"nerd_team:{league}:{key}")],[InlineKeyboardButton(f"⭐ {_m['hof']}", callback_data=f"nerd_hof:{league}:{key}")],[InlineKeyboardButton("🏟️ Stadion", callback_data=f"nerd_stadium:{league}:{key}")],[InlineKeyboardButton("⬅️ Zurück", callback_data=f"nerd_team:{league}:{key}")]])
         await _nerd_show(update, ctx, "\n".join(_lines), _kb)
     except Exception:
         pass
@@ -12663,12 +12726,12 @@ async def nerd_league_team_cmd(update, ctx, league, key):
         _is_fav265 = _nerd_is_fav(_t['name'], league, _uid265)
         lines = [f"{_m['emoji']} {_t['name']}", f"📍 {_t['city']} | 🏟️ {_t['stadion']}", f"📅 Gegründet: {_t['gegr']}", f"🏆 {_t['titel']}", f"🎨 Farben: {_t['farben']}", f"📂 Division/Conference: {_t['div']}", "", "📖 Geschichte:", _t["geschichte"]]
         if _t['name'] in PROFESSOR_TEAM_FACTS: lines += ["", PROFESSOR_TEAM_FACTS[_t['name']]]
-        lines += ["", "📊 Stadion-Details, Zahlen & Meilensteine → Knopf 📊 Mehr Fakten!"]
+        lines += ["", "📊 Zahlen & Meilensteine → 📊 Mehr Fakten! | 🏟️ Stadion → eigene Stadion-Seite!"]
         if _is_fav265: lines += ["", "⭐ Dein Favorit!"]
         _kb = InlineKeyboardMarkup([
             [InlineKeyboardButton(("⭐ Favorit entfernen" if _is_fav265 else "⭐ Als Favorit setzen"), callback_data=f"nerd_fav:{league}:{key}")],
             [InlineKeyboardButton(f"⭐ {_m['hof']}", callback_data=f"nerd_hof:{league}:{key}")],
-            [InlineKeyboardButton("📊 Mehr Fakten", callback_data=f"nerd_facts:{league}:{key}")],
+            [InlineKeyboardButton("📊 Mehr Fakten", callback_data=f"nerd_facts:{league}:{key}"), InlineKeyboardButton("🏟️ Stadion", callback_data=f"nerd_stadium:{league}:{key}")],
             [InlineKeyboardButton(f"{_m['emoji']} Alle Teams", callback_data=f"nerd_teams:{league}")],
             [InlineKeyboardButton("⬅️ Zurück", callback_data=f"nerd_div:{league}:{_nerd_team_conf_div(_t)[0]}:{_nerd_team_conf_div(_t)[1].replace(' ','_')}" if league!="NCAAF" else f"nerd_div:{league}:{_nerd_team_conf_div(_t)[0]}:")],
         ])
@@ -12703,7 +12766,7 @@ async def nerd_league_hof_cmd(update, ctx, league, key, page=0):
         _chunk337 = _names[_page337 * 5:(_page337 + 1) * 5]
         lines = [f"⭐ {_m['hof']} – {_t['name']}", f"Seite {_page337 + 1} von {_pages337} – tippe auf einen Namen für die Story! (Zahl geht auch noch)", ""]
         _rows337 = []
-        _items338 = [(_gi338, (f"{_nm338} – {_pos338}" if len(f"{_nm338} – {_pos338}") <= 26 else _nm338)) for _gi338, (_nm338, _pos338) in enumerate(_chunk337, start=_page337 * 5)]
+        _items338 = [(_gi338, (f"{_nm338} ({_pos338})" if len(f"{_nm338} ({_pos338})") <= 26 else _nm338)) for _gi338, (_nm338, _pos338) in enumerate(_chunk337, start=_page337 * 5)]
         for _s338 in range(0, len(_items338), 2):
             _rows337.append([InlineKeyboardButton(_lbl338, callback_data=f"nerd_hof_pick:{league}:{key}:{_gi338}:{_page337}") for _gi338, _lbl338 in _items338[_s338:_s338 + 2]])
         _nav337 = []
@@ -13091,6 +13154,9 @@ async def on_cb(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     elif data.startswith("nerd_div:"):
         _p314=data.split(":",4)
         if len(_p314)>=4: await nerd_div_cmd(update, ctx, _p314[1], _p314[2], _p314[3], int(_p314[4]) if len(_p314)>4 and _p314[4].isdigit() else 0)
+    elif data.startswith("nerd_stadium:"):
+        _p340=data.split(":",2)
+        if len(_p340)==3: await nerd_stadium_cmd(update, ctx, _p340[1], _p340[2])
     elif data.startswith("nerd_facts:"):
         _p322=data.split(":",2)
         if len(_p322)==3: await nerd_facts_cmd(update, ctx, _p322[1], _p322[2])
