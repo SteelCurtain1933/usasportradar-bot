@@ -1,4 +1,5 @@
 # USA Sport Radar - V275 FINAL - FIX: Nach dem Schliessen eines Live-Spiels ging die naechste Zahl nicht mehr! Flag war One-Shot! Jetzt: Flag bleibt nach dem Tippen an, alle anderen Listen schalten ihn beim Oeffnen aus - so geht jede Zahl, bis eine andere Liste kommt! NFL-Regeln + alle 32 Team-Seiten + alle HOF-Listen + HOF-Detailseiten fuer Steelers + groesste Legenden! Alle Fakten kuratiert & geprueft (keine Live-API fuer Geschichte/HOF) - Detailseiten fuer Rest der Liga folgen in Phase 2!
+# V315: Alter NFL-Weg -> auch Klick-Baum! Alle nerd_teams-Knöpfe -> Baum!
 # V314: Klick-Baum statt Zahlen-Liste! Liga -> Conference -> Division -> Team (max 4-8 Knöpfe)!
 # V313: MEGA MEGA FINALE - International Stars + Legenden-Zitate + Glossar!
 # V312: MEGA MEGA Teil 5 - Alle Champions seit 2000 + Retired Numbers!
@@ -89,7 +90,7 @@ for _n in ["apscheduler", "apscheduler.executors.default", "apscheduler.schedule
 # TOKEN: Auf Render kommt der Token aus der geheimen Variable BOT_TOKEN (auf der Render-Website eintragen).
 # In dieser Datei steht KEIN echter Token - so ist sie sicher fuer GitHub.
 TOKEN = os.getenv("BOT_TOKEN") or "DEIN_TOKEN_HIER_EINTRAGEN"
-BOT_VERSION = "V314"
+BOT_VERSION = "V315"
 OWNER_CHAT_ID = os.getenv("OWNER_CHAT_ID", "").strip()  # V262: NUR diese ID kriegt die Start-Nachricht - sonst niemand!
 BERLIN = ZoneInfo("Europe/Berlin")
 FAV_FILE = "favorites.json"
@@ -9872,7 +9873,7 @@ async def nerd_cmd(update, ctx):
 async def nerd_rules_cmd(update, ctx):
     try:
         _kb = InlineKeyboardMarkup([
-            [InlineKeyboardButton("🏈 NFL Teams", callback_data="nerd_teams")],
+            [InlineKeyboardButton("🏈 NFL Teams", callback_data="nerd_teams:NFL")],
             [InlineKeyboardButton("⬅️ Zurück", callback_data="nerd_league:NFL")],
         ])
         await _nerd_show(update, ctx, NFL_RULES_TEXT, _kb)
@@ -9883,28 +9884,8 @@ async def nerd_rules_cmd(update, ctx):
         except: pass
 
 async def nerd_teams_cmd(update, ctx):
-    try:
-        _nerd_clear_lists(ctx)
-        _uid265 = update.effective_user.id if update.effective_user else 0
-        _keys = list(NFL_TEAMS_NERD.keys())
-        ctx.user_data["nerd_teams_list"] = _keys
-        lines = ["🏈 NFL Teams – alle 32!", "Tippe die Zahl für dein Team!", ""]
-        _last_div = ""
-        for _i, _k in enumerate(_keys, 1):
-            _t = NFL_TEAMS_NERD[_k]
-            if _t["div"] != _last_div:
-                _last_div = _t["div"]
-                lines.append(f"{_last_div}:")
-            lines.append(f"{_i}. {('⭐ ' if _nerd_is_fav(_t['name'], 'NFL', _uid265) else '')}{_t['name']}")
-        _kb = InlineKeyboardMarkup([
-            [InlineKeyboardButton("⬅️ Zurück", callback_data="nerd_league:NFL")],
-        ])
-        await _nerd_show(update, ctx, "\n".join(lines), _kb)
-    except Exception:
-        try:
-            target = update.message or update.callback_query.message
-            await target.reply_text("😅 Team-Liste konnte grad nicht geladen werden!", reply_markup=small_kb())
-        except: pass
+    # V315: Alter Weg -> auch Baum! Kein Zahlen-Listen-Fallback mehr!
+    await nerd_league_teams_cmd(update, ctx, "NFL")
 
 def _nerd_is_fav(name, league, uid):
     # V265: Favorit-Check im Nerd-Modus (exakter School-Match wie im Rest vom Bot)!
@@ -9965,8 +9946,8 @@ async def nerd_team_cmd(update, ctx, key):
         _kb = InlineKeyboardMarkup([
             [InlineKeyboardButton(("⭐ Favorit entfernen" if _is_fav265 else "⭐ Als Favorit setzen"), callback_data=f"nerd_fav:NFL:{key}")],
             [InlineKeyboardButton("⭐ Hall of Famers", callback_data=f"nerd_hof:{key}")],
-            [InlineKeyboardButton("🏈 Alle Teams", callback_data="nerd_teams")],
-            [InlineKeyboardButton("⬅️ Zurück", callback_data="nerd_teams")],
+            [InlineKeyboardButton("🏈 Alle Teams", callback_data="nerd_teams:NFL")],
+            [InlineKeyboardButton("⬅️ Zurück", callback_data="nerd_teams:NFL")],
         ])
         await _nerd_show(update, ctx, "\n".join(lines), _kb)
     except Exception:
@@ -9989,7 +9970,7 @@ async def nerd_hof_cmd(update, ctx, key):
             lines.append(f"{_i}. {_nm} – {_pos}")
         _kb = InlineKeyboardMarkup([
             [InlineKeyboardButton("🏈 Team-Seite", callback_data=f"nerd_team:{key}")],
-            [InlineKeyboardButton("🏈 Alle Teams", callback_data="nerd_teams")],
+            [InlineKeyboardButton("🏈 Alle Teams", callback_data="nerd_teams:NFL")],
             [InlineKeyboardButton("⬅️ Zurück", callback_data=f"nerd_team:{key}")],
         ])
         await _nerd_show(update, ctx, "\n".join(lines), _kb)
@@ -10100,7 +10081,7 @@ async def nerd_league_cmd(update, ctx, league):
             # V260: NFL hat jetzt auch einen eigenen Liga-Hub (wie NBA/NHL) - Hub ist einheitlich!
             _kb_nfl = InlineKeyboardMarkup([
                 [InlineKeyboardButton("📖 NFL Regeln", callback_data="nerd_rules")],
-                [InlineKeyboardButton("🏈 NFL Teams", callback_data="nerd_teams")],
+                [InlineKeyboardButton("🏈 NFL Teams", callback_data="nerd_teams:NFL")],
                 [InlineKeyboardButton("🔍 Suche", callback_data="nerd_search:NFL")],
                 [InlineKeyboardButton("⬅️ Zurück", callback_data="nerd")],
             ])
