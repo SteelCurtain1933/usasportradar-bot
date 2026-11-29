@@ -1,4 +1,5 @@
-# USA Sport Radar - V275 FINAL - FIX: Nach dem Schliessen eines Live-Spiels ging die naechste Zahl nicht mehr! Flag war One-Shot! Jetzt: Flag bleibt nach dem Tippen an, alle anderen Listen schalten ihn beim Oeffnen aus - so geht jede Zahl, bis eine andere Liste kommt! NFL-Regeln + alle 32 Team-Seiten + alle HOF-Listen + HOF-Detailseiten fuer Steelers + groesste Legenden! Alle Fakten kuratiert & geprueft (keine Live-API fuer Geschichte/HOF) - Detailseiten fuer Rest der Liga folgen in Phase 2!
+# USA Sport Radar - V319 FINAL
+# V319: Nur Kopfzeile gefixt! Inhalt = V318 (Blättern + 135 College-Teams). Vorher stand oben fälschlich V275!
 # V315: Alter NFL-Weg -> auch Klick-Baum! Alle nerd_teams-Knöpfe -> Baum!
 # V314: Klick-Baum statt Zahlen-Liste! Liga -> Conference -> Division -> Team (max 4-8 Knöpfe)!
 # V313: MEGA MEGA FINALE - International Stars + Legenden-Zitate + Glossar!
@@ -90,7 +91,7 @@ for _n in ["apscheduler", "apscheduler.executors.default", "apscheduler.schedule
 # TOKEN: Auf Render kommt der Token aus der geheimen Variable BOT_TOKEN (auf der Render-Website eintragen).
 # In dieser Datei steht KEIN echter Token - so ist sie sicher fuer GitHub.
 TOKEN = os.getenv("BOT_TOKEN") or "DEIN_TOKEN_HIER_EINTRAGEN"
-BOT_VERSION = "V316"
+BOT_VERSION = "V319"
 OWNER_CHAT_ID = os.getenv("OWNER_CHAT_ID", "").strip()  # V262: NUR diese ID kriegt die Start-Nachricht - sonst niemand!
 BERLIN = ZoneInfo("Europe/Berlin")
 FAV_FILE = "favorites.json"
@@ -9227,6 +9228,109 @@ NERD_TEAMS = {
         "titans": {"name": "Tennessee Titans", "city": "Nashville", "stadion": "Nissan Stadium", "gegr": "1960", "div": "AFC South", "farben": "Marineblau-Hellblau", "titel": "2× AFL Champion (1960, 1961)", "geschichte": "Als Houston Oilers gegründet. 1999: 1 Yard fehlt zum Titel - Music City Miracle!"},
         "commanders": {"name": "Washington Commanders", "city": "Landover", "stadion": "Northwest Stadium", "gegr": "1932", "div": "NFC East", "farben": "Burgunder-Gold", "titel": "3× Super Bowl (1982, 1987, 1991)", "geschichte": "1932 als Boston Braves gegründet. 3 Titel mit 3 verschiedenen QBs - einzigartig!"},
     },
+        "arkansas": {"name": "Arkansas Razorbacks", "city": "Fayetteville", "stadion": "Donald W. Reynolds Razorback Stadium", "gegr": "1894", "div": "SEC", "farben": "Rot-Weiß", "titel": "1× National Champion (1964)", "geschichte": "Die Hogs aus Arkansas! 1964 ungeschlagen und National Champion. 'Woo Pig Sooie!'"},
+        "kentucky": {"name": "Kentucky Wildcats", "city": "Lexington", "stadion": "Kroger Field", "gegr": "1881", "div": "SEC", "farben": "Blau-Weiß", "titel": "1× National Champion (1950)", "geschichte": "Kentucky – im Basketball eine Macht, im Football mit langer Tradition. 1950 National Champion unter Bear Bryant."},
+        "missouri": {"name": "Missouri Tigers", "city": "Columbia", "stadion": "Faurot Field", "gegr": "1890", "div": "SEC", "farben": "Schwarz-Gold", "titel": "0× National Champion", "geschichte": "Mizzou! Berühmt für die 'Tiger Walk' und das Faurot Field. 2007 fast im Titelspiel."},
+        "missstate": {"name": "Mississippi State Bulldogs", "city": "Starkville", "stadion": "Davis Wade Stadium", "gegr": "1895", "div": "SEC", "farben": "Kastanienbraun-Weiß", "titel": "0× National Champion", "geschichte": "Die Bulldogs aus Starkville! Die Cowbells – die lautesten Fans der SEC. Egg Bowl gegen Ole Miss!"},
+        "southcarolina": {"name": "South Carolina Gamecocks", "city": "Columbia", "stadion": "Williams-Brice Stadium", "gegr": "1892", "div": "SEC", "farben": "Granat-Schwarz", "titel": "0× National Champion", "geschichte": "Die Gamecocks! Williams-Brice Stadium mit dem berühmten 'Sandstorm'-Einlauf. 2010 SEC-East-Champion."},
+        "vanderbilt": {"name": "Vanderbilt Commodores", "city": "Nashville", "stadion": "FirstBank Stadium", "gegr": "1890", "div": "SEC", "farben": "Schwarz-Gold", "titel": "0× National Champion", "geschichte": "Vandy – die Elite-Uni der SEC in Nashville! Akademisch top, im Football der Underdog der Conference."},
+        "illinois": {"name": "Illinois Fighting Illini", "city": "Champaign", "stadion": "Memorial Stadium", "gegr": "1890", "div": "Big Ten", "farben": "Orange-Blau", "titel": "5× National Champion (zuletzt 1951)", "geschichte": "Illinois – 5 Titel, der letzte 1951. Dick Butkus spielte hier! Memorial Stadium seit 1923."},
+        "indiana": {"name": "Indiana Hoosiers", "city": "Bloomington", "stadion": "Memorial Stadium", "gegr": "1887", "div": "Big Ten", "farben": "Creme-Purpur", "titel": "1× National Champion (2025)", "geschichte": "Indiana! 2025 sensationell National Champion – erster Titel ever, 16-0 ungeschlagen!"},
+        "iowa": {"name": "Iowa Hawkeyes", "city": "Iowa City", "stadion": "Kinnick Stadium", "gegr": "1889", "div": "Big Ten", "farben": "Schwarz-Gold", "titel": "5× National Champion (zuletzt 1960)", "geschichte": "Iowa – Kinnick Stadium, 'The Swarm' und die berühmte Wave an die Kinderklinik!"},
+        "maryland": {"name": "Maryland Terrapins", "city": "College Park", "stadion": "SECU Stadium", "gegr": "1892", "div": "Big Ten", "farben": "Rot-Weiß-Schwarz-Gold", "titel": "1× National Champion (1953)", "geschichte": "Maryland – die Terps! 1953 National Champion. Seit 2014 in der Big Ten."},
+        "michiganstate": {"name": "Michigan State Spartans", "city": "East Lansing", "stadion": "Spartan Stadium", "gegr": "1884", "div": "Big Ten", "farben": "Grün-Weiß", "titel": "6× National Champion (zuletzt 1966)", "geschichte": "Sparty! 1966: Das legendäre 10-10 gegen Notre Dame. 'Go Green, Go White!'"},
+        "minnesota": {"name": "Minnesota Golden Gophers", "city": "Minneapolis", "stadion": "Huntington Bank Stadium", "gegr": "1882", "div": "Big Ten", "farben": "Kastanienbraun-Gold", "titel": "7× National Champion (zuletzt 1960)", "geschichte": "Minnesota – 7 Titel, die meisten vor 1960. Die Little Brown Jug gegen Michigan ist eine der ältesten Trophäen!"},
+        "northwestern": {"name": "Northwestern Wildcats", "city": "Evanston", "stadion": "Martin Stadium", "gegr": "1882", "div": "Big Ten", "farben": "Lila-Weiß", "titel": "0× National Champion", "geschichte": "Northwestern – die akademische Power der Big Ten bei Chicago! 1995: Der 'Purple Reign'-Durchbruch."},
+        "purdue": {"name": "Purdue Boilermakers", "city": "West Lafayette", "stadion": "Ross-Ade Stadium", "gegr": "1887", "div": "Big Ten", "farben": "Schwarz-Gold", "titel": "0× National Champion", "geschichte": "Purdue – die 'Cradle of Quarterbacks'! Drew Brees und viele NFL-QBs kamen von hier."},
+        "rutgers": {"name": "Rutgers Scarlet Knights", "city": "Piscataway", "stadion": "SHI Stadium", "gegr": "1869", "div": "Big Ten", "farben": "Scharlach-Weiß", "titel": "1× National Champion (1869)", "geschichte": "Rutgers – spielte 1869 das ERSTE College-Football-Spiel der Geschichte gegen Princeton!"},
+        "ucla": {"name": "UCLA Bruins", "city": "Pasadena", "stadion": "Rose Bowl", "gegr": "1919", "div": "Big Ten", "farben": "Blau-Gold", "titel": "1× National Champion (1954)", "geschichte": "UCLA – spielt im legendären Rose Bowl in Pasadena! 1954 National Champion."},
+        "washington": {"name": "Washington Huskies", "city": "Seattle", "stadion": "Husky Stadium", "gegr": "1889", "div": "Big Ten", "farben": "Lila-Gold", "titel": "2× National Champion (1960, 1991)", "geschichte": "Washington – Husky Stadium am Lake Washington! 2023 im Titelspiel gegen Michigan."},
+        "bostoncollege": {"name": "Boston College Eagles", "city": "Chestnut Hill", "stadion": "Alumni Stadium", "gegr": "1893", "div": "ACC", "farben": "Kastanienbraun-Gold", "titel": "1× National Champion (1940)", "geschichte": "BC – Doug Flutie und der 'Hail Flutie' 1984! Katholische Tradition in Boston."},
+        "cal": {"name": "California Golden Bears", "city": "Berkeley", "stadion": "California Memorial Stadium", "gegr": "1882", "div": "ACC", "farben": "Blau-Gold", "titel": "5× National Champion (zuletzt 1937)", "geschichte": "Cal Berkeley – die Elite-Uni am Bay! 1937 letzter Titel. 'The Big Game' gegen Stanford!"},
+        "duke": {"name": "Duke Blue Devils", "city": "Durham", "stadion": "Wallace Wade Stadium", "gegr": "1888", "div": "ACC", "farben": "Blau-Weiß", "titel": "0× National Champion", "geschichte": "Duke – im Basketball eine Legende, im Football mit langer Tradition seit 1888."},
+        "georgiatech": {"name": "Georgia Tech Yellow Jackets", "city": "Atlanta", "stadion": "Bobby Dodd Stadium", "gegr": "1892", "div": "ACC", "farben": "Altgold-Weiß", "titel": "4× National Champion (zuletzt 1990)", "geschichte": "Georgia Tech in Atlanta! 1990 geteilter Titel. 'Clean, Old-Fashioned Hate' gegen Georgia!"},
+        "louisville": {"name": "Louisville Cardinals", "city": "Louisville", "stadion": "L&N Federal Credit Union Stadium", "gegr": "1912", "div": "ACC", "farben": "Rot-Schwarz", "titel": "0× National Champion", "geschichte": "Louisville – Lamar Jackson gewann hier 2016 die Heisman! 'The Ville!'"},
+        "ncstate": {"name": "NC State Wolfpack", "city": "Raleigh", "stadion": "Carter-Finley Stadium", "gegr": "1892", "div": "ACC", "farben": "Rot-Weiß", "titel": "0× National Champion", "geschichte": "NC State – die Wolfpack aus Raleigh! Philip Rivers und Russell Wilson spielten hier."},
+        "smu": {"name": "SMU Mustangs", "city": "Dallas", "stadion": "Gerald J. Ford Stadium", "gegr": "1915", "div": "ACC", "farben": "Blau-Rot", "titel": "3× National Champion (zuletzt 1982)", "geschichte": "SMU in Dallas! 1982 Titel, dann die 'Death Penalty' 1987 – das Programm wurde 2 Jahre gesperrt. Seit 2024 in der ACC."},
+        "stanford": {"name": "Stanford Cardinal", "city": "Stanford", "stadion": "Stanford Stadium", "gegr": "1891", "div": "ACC", "farben": "Kardinal-Weiß", "titel": "2× National Champion (1926, 1940)", "geschichte": "Stanford – die Elite-Uni! Andrew Luck und Christian McCaffrey spielten hier. Seit 2024 in der ACC."},
+        "syracuse": {"name": "Syracuse Orange", "city": "Syracuse", "stadion": "JMA Wireless Dome", "gegr": "1889", "div": "ACC", "farben": "Orange-Blau", "titel": "1× National Champion (1959)", "geschichte": "Syracuse – 1959 National Champion mit Ernie Davis, dem ersten schwarzen Heisman-Gewinner!"},
+        "virginia": {"name": "Virginia Cavaliers", "city": "Charlottesville", "stadion": "Scott Stadium", "gegr": "1888", "div": "ACC", "farben": "Orange-Blau", "titel": "0× National Champion", "geschichte": "UVA – Thomas Jeffersons Uni in Charlottesville! 'Wahoowa!'"},
+        "wakeforest": {"name": "Wake Forest Demon Deacons", "city": "Winston-Salem", "stadion": "Allegacy Federal Credit Union Stadium", "gegr": "1888", "div": "ACC", "farben": "Schwarz-Gold", "titel": "0× National Champion", "geschichte": "Wake Forest – die kleinste Power-Conference-Schule! 'Demon Deacon' seit 1888."},
+        "arizona": {"name": "Arizona Wildcats", "city": "Tucson", "stadion": "Arizona Stadium", "gegr": "1899", "div": "Big 12", "farben": "Rot-Blau", "titel": "0× National Champion", "geschichte": "Arizona – 'Bear Down!' Seit 2024 in der Big 12. Rivalität: Territorial Cup gegen Arizona State!"},
+        "arizonastate": {"name": "Arizona State Sun Devils", "city": "Tempe", "stadion": "Mountain America Stadium", "gegr": "1897", "div": "Big 12", "farben": "Kastanienbraun-Gold", "titel": "0× National Champion", "geschichte": "ASU in Tempe! 2024 Big-12-Champion und im College Football Playoff! 'Forks Up!'"},
+        "baylor": {"name": "Baylor Bears", "city": "Waco", "stadion": "McLane Stadium", "gegr": "1899", "div": "Big 12", "farben": "Grün-Gold", "titel": "0× National Champion", "geschichte": "Baylor in Waco! 2013/14 Big-12-Champion unter Art Briles. McLane Stadium direkt am Brazos!"},
+        "cincinnati": {"name": "Cincinnati Bearcats", "city": "Cincinnati", "stadion": "Nippert Stadium", "gegr": "1885", "div": "Big 12", "farben": "Rot-Schwarz", "titel": "0× National Champion", "geschichte": "Cincinnati – 2021 als erstes Group-of-5-Team im College Football Playoff! Seit 2023 in der Big 12."},
+        "colorado": {"name": "Colorado Buffaloes", "city": "Boulder", "stadion": "Folsom Field", "gegr": "1890", "div": "Big 12", "farben": "Schwarz-Gold", "titel": "1× National Champion (1990)", "geschichte": "Colorado – 1990 National Champion! Seit Deion Sanders ('Coach Prime') wieder im Rampenlicht!"},
+        "houston": {"name": "Houston Cougars", "city": "Houston", "stadion": "TDECU Stadium", "gegr": "1946", "div": "Big 12", "farben": "Scharlach-Weiß", "titel": "0× National Champion", "geschichte": "Houston – die Cougars! 2015 Peach-Bowl-Sieg gegen Florida State. Seit 2023 in der Big 12."},
+        "iowastate": {"name": "Iowa State Cyclones", "city": "Ames", "stadion": "Jack Trice Stadium", "gegr": "1892", "div": "Big 12", "farben": "Kardinal-Gold", "titel": "0× National Champion", "geschichte": "Iowa State – Jack Trice Stadium, benannt nach dem ersten schwarzen Spieler der Schule. 'Cyclone State!'"},
+        "kansasstate": {"name": "Kansas State Wildcats", "city": "Manhattan", "stadion": "Bill Snyder Family Stadium", "gegr": "1896", "div": "Big 12", "farben": "Lila-Weiß", "titel": "0× National Champion", "geschichte": "K-State – Bill Snyder baute das Programm von Null auf! 'The Little Apple' in Manhattan, Kansas!"},
+        "texastech": {"name": "Texas Tech Red Raiders", "city": "Lubbock", "stadion": "Jones AT&T Stadium", "gegr": "1925", "div": "Big 12", "farben": "Scharlach-Schwarz", "titel": "0× National Champion", "geschichte": "Texas Tech in Lubbock! Air-Raid-Offense und der 'Tortilla Toss'! Patrick Mahomes spielte hier!"},
+        "ucf": {"name": "UCF Knights", "city": "Orlando", "stadion": "FBC Mortgage Stadium", "gegr": "1979", "div": "Big 12", "farben": "Schwarz-Gold", "titel": "1× National Champion (2017, beansprucht)", "geschichte": "UCF – 2017 ungeschlagen 13-0 und beansprucht den Titel! Die größte Uni der USA in Orlando!"},
+        "utah": {"name": "Utah Utes", "city": "Salt Lake City", "stadion": "Rice-Eccles Stadium", "gegr": "1892", "div": "Big 12", "farben": "Rot-Weiß", "titel": "0× National Champion", "geschichte": "Utah – 2004 und 2008 ungeschlagen! Seit 2023 in der Big 12. Rice-Eccles war Olympiastadion 2002!"},
+        "westvirginia": {"name": "West Virginia Mountaineers", "city": "Morgantown", "stadion": "Milan Puskar Stadium", "gegr": "1891", "div": "Big 12", "farben": "Blau-Gold", "titel": "0× National Champion", "geschichte": "WVU – die Mountaineers! 'Country Roads' vor jedem Spiel! 2007 fast im Titelspiel."},
+        "oregonstate": {"name": "Oregon State Beavers", "city": "Corvallis", "stadion": "Reser Stadium", "gegr": "1893", "div": "Pac-12", "farben": "Orange-Schwarz", "titel": "0× National Champion", "geschichte": "Oregon State – die Beavers! Rivalität: Civil War gegen Oregon. Blieb in der Pac-12!"},
+        "washingtonstate": {"name": "Washington State Cougars", "city": "Pullman", "stadion": "Martin Stadium", "gegr": "1894", "div": "Pac-12", "farben": "Purpur-Grau", "titel": "0× National Champion", "geschichte": "WSU – die Cougars aus Pullman! 'Go Cougs!' Blieb in der Pac-12!"},
+        "army": {"name": "Army Black Knights", "city": "West Point", "stadion": "Michie Stadium", "gegr": "1890", "div": "Independent", "farben": "Schwarz-Gold-Grau", "titel": "3× National Champion (1944, 1945, 1946)", "geschichte": "Army – West Point! 3 Titel in Folge 1944-46! Das Army-Navy Game ist das größte Rivalitätsspiel! 'Beat Navy!'"},
+        "uconn": {"name": "UConn Huskies", "city": "East Hartford", "stadion": "Pratt & Whitney Stadium", "gegr": "1896", "div": "Independent", "farben": "Marineblau-Weiß", "titel": "0× National Champion", "geschichte": "UConn – im Basketball eine Dynastie, im Football Independent seit 2023!"},
+        "umass": {"name": "UMass Minutemen", "city": "Amherst", "stadion": "McGuirk Alumni Stadium", "gegr": "1879", "div": "Independent", "farben": "Kastanienbraun-Weiß", "titel": "0× National Champion", "geschichte": "UMass – die Minutemen aus Amherst! Seit 2025 wieder in der MAC, hier als Independent geführt."},
+        "eastcarolina": {"name": "East Carolina Pirates", "city": "Greenville", "stadion": "Dowdy-Ficklen Stadium", "gegr": "1932", "div": "AAC", "farben": "Lila-Gold", "titel": "0× National Champion", "geschichte": "ECU – die Pirates aus Greenville! 'Purple Haze' und die 'No Quarter'-Flagge!"},
+        "memphis": {"name": "Memphis Tigers", "city": "Memphis", "stadion": "Simmons Bank Liberty Stadium", "gegr": "1912", "div": "AAC", "farben": "Blau-Grau", "titel": "0× National Champion", "geschichte": "Memphis – die Tigers! Liberty Bowl Stadium! 2019 im Cotton Bowl!"},
+        "southflorida": {"name": "South Florida Bulls", "city": "Tampa", "stadion": "Raymond James Stadium", "gegr": "1997", "div": "AAC", "farben": "Grün-Gold", "titel": "0× National Champion", "geschichte": "USF – die Bulls aus Tampa! Erst 1997 gegründet, aber schon im Top-25 gewesen!"},
+        "temple": {"name": "Temple Owls", "city": "Philadelphia", "stadion": "Lincoln Financial Field", "gegr": "1894", "div": "AAC", "farben": "Kirsch-Weiß", "titel": "0× National Champion", "geschichte": "Temple – die Owls aus Philly! Spielen im Stadion der Eagles!"},
+        "tulane": {"name": "Tulane Green Wave", "city": "New Orleans", "stadion": "Yulman Stadium", "gegr": "1893", "div": "AAC", "farben": "Olivgrün-Himmelblau", "titel": "0× National Champion", "geschichte": "Tulane in New Orleans! 2022 Cotton-Bowl-Sieg gegen USC! 'Roll Wave!'"},
+        "tulsa": {"name": "Tulsa Golden Hurricane", "city": "Tulsa", "stadion": "H.A. Chapman Stadium", "gegr": "1895", "div": "AAC", "farben": "Blau-Gold", "titel": "0× National Champion", "geschichte": "Tulsa – die Golden Hurricane! Kleines Programm, große Tradition in Oklahoma!"},
+        "uab": {"name": "UAB Blazers", "city": "Birmingham", "stadion": "Protective Stadium", "gegr": "1991", "div": "AAC", "farben": "Waldgrün-Gold", "titel": "0× National Champion", "geschichte": "UAB – das Programm wurde 2014 eingestellt und 2017 zurückgebracht! Die größte Comeback-Story!"},
+        "utsa": {"name": "UTSA Roadrunners", "city": "San Antonio", "stadion": "Alamodome", "gegr": "2011", "div": "AAC", "farben": "Blau-Orange", "titel": "0× National Champion", "geschichte": "UTSA – erst 2011 gegründet! Eines der jüngsten FBS-Programme, schon Conference-Champion!"},
+        "northtexas": {"name": "North Texas Mean Green", "city": "Denton", "stadion": "DATCU Stadium", "gegr": "1913", "div": "AAC", "farben": "Grün-Weiß", "titel": "0× National Champion", "geschichte": "North Texas – die Mean Green aus Denton! 'Mean Joe' Greene spielte hier!"},
+        "rice": {"name": "Rice Owls", "city": "Houston", "stadion": "Rice Stadium", "gegr": "1912", "div": "AAC", "farben": "Blau-Grau", "titel": "0× National Champion", "geschichte": "Rice – die Elite-Uni in Houston! 1954 Cotton Bowl. Rice Stadium war Austragungsort des Super Bowl VIII!"},
+        "charlotte": {"name": "Charlotte 49ers", "city": "Charlotte", "stadion": "Jerry Richardson Stadium", "gegr": "2013", "div": "AAC", "farben": "Grün-Gold", "titel": "0× National Champion", "geschichte": "Charlotte – die 49ers! Erst 2013 gestartet, seit 2023 in der AAC!"},
+        "fau": {"name": "Florida Atlantic Owls", "city": "Boca Raton", "stadion": "Flagler Credit Union Stadium", "gegr": "2001", "div": "AAC", "farben": "Blau-Rot", "titel": "0× National Champion", "geschichte": "FAU – die Owls aus Boca Raton! Howard Schnellenberger baute das Programm auf!"},
+        "airforce": {"name": "Air Force Falcons", "city": "Colorado Springs", "stadion": "Falcon Stadium", "gegr": "1955", "div": "Mountain West", "farben": "Blau-Silber", "titel": "0× National Champion", "geschichte": "Air Force – die Falcons der US Air Force Academy! Commander-in-Chief's Trophy gegen Army & Navy!"},
+        "coloradostate": {"name": "Colorado State Rams", "city": "Fort Collins", "stadion": "Canvas Stadium", "gegr": "1893", "div": "Mountain West", "farben": "Grün-Gold", "titel": "0× National Champion", "geschichte": "Colorado State – die Rams aus Fort Collins! Canvas Stadium seit 2017!"},
+        "fresnostate": {"name": "Fresno State Bulldogs", "city": "Fresno", "stadion": "Valley Children's Stadium", "gegr": "1921", "div": "Mountain West", "farben": "Rot-Blau", "titel": "0× National Champion", "geschichte": "Fresno State – die Bulldogs! 'V' für Valley! 2022 Mountain-West-Champion!"},
+        "hawaii": {"name": "Hawaii Rainbow Warriors", "city": "Honolulu", "stadion": "Clarence T.C. Ching Athletics Complex", "gegr": "1909", "div": "Mountain West", "farben": "Grün-Weiß", "titel": "0× National Champion", "geschichte": "Hawaii – die Rainbow Warriors aus Honolulu! 'H' für Hawaii! 2007 Sugar Bowl!"},
+        "nevada": {"name": "Nevada Wolf Pack", "city": "Reno", "stadion": "Mackay Stadium", "gegr": "1896", "div": "Mountain West", "farben": "Marineblau-Silber", "titel": "0× National Champion", "geschichte": "Nevada – die Wolf Pack aus Reno! Colin Kaepernick spielte hier!"},
+        "newmexico": {"name": "New Mexico Lobos", "city": "Albuquerque", "stadion": "University Stadium", "gegr": "1892", "div": "Mountain West", "farben": "Kirsch-Silber", "titel": "0× National Champion", "geschichte": "New Mexico – die Lobos aus Albuquerque! University Stadium in Albuquerque – Heimat der Lobos seit 1960!"},
+        "sandiegostate": {"name": "San Diego State Aztecs", "city": "San Diego", "stadion": "Snapdragon Stadium", "gegr": "1921", "div": "Mountain West", "farben": "Scharlach-Schwarz", "titel": "0× National Champion", "geschichte": "San Diego State – die Aztecs! Snapdragon Stadium seit 2022!"},
+        "sanjosestate": {"name": "San Jose State Spartans", "city": "San Jose", "stadion": "CEFCU Stadium", "gegr": "1893", "div": "Mountain West", "farben": "Blau-Gold", "titel": "0× National Champion", "geschichte": "San Jose State – die Spartans aus dem Silicon Valley!"},
+        "unlv": {"name": "UNLV Rebels", "city": "Las Vegas", "stadion": "Allegiant Stadium", "gegr": "1968", "div": "Mountain West", "farben": "Scharlach-Grau", "titel": "0× National Champion", "geschichte": "UNLV – die Rebels! Spielen im Allegiant Stadium, der Heimat der Raiders!"},
+        "utahstate": {"name": "Utah State Aggies", "city": "Logan", "stadion": "Maverik Stadium", "gegr": "1892", "div": "Mountain West", "farben": "Marineblau-Weiß", "titel": "0× National Champion", "geschichte": "Utah State – die Aggies aus Logan! 'The Hurd' – eine der lautesten Studentensektionen!"},
+        "wyoming": {"name": "Wyoming Cowboys", "city": "Laramie", "stadion": "War Memorial Stadium", "gegr": "1893", "div": "Mountain West", "farben": "Braun-Gold", "titel": "0× National Champion", "geschichte": "Wyoming – die Cowboys aus Laramie! War Memorial auf 2.200 m Höhe – das höchste FBS-Stadion!"},
+        "appstate": {"name": "Appalachian State Mountaineers", "city": "Boone", "stadion": "Kidd Brewer Stadium", "gegr": "1928", "div": "Sun Belt", "farben": "Schwarz-Gold", "titel": "0× National Champion", "geschichte": "App State – 2007: Der größte Upset aller Zeiten! Als FCS-Team Michigan in Michigan geschlagen!"},
+        "coastal": {"name": "Coastal Carolina Chanticleers", "city": "Conway", "stadion": "Brooks Stadium", "gegr": "2003", "div": "Sun Belt", "farben": "Türkis-Bronze", "titel": "0× National Champion", "geschichte": "Coastal Carolina – die Chanticleers! 'Surf Turf' – das türkiseste Feld im Football!"},
+        "georgiasouthern": {"name": "Georgia Southern Eagles", "city": "Statesboro", "stadion": "Allen E. Paulson Stadium", "gegr": "1924", "div": "Sun Belt", "farben": "Blau-Weiß", "titel": "0× National Champion", "geschichte": "Georgia Southern – 6 FCS-Titel! Seit 2014 in der FBS!"},
+        "georgiastate": {"name": "Georgia State Panthers", "city": "Atlanta", "stadion": "Center Parc Stadium", "gegr": "2010", "div": "Sun Belt", "farben": "Blau-Weiß", "titel": "0× National Champion", "geschichte": "Georgia State – die Panthers aus Atlanta! Erst 2010 gestartet!"},
+        "jmu": {"name": "James Madison Dukes", "city": "Harrisonburg", "stadion": "Bridgeforth Stadium", "gegr": "1972", "div": "Sun Belt", "farben": "Lila-Gold", "titel": "0× National Champion", "geschichte": "JMU – 2016 FCS-Champion! Seit 2022 in der FBS und sofort oben dabei!"},
+        "louisiana": {"name": "Louisiana Ragin' Cajuns", "city": "Lafayette", "stadion": "Cajun Field", "gegr": "1901", "div": "Sun Belt", "farben": "Zinnober-Weiß", "titel": "0× National Champion", "geschichte": "Louisiana – die Ragin' Cajuns aus Lafayette! 'Geaux Cajuns!'"},
+        "marshall": {"name": "Marshall Thundering Herd", "city": "Huntington", "stadion": "Joan C. Edwards Stadium", "gegr": "1895", "div": "Sun Belt", "farben": "Grün-Weiß", "titel": "0× National Champion", "geschichte": "Marshall – 1970: Das Flugzeug-Unglück, das das Team auslöschte. 'We Are Marshall!'"},
+        "olddominion": {"name": "Old Dominion Monarchs", "city": "Norfolk", "stadion": "S.B. Ballard Stadium", "gegr": "2009", "div": "Sun Belt", "farben": "Schieferblau-Weiß", "titel": "0× National Champion", "geschichte": "Old Dominion – die Monarchs aus Norfolk! Erst 2009 neu gestartet!"},
+        "southalabama": {"name": "South Alabama Jaguars", "city": "Mobile", "stadion": "Hancock Whitney Stadium", "gegr": "2009", "div": "Sun Belt", "farben": "Blau-Rot", "titel": "0× National Champion", "geschichte": "South Alabama – die Jaguars aus Mobile! Erst 2009 gestartet!"},
+        "southernmiss": {"name": "Southern Miss Golden Eagles", "city": "Hattiesburg", "stadion": "M.M. Roberts Stadium", "gegr": "1912", "div": "Sun Belt", "farben": "Schwarz-Gold", "titel": "0× National Champion", "geschichte": "Southern Miss – die Golden Eagles! Brett Favre spielte hier!"},
+        "texasstate": {"name": "Texas State Bobcats", "city": "San Marcos", "stadion": "Bobcat Stadium", "gegr": "1904", "div": "Sun Belt", "farben": "Kastanienbraun-Gold", "titel": "0× National Champion", "geschichte": "Texas State – die Bobcats aus San Marcos! 'Eat 'Em Up, Cats!'"},
+        "troy": {"name": "Troy Trojans", "city": "Troy", "stadion": "Veterans Memorial Stadium", "gegr": "1909", "div": "Sun Belt", "farben": "Kardinal-Silber-Schwarz", "titel": "0× National Champion", "geschichte": "Troy – die Trojans aus Alabama! 2006-2010 Sun-Belt-Dynastie!"},
+        "akron": {"name": "Akron Zips", "city": "Akron", "stadion": "InfoCision Stadium", "gegr": "1891", "div": "MAC", "farben": "Blau-Gold", "titel": "0× National Champion", "geschichte": "Akron – die Zips aus Ohio! InfoCision Stadium seit 2009!"},
+        "ballstate": {"name": "Ball State Cardinals", "city": "Muncie", "stadion": "Scheumann Stadium", "gegr": "1924", "div": "MAC", "farben": "Rot-Weiß", "titel": "0× National Champion", "geschichte": "Ball State – die Cardinals aus Muncie! 2008: 12-0 in der Regular Season!"},
+        "bowlinggreen": {"name": "Bowling Green Falcons", "city": "Bowling Green", "stadion": "Doyt Perry Stadium", "gegr": "1919", "div": "MAC", "farben": "Orange-Braun", "titel": "0× National Champion", "geschichte": "Bowling Green – die Falcons! 2013 und 2015 MAC-Champion!"},
+        "buffalo": {"name": "Buffalo Bulls", "city": "Buffalo", "stadion": "UB Stadium", "gegr": "1894", "div": "MAC", "farben": "Blau-Weiß", "titel": "0× National Champion", "geschichte": "Buffalo – die Bulls! Khalil Mack spielte hier!"},
+        "centralmichigan": {"name": "Central Michigan Chippewas", "city": "Mount Pleasant", "stadion": "Kelly/Shorts Stadium", "gegr": "1892", "div": "MAC", "farben": "Kastanienbraun-Gold", "titel": "0× National Champion", "geschichte": "Central Michigan – die Chippewas! Antonio Brown spielte hier!"},
+        "easternmichigan": {"name": "Eastern Michigan Eagles", "city": "Ypsilanti", "stadion": "Rynearson Stadium", "gegr": "1891", "div": "MAC", "farben": "Grün-Weiß", "titel": "0× National Champion", "geschichte": "Eastern Michigan – die Eagles aus Ypsilanti! 'The Factory'!"},
+        "kentstate": {"name": "Kent State Golden Flashes", "city": "Kent", "stadion": "Dix Stadium", "gegr": "1920", "div": "MAC", "farben": "Marineblau-Gold", "titel": "0× National Champion", "geschichte": "Kent State – die Golden Flashes! James Harrison und Julian Edelman spielten hier!"},
+        "miamioh": {"name": "Miami (OH) RedHawks", "city": "Oxford", "stadion": "Yager Stadium", "gegr": "1888", "div": "MAC", "farben": "Rot-Weiß", "titel": "0× National Champion", "geschichte": "Miami (OH) – die 'Cradle of Coaches'! Ben Roethlisberger spielte hier!"},
+        "niu": {"name": "Northern Illinois Huskies", "city": "DeKalb", "stadion": "Huskie Stadium", "gegr": "1899", "div": "MAC", "farben": "Rot-Schwarz", "titel": "0× National Champion", "geschichte": "NIU – die Huskies! 2012 Orange Bowl! Seit 2026 in der Mountain West, hier als MAC geführt."},
+        "ohio": {"name": "Ohio Bobcats", "city": "Athens", "stadion": "Peden Stadium", "gegr": "1894", "div": "MAC", "farben": "Grün-Weiß", "titel": "0× National Champion", "geschichte": "Ohio – die Bobcats aus Athens! Peden Stadium – eines der ältesten!"},
+        "toledo": {"name": "Toledo Rockets", "city": "Toledo", "stadion": "Glass Bowl", "gegr": "1917", "div": "MAC", "farben": "Mitternachtsblau-Gold", "titel": "0× National Champion", "geschichte": "Toledo – die Rockets! Glass Bowl seit 1937!"},
+        "westernmichigan": {"name": "Western Michigan Broncos", "city": "Kalamazoo", "stadion": "Waldo Stadium", "gegr": "1906", "div": "MAC", "farben": "Braun-Gold", "titel": "0× National Champion", "geschichte": "Western Michigan – die Broncos! 2016: 13-0 und Cotton Bowl!"},
+        "delaware": {"name": "Delaware Fightin' Blue Hens", "city": "Newark", "stadion": "Delaware Stadium", "gegr": "1889", "div": "C-USA", "farben": "Blau-Gold", "titel": "0× National Champion", "geschichte": "Delaware – die Blue Hens! Seit 2025 in der FBS (C-USA)! Joe Flacco spielte hier!"},
+        "jacksonvillestate": {"name": "Jacksonville State Gamecocks", "city": "Jacksonville", "stadion": "Burgess-Snow Field", "gegr": "1904", "div": "C-USA", "farben": "Rot-Weiß", "titel": "0× National Champion", "geschichte": "Jacksonville State – die Gamecocks aus Alabama! 2024 C-USA-Champion!"},
+        "kennesawstate": {"name": "Kennesaw State Owls", "city": "Kennesaw", "stadion": "Fifth Third Stadium", "gegr": "2015", "div": "C-USA", "farben": "Schwarz-Gold", "titel": "0× National Champion", "geschichte": "Kennesaw State – die Owls! Erst 2015 gestartet, seit 2024 in der FBS!"},
+        "liberty": {"name": "Liberty Flames", "city": "Lynchburg", "stadion": "Williams Stadium", "gegr": "1973", "div": "C-USA", "farben": "Rot-Weiß-Blau", "titel": "0× National Champion", "geschichte": "Liberty – die Flames aus Lynchburg! 2023 C-USA-Champion und Fiesta Bowl!"},
+        "latech": {"name": "Louisiana Tech Bulldogs", "city": "Ruston", "stadion": "Joe Aillet Stadium", "gegr": "1901", "div": "C-USA", "farben": "Blau-Rot", "titel": "0× National Champion", "geschichte": "Louisiana Tech – die Bulldogs aus Ruston! Terry Bradshaw spielte hier!"},
+        "middletennessee": {"name": "Middle Tennessee Blue Raiders", "city": "Murfreesboro", "stadion": "Floyd Stadium", "gegr": "1911", "div": "C-USA", "farben": "Blau-Weiß", "titel": "0× National Champion", "geschichte": "Middle Tennessee – die Blue Raiders! 'Lightning's in the Air!'"},
+        "missouristate": {"name": "Missouri State Bears", "city": "Springfield", "stadion": "Robert W. Plaster Stadium", "gegr": "1909", "div": "C-USA", "farben": "Kastanienbraun-Weiß", "titel": "0× National Champion", "geschichte": "Missouri State – die Bears! Seit 2025 in der FBS (C-USA)!"},
+        "newmexicostate": {"name": "New Mexico State Aggies", "city": "Las Cruces", "stadion": "Aggie Memorial Stadium", "gegr": "1893", "div": "C-USA", "farben": "Purpur-Weiß", "titel": "0× National Champion", "geschichte": "New Mexico State – die Aggies aus Las Cruces! 2023 C-USA-Finale!"},
+        "samhouston": {"name": "Sam Houston Bearkats", "city": "Huntsville", "stadion": "Elliott T. Bowers Stadium", "gegr": "1912", "div": "C-USA", "farben": "Orange-Weiß", "titel": "0× National Champion", "geschichte": "Sam Houston – die Bearkats! 2020 FCS-Champion! Seit 2023 in der FBS!"},
+        "utep": {"name": "UTEP Miners", "city": "El Paso", "stadion": "Sun Bowl", "gegr": "1914", "div": "C-USA", "farben": "Blau-Orange", "titel": "0× National Champion", "geschichte": "UTEP – die Miners! Der Sun Bowl in El Paso – eines der ältesten Bowl-Spiele!"},
+        "wku": {"name": "Western Kentucky Hilltoppers", "city": "Bowling Green", "stadion": "Houchens Industries–L.T. Smith Stadium", "gegr": "1908", "div": "C-USA", "farben": "Rot-Weiß", "titel": "0× National Champion", "geschichte": "WKU – die Hilltoppers! 'Big Red' – eines der besten Maskottchen!"},
     "NBA": {
         "celtics": {"name": "Boston Celtics", "city": "Boston", "stadion": "TD Garden", "gegr": "1946", "div": "Eastern – Atlantic", "farben": "Grün-Weiß", "titel": "18× NBA Champion (zuletzt 2024)", "geschichte": "Die erfolgreichste Franchise der NBA – 18 Titel, die Ära Bill Russell mit 11 Titeln in 13 Jahren bleibt unerreicht."},
         "nets": {"name": "Brooklyn Nets", "city": "Brooklyn (New York)", "stadion": "Barclays Center", "gegr": "1967 (als New Jersey Americans, ABA)", "div": "Eastern – Atlantic", "farben": "Schwarz-Weiß", "titel": "0× NBA Champion (2× ABA-Champion 1974, 1976)", "geschichte": "ABA-Gründungsmitglied, seit 2012 in Brooklyn – der Umzug nach Brooklyn machte die Nets zum Stadt-Rivalen der Knicks."},
@@ -10157,35 +10261,42 @@ async def nerd_conf_cmd(update, ctx, league, conf):
             target = update.message or update.callback_query.message
             await target.reply_text("😅 Konnte grad nicht laden!", reply_markup=small_kb())
         except: pass
-async def nerd_div_cmd(update, ctx, league, conf, div):
-    # V314: Team-Knöpfe in einer Division (max 8)!
+async def nerd_div_cmd(update, ctx, league, conf, div, page=0):
+    # V318: Blättern! 5 Teams pro Seite + Pfeile!
     try:
         _m = NERD_LEAGUES.get(league); _teams = NERD_TEAMS.get(league) or {}
         if not _m or not _teams: return
         div=div.replace("_"," ")
-        _uid316 = update.effective_user.id if update.effective_user else 0
-        rows=[]; shown=[]
+        _uid318 = update.effective_user.id if update.effective_user else 0
+        _all=[]
         for k,t in _teams.items():
             c,dv=_nerd_team_conf_div(t)
             if league=="NCAAF":
                 if c!=conf: continue
             else:
                 if c!=conf or dv!=div: continue
-            shown.append((k,t))
-            # Kurzname für Knopf: Stadt weg, nur Spitzname? Nein - voller Name, 1 pro Zeile, klar!
-            _star316 = "⭐ " if _nerd_is_fav(t['name'], league, _uid316) else ""
-            rows.append([InlineKeyboardButton(f"{_star316}{t['name']}", callback_data=f"nerd_team:{league}:{k}")])
+            _all.append((k,t))
+        _per=5; _pages=max(1,(len(_all)+_per-1)//_per); page=max(0,min(page,_pages-1))
+        _slice=_all[page*_per:(page+1)*_per]
+        rows=[]
+        for k,t in _slice:
+            _star318 = "⭐ " if _nerd_is_fav(t['name'], league, _uid318) else ""
+            rows.append([InlineKeyboardButton(f"{_star318}{t['name']}", callback_data=f"nerd_team:{league}:{k}")])
+        _nav=[]
+        if page>0: _nav.append(InlineKeyboardButton("◀️", callback_data=f"nerd_div:{league}:{conf}:{div.replace(' ','_')}:{page-1}"))
+        if page<_pages-1: _nav.append(InlineKeyboardButton("▶️", callback_data=f"nerd_div:{league}:{conf}:{div.replace(' ','_')}:{page+1}"))
+        if _nav: rows.append(_nav)
         title = f"{conf}" if league=="NCAAF" else f"{conf} {div}"
         back_cb = f"nerd_teams:{league}" if league=="NCAAF" else f"nerd_conf:{league}:{conf}"
         rows.append([InlineKeyboardButton("⬅️ Zurück", callback_data=back_cb)])
-        await _nerd_show(update, ctx, f"{_m['emoji']} {_m['teams']} - {title} ({len(shown)} Teams)\n\nWelches Team? 👇", InlineKeyboardMarkup(rows))
+        await _nerd_show(update, ctx, f"{_m['emoji']} {_m['teams']} - {title} ({len(_all)} Teams)\n\nWelches Team? 👇\n\nSeite {page+1}/{_pages}", InlineKeyboardMarkup(rows))
     except Exception:
         try:
             target = update.message or update.callback_query.message
             await target.reply_text("😅 Konnte grad nicht laden!", reply_markup=small_kb())
         except: pass
-async def nerd_league_teams_cmd(update, ctx, league):
-    # V314: Klick-Baum! Liga -> Conference -> Division -> Team! Keine Zahlen-Liste mehr!
+async def nerd_league_teams_cmd(update, ctx, league, page=0):
+    # V318: Blättern! 5 Conferences pro Seite + Pfeile!
     try:
         _nerd_clear_lists(ctx)
         _m = NERD_LEAGUES.get(league); _teams = NERD_TEAMS.get(league) or {}
@@ -10196,13 +10307,18 @@ async def nerd_league_teams_cmd(update, ctx, league):
         for k,t in _teams.items():
             c,dv=_nerd_team_conf_div(t)
             if c not in seen: seen.add(c); confs.append(c)
+        _per=5; _pages=max(1,(len(confs)+_per-1)//_per); page=max(0,min(page,_pages-1))
+        _slice=confs[page*_per:(page+1)*_per]
         rows=[]
-        for c in confs:
+        for c in _slice:
             rows.append([InlineKeyboardButton(f"{c}", callback_data=f"nerd_conf:{league}:{c}")])
+        _nav=[]
+        if page>0: _nav.append(InlineKeyboardButton("◀️", callback_data=f"nerd_teams:{league}:{page-1}"))
+        if page<_pages-1: _nav.append(InlineKeyboardButton("▶️", callback_data=f"nerd_teams:{league}:{page+1}"))
+        if _nav: rows.append(_nav)
         rows.append([InlineKeyboardButton("🔍 Suche", callback_data=f"nerd_search:{league}")])
         rows.append([InlineKeyboardButton("⬅️ Zurück", callback_data=f"nerd_league:{league}")])
-        label = "Conference" if league!="NCAAF" else "Conference"
-        await _nerd_show(update, ctx, f"{_m['emoji']} {_m['teams']} - {len(_teams)} Teams!\n\nWelche {label}? \U0001f447\n\nOder \U0001f50d Suche, wenn du weißt was du willst!", InlineKeyboardMarkup(rows))
+        await _nerd_show(update, ctx, f"{_m['emoji']} {_m['teams']} - {len(_teams)} Teams!\n\nWelche Conference? 👇\n\nSeite {page+1}/{_pages} • Oder 🔍 Suche, wenn du weißt was du willst!", InlineKeyboardMarkup(rows))
     except Exception:
         try:
             target = update.message or update.callback_query.message
@@ -10252,7 +10368,7 @@ async def nerd_league_hof_cmd(update, ctx, league, key):
             [InlineKeyboardButton("⬅️ Zurück", callback_data=f"nerd_team:{league}:{key}")],
         ])
         if not _names:
-            await _nerd_show(update, ctx, f"⭐ {_m['hof']} – {_t['name']}\n\nNoch keine Legende für dieses Team – die Mannschaft ist noch jung oder wartet noch auf ihre erste!\n\nSobald ein Ex-Spieler aufgenommen wird, steht er hier!", _kb)
+            await _nerd_show(update, ctx, f"⭐ {_m['hof']} – {_t['name']}\n\nNoch keine Legende für dieses Team eingetragen!\n\nSobald ein Ex-Spieler aufgenommen wird, steht er hier!", _kb)
             return
         ctx.user_data["nerd_hof_list"] = {"league": league, "team": key, "names": [n for n, p in _names]}
         lines = [f"⭐ {_m['hof']} – {_t['name']}", "Tippe die Zahl für die Story!", ""]
@@ -10617,7 +10733,8 @@ async def on_cb(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     elif data == "nerd_teams": await nerd_teams_cmd(update, ctx)
     elif data.startswith("nerd_league:"): await nerd_league_cmd(update, ctx, data.split(":", 1)[1])
     elif data.startswith("nerd_rules:"): await nerd_league_rules_cmd(update, ctx, data.split(":", 1)[1])
-    elif data.startswith("nerd_teams:"): await nerd_league_teams_cmd(update, ctx, data.split(":", 1)[1])
+    elif data.startswith("nerd_teams:"):
+        _p318=data.split(":"); await nerd_league_teams_cmd(update, ctx, _p318[1], int(_p318[2]) if len(_p318)>2 and _p318[2].isdigit() else 0)
     elif data == "online_del":
         # V266: Online-Nachricht loeschen (nur Owner kriegt sie je)!
         try: await q.message.delete()
@@ -10631,8 +10748,8 @@ async def on_cb(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         _p314=data.split(":",2)
         if len(_p314)==3: await nerd_conf_cmd(update, ctx, _p314[1], _p314[2])
     elif data.startswith("nerd_div:"):
-        _p314=data.split(":",3)
-        if len(_p314)==4: await nerd_div_cmd(update, ctx, _p314[1], _p314[2], _p314[3])
+        _p314=data.split(":",4)
+        if len(_p314)>=4: await nerd_div_cmd(update, ctx, _p314[1], _p314[2], _p314[3], int(_p314[4]) if len(_p314)>4 and _p314[4].isdigit() else 0)
     elif data.startswith("nerd_team:"):
         _parts259 = data.split(":")
         if len(_parts259) == 3: await nerd_league_team_cmd(update, ctx, _parts259[1], _parts259[2])
