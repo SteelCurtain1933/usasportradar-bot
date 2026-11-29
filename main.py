@@ -1,4 +1,5 @@
 # USA Sport Radar - V275 FINAL - FIX: Nach dem Schliessen eines Live-Spiels ging die naechste Zahl nicht mehr! Flag war One-Shot! Jetzt: Flag bleibt nach dem Tippen an, alle anderen Listen schalten ihn beim Oeffnen aus - so geht jede Zahl, bis eine andere Liste kommt! NFL-Regeln + alle 32 Team-Seiten + alle HOF-Listen + HOF-Detailseiten fuer Steelers + groesste Legenden! Alle Fakten kuratiert & geprueft (keine Live-API fuer Geschichte/HOF) - Detailseiten fuer Rest der Liga folgen in Phase 2!
+# V299: Mini-Fix! Fehler-Fall-Knoepfe untereinander statt nebeneinander - Ja, nochmal schauen! wird nicht mehr abgeschnitten!
 # V298: Dev-Engine Mini-Fixes! 1) oben->unten 2) Online-Version dynamisch 3) Fehler-Fall mit Knoepfen 4) Feedback-Satz raus!
 # V297: Dev-Engine Fix! Zurueck-zur-Engine geht jetzt wirklich + 🧹 Alle Simulationen loeschen! Sim-IDs werden getrackt!
 # V296: Developer-Engine mit Guide! Nur Owner (OWNER_CHAT_ID), geheim /dev, kein Menue-Eintrag, kein Feedback-Knopf - Guide fuehrt Schritt fuer Schritt!
@@ -73,7 +74,7 @@ for _n in ["apscheduler", "apscheduler.executors.default", "apscheduler.schedule
 # TOKEN: Auf Render kommt der Token aus der geheimen Variable BOT_TOKEN (auf der Render-Website eintragen).
 # In dieser Datei steht KEIN echter Token - so ist sie sicher fuer GitHub.
 TOKEN = os.getenv("BOT_TOKEN") or "DEIN_TOKEN_HIER_EINTRAGEN"
-BOT_VERSION = "V298"
+BOT_VERSION = "V299"
 OWNER_CHAT_ID = os.getenv("OWNER_CHAT_ID", "").strip()  # V262: NUR diese ID kriegt die Start-Nachricht - sonst niemand!
 BERLIN = ZoneInfo("Europe/Berlin")
 FAV_FILE = "favorites.json"
@@ -1442,7 +1443,7 @@ async def dev_run_cmd(update, ctx, cat, idx):
             if _cb.startswith("game_mute"):
                 _kb2 = InlineKeyboardMarkup([[InlineKeyboardButton("🔇 Stumm für dieses Spiel", callback_data=_cb)]])
             elif _cb == "dev_noop_error":
-                _kb2 = InlineKeyboardMarkup([[InlineKeyboardButton("✅ Ja, nochmal schauen!", callback_data="dev_noop"), InlineKeyboardButton("❌ Nein, danke!", callback_data="dev_noop")]])
+                _kb2 = InlineKeyboardMarkup([[InlineKeyboardButton("✅ Ja, nochmal schauen!", callback_data="dev_noop")], [InlineKeyboardButton("❌ Nein, danke!", callback_data="dev_noop")]])
             else:
                 _kb2 = InlineKeyboardMarkup([[InlineKeyboardButton("✅ Ja, löschen", callback_data=_cb), InlineKeyboardButton("❌ Nein, behalten", callback_data="live_clean_no:999999")]])
         _sent297 = await ctx.bot.send_message(chat_id=_uid, text=f"🧪 SIMULATION - {_title}\n\n{_sim}".replace("{BOT_VERSION}", BOT_VERSION), reply_markup=_kb2)
@@ -6434,7 +6435,7 @@ async def on_text(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
                 try: _chain_add(_uid2, _m2.message_id); _CLOSE_NUM_MAP[(int(_uid2), int(_m2.message_id))] = int(update.message.message_id)
                 except: pass
             else:
-                _kb2 = InlineKeyboardMarkup([[InlineKeyboardButton("✅ Ja, nochmal schauen!", callback_data=f"finalstats_retry:{_eid2}:{_lg2}"), InlineKeyboardButton("❌ Nein, danke!", callback_data=f"finalstats_no:{_eid2}:{_lg2}")]])
+                _kb2 = InlineKeyboardMarkup([[InlineKeyboardButton("✅ Ja, nochmal schauen!", callback_data=f"finalstats_retry:{_eid2}:{_lg2}")], [InlineKeyboardButton("❌ Nein, danke!", callback_data=f"finalstats_no:{_eid2}:{_lg2}")]])
                 try: await ctx.bot.edit_message_text(chat_id=_uid2, message_id=_load.message_id, text="😅 Grad noch keine Stats vorhanden!\nESPN ist noch langsam!\nSoll ich in 5 Min nochmal schauen?", reply_markup=_kb2)
                 except: pass
             return
@@ -6460,7 +6461,7 @@ async def on_text(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
                     try: _chain_add(_uid271, _m271.message_id); _CLOSE_NUM_MAP[(int(_uid271), int(_m271.message_id))] = int(update.message.message_id)
                     except: pass
                 else:
-                    _kb271 = InlineKeyboardMarkup([[InlineKeyboardButton("✅ Ja, nochmal schauen!", callback_data=f"finalstats_retry:{_eid271}:{_lg271}"), InlineKeyboardButton("❌ Nein, danke!", callback_data=f"finalstats_no:{_eid271}:{_lg271}")]])
+                    _kb271 = InlineKeyboardMarkup([[InlineKeyboardButton("✅ Ja, nochmal schauen!", callback_data=f"finalstats_retry:{_eid271}:{_lg271}")], [InlineKeyboardButton("❌ Nein, danke!", callback_data=f"finalstats_no:{_eid271}:{_lg271}")]])
                     try: await ctx.bot.edit_message_text(chat_id=_uid271, message_id=_load271.message_id, text="😅 Grad noch keine Stats vorhanden!\\nESPN ist noch langsam!\\nSoll ich in 5 Min nochmal schauen?", reply_markup=_kb271)
                     except: pass
                 return
@@ -6489,7 +6490,7 @@ async def on_text(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
                 try: _chain_add(_uid3, _m3.message_id); _CLOSE_NUM_MAP[(int(_uid3), int(_m3.message_id))] = int(update.message.message_id)
                 except: pass
             else:
-                _kb3 = InlineKeyboardMarkup([[InlineKeyboardButton("✅ Ja, nochmal schauen!", callback_data=f"finalstats_retry:{_eid3}:{_lg3}"), InlineKeyboardButton("❌ Nein, danke!", callback_data=f"finalstats_no:{_eid3}:{_lg3}")]])
+                _kb3 = InlineKeyboardMarkup([[InlineKeyboardButton("✅ Ja, nochmal schauen!", callback_data=f"finalstats_retry:{_eid3}:{_lg3}")], [InlineKeyboardButton("❌ Nein, danke!", callback_data=f"finalstats_no:{_eid3}:{_lg3}")]])
                 try: await ctx.bot.edit_message_text(chat_id=_uid3, message_id=_load3.message_id, text="😅 Grad noch keine Stats vorhanden!\nESPN ist noch langsam!\nSoll ich in 5 Min nochmal schauen?", reply_markup=_kb3)
                 except: pass
             return
@@ -7390,7 +7391,7 @@ async def finalstats_retry_job(context):
             _fs_del_kb2 = InlineKeyboardMarkup(_rows_retry)
             await context.bot.send_message(chat_id=uid, text=_txt, reply_markup=_fs_del_kb2)
         else:
-            _kb3 = InlineKeyboardMarkup([[InlineKeyboardButton("✅ Ja, nochmal schauen!", callback_data=f"finalstats_retry:{eid}:{lg}"), InlineKeyboardButton("❌ Nein, danke!", callback_data=f"finalstats_no:{eid}:{lg}")]])
+            _kb3 = InlineKeyboardMarkup([[InlineKeyboardButton("✅ Ja, nochmal schauen!", callback_data=f"finalstats_retry:{eid}:{lg}")], [InlineKeyboardButton("❌ Nein, danke!", callback_data=f"finalstats_no:{eid}:{lg}")]])
             try: await context.bot.edit_message_text(chat_id=uid, message_id=mid, text="😅 Immer noch keine Stats!\nESPN ist noch langsam!\nNochmal in 5 Min schauen?", reply_markup=_kb3)
             except: pass
     except: pass
@@ -9536,7 +9537,7 @@ async def on_cb(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
                 await ctx.bot.send_message(chat_id=_uid, text=_txt, reply_markup=_fs_del_kb)
             else:
                 # Keine Stats da -> fragen, ob in 5 Min nochmal schauen!
-                _kb2 = InlineKeyboardMarkup([[InlineKeyboardButton("✅ Ja, nochmal schauen!", callback_data=f"finalstats_retry:{_eid}:{_lg}"), InlineKeyboardButton("❌ Nein, danke!", callback_data=f"finalstats_no:{_eid}:{_lg}")]])
+                _kb2 = InlineKeyboardMarkup([[InlineKeyboardButton("✅ Ja, nochmal schauen!", callback_data=f"finalstats_retry:{_eid}:{_lg}")], [InlineKeyboardButton("❌ Nein, danke!", callback_data=f"finalstats_no:{_eid}:{_lg}")]])
                 try: await ctx.bot.edit_message_text(chat_id=_uid, message_id=_load.message_id, text="😅 Grad noch keine Stats vorhanden!\nESPN ist noch langsam!\nSoll ich in 5 Min nochmal schauen?", reply_markup=_kb2)
                 except: pass
         except: pass
@@ -9606,7 +9607,7 @@ async def on_cb(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
                 _del_kb = InlineKeyboardMarkup(_del_rows2)
                 await ctx.bot.send_message(chat_id=_uid2, text=_txt2, reply_markup=_del_kb)
             else:
-                _kb2 = InlineKeyboardMarkup([[InlineKeyboardButton("✅ Ja, nochmal schauen!", callback_data=f"finalstats_retry:{_eid2}:{_lg2}"), InlineKeyboardButton("❌ Nein, danke!", callback_data=f"finalstats_no:{_eid2}:{_lg2}")]])
+                _kb2 = InlineKeyboardMarkup([[InlineKeyboardButton("✅ Ja, nochmal schauen!", callback_data=f"finalstats_retry:{_eid2}:{_lg2}")], [InlineKeyboardButton("❌ Nein, danke!", callback_data=f"finalstats_no:{_eid2}:{_lg2}")]])
                 try: await ctx.bot.edit_message_text(chat_id=_uid2, message_id=_load.message_id, text="😅 Grad noch keine Stats vorhanden!\nESPN ist noch langsam!\nSoll ich in 5 Min nochmal schauen?", reply_markup=_kb2)
                 except: pass
         except: pass
