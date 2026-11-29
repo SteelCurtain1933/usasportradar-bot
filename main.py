@@ -1,4 +1,5 @@
-# USA Sport Radar - V326 FINAL
+# USA Sport Radar - V327 FINAL
+# V327: Meilensteine-Fix! Zeitleiste zeigt jetzt den ERÖFFNUNGSNAMEN (2001: Heinz Field, nicht Acrisure!) + Louisville/OK-State/UCLA-Jahre korrigiert!
 # V326: Stadion-Namen Audit! Alle Namen aktuell + Früher-Historie bei allen Sponsorwechseln (Heinz Field -> Acrisure & Co.)!
 # V325: Stadion-Dopplung raus! Team-Seite ohne Stadion-Block + Mehr-Fakten NEU: Zahlen & Rekorde (ausgerechnet!) + Meilensteine-Zeitleiste!
 # V324: Steelers-Coach-Fix! 3 Coaches -> 4 Coaches (Noll, Cowher, Tomlin & McCarthy)! Tomlin-Ära vorbei!
@@ -96,7 +97,7 @@ for _n in ["apscheduler", "apscheduler.executors.default", "apscheduler.schedule
 # TOKEN: Auf Render kommt der Token aus der geheimen Variable BOT_TOKEN (auf der Render-Website eintragen).
 # In dieser Datei steht KEIN echter Token - so ist sie sicher fuer GitHub.
 TOKEN = os.getenv("BOT_TOKEN") or "DEIN_TOKEN_HIER_EINTRAGEN"
-BOT_VERSION = "V326"
+BOT_VERSION = "V327"
 OWNER_CHAT_ID = os.getenv("OWNER_CHAT_ID", "").strip()  # V262: NUR diese ID kriegt die Start-Nachricht - sonst niemand!
 BERLIN = ZoneInfo("Europe/Berlin")
 FAV_FILE = "favorites.json"
@@ -1569,7 +1570,7 @@ STADIUM_FACTS = {
  "North Carolina Tar Heels": {"name": "Kenan Stadium", "ort": "Chapel Hill, North Carolina", "kap": "50.500", "eroeffnet": "1924", "alt": "Spitzname: Kenan Stadium | Carolina Blue!"},
  "Virginia Tech Hokies": {"name": "Lane Stadium", "ort": "Blacksburg, Virginia", "kap": "65.632", "eroeffnet": "1965", "alt": "Spitzname: Lane Stadium | Enter Sandman! | Früher: Miles Stadium (1926–1964) – Lane seit 1965!"},
  "TCU Horned Frogs": {"name": "Amon G. Carter Stadium", "ort": "Fort Worth, Texas", "kap": "47.000", "eroeffnet": "1930", "alt": "Spitzname: Amon G. Carter | Riff Ram!"},
- "Oklahoma State Cowboys": {"name": "Boone Pickens Stadium", "ort": "Stillwater, Oklahoma", "kap": "55.309", "eroeffnet": "1920", "alt": "Spitzname: Boone Pickens | Paddle People! | Früher: Lewis Field (1914–2002) – Boone Pickens seit 2003!"},
+ "Oklahoma State Cowboys": {"name": "Boone Pickens Stadium", "ort": "Stillwater, Oklahoma", "kap": "55.309", "eroeffnet": "1914", "alt": "Spitzname: Boone Pickens | Paddle People! | Früher: Lewis Field (1914–2002) – Boone Pickens seit 2003!"},
  "Kansas Jayhawks": {"name": "David Booth Kansas Memorial Stadium", "ort": "Lawrence, Kansas", "kap": "47.000", "eroeffnet": "1921", "alt": "Spitzname: David Booth Kansas Memorial | Rock Chalk! | Früher: Memorial Stadium (1921–2017) – David Booth seit 2018!"},
  "BYU Cougars": {"name": "LaVell Edwards Stadium", "ort": "Provo, Utah", "kap": "63.470", "eroeffnet": "1964", "alt": "Spitzname: LaVell Edwards | Cosmo der Cougar! | Früher: Cougar Stadium (1964–2000) – LaVell Edwards seit 2000!"},
  "Boise State Broncos": {"name": "Albertsons Stadium", "ort": "Boise, Idaho", "kap": "36.750", "eroeffnet": "1970", "alt": "Spitzname: Albertsons Stadium | The Blue Turf! | Früher: Bronco Stadium (1970–2014) – Albertsons seit 2014!"},
@@ -1588,13 +1589,13 @@ STADIUM_FACTS = {
  "Northwestern Wildcats": {"name": "Martin Stadium", "ort": "Evanston, Illinois", "kap": "47.130", "eroeffnet": "1926", "alt": "Spitzname: Martin Stadium | Direkt am Lake Michigan! | Früher: Dyche Stadium (1926–1996), Ryan Field (1997–2023) – Martin Stadium seit 2024!"},
  "Purdue Boilermakers": {"name": "Ross-Ade Stadium", "ort": "West Lafayette, Indiana", "kap": "57.236", "eroeffnet": "1924", "alt": "Spitzname: Ross-Ade | Boiler Up!"},
  "Rutgers Scarlet Knights": {"name": "SHI Stadium", "ort": "Piscataway, New Jersey", "kap": "52.454", "eroeffnet": "1994", "alt": "Spitzname: SHI Stadium | Erster Football-Spielort 1869! | Früher: Rutgers Stadium (1994–2011), High Point Solutions Stadium (2011–2019) – SHI seit 2019!"},
- "UCLA Bruins": {"name": "Rose Bowl", "ort": "Pasadena, California", "kap": "92.542", "eroeffnet": "1923", "alt": "Spielt im Rose Bowl | Granddaddy of Them All! | Früher: LA Coliseum (1928–1981) – Rose Bowl seit 1982!"},
+ "UCLA Bruins": {"name": "Rose Bowl", "ort": "Pasadena, California", "kap": "92.542", "eroeffnet": "1922", "alt": "Spielt im Rose Bowl | Granddaddy of Them All! | Früher: LA Coliseum (1928–1981) – Rose Bowl seit 1982!"},
  "Washington Huskies": {"name": "Husky Stadium", "ort": "Seattle, Washington", "kap": "70.083", "eroeffnet": "1920", "alt": "Spitzname: Husky Stadium | The Greatest Setting!"},
  "Boston College Eagles": {"name": "Alumni Stadium", "ort": "Chestnut Hill, Massachusetts", "kap": "44.500", "eroeffnet": "1957", "alt": "Spitzname: Alumni Stadium | For Boston!"},
  "California Golden Bears": {"name": "California Memorial Stadium", "ort": "Berkeley, California", "kap": "63.000", "eroeffnet": "1923", "alt": "Spitzname: California Memorial | Tightwad Hill!"},
  "Duke Blue Devils": {"name": "Wallace Wade Stadium", "ort": "Durham, North Carolina", "kap": "40.004", "eroeffnet": "1929", "alt": "Spitzname: Wallace Wade | Einziger Rose Bowl außerhalb Pasadenas 1942! | Früher: Duke Stadium (1929–1967) – Wallace Wade seit 1967!"},
  "Georgia Tech Yellow Jackets": {"name": "Bobby Dodd Stadium", "ort": "Atlanta, Georgia", "kap": "55.000", "eroeffnet": "1913", "alt": "Spitzname: Bobby Dodd | Ältestes Stadion der FBS! | Früher: Grant Field (1913–1988) – Bobby Dodd seit 1988!"},
- "Louisville Cardinals": {"name": "L&N Federal Credit Union Stadium", "ort": "Louisville, Kentucky", "kap": "60.000", "eroeffnet": "1998", "alt": "Spitzname: L&N Stadium | The Ville! | Früher: Cardinal Stadium (1998–2018), Papa John's Cardinal Stadium (2018–2023) – L&N seit 2023!"},
+ "Louisville Cardinals": {"name": "L&N Federal Credit Union Stadium", "ort": "Louisville, Kentucky", "kap": "60.000", "eroeffnet": "1998", "alt": "Spitzname: L&N Stadium | The Ville! | Früher: Papa John's Cardinal Stadium (1998–2018), Cardinal Stadium (2018–2023) – L&N seit 2023!"},
  "NC State Wolfpack": {"name": "Carter-Finley Stadium", "ort": "Raleigh, North Carolina", "kap": "57.583", "eroeffnet": "1966", "alt": "Spitzname: Carter-Finley | Red & White! | Früher: Riddick Stadium (1907–1965) – Carter-Finley seit 1966!"},
  "SMU Mustangs": {"name": "Gerald J. Ford Stadium", "ort": "Dallas, Texas", "kap": "32.000", "eroeffnet": "2000", "alt": "Spitzname: Gerald J. Ford | Pony Express! | Früher: Ownby Stadium (1926–1999) – Gerald J. Ford seit 2000!"},
  "Stanford Cardinal": {"name": "Stanford Stadium", "ort": "Stanford, California", "kap": "50.424", "eroeffnet": "1921", "alt": "Spitzname: Stanford Stadium | The Farm!"},
@@ -10785,6 +10786,32 @@ MEILENSTEINE = {
  "Pittsburgh Pirates": ['1979: Letzter Titel!', '1960: Mazeroski Walk-Off!'],
 }
 
+EROEFFNUNGSNAME = {
+ "Philadelphia 76ers": "CoreStates Center",
+ "Philadelphia Flyers": "CoreStates Center",
+ "Cleveland Cavaliers": "Gund Arena",
+ "Indiana Pacers": "Conseco Fieldhouse",
+ "Orlando Magic": "Amway Center",
+ "Portland Trail Blazers": "Rose Garden",
+ "New Orleans Pelicans": "New Orleans Arena",
+ "Buffalo Sabres": "Marine Midland Arena",
+ "Montreal Canadiens": "Molson Centre",
+ "Carolina Hurricanes": "Raleigh Entertainment & Sports Arena",
+ "San Jose Sharks": "San Jose Arena",
+ "Athletics": "Raley Field",
+ "Atlanta Braves": "SunTrust Park",
+ "Dallas Cowboys": "Cowboys Stadium",
+ "Green Bay Packers": "New City Stadium",
+ "Seattle Seahawks": "Seahawks Stadium",
+ "Jacksonville Jaguars": "Jacksonville Municipal Stadium",
+ "Iowa State Cyclones": "Cyclone Stadium",
+ "West Virginia Mountaineers": "Mountaineer Field",
+ "North Texas Mean Green": "Apogee Stadium",
+ "Florida Atlantic Owls": "FAU Stadium",
+ "Kent State Golden Flashes": "Memorial Stadium",
+ "Oklahoma State Cowboys": "Lewis Field",
+}
+
 async def nerd_facts_cmd(update, ctx, league, key):
     # V325: Mehr-Fakten NEU! Stadion-Details (NUR hier!) + Zahlen & Rekorde (ausgerechnet!) + Meilensteine-Zeitleiste + Rivalität! KEINE Geschichte mehr (steht auf Team-Seite)!
     try:
@@ -10833,7 +10860,13 @@ async def nerd_facts_cmd(update, ctx, league, key):
         for _ms in MEILENSTEINE.get(_t['name'], []):
             _my2 = _re325.search(r"\d{4}", _ms)
             if _my2: _tl.append((int(_my2.group(0)), _ms))
-        if _ey and _sf.get('name'): _tl.append((int(_ey.group(0)), f"{_ey.group(0)}: {_sf['name']} eröffnet"))
+        if _ey and _sf.get('name'):
+            # V327: Eröffnungsname! Nicht der heutige Name (2001 war Heinz Field, nicht Acrisure)!
+            _open_name = EROEFFNUNGSNAME.get(_t['name']) or _sf['name']
+            if _t['name'] not in EROEFFNUNGSNAME and 'Früher:' in str(_sf.get('alt','')):
+                for _nm327, _yr327 in _re325.findall(r"([^,|]+?)\s*\((\d{4})", str(_sf.get('alt','')).split('Früher:')[1]):
+                    if int(_yr327)==int(_ey.group(0)): _open_name=_nm327.strip(); break
+            _tl.append((int(_ey.group(0)), f"{_ey.group(0)}: {_open_name} eröffnet"))
         _tl = sorted(set(_tl))
         if _tl: _lines+=["", "📅 MEILENSTEINE:"]+[f"• {_x[1]}" for _x in _tl]
         # --- Rivalität ---
