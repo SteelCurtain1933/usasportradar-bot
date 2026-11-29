@@ -1,4 +1,5 @@
-# USA Sport Radar - V323 FINAL
+# USA Sport Radar - V324 FINAL
+# V324: Steelers-Coach-Fix! 3 Coaches -> 4 Coaches (Noll, Cowher, Tomlin & McCarthy)! Tomlin-Ära vorbei!
 # V323: Stadion-Infos + Rivalen für NBA/NHL/MLB (92 Teams) – jetzt alle Ligen voll!
 # V322: Texte fixen (28->133) + Stadion-Infos für alle 133 College-Teams + Mehr-Fakten-Knopf!
 # V321: Nur Kopfzeile gefixt! Inhalt = V320 (133 College-Teams, Teams von NFL nach NCAAF umgezogen, Big-Ten-Fix, Blättern).
@@ -93,7 +94,7 @@ for _n in ["apscheduler", "apscheduler.executors.default", "apscheduler.schedule
 # TOKEN: Auf Render kommt der Token aus der geheimen Variable BOT_TOKEN (auf der Render-Website eintragen).
 # In dieser Datei steht KEIN echter Token - so ist sie sicher fuer GitHub.
 TOKEN = os.getenv("BOT_TOKEN") or "DEIN_TOKEN_HIER_EINTRAGEN"
-BOT_VERSION = "V323"
+BOT_VERSION = "V324"
 OWNER_CHAT_ID = os.getenv("OWNER_CHAT_ID", "").strip()  # V262: NUR diese ID kriegt die Start-Nachricht - sonst niemand!
 BERLIN = ZoneInfo("Europe/Berlin")
 FAV_FILE = "favorites.json"
@@ -2110,7 +2111,7 @@ NERD_COACHES = {
   ("Chuck Noll", "Steelers", "4× Super Bowl Champion in den 70ern!"),
   ("Tom Landry", "Cowboys", "29 Jahre Head Coach, 2× Super Bowl! Hut-Legende!"),
   ("Bill Walsh", "49ers", "3× Super Bowl, erfand die West Coast Offense!"),
-  ("Mike Tomlin", "Steelers", "Seit 2007 Coach, nie eine Losing Season!"),
+  ("Mike Tomlin", "Steelers", "2007-2025 Coach, nie eine Losing Season! 1× Super Bowl Champion!"),
  ],
  "NBA": [
   ("Phil Jackson", "Bulls/Lakers", "11× Champion als Coach - Zen Master!"),
@@ -2172,7 +2173,7 @@ NERD_FUN_FACTS = [
  "Der Super Bowl LVII (2023) hatte 1,5 Milliarden Chicken Wings in den USA!",
  "Der Gatorade-Dusch ist seit 1985 Tradition - Bill Parcells war der Erste!",
  "Die Lombardi Trophy wird jedes Jahr neu gemacht - kein Wanderpokal!",
- "Die Steelers haben nur 3 Coaches seit 1969 - Noll, Cowher, Tomlin!",
+ "Die Steelers haben 4 Coaches seit 1969 - Noll, Cowher, Tomlin & McCarthy! Tomlin-Ära 2007-2025 vorbei!",
  "Die Browns haben seit 1964 keinen Titel - längste Durststrecke der NFL!",
  "Die Cubs warteten 108 Jahre auf einen Titel (1908-2016)!",
  "Die Red Sox warteten 86 Jahre - Fluch des Bambino!",
@@ -9449,7 +9450,7 @@ NERD_TEAMS = {
         "giants": {"name": "New York Giants", "city": "East Rutherford", "stadion": "MetLife Stadium", "gegr": "1925", "div": "NFC East", "farben": "Blau-Rot-Weiß", "titel": "4× Super Bowl (1986, 1990, 2007, 2011)", "geschichte": "2007 + 2011: Eli Manning schlägt Brady zweimal im Super Bowl - Helmet Catch 2007 legendär!"},
         "jets": {"name": "New York Jets", "city": "East Rutherford", "stadion": "MetLife Stadium", "gegr": "1960", "div": "AFC East", "farben": "Grün-Weiß", "titel": "1× Super Bowl (1968)", "geschichte": "1968: Joe Namath garantiert den Sieg gegen die Colts - Super Bowl III, die AFL wird ernst genommen."},
         "eagles": {"name": "Philadelphia Eagles", "city": "Philadelphia", "stadion": "Lincoln Financial Field", "gegr": "1933", "div": "NFC East", "farben": "Grün-Schwarz", "titel": "2× Super Bowl (2017, 2024)", "geschichte": "2017: Philly Special! Nick Foles schlägt Brady. 2024: Saquon Barkley und der Titel gegen die Chiefs."},
-        "steelers": {"name": "Pittsburgh Steelers", "city": "Pittsburgh", "stadion": "Acrisure Stadium", "gegr": "1933", "div": "AFC North", "farben": "Schwarz-Gold", "titel": "6× Super Bowl (1974, 1975, 1978, 1979, 2005, 2008)", "geschichte": "Steel Curtain! 70er-Dynastie mit 4 Titeln in 6 Jahren. Nur 3 Head Coaches seit 1969! City of Bridges!"},
+        "steelers": {"name": "Pittsburgh Steelers", "city": "Pittsburgh", "stadion": "Acrisure Stadium", "gegr": "1933", "div": "AFC North", "farben": "Schwarz-Gold", "titel": "6× Super Bowl (1974, 1975, 1978, 1979, 2005, 2008)", "geschichte": "Steel Curtain! 70er-Dynastie mit 4 Titeln in 6 Jahren. 4 Head Coaches seit 1969: Noll, Cowher, Tomlin & McCarthy! Die Tomlin-Ära (2007-2025) ist vorbei – McCarthy übernimmt! City of Bridges!"},
         "49ers": {"name": "San Francisco 49ers", "city": "Santa Clara", "stadion": "Levi's Stadium", "gegr": "1946", "div": "NFC West", "farben": "Rot-Gold", "titel": "5× Super Bowl (1981, 1984, 1988, 1989, 1994)", "geschichte": "Montana-Young-Ära! 1981: The Catch - Montana zu Clark gegen Dallas. 5 Titel, nie einen Super Bowl verloren bis 2012."},
         "seahawks": {"name": "Seattle Seahawks", "city": "Seattle", "stadion": "Lumen Field", "gegr": "1976", "div": "NFC West", "farben": "Blau-Grün", "titel": "1× Super Bowl (2013)", "geschichte": "Legion of Boom! 2013: 43-8 gegen Denver. 2014: 1 Yard vor dem Titel - Interception statt Lynch!"},
         "buccaneers": {"name": "Tampa Bay Buccaneers", "city": "Tampa", "stadion": "Raymond James Stadium", "gegr": "1976", "div": "NFC South", "farben": "Rot-Schwarz", "titel": "2× Super Bowl (2002, 2020)", "geschichte": "2020: Tom Brady kommt und holt sofort den Titel im eigenen Stadion - das erste Team ever!"},
@@ -9905,7 +9906,7 @@ NFL_RULES_TEXT = """📖 NFL – Die Regeln (kurz & knackig)
 # V242: Alle 32 NFL-Teams - Reihenfolge = Anzeige-Reihenfolge (AFC East/North/South/West, NFC East/North/South/West)!
 NFL_TEAMS_NERD = {
     "bills": {"name": "Buffalo Bills", "city": "Buffalo", "stadion": "Highmark Stadium", "gegr": "1960", "div": "AFC East", "farben": "Blau-Rot-Weiß", "titel": "0× Super-Bowl-Champion", "geschichte": "1960 in der AFL gegründet. Anfang der 90er 4× in Folge im Super Bowl – alle 4 verloren. Seit 2020 wieder ein Top-Team um Josh Allen."},
-    "dolphins": {"name": "Miami Dolphins", "city": "Miami Gardens", "stadion": "Hard Rock Stadium", "gegr": "1966", "div": "AFC East", "farben": "Türkis-Orange-Weiß", "titel": "2× Super-Bowl-Champion (VII, VIII)", "geschichte": "Die einzige perfekte Saison der NFL: 1972 mit 17-0! Unter Don Shula das Team der 70er."},
+    "dolphins": {"name": "Miami Dolphins", "city": "Miami Gardens", "stadion": "Hard Rock Stadium", "gegr": "1966", "div": "AFC East", "farben": "Türkis-Orange-Weiß", "titel": "2× Super-Bowl-Champion (VII, VIII)", "geschichte": "Die einzige perfekte Saison der NFL: 1972 mit 17-0! Unter Don Shula das Team der 70er. Seit Jan 2000 ohne Playoff-Sieg – längste Durststrecke der NFL!"},
     "patriots": {"name": "New England Patriots", "city": "Foxborough", "stadion": "Gillette Stadium", "gegr": "1959 (als Boston Patriots)", "div": "AFC East", "farben": "Marineblau-Silber-Rot", "titel": "6× Super-Bowl-Champion", "geschichte": "Die Dynastie der 2000er/2010er: 6 Super Bowls mit Brady & Belichick. 2017 der legendäre 28-3-Comeback-Sieg im Super Bowl LI."},
     "jets": {"name": "New York Jets", "city": "East Rutherford", "stadion": "MetLife Stadium", "gegr": "1959 (als Titans of New York)", "div": "AFC East", "farben": "Grün-Weiß", "titel": "1× Super-Bowl-Champion (III)", "geschichte": "Super Bowl III 1969: Joe Namath garantierte den Sieg gegen die Colts – und hielt Wort! Seitdem warten die Jets auf den nächsten Titel."},
     "ravens": {"name": "Baltimore Ravens", "city": "Baltimore", "stadion": "M&T Bank Stadium", "gegr": "1996", "div": "AFC North", "farben": "Lila-Schwarz-Gold", "titel": "2× Super-Bowl-Champion (XXXV, XLVII)", "geschichte": "1996 nach Baltimore gezogen. Harte Defense-Tradition: Ray Lewis & Ed Reed. Super-Bowl-Sieg 2013 im 'Harbaugh-Bowl' gegen die 49ers."},
@@ -9925,7 +9926,7 @@ NFL_TEAMS_NERD = {
     "eagles": {"name": "Philadelphia Eagles", "city": "Philadelphia", "stadion": "Lincoln Financial Field", "gegr": "1933", "div": "NFC East", "farben": "Mitternachtsgrün-Silber", "titel": "2× Super-Bowl-Champion (LII, LIX)", "geschichte": "'Fly, Eagles, Fly!' – und 'E-A-G-L-E-S'! Erster Super-Bowl-Titel 2018 (Philly Special!), zweiter 2025 gegen die Chiefs."},
     "commanders": {"name": "Washington Commanders", "city": "Landover", "stadion": "Northwest Stadium", "gegr": "1932 (als Boston Braves)", "div": "NFC East", "farben": "Burgunder-Gold", "titel": "3× Super-Bowl-Champion (XVII, XXII, XXVI)", "geschichte": "3 Super-Bowl-Titel unter Joe Gibbs (80er/90er). Früher Redskins, seit 2022 Commanders. 'Hail to the Commanders!'"},
     "bears": {"name": "Chicago Bears", "city": "Chicago", "stadion": "Soldier Field", "gegr": "1920 (als Decatur Staleys)", "div": "NFC North", "farben": "Marineblau-Orange", "titel": "1× Super-Bowl-Champion (XX)", "geschichte": "Gründungsmitglied der NFL (1920). Die 'Monsters of the Midway'. Die 85er-Bears mit der besten Defense aller Zeiten – Super-Bowl-Sieg 1986."},
-    "lions": {"name": "Detroit Lions", "city": "Detroit", "stadion": "Ford Field", "gegr": "1930 (als Portsmouth Spartans)", "div": "NFC North", "farben": "Honolulu-Blau-Silber", "titel": "0× Super-Bowl-Champion (4 NFL-Meisterschaften)", "geschichte": "4 NFL-Titel in den 50ern, aber noch nie im Super Bowl. Längste Playoff-Sieg-Durststrecke der Liga – Anfang 2024 endlich wieder im NFC-Finale!"},
+    "lions": {"name": "Detroit Lions", "city": "Detroit", "stadion": "Ford Field", "gegr": "1930 (als Portsmouth Spartans)", "div": "NFC North", "farben": "Honolulu-Blau-Silber", "titel": "0× Super-Bowl-Champion (4 NFL-Meisterschaften)", "geschichte": "4 NFL-Titel in den 50ern, aber noch nie im Super Bowl. Bis Jan 2024 die längste Playoff-Sieg-Durststrecke der Liga – dann: erster Playoff-Sieg seit 1991 + NFC-Finale!"},
     "packers": {"name": "Green Bay Packers", "city": "Green Bay", "stadion": "Lambeau Field", "gegr": "1919", "div": "NFC North", "farben": "Grün-Gold", "titel": "4× Super-Bowl-Champion (I, II, XXXI, XLV)", "geschichte": "Das einzige Team, das den Fans gehört (Non-Profit)! 'Titletown USA' – 13 NFL-Meisterschaften insgesamt. Lambeau Field – das älteste Stadion der NFL."},
     "vikings": {"name": "Minnesota Vikings", "city": "Minneapolis", "stadion": "U.S. Bank Stadium", "gegr": "1961", "div": "NFC North", "farben": "Lila-Gold", "titel": "0× Super-Bowl-Champion", "geschichte": "4× im Super Bowl (70er) – 4× verloren. 'Skol!' – der berühmteste Schlachtruf. Die 'Purple People Eaters'-Defense der 70er."},
     "falcons": {"name": "Atlanta Falcons", "city": "Atlanta", "stadion": "Mercedes-Benz Stadium", "gegr": "1966", "div": "NFC South", "farben": "Rot-Schwarz", "titel": "0× Super-Bowl-Champion", "geschichte": "2× im Super Bowl – 1999 und 2017. 2017: 28-3-Führung gegen die Patriots verspielt – das berühmteste Comeback der NFL-Geschichte."},
