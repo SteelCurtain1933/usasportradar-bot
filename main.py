@@ -1,4 +1,5 @@
-# USA Sport Radar - V354 FINAL
+# USA Sport Radar - V355 FINAL
+# V355: CFP-Bilanz sauber! record-Dict wird entpackt (10-1 statt {...stats...}) - in allen 3 Parse-Stellen!
 # V354: NIE MEHR "Message is too long"! "Sicher"-Liste gedeckelt + Nachrichten werden automatisch in Teile gesplittet (Edit + Reply) + T25 Neu-Liste gedeckelt!
 # V353: Version steht jetzt in der Fehlermeldung (man sieht sofort, welche Version laeuft!) + sonst identisch zu V352!
 # V352: URSACHEN-FIX! CFP-Abruf im Thread (Event-Loop nie mehr blockiert -> keine abgelaufenen Klicks mehr!) + q.answer() abgesichert + voller Fehlertext + "not modified" = Erfolg!
@@ -123,7 +124,7 @@ for _n in ["apscheduler", "apscheduler.executors.default", "apscheduler.schedule
 # TOKEN: Auf Render kommt der Token aus der geheimen Variable BOT_TOKEN (auf der Render-Website eintragen).
 # In dieser Datei steht KEIN echter Token - so ist sie sicher fuer GitHub.
 TOKEN = os.getenv("BOT_TOKEN") or "DEIN_TOKEN_HIER_EINTRAGEN"
-BOT_VERSION = "V354"
+BOT_VERSION = "V355"
 OWNER_CHAT_ID = os.getenv("OWNER_CHAT_ID", "").strip()  # V262: NUR diese ID kriegt die Start-Nachricht - sonst niemand!
 BERLIN = ZoneInfo("Europe/Berlin")
 FAV_FILE = "favorites.json"
@@ -5824,7 +5825,7 @@ def _espn_ap_top25():
             if not disp: disp=abbr or str(e.get("teamId","") or "")
             if not short: short=disp or abbr
             if not disp: continue
-            rec=str(e.get("recordSummary","") or e.get("record","") or "")
+            rec=_cfp_rec_str(e.get("recordSummary","") or e.get("record","") or "")
             W=L=0
             try:
                 parts=rec.replace(" ","").split("-")
@@ -5926,6 +5927,21 @@ def _cfp_teamcat():
         if _m: _CFP_TEAMCAT.update({"t":_t.time(),"map":_m})
         return _m
     except: return {}
+def _cfp_rec_str(v):
+    # V355: Core-API liefert record als DICT {'summary':'10-1','stats':[...]} - entpacken statt str(Dict)!
+    try:
+        if isinstance(v, dict):
+            _s=v.get("summary") or v.get("displayValue") or ""
+            if _s: return str(_s)
+            _w=_l=""
+            for _x in (v.get("stats") or []):
+                if isinstance(_x, dict):
+                    if _x.get("name")=="wins": _w=str(_x.get("displayValue",_x.get("value","")))
+                    if _x.get("name")=="losses": _l=str(_x.get("displayValue",_x.get("value","")))
+            if _w or _l: return f"{_w}-{_l}".strip("-")
+            return ""
+        return str(v or "")
+    except: return ""
 def _cfp_core_fetch():
     # V349 SCHNELL: 1) CFP-Ranking DIREKT per ID 21 (2 Calls!) - 2) Nur falls das leer ist: begrenzter Wochen-Scan (Wochen 15-13, nur CFP-Kandidaten) - 3) Max. 20s Budget, dann Abbruch!
     import time as _tc
@@ -5963,7 +5979,7 @@ def _cfp_core_fetch():
             elif _dn: disp=_dn
             else: disp=f"Team {_tid}"
             short=_loc or disp
-            rec=str(_e.get("recordSummary","") or _e.get("record","") or "")
+            rec=_cfp_rec_str(_e.get("recordSummary","") or _e.get("record","") or "")
             _out.append((_rk,disp,short,rec))
         if not _out: return [], ""
         _out.sort(key=lambda x: x[0])
@@ -6057,7 +6073,7 @@ def _espn_cfp_top25_inner():
                 elif _dn: disp=_dn
                 else: disp=str(tm.get("shortDisplayName","") or _mascot or "").strip()
                 short=loc or str(tm.get("shortDisplayName","") or nick or disp or "").strip()
-                rec=str(e.get("recordSummary","") or e.get("record","") or "")
+                rec=_cfp_rec_str(e.get("recordSummary","") or e.get("record","") or "")
                 out.append((disp, short, rec))
             if not out:
                 _errs.append("ESPN: CFP-Ranking leer"); continue
