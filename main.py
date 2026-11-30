@@ -1,4 +1,5 @@
-# USA Sport Radar - V350 FINAL
+# USA Sport Radar - V351 FINAL
+# V351: NIE WIEDER STILLE! Zentraler Callback-Handler mit Fehler-Fang (immer eine Antwort!) + CFP-Abruf kugelsicher + Team-Katalog erst bei Bedarf!
 # V350: CFP-Eintrag richtig erkennen (Query-String-Bug!) + Notfall-Fallback auf letztes bekanntes Ranking (cfp_cur) - nie wieder leere CFP-Seite!
 # V349: CFP-Core-Abruf SCHNELL! Direkter CFP-Pfad (ID 21) statt Wochen-Scan + 20s-Zeitbudget + Negativ-Cache (kein 3x-Haengen mehr)!
 # V348: CFP ueber ESPN-Core-API (alter Endpunkt liefert kein CFP mehr!) + Kader in Gruppen (Offense/Defense/...) + 5er-Blaettern!
@@ -119,7 +120,7 @@ for _n in ["apscheduler", "apscheduler.executors.default", "apscheduler.schedule
 # TOKEN: Auf Render kommt der Token aus der geheimen Variable BOT_TOKEN (auf der Render-Website eintragen).
 # In dieser Datei steht KEIN echter Token - so ist sie sicher fuer GitHub.
 TOKEN = os.getenv("BOT_TOKEN") or "DEIN_TOKEN_HIER_EINTRAGEN"
-BOT_VERSION = "V350"
+BOT_VERSION = "V351"
 OWNER_CHAT_ID = os.getenv("OWNER_CHAT_ID", "").strip()  # V262: NUR diese ID kriegt die Start-Nachricht - sonst niemand!
 BERLIN = ZoneInfo("Europe/Berlin")
 FAV_FILE = "favorites.json"
@@ -5890,7 +5891,7 @@ def _cfp_core_fetch():
     import time as _tc
     _deadline=_tc.time()+20
     def _left(): return _tc.time() < _deadline
-    _cat=_cfp_teamcat()
+    _cat={}  # V351: Erst bei Bedarf laden!
     _base="https://sports.core.api.espn.com/v2/sports/football/leagues/college-football/seasons/2026"
     def _parse_poll(_pd):
         _pn=str(_pd.get("name","") or _pd.get("shortName","") or _pd.get("type","") or "").lower()
@@ -5944,6 +5945,7 @@ def _cfp_core_fetch():
                     if _id=="21" and not _ref: _ref=f"{_base}/rankings/21"
                     if _id=="21" and _rr: _ref=_rr; break
                 if _ref and _left():
+                    if not _cat: _cat=_cfp_teamcat()
                     _pr=requests.get(_ref,timeout=8)
                     if _pr.status_code==200:
                         _rows,_lbl=_parse_poll(_pr.json() or {})
@@ -5965,6 +5967,7 @@ def _cfp_core_fetch():
             for _ref in _cands[:2]:
                 if not _left(): break
                 try:
+                    if not _cat: _cat=_cfp_teamcat()
                     _pr=requests.get(_ref,timeout=8)
                     if _pr.status_code!=200: continue
                     _rows,_lbl=_parse_poll(_pr.json() or {})
@@ -5973,7 +5976,7 @@ def _cfp_core_fetch():
         except: continue
     return [], ""
 
-def _espn_cfp_top25():
+def _espn_cfp_top25_inner():
     # V347 ROBUST: 3 ESPN-URLs + mehr Namens-Varianten + Fallback auf letztes gespeichertes Ranking + Fehler nicht mehr verschluckt!
     global _CFP_LAST_ERR, _CFP_FALLBACK, _CFP_FALLBACK_TS, _CFP_FAIL_UNTIL
     try:
@@ -6056,7 +6059,7 @@ def _espn_cfp_top25():
     try:
         _cc=_redis_get("cfp_cur")
         if isinstance(_cc, dict) and _cc:
-            _pairs=sorted(_cc.items(), key=lambda kv: kv[1])
+            _pairs=sorted(_cc.items(), key=lambda kv: (int(kv[1]) if str(kv[1]).lstrip("-").isdigit() else 999))
             _rows2=[]
             for _k,_rk in _pairs[:25]:
                 _disp=_CFP_SHORT.get(str(_k).lower(), str(_k).title())
@@ -6082,6 +6085,16 @@ def _espn_cfp_top25():
     _CFP_FALLBACK=False
     _CFP_LAST_ERR="; ".join(_errs[:2]) or "ESPN liefert grad kein CFP-Ranking."
     return [], ""
+
+
+def _espn_cfp_top25():
+    # V351: Kugelsicher! Der CFP-Abruf kann nie mehr den Handler mitreissen - im Zweifel leere Liste + Fehlertext!
+    try:
+        return _espn_cfp_top25_inner()
+    except Exception as _e351:
+        try: _CFP_LAST_ERR="Interner CFP-Fehler ("+type(_e351).__name__+")"
+        except: pass
+        return [], ""
 
 # V183: ECHTER Startwert! Ranking vom 10.11.2026 (NCAA.com) - damit Pfeile sofort stimmen, auch beim allerersten Öffnen!
 _CFP_PREV_SEED={"georgia bulldogs":1,"utah utes":2,"alabama crimson tide":3,"ucla bruins":4,"notre dame fighting irish":5,"texas longhorns":6,"miami hurricanes":7,"tennessee volunteers":8,"indiana hoosiers":9,"byu cougars":10,"kentucky wildcats":11,"texas tech red raiders":12,"wake forest demon deacons":13,"houston cougars":14,"iowa hawkeyes":15,"oregon ducks":16,"south carolina gamecocks":17,"usc trojans":18,"ole miss rebels":19,"ohio state buckeyes":20,"lsu tigers":21,"missouri tigers":22,"arizona wildcats":23,"boise state broncos":24,"oklahoma state cowboys":25,
@@ -13528,7 +13541,7 @@ async def nerd_league_hof_detail_cmd(update, ctx, league, key, idx, page=0):
         except: pass
 
 
-async def on_cb(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
+async def on_cb_inner(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     q = update.callback_query; await q.answer()
     data=q.data
     # V249: Auto-Schliessen FIX - zentral hier, weil die meisten Listen per reply_text direkt schicken und den _cb_edit-Hook aus V248 nie sehen! Klick aus Hauptmenue -> alte Fenster zu! Klick aus Meine Woche (News/Next/Tabellen/CFP) -> alte Fenster zu, Meine Woche bleibt! Detail-Fenster per Zahl + Back bleiben unberuehrt (kein Callback aus Hauptmenue)!
@@ -14083,6 +14096,18 @@ async def on_cb(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
             save_favs(favs)
             await q.message.reply_text(f"✅ {chosen} zu deinen Favoriten hinzugefügt!", reply_markup=small_kb())
 
+
+
+async def on_cb(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
+    # V351: NIE WIEDER STILLE! Wenn ein Handler abstuerzt, kriegt der User trotzdem eine Antwort - statt Lade-Nachricht-weg-und-nix!
+    try:
+        await on_cb_inner(update, ctx)
+    except Exception as _e351:
+        try:
+            _t351 = update.callback_query.message if update.callback_query else (update.message or None)
+            if _t351 is not None:
+                await _t351.reply_text("😅 Da ist grad was schiefgelaufen - sag Bescheid, dann fix ich's! (Fehler: "+type(_e351).__name__+")", reply_markup=small_kb())
+        except: pass
 
 # --- Health Server fuer Render Free Web Service ---
 # Winziger eingebauter Webserver, kein Flask - klaut dem Bot keinen Event-Loop.
