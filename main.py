@@ -1,4 +1,5 @@
-# USA Sport Radar - V357 FINAL
+# USA Sport Radar - V358 FINAL
+# V358: SPEED! Playoffs: CFP nur 1x statt 3x + CFBD nur 1x statt 2x abgerufen (Ergebnis wird 3x benutzt) + bei CFP-Ausfall trotzdem Tabelle statt Absturz!
 # V357: NCAAF-Button unten (eigene Reihe, nix mehr abgeschnitten!) + Header-Changelog komprimiert (104 -> 24 Zeilen, aeltere Versionen: GitHub-Historie)!
 # V356: 4 Kleinigkeiten! Keine ** mehr in Playoffs + T25 mit Stand-Datum + "Spiele noch" aus CFP-Bilanz + NCAAF Sicher = CFP Top 12 (Liberty raus)!
 # V355: CFP-Bilanz sauber! record-Dict wird entpackt (10-1 statt {...stats...}) - in allen 3 Parse-Stellen!
@@ -45,7 +46,7 @@ for _n in ["apscheduler", "apscheduler.executors.default", "apscheduler.schedule
 # TOKEN: Auf Render kommt der Token aus der geheimen Variable BOT_TOKEN (auf der Render-Website eintragen).
 # In dieser Datei steht KEIN echter Token - so ist sie sicher fuer GitHub.
 TOKEN = os.getenv("BOT_TOKEN") or "DEIN_TOKEN_HIER_EINTRAGEN"
-BOT_VERSION = "V357"
+BOT_VERSION = "V358"
 OWNER_CHAT_ID = os.getenv("OWNER_CHAT_ID", "").strip()  # V262: NUR diese ID kriegt die Start-Nachricht - sonst niemand!
 BERLIN = ZoneInfo("Europe/Berlin")
 FAV_FILE = "favorites.json"
@@ -3358,13 +3359,21 @@ async def playoffs_league_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE, le
     # V80-FIX: Wenn nix sicher UND nix raus -> NUR "Noch nix fest!", KEINE Rennen-Liste!
     # Sonst: NCAAF zeigt "Noch im Rennen: 12 + 126 weitere!" + "Noch nix fest!" gleichzeitig - doppelt + sinnlos!
     # NCAAF hat 134 Teams, da ist "Noch im Rennen" ohne Sicher/Raus einfach nur eine Tabelle, kein Playoff-Bild!
+    # V358: CFP + CFBD NUR 1x abrufen und 3x benutzen! Vorher: 3x CFP + 2x CFBD (Thread-Wechsel + Code-Dopplung)!
+    # Bonus: Bei CFP-Ausfall -> leere Liste statt Absturz, dann zeigt der Bot die Tabellen-Mathematik (Fallback unten)!
+    _cfp_once=[]; _cfbd_once=None
+    if league=="NCAAF":
+        import asyncio as _aio358
+        try: _cfp_once,_=await _aio358.to_thread(_espn_cfp_top25)  # V352: Thread!
+        except: _cfp_once=[]
+        try: _cfbd_once=_cfbd_records()
+        except: _cfbd_once=None
     if not _sicher and not _raus:
         lines.append("\nNoch nix fest! 😅\nNoch kein Team ist sicher in den Playoffs oder raus!\nSchau später nochmal vorbei!")
     else:
         if league == "NCAAF":
             # V356: NCAAF Sicher = CFP Top 12 (echte Playoff-Auswahl)! Tabellen-Mathematik hat z.B. Liberty (11-1, nicht in Top 12) faelschlich als sicher markiert!
-            import asyncio as _aio352b
-            _cfp_rows, _cfp_lbl = await _aio352b.to_thread(_espn_cfp_top25)  # V352: Thread!
+            _cfp_rows=_cfp_once; _cfp_lbl=""  # V358: schon oben 1x abgerufen!
             if _cfp_rows:
                 _u12 = update.effective_user or (update.callback_query.from_user if update.callback_query else None)
                 _favs12 = favs_for(_u12.id) if _u12 else []
@@ -3410,10 +3419,9 @@ async def playoffs_league_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE, le
                 # Conference-Tabelle hat nur Conference-W/L - Pitt 2-4 ACC sah aus wie "noch drin", obwohl 3-7 gesamt raus!
                 # Regel: Favorit raus, wenn NICHT in CFP Top 25 UND 3+ Niederlagen gesamt!
                 if league=="NCAAF":
-                    import asyncio as _aio352c
-                    _cfp_rows_r, _ = await _aio352c.to_thread(_espn_cfp_top25)  # V352: Thread!
+                    _cfp_rows_r=_cfp_once  # V358: schon oben 1x abgerufen!
                     _cfp_disps=[_d for (_d,_s,_r) in _cfp_rows_r]
-                    _cfbd_r=_cfbd_records()
+                    _cfbd_r=_cfbd_once  # V358: schon oben 1x abgerufen!
                     _fav_raus=[]
                     for _f in _favs_r:
                         _flg_f=_f.split(" (")[-1].replace(")","").strip() if " (" in _f else ""
@@ -3439,11 +3447,10 @@ async def playoffs_league_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE, le
         if _favs2:
             _f_lines=["\n⭐ Deine Favoriten - Playoff-Stand:"]
             if league=="NCAAF":
-                import asyncio as _aio352d
-                _cfp_r2,_=await _aio352d.to_thread(_espn_cfp_top25)  # V352: Thread!
+                _cfp_r2=_cfp_once  # V358: schon oben 1x abgerufen!
                 _rank_map={_d.lower():_i for _i,(_d,_s,_r) in enumerate(_cfp_r2,1)}
                 _rec_map356={_d.lower(): _r for (_d,_s,_r) in _cfp_r2}  # V356: Bilanz fuer "Spiele noch"!
-                _cfbd2=_cfbd_records()
+                _cfbd2=_cfbd_once  # V358: schon oben 1x abgerufen!
                 for _f in _favs2:
                     _flg2=_f.split(" (")[-1].replace(")","").strip() if " (" in _f else ""
                     if _flg2 and _flg2!=league: continue
