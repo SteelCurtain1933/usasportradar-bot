@@ -1,4 +1,6 @@
-# USA Sport Radar - V351 FINAL
+# USA Sport Radar - V353 FINAL
+# V353: Version steht jetzt in der Fehlermeldung (man sieht sofort, welche Version laeuft!) + sonst identisch zu V352!
+# V352: URSACHEN-FIX! CFP-Abruf im Thread (Event-Loop nie mehr blockiert -> keine abgelaufenen Klicks mehr!) + q.answer() abgesichert + voller Fehlertext + "not modified" = Erfolg!
 # V351: NIE WIEDER STILLE! Zentraler Callback-Handler mit Fehler-Fang (immer eine Antwort!) + CFP-Abruf kugelsicher + Team-Katalog erst bei Bedarf!
 # V350: CFP-Eintrag richtig erkennen (Query-String-Bug!) + Notfall-Fallback auf letztes bekanntes Ranking (cfp_cur) - nie wieder leere CFP-Seite!
 # V349: CFP-Core-Abruf SCHNELL! Direkter CFP-Pfad (ID 21) statt Wochen-Scan + 20s-Zeitbudget + Negativ-Cache (kein 3x-Haengen mehr)!
@@ -120,7 +122,7 @@ for _n in ["apscheduler", "apscheduler.executors.default", "apscheduler.schedule
 # TOKEN: Auf Render kommt der Token aus der geheimen Variable BOT_TOKEN (auf der Render-Website eintragen).
 # In dieser Datei steht KEIN echter Token - so ist sie sicher fuer GitHub.
 TOKEN = os.getenv("BOT_TOKEN") or "DEIN_TOKEN_HIER_EINTRAGEN"
-BOT_VERSION = "V351"
+BOT_VERSION = "V353"
 OWNER_CHAT_ID = os.getenv("OWNER_CHAT_ID", "").strip()  # V262: NUR diese ID kriegt die Start-Nachricht - sonst niemand!
 BERLIN = ZoneInfo("Europe/Berlin")
 FAV_FILE = "favorites.json"
@@ -3441,7 +3443,8 @@ async def playoffs_league_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE, le
             lines.extend([f"• {_s}" for _s in _sicher])
         # V179: NCAAF Top 12 = ECHTE CFP Top 12 (gleiche Quelle wie CFP Top 25)! Kein Wins-Sort mehr - das hat Georgia/Alabama falsch einsortiert!
         if league == "NCAAF":
-            _cfp_rows, _cfp_lbl = _espn_cfp_top25()
+            import asyncio as _aio352b
+            _cfp_rows, _cfp_lbl = await _aio352b.to_thread(_espn_cfp_top25)  # V352: Thread!
             if _cfp_rows:
                 _u12 = update.effective_user or (update.callback_query.from_user if update.callback_query else None)
                 _favs12 = favs_for(_u12.id) if _u12 else []
@@ -3475,7 +3478,8 @@ async def playoffs_league_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE, le
                 # Conference-Tabelle hat nur Conference-W/L - Pitt 2-4 ACC sah aus wie "noch drin", obwohl 3-7 gesamt raus!
                 # Regel: Favorit raus, wenn NICHT in CFP Top 25 UND 3+ Niederlagen gesamt!
                 if league=="NCAAF":
-                    _cfp_rows_r, _ = _espn_cfp_top25()
+                    import asyncio as _aio352c
+                    _cfp_rows_r, _ = await _aio352c.to_thread(_espn_cfp_top25)  # V352: Thread!
                     _cfp_disps=[_d for (_d,_s,_r) in _cfp_rows_r]
                     _cfbd_r=_cfbd_records()
                     _fav_raus=[]
@@ -3503,7 +3507,8 @@ async def playoffs_league_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE, le
         if _favs2:
             _f_lines=["\n⭐ **Deine Favoriten - Playoff-Stand:**"]
             if league=="NCAAF":
-                _cfp_r2,_=_espn_cfp_top25()
+                import asyncio as _aio352d
+                _cfp_r2,_=await _aio352d.to_thread(_espn_cfp_top25)  # V352: Thread!
                 _rank_map={_d.lower():_i for _i,(_d,_s,_r) in enumerate(_cfp_r2,1)}
                 _cfbd2=_cfbd_records()
                 for _f in _favs2:
@@ -5599,7 +5604,11 @@ async def _cb_edit(update, text, kb):
             # Fenster wird bearbeitet (gleiche Nachricht) -> ID merken!
             try: _chain_add(_uid_cb, update.callback_query.message.message_id)
             except: pass
-            await update.callback_query.message.edit_text(text, reply_markup=_with_close(kb)); return update.callback_query.message  # V210
+            try:
+                await update.callback_query.message.edit_text(text, reply_markup=_with_close(kb)); return update.callback_query.message  # V210
+            except Exception as _e352:
+                if "not modified" in str(_e352).lower(): return update.callback_query.message  # V352: Doppel-Tap! Text schon da = Erfolg, kein Duplikat!
+                raise
     except Exception:
         pass
     try:
@@ -6123,7 +6132,8 @@ async def cfp_top25_cmd(update, ctx):
     user = update.effective_user or (update.callback_query.from_user if update.callback_query else None)
     _load = await _loading_start(target, "⏳ Ich hole die CFP Top 25... einen Moment")
     favs = favs_for(user.id) if user else []
-    rows, _label = _espn_cfp_top25()
+    import asyncio as _aio352
+    rows, _label = await _aio352.to_thread(_espn_cfp_top25)  # V352: Sync-HTTP blockiert den Event-Loop nicht mehr!
     await _loading_done(ctx, user.id if user else 0, _load)
     # V182: Pfeile vs. letzte Woche! Prev-Ranking in Redis (ueberlebt Neustarts)!
     # V185 FIX: Mover blieben nur beim 1. Öffnen! Fehler: Bot hat bei JEDEM Öffnen aktuelles Ranking als Prev gespeichert -> Diff 0!
@@ -13542,7 +13552,9 @@ async def nerd_league_hof_detail_cmd(update, ctx, league, key, idx, page=0):
 
 
 async def on_cb_inner(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
-    q = update.callback_query; await q.answer()
+    q = update.callback_query
+    try: await q.answer()
+    except: pass  # V352: Abgelaufene Anfrage darf den Handler nie killen!
     data=q.data
     # V249: Auto-Schliessen FIX - zentral hier, weil die meisten Listen per reply_text direkt schicken und den _cb_edit-Hook aus V248 nie sehen! Klick aus Hauptmenue -> alte Fenster zu! Klick aus Meine Woche (News/Next/Tabellen/CFP) -> alte Fenster zu, Meine Woche bleibt! Detail-Fenster per Zahl + Back bleiben unberuehrt (kein Callback aus Hauptmenue)!
     try:
@@ -14106,7 +14118,7 @@ async def on_cb(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         try:
             _t351 = update.callback_query.message if update.callback_query else (update.message or None)
             if _t351 is not None:
-                await _t351.reply_text("😅 Da ist grad was schiefgelaufen - sag Bescheid, dann fix ich's! (Fehler: "+type(_e351).__name__+")", reply_markup=small_kb())
+                await _t351.reply_text("😅 Da ist grad was schiefgelaufen - sag Bescheid, dann fix ich's! (Fehler: "+type(_e351).__name__+": "+str(_e351)[:150]+" | Bot "+BOT_VERSION+")", reply_markup=small_kb())
         except: pass
 
 # --- Health Server fuer Render Free Web Service ---
