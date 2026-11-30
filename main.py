@@ -1,4 +1,5 @@
-# USA Sport Radar - V344 FINAL
+# USA Sport Radar - V345 FINAL
+# V345: KADER + LIGA-FILTER! Spieler suchbar (Watt, Manning), Liga-Suche mit Prefix (nfl / nba ...), Mehrwort-Suche, Suche raus ab AFC/NFC, Spieler-Karten SofaScore-Style!
 # V344: SUCHE = DIREKT VORSCHLÄGE! 🔍 Suche-Knopf ist jetzt selbst der Vorschläge-Knopf (kein Extra-Klick mehr)! + Inline-Handler bombenfest neu (jeder Vorschlag einzeln abgesichert, leerer Name killt nix mehr) + Legenden als Vorschläge + leere Suche zeigt Top-Teams!
 # V343: LIVE-VORSCHLÄGE ÜBER DEM TEXTFELD! Neuer Knopf in der Suche: tippen -> @Botname steht schon im Feld -> S, St, Ste... tippen -> Vorschläge poppen ÜBER dem Nachrichten-Feld auf! (switch_inline_query_current_chat)!
 # V342: SUCHE 2.0! 1) In-Bot-Suche: Treffer jetzt als Knöpfe zum Draufdrücken (statt Zahl tippen) + Team-Modus (wenn Teams passen, NUR Teams)! 2) INLINE-MODUS: @Botname + tippen in JEDEM Chat -> Live-Vorschläge! (BotFather: Inline Mode an!)
@@ -113,7 +114,7 @@ for _n in ["apscheduler", "apscheduler.executors.default", "apscheduler.schedule
 # TOKEN: Auf Render kommt der Token aus der geheimen Variable BOT_TOKEN (auf der Render-Website eintragen).
 # In dieser Datei steht KEIN echter Token - so ist sie sicher fuer GitHub.
 TOKEN = os.getenv("BOT_TOKEN") or "DEIN_TOKEN_HIER_EINTRAGEN"
-BOT_VERSION = "V344"
+BOT_VERSION = "V345"
 OWNER_CHAT_ID = os.getenv("OWNER_CHAT_ID", "").strip()  # V262: NUR diese ID kriegt die Start-Nachricht - sonst niemand!
 BERLIN = ZoneInfo("Europe/Berlin")
 FAV_FILE = "favorites.json"
@@ -12207,69 +12208,401 @@ async def nerd_search_do_cmd(update, ctx, query):
         pass
 
 
+
+# V345: Kader-Daten! Format pro Team: "Name|Pos|Nr;Name|Pos|Nr" - Nr darf leer sein. Stand: Nov 2026.
+ROSTER345 = {"NFL": {}, "NBA": {}, "MLB": {}, "NHL": {}, "NCAAF": {}}
+ROSTER345["NFL"] = {
+ "steelers": "Mason Rudolph|QB|2;DK Metcalf|WR|4;Jaylen Warren|RB|31;Kaleb Johnson|RB|21;Pat Freiermuth|TE|88;Jonnu Smith|TE|81;Calvin Austin III|WR|19;Roman Wilson|WR|10;T.J. Watt|LB|90;Cam Heyward|DT|97;Alex Highsmith|LB|56;Nick Herbig|LB|51;Jalen Ramsey|CB|5;Joey Porter Jr.|CB|24;Darius Slay|CB|;DeShon Elliott|S|25;Chris Boswell|K|9;Kenneth Gainwell|RB|14",
+ "bills": "Josh Allen|QB|17;James Cook|RB|4;Khalil Shakir|WR|10;Keon Coleman|WR|0;Dalton Kincaid|TE|86;Dawson Knox|TE|88;Ed Oliver|DT|91;Greg Rousseau|DE|50;Joey Bosa|DE|97;Matt Milano|LB|58;Terrel Bernard|LB|8;Christian Benford|CB|47;Taron Johnson|CB|7;Tyler Bass|K|2",
+ "dolphins": "Tua Tagovailoa|QB|1;De'Von Achane|RB|28;Jaylen Waddle|WR|17;Tyreek Hill|WR|10;Darren Waller|TE|83;Jaylen Wright|RB|25;Chop Robinson|DE|44;Bradley Chubb|LB|2;Jordyn Brooks|LB|20;Minkah Fitzpatrick|S|29;Jason Sanders|K|7",
+ "patriots": "Drake Maye|QB|10;Rhamondre Stevenson|RB|38;TreVeyon Henderson|RB|32;Stefon Diggs|WR|1;Mack Hollins|WR|14;Hunter Henry|TE|85;Milton Williams|DT|97;Christian Barmore|DT|90;Carlton Davis|CB|7;Christian Gonzalez|CB|0;Andy Borregales|K|",
+ "jets": "Justin Fields|QB|1;Breece Hall|RB|28;Garrett Wilson|WR|5;Mason Taylor|TE|;Quinnen Williams|DT|95;Will McDonald|DE|9;Jermaine Johnson|DE|11;Sauce Gardner|CB|1;Nick Folk|K|6",
+ "ravens": "Lamar Jackson|QB|8;Derrick Henry|RB|22;Zay Flowers|WR|4;Rashod Bateman|WR|7;DeAndre Hopkins|WR|10;Mark Andrews|TE|89;Isaiah Likely|TE|80;Nnamdi Madubuike|DT|92;Roquan Smith|LB|0;Nate Wiggins|CB|2;Marlon Humphrey|CB|44;Kyle Hamilton|S|14;Malaki Starks|S|24",
+ "bengals": "Joe Burrow|QB|9;Chase Brown|RB|30;Ja'Marr Chase|WR|1;Tee Higgins|WR|5;Andrei Iosivas|WR|80;Mike Gesicki|TE|88;Trey Hendrickson|DE|91;Logan Wilson|LB|55;Dax Hill|CB|23;DJ Turner II|CB|20;Jordan Battle|S|27;Evan McPherson|K|2",
+ "browns": "Shedeur Sanders|QB|12;Dillon Gabriel|QB|5;Quinshon Judkins|RB|10;Jerry Jeudy|WR|3;Cedric Tillman|WR|19;Harold Fannin Jr.|TE|44;David Njoku|TE|85;Myles Garrett|DE|95;Carson Schwesinger|LB|49;Denzel Ward|CB|7;Grant Delpit|S|9",
+ "texans": "C.J. Stroud|QB|7;Woody Marks|RB|27;Nick Chubb|RB|24;Nico Collins|WR|12;Jayden Higgins|WR|6;Christian Kirk|WR|13;Dalton Schultz|TE|86;Will Anderson Jr.|DE|51;Danielle Hunter|DE|55;Azeez Al-Shaair|LB|0;Derek Stingley Jr.|CB|24;Jalen Pitre|S|5;Ka'imi Fairbairn|K|7",
+ "colts": "Daniel Jones|QB|17;Jonathan Taylor|RB|28;Tyler Warren|TE|84;Michael Pittman Jr.|WR|11;Alec Pierce|WR|14;Josh Downs|WR|1;DeForest Buckner|DT|99;Laiatu Latu|DE|15;Zaire Franklin|LB|44;Charvarius Ward|CB|7;Camryn Bynum|S|0",
+ "jaguars": "Trevor Lawrence|QB|16;Travis Etienne|RB|1;Bhayshul Tuten|RB|33;Brian Thomas Jr.|WR|7;Travis Hunter|WR|12;Brenton Strange|TE|85;Jakobi Meyers|WR|;Josh Hines-Allen|DE|41;Travon Walker|DE|44;Devin Lloyd|LB|0;Jourdan Lewis|CB|2;Cam Little|K|39",
+ "titans": "Cam Ward|QB|1;Tony Pollard|RB|20;Tyjae Spears|RB|2;Calvin Ridley|WR|0;Elic Ayomanor|WR|5;Chig Okonkwo|TE|85;Jeffery Simmons|DT|98;T'Vondre Sweat|DT|93;L'Jarius Sneed|CB|38;Amani Hooker|S|37;Joey Slye|K|6",
+ "broncos": "Bo Nix|QB|10;J.K. Dobbins|RB|27;RJ Harvey|RB|12;Courtland Sutton|WR|14;Troy Franklin|WR|16;Marvin Mims Jr.|WR|19;Evan Engram|TE|1;Nik Bonitto|LB|15;Zach Allen|DE|99;Dre Greenlaw|LB|57;Pat Surtain II|CB|2;Talanoa Hufanga|S|9;Wil Lutz|K|3",
+ "chiefs": "Patrick Mahomes|QB|15;Isiah Pacheco|RB|10;Kareem Hunt|RB|27;Xavier Worthy|WR|1;Hollywood Brown|WR|5;Rashee Rice|WR|4;Travis Kelce|TE|87;Noah Gray|TE|83;Chris Jones|DT|95;George Karlaftis|DE|56;Nick Bolton|LB|32;Trent McDuffie|CB|22;Harrison Butker|K|7",
+ "raiders": "Geno Smith|QB|7;Ashton Jeanty|RB|2;Tre Tucker|WR|1;Brock Bowers|TE|89;Michael Mayer|TE|87;Maxx Crosby|DE|98;Devin White|LB|5;Eric Stokes|CB|;Jeremy Chinn|S|11;Daniel Carlson|K|8",
+ "chargers": "Justin Herbert|QB|10;Omarion Hampton|RB|8;Najee Harris|RB|22;Ladd McConkey|WR|15;Keenan Allen|WR|13;Quentin Johnston|WR|1;Tyler Conklin|TE|83;Khalil Mack|LB|52;Tuli Tuipulotu|LB|45;Derwin James|S|3;Cameron Dicker|K|11",
+ "rams": "Matthew Stafford|QB|9;Kyren Williams|RB|23;Blake Corum|RB|22;Puka Nacua|WR|12;Davante Adams|WR|17;Tutu Atwell|WR|5;Tyler Higbee|TE|89;Jared Verse|DE|8;Braden Fiske|DT|55;Kamren Kinchens|S|26;Joshua Karty|K|16",
+ "seahawks": "Sam Darnold|QB|14;Kenneth Walker III|RB|9;Zach Charbonnet|RB|26;Jaxon Smith-Njigba|WR|11;Cooper Kupp|WR|10;Tory Horton|WR|15;AJ Barner|TE|88;Leonard Williams|DE|99;DeMarcus Lawrence|DE|0;Ernest Jones IV|LB|13;Devon Witherspoon|CB|21;Julian Love|S|20;Jason Myers|K|5",
+ "49ers": "Brock Purdy|QB|13;Christian McCaffrey|RB|23;Ricky Pearsall|WR|1;Jauan Jennings|WR|15;Brandon Aiyuk|WR|11;George Kittle|TE|85;Nick Bosa|DE|97;Fred Warner|LB|54;Deommodore Lenoir|CB|2;Ji'Ayir Brown|S|27;Eddy Pineiro|K|",
+ "cardinals": "Kyler Murray|QB|1;Jacoby Brissett|QB|7;James Conner|RB|6;Trey Benson|RB|33;Marvin Harrison Jr.|WR|18;Michael Wilson|WR|14;Trey McBride|TE|85;Josh Sweat|DE|10;Calais Campbell|DT|93;Will Johnson|CB|0;Budda Baker|S|3;Chad Ryland|K|38",
+ "falcons": "Michael Penix Jr.|QB|9;Bijan Robinson|RB|7;Tyler Allgeier|RB|25;Drake London|WR|5;Darnell Mooney|WR|1;Kyle Pitts|TE|8;Jalon Walker|LB|11;James Pearce Jr.|DE|27;David Onyemata|DT|90;AJ Terrell Jr.|CB|24;Jessie Bates III|S|3",
+ "panthers": "Bryce Young|QB|9;Rico Dowdle|RB|5;Chuba Hubbard|RB|30;Tetairoa McMillan|WR|4;Xavier Legette|WR|17;Jalen Coker|WR|18;Ja'Tavion Sanders|TE|0;Derrick Brown|DT|95;Nic Scourton|LB|2;Jaycee Horn|CB|8;Tre'von Moehrig|S|7",
+ "saints": "Spencer Rattler|QB|2;Tyler Shough|QB|6;Alvin Kamara|RB|41;Chris Olave|WR|12;Juwan Johnson|TE|83;Taysom Hill|TE|7;Cameron Jordan|DE|94;Chase Young|DE|99;Demario Davis|LB|56;Kool-Aid McKinstry|CB|4;Justin Reid|S|8;Blake Grupe|K|19",
+ "buccaneers": "Baker Mayfield|QB|6;Bucky Irving|RB|7;Rachaad White|RB|1;Mike Evans|WR|13;Chris Godwin|WR|14;Emeka Egbuka|WR|2;Cade Otton|TE|88;Vita Vea|DT|50;Calijah Kancey|DT|94;Haason Reddick|LB|5;Lavonte David|LB|54;Jamel Dean|CB|35;Antoine Winfield Jr.|S|31;Chase McLaughlin|K|4",
+ "packers": "Jordan Love|QB|10;Josh Jacobs|RB|8;Matthew Golden|WR|0;Romeo Doubs|WR|87;Christian Watson|WR|9;Jayden Reed|WR|11;Tucker Kraft|TE|85;Micah Parsons|LB|1;Rashan Gary|DE|52;Quay Walker|LB|7;Edgerrin Cooper|LB|56;Nate Hobbs|CB|21;Xavier McKinney|S|29;Brandon McManus|K|17",
+ "lions": "Jared Goff|QB|16;Jahmyr Gibbs|RB|0;David Montgomery|RB|5;Amon-Ra St. Brown|WR|14;Jameson Williams|WR|1;Sam LaPorta|TE|87;Aidan Hutchinson|DE|97;Jack Campbell|LB|46;Terrion Arnold|CB|6;Brian Branch|S|32;Kerby Joseph|S|31;Jake Bates|K|39",
+ "bears": "Caleb Williams|QB|18;D'Andre Swift|RB|4;Kyle Monangai|RB|25;DJ Moore|WR|2;Rome Odunze|WR|15;Luther Burden III|WR|10;Colston Loveland|TE|84;Cole Kmet|TE|85;Montez Sweat|DE|98;Tremaine Edmunds|LB|49;Jaylon Johnson|CB|1;Kevin Byard III|S|31;Cairo Santos|K|2",
+ "vikings": "J.J. McCarthy|QB|9;Carson Wentz|QB|11;Jordan Mason|RB|24;Aaron Jones|RB|33;Justin Jefferson|WR|18;Jordan Addison|WR|3;T.J. Hockenson|TE|87;Jonathan Greenard|LB|58;Andrew Van Ginkel|LB|43;Byron Murphy Jr.|CB|7;Harrison Smith|S|22;Will Reichard|K|16",
+ "cowboys": "Dak Prescott|QB|4;Javonte Williams|RB|25;Jaydon Blue|RB|23;CeeDee Lamb|WR|88;George Pickens|WR|3;Jake Ferguson|TE|87;Kenny Clark|DT|95;DaRon Bland|CB|26;Trevon Diggs|CB|7;Malik Hooker|S|28;Brandon Aubrey|K|17",
+ "giants": "Jaxson Dart|QB|6;Russell Wilson|QB|3;Cam Skattebo|RB|44;Tyrone Tracy Jr.|RB|29;Malik Nabers|WR|1;Wan'Dale Robinson|WR|17;Theo Johnson|TE|84;Abdul Carter|LB|51;Brian Burns|LB|0;Kayvon Thibodeaux|LB|5;Dexter Lawrence II|DT|97;Paulson Adebo|CB|21;Jevon Holland|S|8;Graham Gano|K|9",
+ "eagles": "Jalen Hurts|QB|1;Saquon Barkley|RB|26;A.J. Brown|WR|11;DeVonta Smith|WR|6;Jahan Dotson|WR|2;Dallas Goedert|TE|88;Jalen Carter|DT|98;Zack Baun|LB|53;Jihaad Campbell|LB|30;Quinyon Mitchell|CB|27;Cooper DeJean|CB|33;Reed Blankenship|S|32;Jake Elliott|K|4",
+ "commanders": "Jayden Daniels|QB|5;Marcus Mariota|QB|8;Jacory Croskey-Merritt|RB|22;Deebo Samuel|WR|1;Terry McLaurin|WR|17;Zach Ertz|TE|86;Daron Payne|DT|94;Von Miller|LB|24;Frankie Luvu|LB|4;Bobby Wagner|LB|54;Marshon Lattimore|CB|2;Quan Martin|S|20;Matt Gay|K|16",
+}
+
+ROSTER345["NBA"] = {
+ "celtics": "Jayson Tatum|F|0;Jaylen Brown|G|7;Derrick White|G|9;Payton Pritchard|G|11;Anfernee Simons|G|4;Sam Hauser|F|30;Neemias Queta|C|88;Chris Boucher|F|",
+ "knicks": "Jalen Brunson|G|11;Karl-Anthony Towns|C|32;Mikal Bridges|F|25;OG Anunoby|F|8;Josh Hart|G|3;Mitchell Robinson|C|23;Miles McBride|G|2;Jordan Clarkson|G|",
+ "76ers": "Tyrese Maxey|G|0;Joel Embiid|C|21;Paul George|F|8;VJ Edgecombe|G|;Kelly Oubre Jr.|F|9;Quentin Grimes|G|5;Jared McCain|G|",
+ "nets": "Michael Porter Jr.|F|17;Cam Thomas|G|24;Nic Claxton|C|33;Egor Demin|G|;Noah Clowney|F|;Terance Mann|G|;Danny Wolf|C|",
+ "raptors": "Scottie Barnes|F|4;Brandon Ingram|F|3;Immanuel Quickley|G|5;RJ Barrett|G|9;Jakob Poeltl|C|19;Gradey Dick|G|1;Collin Murray-Boyles|F|",
+ "bulls": "Josh Giddey|G|3;Coby White|G|0;Matas Buzelis|F|14;Nikola Vucevic|C|9;Ayo Dosunmu|G|12;Isaac Okoro|F|;Jalen Smith|C|",
+ "cavaliers": "Donovan Mitchell|G|45;Evan Mobley|F|4;Darius Garland|G|10;Jarrett Allen|C|31;Max Strus|F|1;De'Andre Hunter|F|12;Sam Merrill|G|5",
+ "pistons": "Cade Cunningham|G|2;Jalen Duren|C|0;Ausar Thompson|F|9;Jaden Ivey|G|23;Duncan Robinson|F|55;Tobias Harris|F|12;Isaiah Stewart|F|28",
+ "pacers": "Pascal Siakam|F|43;Tyrese Haliburton|G|0;Andrew Nembhard|G|2;Aaron Nesmith|F|23;Bennedict Mathurin|G|00;Isaiah Jackson|C|22;T.J. McConnell|G|",
+ "bucks": "Giannis Antetokounmpo|F|34;Myles Turner|C|33;Kyle Kuzma|F|18;AJ Green|G|20;Cole Anthony|G|;Bobby Portis|F|9;Kevin Porter Jr.|G|",
+ "hawks": "Trae Young|G|11;Jalen Johnson|F|1;Kristaps Porzingis|C|8;Dyson Daniels|G|5;Nickeil Alexander-Walker|G|;Zaccharie Risacher|F|10;Onyeka Okongwu|C|17",
+ "hornets": "LaMelo Ball|G|1;Brandon Miller|F|24;Kon Knueppel|G|;Miles Bridges|F|0;Ryan Kalkbrenner|C|;Tre Mann|G|;Collin Sexton|G|",
+ "heat": "Tyler Herro|G|14;Norman Powell|G|24;Bam Adebayo|C|13;Andrew Wiggins|F|22;Kel'el Ware|C|7;Davion Mitchell|G|45;Jaime Jaquez Jr.|F|11",
+ "magic": "Paolo Banchero|F|5;Franz Wagner|F|22;Desmond Bane|G|3;Jalen Suggs|G|4;Wendell Carter Jr.|C|34;Anthony Black|G|0;Tyus Jones|G|",
+ "wizards": "Alex Sarr|C|20;Khris Middleton|F|22;CJ McCollum|G|3;Tre Johnson|G|;Bilal Coulibaly|F|0;Kyshawn George|F|18;Bub Carrington|G|8",
+ "mavericks": "Anthony Davis|F|3;Kyrie Irving|G|11;Cooper Flagg|F|32;Klay Thompson|G|31;PJ Washington|F|25;Daniel Gafford|C|21;Dereck Lively II|C|2;D'Angelo Russell|G|",
+ "rockets": "Kevin Durant|F|7;Alperen Sengun|C|28;Amen Thompson|F|1;Jabari Smith Jr.|F|10;Fred VanVleet|G|5;Reed Sheppard|G|15;Tari Eason|F|17;Steven Adams|C|12",
+ "grizzlies": "Ja Morant|G|12;Jaren Jackson Jr.|F|13;Scotty Pippen Jr.|G|1;Zach Edey|C|14;Jaylen Wells|G|0;Santi Aldama|F|7;Kentavious Caldwell-Pope|G|",
+ "pelicans": "Zion Williamson|F|1;Trey Murphy III|F|25;Herb Jones|F|5;Jordan Poole|G|;Dejounte Murray|G|;Kevon Looney|C|;Jeremiah Fears|G|;Derik Queen|C|;Yves Missi|C|21",
+ "spurs": "Victor Wembanyama|C|1;De'Aaron Fox|G|4;Stephon Castle|G|5;Dylan Harper|G|2;Keldon Johnson|F|0;Devin Vassell|G|24;Harrison Barnes|F|40",
+ "thunder": "Shai Gilgeous-Alexander|G|2;Jalen Williams|F|8;Chet Holmgren|C|7;Isaiah Hartenstein|C|55;Luguentz Dort|G|5;Alex Caruso|G|9;Cason Wallace|G|22",
+ "nuggets": "Nikola Jokic|C|15;Jamal Murray|G|27;Aaron Gordon|F|32;Christian Braun|G|0;Cam Johnson|F|;Tim Hardaway Jr.|G|;Jonas Valanciunas|C|;Bruce Brown|G|",
+ "timberwolves": "Anthony Edwards|G|5;Julius Randle|F|30;Rudy Gobert|C|27;Jaden McDaniels|F|3;Donte DiVincenzo|G|0;Mike Conley|G|10;Naz Reid|C|11",
+ "jazz": "Lauri Markkanen|F|23;Keyonte George|G|3;Ace Bailey|F|;Jusuf Nurkic|C|30;Kyle Anderson|F|;Walter Clayton Jr.|G|;Isaiah Collier|G|",
+ "blazers": "Damian Lillard|G|0;Jrue Holiday|G|5;Deni Avdija|F|8;Shaedon Sharpe|G|17;Scoot Henderson|G|00;Donovan Clingan|C|23;Yang Hansen|C|;Jerami Grant|F|9",
+ "kings": "Zach LaVine|G|8;DeMar DeRozan|F|10;Domantas Sabonis|C|11;Keegan Murray|F|13;Dennis Schroder|G|17;Malik Monk|G|0;Russell Westbrook|G|18;Nique Clifford|G|",
+ "warriors": "Stephen Curry|G|30;Jimmy Butler|F|10;Draymond Green|F|23;Jonathan Kuminga|F|00;Brandin Podziemski|G|2;Moses Moody|G|4;Al Horford|C|42;Quinten Post|C|21",
+ "clippers": "Kawhi Leonard|F|2;James Harden|G|1;Ivica Zubac|C|40;John Collins|F|20;Bradley Beal|G|0;Brook Lopez|C|11;Bogdan Bogdanovic|G|10;Chris Paul|G|3",
+ "lakers": "Luka Doncic|G|77;LeBron James|F|23;Austin Reaves|G|15;Deandre Ayton|C|5;Marcus Smart|G|36;Rui Hachimura|F|28;Jarred Vanderbilt|F|2",
+ "suns": "Devin Booker|G|1;Jalen Green|G|4;Dillon Brooks|F|3;Mark Williams|C|;Grayson Allen|G|8;Royce O'Neale|F|00;Collin Gillespie|G|;Khaman Maluach|C|",
+}
+ROSTER345["MLB"] = {
+ "yankees": "Aaron Judge|RF|99;Cody Bellinger|CF|35;Giancarlo Stanton|DH|27;Jazz Chisholm Jr.|2B|13;Anthony Volpe|SS|11;Ben Rice|C|22;Ryan McMahon|3B|19;Max Fried|P|54;Carlos Rodon|P|55;Gerrit Cole|P|45;Devin Williams|P|38",
+ "redsox": "Roman Anthony|OF|19;Jarren Duran|OF|16;Trevor Story|SS|10;Alex Bregman|3B|2;Wilyer Abreu|RF|52;Ceddanne Rafaela|CF|3;Masataka Yoshida|DH|7;Garrett Crochet|P|35;Aroldis Chapman|P|44",
+ "orioles": "Gunnar Henderson|SS|2;Adley Rutschman|C|35;Jackson Holliday|2B|7;Jordan Westburg|3B|11;Samuel Basallo|C|;Colton Cowser|OF|17;Trevor Rogers|P|28;Kyle Bradish|P|",
+ "rays": "Junior Caminero|3B|13;Chandler Simpson|CF|;Yandy Diaz|1B|2;Brandon Lowe|2B|8;Ha-Seong Kim|SS|7;Drew Rasmussen|P|57;Pete Fairbanks|P|29",
+ "bluejays": "Vladimir Guerrero Jr.|1B|27;Bo Bichette|SS|11;George Springer|RF|4;Addison Barger|3B|47;Alejandro Kirk|C|30;Daulton Varsho|CF|5;Kevin Gausman|P|34;Jeff Hoffman|P|23",
+ "guardians": "Jose Ramirez|3B|11;Steven Kwan|LF|38;Kyle Manzardo|1B|;Bo Naylor|C|23;Tanner Bibee|P|28;Cade Smith|P|36;Emmanuel Clase|P|48",
+ "tigers": "Riley Greene|LF|31;Gleyber Torres|2B|25;Spencer Torkelson|1B|20;Kerry Carpenter|DH|30;Javier Baez|SS|28;Dillon Dingler|C|13;Tarik Skubal|P|29;Jack Flaherty|P|9;Will Vest|P|19",
+ "twins": "Byron Buxton|CF|25;Royce Lewis|3B|23;Matt Wallner|RF|38;Brooks Lee|2B|;Ryan Jeffers|C|27;Joe Ryan|P|41;Bailey Ober|P|17;Pablo Lopez|P|49",
+ "whitesox": "Colson Montgomery|SS|;Kyle Teel|C|;Andrew Benintendi|LF|23;Luis Robert Jr.|CF|88;Edgar Quero|C|;Shane Smith|P|;Davis Martin|P|",
+ "royals": "Bobby Witt Jr.|SS|7;Salvador Perez|C|13;Vinnie Pasquantino|1B|9;Jac Caglianone|OF|;Maikel Garcia|3B|11;Jonathan India|2B|6;Cole Ragans|P|55;Michael Wacha|P|52",
+ "astros": "Jose Altuve|2B|27;Jeremy Pena|SS|3;Yordan Alvarez|DH|44;Christian Walker|1B|8;Carlos Correa|3B|1;Cam Smith|RF|;Hunter Brown|P|58;Framber Valdez|P|59;Josh Hader|P|71",
+ "angels": "Mike Trout|CF|27;Jo Adell|RF|7;Taylor Ward|LF|3;Nolan Schanuel|1B|18;Zach Neto|SS|9;Logan O'Hoppe|C|14;Yusei Kikuchi|P|16;Kenley Jansen|P|74",
+ "athletics": "Nick Kurtz|1B|16;Brent Rooker|DH|25;Lawrence Butler|RF|4;Jacob Wilson|SS|5;Tyler Soderstrom|LF|21;Shea Langeliers|C|23;Luis Severino|P|40;Mason Miller|P|19",
+ "mariners": "Cal Raleigh|C|29;Julio Rodriguez|CF|44;Jorge Polanco|3B|7;Randy Arozarena|LF|56;Josh Naylor|1B|22;Eugenio Suarez|3B|28;Bryan Woo|P|22;Logan Gilbert|P|36;Andres Munoz|P|75",
+ "rangers": "Corey Seager|SS|5;Marcus Semien|2B|2;Wyatt Langford|LF|36;Evan Carter|CF|32;Jake Burger|1B|21;Josh Jung|3B|6;Jacob deGrom|P|48;Nathan Eovaldi|P|17;Jack Leiter|P|",
+ "braves": "Ronald Acuna Jr.|RF|13;Matt Olson|1B|28;Austin Riley|3B|27;Michael Harris II|CF|23;Ozzie Albies|2B|1;Drake Baldwin|C|;Spencer Strider|P|99;Chris Sale|P|51;Raisel Iglesias|P|26",
+ "brewers": "Jackson Chourio|LF|11;Christian Yelich|DH|22;William Contreras|C|24;Brice Turang|2B|2;Sal Frelick|RF|10;Andrew Vaughn|1B|;Freddy Peralta|P|51;Jacob Misiorowski|P|;Trevor Megill|P|29",
+ "cardinals": "Ivan Herrera|C|;Jordan Walker|RF|18;Masyn Winn|SS|0;Nolan Gorman|3B|16;Lars Nootbaar|LF|21;Victor Scott II|CF|11;Sonny Gray|P|54;Ryan Helsley|P|56;Brendan Donovan|2B|33",
+ "cubs": "Kyle Tucker|RF|30;Pete Crow-Armstrong|CF|4;Seiya Suzuki|DH|27;Ian Happ|LF|8;Nico Hoerner|2B|2;Dansby Swanson|SS|7;Michael Busch|1B|29;Shota Imanaga|P|18;Cade Horton|P|22",
+ "dbacks": "Corbin Carroll|RF|7;Ketel Marte|2B|4;Lourdes Gurriel Jr.|LF|12;Geraldo Perdomo|SS|2;Brandon Pfaadt|P|32;Zac Gallen|P|23;Merrill Kelly|P|29;A.J. Puk|P|",
+ "dodgers": "Shohei Ohtani|DH|17;Mookie Betts|SS|50;Freddie Freeman|1B|5;Teoscar Hernandez|RF|37;Will Smith|C|16;Max Muncy|3B|13;Andy Pages|CF|44;Yoshinobu Yamamoto|P|18;Blake Snell|P|7;Tyler Glasnow|P|31;Roki Sasaki|P|11",
+ "giants": "Rafael Devers|3B|16;Willy Adames|SS|2;Jung Hoo Lee|CF|51;Heliot Ramos|LF|17;Matt Chapman|3B|26;Patrick Bailey|C|14;Logan Webb|P|62;Robbie Ray|P|38;Camilo Doval|P|75",
+ "mets": "Juan Soto|RF|22;Francisco Lindor|SS|12;Pete Alonso|1B|20;Brandon Nimmo|LF|9;Jeff McNeil|2B|1;Francisco Alvarez|C|4;Clay Holmes|P|35;Edwin Diaz|P|39;Kodai Senga|P|34",
+ "nationals": "James Wood|LF|29;CJ Abrams|SS|5;Dylan Crews|RF|3;Brady House|3B|;Nathaniel Lowe|1B|;MacKenzie Gore|P|1;Cade Cavalli|P|",
+ "phillies": "Kyle Schwarber|DH|12;Trea Turner|SS|7;Bryce Harper|1B|3;J.T. Realmuto|C|10;Nick Castellanos|RF|8;Alec Bohm|3B|28;Bryson Stott|2B|5;Zack Wheeler|P|45;Cristopher Sanchez|P|61;Aaron Nola|P|27;Jhoan Duran|P|59",
+ "pirates": "Oneil Cruz|CF|15;Paul Skenes|P|30;Bryan Reynolds|RF|10;Andrew McCutchen|DH|22;Nick Gonzales|2B|;Spencer Horwitz|1B|;Mitch Keller|P|23;Bubba Chandler|P|",
+ "padres": "Fernando Tatis Jr.|RF|23;Manny Machado|3B|13;Jackson Merrill|CF|3;Xander Bogaerts|SS|2;Luis Arraez|1B|4;Gavin Sheets|DH|;Nick Pivetta|P|27;Dylan Cease|P|84;Michael King|P|34;Yu Darvish|P|11;Robert Suarez|P|75",
+ "reds": "Elly De La Cruz|SS|44;Matt McLain|2B|9;Spencer Steer|1B|7;Noelvi Marte|3B|16;Tyler Stephenson|C|37;TJ Friedl|CF|29;Hunter Greene|P|21;Nick Lodolo|P|40;Andrew Abbott|P|41",
+ "rockies": "Ezequiel Tovar|SS|14;Hunter Goodman|C|15;Brenton Doyle|CF|9;Kyle Freeland|P|21;Chase Dollander|P|;Antonio Senzatela|P|49",
+ "marlins": "Xavier Edwards|SS|;Kyle Stowers|OF|28;Agustin Ramirez|C|;Eury Perez|P|39;Sandy Alcantara|P|22;Edward Cabrera|P|27",
+}
+ROSTER345["NHL"] = {
+ "bruins": "David Pastrnak|RW|88;Morgan Geekie|C|39;Pavel Zacha|C|18;Charlie McAvoy|D|73;Hampus Lindholm|D|27;Elias Lindholm|C|28;Jeremy Swayman|G|1",
+ "sabres": "Tage Thompson|C|72;Rasmus Dahlin|D|26;Alex Tuch|RW|89;Bowen Byram|D|4;Owen Power|D|25;Zach Benson|LW|9;Ukko-Pekka Luukkonen|G|1",
+ "redwings": "Dylan Larkin|C|71;Lucas Raymond|RW|23;Alex DeBrincat|RW|93;Moritz Seider|D|53;Simon Edvinsson|D|77;John Gibson|G|36;Patrick Kane|RW|88",
+ "panthers": "Aleksander Barkov|C|16;Sam Reinhart|RW|13;Matthew Tkachuk|LW|19;Brad Marchand|LW|63;Aaron Ekblad|D|5;Seth Jones|D|3;Sergei Bobrovsky|G|72;Sam Bennett|C|9",
+ "canadiens": "Nick Suzuki|C|14;Cole Caufield|RW|13;Ivan Demidov|RW|93;Lane Hutson|D|48;Noah Dobson|D|;Juraj Slafkovsky|LW|20;Sam Montembeault|G|35;Brendan Gallagher|RW|11",
+ "senators": "Tim Stützle|C|18;Brady Tkachuk|LW|7;Jake Sanderson|D|85;Drake Batherson|RW|19;Claude Giroux|RW|28;Shane Pinto|C|12;Linus Ullmark|G|35",
+ "jets": "Kyle Connor|LW|81;Mark Scheifele|C|55;Gabriel Vilardi|C|13;Josh Morrissey|D|44;Connor Hellebuyck|G|37;Jonathan Toews|C|19;Adam Lowry|C|17",
+ "kings": "Adrian Kempe|LW|9;Anze Kopitar|C|11;Kevin Fiala|LW|22;Drew Doughty|D|8;Brandt Clarke|D|92;Darcy Kuemper|G|35;Quinton Byfield|C|55",
+ "knights": "Jack Eichel|C|9;Mark Stone|RW|61;Mitch Marner|RW|93;Shea Theodore|D|27;Tomas Hertl|C|48;William Karlsson|C|71;Adin Hill|G|33",
+ "kraken": "Jordan Eberle|RW|7;Vince Dunn|D|29;Brandon Montour|D|62;Matty Beniers|C|10;Jared McCann|LW|19;Shane Wright|C|51;Joey Daccord|G|35",
+ "leafs": "Auston Matthews|C|34;John Tavares|C|91;William Nylander|RW|88;Matthew Knies|LW|23;Morgan Rielly|D|44;Anthony Stolarz|G|41;Joseph Woll|G|60",
+ "lightning": "Nikita Kucherov|RW|86;Brayden Point|C|21;Jake Guentzel|LW|59;Victor Hedman|D|77;Brandon Hagel|LW|38;Anthony Cirelli|C|71;Andrei Vasilevskiy|G|88",
+ "mammoth": "Clayton Keller|RW|9;Nick Schmaltz|C|8;Logan Cooley|C|92;Dylan Guenther|RW|11;Mikhail Sergachev|D|98;Karel Vejmelka|G|70",
+ "oilers": "Connor McDavid|C|97;Leon Draisaitl|C|29;Evan Bouchard|D|2;Zach Hyman|LW|18;Ryan Nugent-Hopkins|C|93;Stuart Skinner|G|74;Tristan Jarry|G|",
+ "penguins": "Sidney Crosby|C|87;Evgeni Malkin|C|71;Kris Letang|D|58;Erik Karlsson|D|65;Rickard Rakell|LW|67;Bryan Rust|RW|17;Arturs Silovs|G|",
+ "predators": "Filip Forsberg|LW|9;Ryan O'Reilly|C|90;Roman Josi|D|59;Steven Stamkos|C|91;Jonathan Marchessault|RW|81;Juuse Saros|G|74",
+ "rangers": "Artemi Panarin|LW|10;Mika Zibanejad|C|93;J.T. Miller|C|8;Adam Fox|D|23;Vincent Trocheck|C|16;Alexis Lafreniere|RW|13;Igor Shesterkin|G|31;Jonathan Quick|G|32",
+ "stars": "Mikko Rantanen|RW|96;Jason Robertson|LW|21;Roope Hintz|C|24;Wyatt Johnston|C|53;Miro Heiskanen|D|4;Tyler Seguin|C|91;Jake Oettinger|G|29",
+ "wild": "Kirill Kaprizov|LW|97;Matt Boldy|RW|12;Joel Eriksson Ek|C|14;Quinn Hughes|D|43;Brock Faber|D|7;Filip Gustavsson|G|32;Jesper Wallstedt|G|",
+ "avalanche": "Nathan MacKinnon|C|29;Cale Makar|D|8;Martin Necas|RW|88;Gabriel Landeskog|LW|92;Valeri Nichushkin|RW|13;Devon Toews|D|7;Mackenzie Blackwood|G|39",
+ "blackhawks": "Connor Bedard|C|98;Frank Nazar|C|91;Tyler Bertuzzi|LW|59;Nick Foligno|LW|17;Alex Vlasic|D|72;Spencer Knight|G|30",
+ "bluejackets": "Zach Werenski|D|8;Adam Fantilli|C|11;Kirill Marchenko|RW|86;Sean Monahan|C|23;Elvis Merzlikins|G|90;Boone Jenner|C|38",
+ "blues": "Robert Thomas|C|18;Jordan Kyrou|RW|25;Colton Parayko|D|55;Justin Faulk|D|72;Jordan Binnington|G|50;Joel Hofer|G|30;Brayden Schenn|C|10;Pavel Buchnevich|LW|89",
+ "canucks": "Elias Pettersson|C|40;Brock Boeser|RW|6;Evander Kane|LW|91;Jake DeBrusk|LW|74;Kevin Lankinen|G|32;Thatcher Demko|G|35",
+ "capitals": "Alex Ovechkin|LW|8;Dylan Strome|C|17;Tom Wilson|RW|43;John Carlson|D|74;Jakob Chychrun|D|6;Ryan Leonard|RW|9;Logan Thompson|G|48",
+ "devils": "Jack Hughes|C|86;Nico Hischier|C|13;Jesper Bratt|LW|63;Luke Hughes|D|43;Timo Meier|RW|28;Jacob Markstrom|G|25;Jake Allen|G|34",
+ "ducks": "Leo Carlsson|C|91;Cutter Gauthier|LW|;Troy Terry|RW|19;Mason McTavish|C|23;Jacob Trouba|D|8;Lukas Dostal|G|1;Chris Kreider|LW|20",
+ "flames": "Nazem Kadri|C|91;Jonathan Huberdeau|LW|10;Dustin Wolf|G|32;MacKenzie Weegar|D|52;Rasmus Andersson|D|4;Blake Coleman|C|20",
+ "flyers": "Trevor Zegras|C|46;Travis Konecny|RW|11;Sean Couturier|C|14;Matvei Michkov|RW|39;Jamie Drysdale|D|9;Dan Vladar|G|80;Samuel Ersson|G|33",
+ "hurricanes": "Sebastian Aho|C|20;Seth Jarvis|RW|24;Andrei Svechnikov|RW|37;Jaccob Slavin|D|74;Frederik Andersen|G|31;Pyotr Kochetkov|G|52;Nikolaj Ehlers|LW|",
+ "islanders": "Mathew Barzal|C|13;Bo Horvat|C|14;Anders Lee|LW|27;Ilya Sorokin|G|30;Matthew Schaefer|D|;Ryan Pulock|D|6;Kyle Palmieri|RW|21",
+ "sharks": "Macklin Celebrini|C|71;Will Smith|C|2;William Eklund|LW|72;Michael Misa|C|;Yaroslav Askarov|G|30;Tyler Toffoli|RW|73",
+}
+
+ROSTER345["NCAAF"] = {
+ "texas": "Arch Manning|QB|16;Quintrevion Wisner|RB|;CJ Baxter|RB|4;Ryan Wingo|WR|1;Parker Livingstone|WR|;Emmett Mosley V|WR|;Jack Endries|TE|;Anthony Hill Jr.|LB|0;Colin Simmons|DE|1;Michael Taaffe|S|",
+ "pitt": "Mason Heintschel|QB|;Desmond Reid|RB|0;Ja'Kyrian Turner|RB|;Raphael Williams Jr.|WR|;Cataurus Hicks|WR|;Justin Holmes|WR|;Malachi Thomas|TE|;Braylan Lovelace|LB|;Rashad Battle|CB|;Cruce Brookins|S|",
+ "navy": "Blake Horvath|QB|6;Alex Tecza|RB|2;Eli Heidenreich|RB|8;Brandon Chatman|WR|;Luke Hutchison|TE|;Landon Robinson|LB|;Dashaun Peele|CB|",
+ "army": "Cale Hellums|QB|;Hayden Reed|RB|;Noah Short|RB|;Cam Schurr|WR|;Brady McKnight|TE|;Andon Thomas|LB|;Casey Larkin|S|",
+ "notredame": "CJ Carr|QB|13;Jeremiyah Love|RB|4;Jadarian Price|RB|24;Malachi Fields|WR|;Jordan Faison|WR|;Eli Raridon|TE|;Leonard Moore|CB|15;Drayk Bowen|LB|",
+ "alabama": "Ty Simpson|QB|15;Germie Bernard|WR|5;Ryan Williams|WR|2;Daniel Hill|RB|;Zabien Brown|CB|;Bray Hubbard|S|",
+ "georgia": "Gunner Stockton|QB|14;Nate Frazier|RB|3;Zachariah Branch|WR|1;Colbie Young|WR|;KJ Bolden|S|4;CJ Allen|LB|",
+ "lsu": "Garrett Nussmeier|QB|13;Caden Durham|RB|29;Barion Brown|WR|;Nic Anderson|WR|;Harold Perkins|LB|7;Whit Weeks|LB|",
+ "florida": "DJ Lagway|QB|2;Jadan Baugh|RB|13;Dallas Wilson|WR|;Vernell Brown III|WR|;Eugene Wilson III|WR|;Myles Graham|LB|",
+ "tennessee": "Joey Aguilar|QB|6;DeSean Bishop|RB|;Chris Brazzell II|WR|;Mike Matthews|WR|;Joshua Josephs|DE|;Jermod McCoy|CB|",
+ "auburn": "Jackson Arnold|QB|11;Jeremiah Cobb|RB|;Eric Singleton Jr.|WR|;Cam Coleman|WR|8;Keldric Faulk|DE|15",
+ "texasam": "Marcel Reed|QB|10;Rueben Owens|RB|;Le'Veon Moss|RB|8;Mario Craver|WR|1;KC Concepcion|WR|7;Cashius Howell|DE|",
+ "oklahoma": "John Mateer|QB|10;Jaydn Ott|RB|;Isaiah Sategna III|WR|;Deion Burks|WR|4;Jaren Kanak|LB|;R Mason Thomas|DE|",
+ "ohiostate": "Julian Sayin|QB|10;Jeremiah Smith|WR|4;Carnell Tate|WR|17;Bo Jackson|RB|25;Max Klare|TE|;Caleb Downs|S|2;Sonny Styles|LB|0",
+ "michigan": "Bryce Underwood|QB|19;Justice Haynes|RB|;Jordan Marshall|RB|;Andrew Marsh|WR|;Derrick Moore|DE|8;Rod Moore|S|",
+ "pennstate": "Drew Allar|QB|15;Kaytron Allen|RB|13;Nicholas Singleton|RB|10;Devonte Ross|WR|;Dani Dennis-Sutton|DE|33;Zane Durant|DT|",
+ "oregon": "Dante Moore|QB|5;Jordon Davison|RB|;Dakorien Moore|WR|1;Kenyon Sadiq|TE|;Matayo Uiagalelei|DE|;Dillon Thieneman|S|",
+ "usc": "Jayden Maiava|QB|14;King Miller|RB|;Makai Lemon|WR|6;Ja'Kobi Lane|WR|8;Lake McRee|TE|;Bishop Fitzgerald|S|",
+ "ucla": "Nico Iamaleava|QB|9;Jalen Berger|RB|;Kwazi Gilmer|WR|;Titus Mokiao-Atimalala|WR|;JonJon Vaughns|LB|",
+ "washington": "Demond Williams Jr.|QB|2;Jonah Coleman|RB|;Denzel Boston|WR|;Dezmen Roebuck|WR|;Jacob Lane|DE|",
+ "wisconsin": "Billy Edwards Jr.|QB|9;Dilin Jones|RB|;Vinny Anthony II|WR|;Mason Posa|LB|;Preston Zachman|S|",
+ "iowa": "Mark Gronowski|QB|11;Kamari Moulton|RB|;Reece Vander Zee|WR|;Kaden Wetjen|WR|;Zach Lutmer|S|",
+ "minnesota": "Drake Lindsey|QB|11;Darius Taylor|RB|1;Javon Tracy|WR|;Koi Perich|S|3;Anthony Smith|DE|",
+ "nebraska": "Dylan Raiola|QB|15;Emmett Johnson|RB|21;Jacory Barney Jr.|WR|;Dane Key|WR|;Vincent Shavers|LB|",
+ "illinois": "Luke Altmyer|QB|9;Kaden Feagin|RB|;Hank Beatty|WR|;Gabe Jacas|LB|;Miles Scott|S|",
+ "indiana": "Fernando Mendoza|QB|15;Kaelon Black|RB|;Roman Hemby|RB|1;Elijah Sarratt|WR|13;Omar Cooper Jr.|WR|;Louis Moore|S|",
+ "michiganstate": "Aidan Chiles|QB|2;Makhi Frazier|RB|;Nick Marsh|WR|1;Jordan Hall|LB|;Nikai Martinez|S|",
+ "purdue": "Ryan Browne|QB|;Devin Mockobee|RB|;Michael Jackson III|WR|;Nitro Tuggle|WR|;Tony Grimes|CB|",
+ "rutgers": "Athan Kaliakmanis|QB|7;Antwan Raymond|RB|;KJ Duff|WR|;Ian Strong|WR|;Moses Walker|LB|",
+ "maryland": "Malik Washington|QB|;DeJuan Williams|RB|;Kaleb Webb|WR|;Daniel Wingate|LB|",
+ "northwestern": "Preston Stone|QB|7;Caleb Komolafe|RB|;Griffin Wilde|WR|;Mac Uihlein|LB|;Robert Fitzgerald|S|",
+ "syracuse": "Steve Angeli|QB|10;Yasin Willis|RB|;Darrell Gill Jr.|WR|;Johntay Cook II|WR|;Gary Bryant III|WR|",
+ "bostoncollege": "Dylan Lonergan|QB|;Turbo Richard|RB|;Reed Harris|WR|;Lewis Bond|WR|;Daveon Crouch|LB|",
+ "cal": "Jaron-Keawe Sagapolutele|QB|3;Kendrick Raphael|RB|;Jacob De Jesus|WR|;Mark Hamper|WR|;Luke Ferrelli|LB|",
+ "stanford": "Ben Gulbranson|QB|;Micah Ford|RB|;C.J. Williams|WR|;Sam Roush|TE|;Matt Rose|LB|",
+ "smu": "Kevin Jennings|QB|7;Chris Johnson Jr.|RB|;TJ Harden|RB|;Jordan Hudson|WR|;RJ Maryland|TE|;Ahmaad Moses|S|",
+ "miami": "Carson Beck|QB|11;Mark Fletcher Jr.|RB|4;Malachi Toney|WR|10;CJ Daniels|WR|;Rueben Bain Jr.|DE|4;Keionte Scott|CB|",
+ "floridastate": "Tommy Castellanos|QB|1;Gavin Sawchuk|RB|;Duce Robinson|WR|0;Squirrel White|WR|;Randy Pittman Jr.|TE|;Darrell Jackson Jr.|DT|",
+ "clemson": "Cade Klubnik|QB|2;Adam Randall|RB|;Bryant Wesco Jr.|WR|;Antonio Williams|WR|0;Peter Woods|DT|11;T.J. Parker|DE|;Avieon Terrell|CB|",
+ "louisville": "Miller Moss|QB|7;Isaac Brown|RB|1;Chris Bell|WR|0;Caullin Lacy|WR|;Stanquad Clark|LB|",
+ "ncstate": "CJ Bailey|QB|11;Hollywood Smothers|RB|;Wesley Grimes|WR|;Justin Joly|TE|;Brandon Cleveland|DT|",
+ "northcarolina": "Gio Lopez|QB|7;Demon June|RB|;Jordan Shipp|WR|;Khmori House|LB|;Thaddeus Dixon|CB|",
+ "duke": "Darian Mensah|QB|10;Nate Sheppard|RB|;Cooper Barkate|WR|;Jeremiah Hasley|TE|;Chandler Rivers|CB|",
+ "virginia": "Chandler Morris|QB|;J'Mari Taylor|RB|;Cam Ross|WR|;Trell Harris|WR|;Mitchell Melton|LB|",
+ "virginiatech": "Kyron Drones|QB|1;Marcellous Hawkins|RB|;Cameron Seldon|WR|;Benji Gosnell|TE|;Caleb Woodson|LB|",
+ "georgiatech": "Haynes King|QB|10;Jamal Haynes|RB|11;Eric Rivers|WR|;Isiah Canion|WR|;Kyle Efford|LB|",
+ "wakeforest": "Robby Ashford|QB|;Demond Claiborne|RB|;Micah Mays Jr.|WR|;Nick Andersen|S|",
+ "westvirginia": "Scotty Fox Jr.|QB|;Tye Edwards|RB|;Jeff Weimer|WR|;Cam Vaughn|WR|;Fred Perry|LB|",
+ "cincinnati": "Brendan Sorsby|QB|2;Tawee Walker|RB|;Cyrus Allen|WR|;Joe Royer|TE|;Jake Golday|LB|",
+ "byu": "Bear Bachmeier|QB|47;LJ Martin|RB|4;Parker Kingston|WR|11;Chase Roberts|WR|2;Jack Kelly|LB|17",
+ "utah": "Devon Dampier|QB|4;Wayshawn Parker|RB|;Ryan Davis|WR|;JJ Buchanan|TE|;Logan Fano|DE|",
+ "tcu": "Josh Hoover|QB|10;Kevorian Barnes|RB|;Eric McAlister|WR|;Jordan Dwyer|WR|;Bud Clark|S|",
+ "baylor": "Sawyer Robertson|QB|13;Bryson Washington|RB|;Kobe Prentice|WR|;Josh Cameron|WR|;Michael Trigg|TE|;Keaton Thomas|LB|",
+ "texastech": "Behren Morton|QB|2;J'Koby Williams|RB|;Reggie Virgil|WR|;David Bailey|DE|31;Jacob Rodriguez|LB|10;Brice Pollock|CB|",
+ "oklahomastate": "Zane Flores|QB|;Rodney Fields Jr.|RB|;Sam Jackson V|WR|;Terrill Davis|WR|;Wendell Gregory|DE|",
+ "kansas": "Jalon Daniels|QB|6;Daniel Hishaw Jr.|RB|;Emmanuel Henderson Jr.|WR|;Boden Groen|TE|;Bangally Kamara|LB|",
+ "kansasstate": "Avery Johnson|QB|1;Dylan Edwards|RB|;Jayce Brown|WR|;Garrett Oakley|TE|;Austin Romaine|LB|",
+ "iowastate": "Rocco Becht|QB|2;Abu Sama III|RB|;Chase Sowell|WR|;Benjamin Brahmer|TE|;Marcus Neal Jr.|LB|",
+ "colorado": "Kaidon Salter|QB|3;Micah Welch|RB|;Dre'lon Miller|WR|;Joseph Williams|WR|;Omarion Miller|WR|;Preston Hodge|CB|",
+ "arizona": "Noah Fifita|QB|11;Ismail Mahdi|RB|;Javin Whatley|WR|;Tre Spivey|WR|;Taye Brown|LB|",
+ "arizonastate": "Sam Leavitt|QB|10;Raleek Brown|RB|;Jaren Hamilton|WR|;Jalen Moss|WR|;Keyshaun Elliott|LB|",
+ "houston": "Conner Weigman|QB|1;Dean Connors|RB|;Amare Thomas|WR|;Tanner Koziol|TE|;Carlos Allen|LB|",
+ "ucf": "Tayven Jackson|QB|;Myles Montgomery|RB|;Jaden Nixon|RB|;Chris Domercant|WR|;Horace Lockett|DT|",
+ "southflorida": "Byrum Brown|QB|17;Nykahi Davenport|RB|;Chas Nimrod|WR|;Keshaun Singleton|WR|;Fred Gaskin III|S|",
+ "memphis": "Brendon Lewis|QB|2;Greg Desrosiers Jr.|RB|;Cortez Braham Jr.|WR|;Brady Kluse|WR|;Sam Brumfield|LB|",
+ "tulane": "Jake Retzlaff|QB|7;Javin Gordon|RB|;Shazz Preston|WR|;Zycarl Lewis Jr.|WR|;Sam Howard|LB|",
+ "airforce": "Josh Johnson|QB|;Dylan Evans|RB|;Cade Harris|WR|;Aidan Fattig|LB|;Grant Hamilton|S|",
+ "boisestate": "Maddux Madsen|QB|4;Sire Gaines|RB|;Chris Marshall|WR|;Matt Lauter|TE|;Jayden Virgin-Morgan|DE|",
+ "unlv": "Anthony Colandrea|QB|;Jai'Den Thomas|RB|;Jaden Bradley|WR|;Marsel McDuffie|LB|",
+ "fresnostate": "E.J. Warner|QB|;Rayshon Luke|RB|;Josiah Ayon|WR|;Jadon Pearson|S|",
+ "sandiegostate": "Jayden Denegal|QB|;Byron Cardwell Jr.|RB|;Jordan Napier|WR|;Trey White|DE|",
+ "sanjosestate": "Walker Eget|QB|2;Jabari Bates|RB|;Danny Scudero|WR|;Matthew Coleman|WR|;Jordan Pollard|LB|",
+ "oregonstate": "Maalik Murphy|QB|;Anthony Hankerson|RB|;Trent Walker|WR|;Nikko Taylor|DE|",
+ "washingtonstate": "Zevi Eckhaus|QB|;Kirby Vorhees|RB|;Angel Flores|WR|;Tony Freeman|WR|;Colby Humphries|LB|",
+ "utahstate": "Bryson Barnes|QB|;Miles Davis|RB|;Javen Jacobs|WR|;Broc Lane|TE|;Ike Larsen|S|",
+ "nevada": "Chubba Purdy|QB|;Caleb Ramseur|RB|;Marcus Bellon|WR|;Kitan Crawford|S|",
+ "newmexico": "Jack Layne|QB|;Scottre Humphrey|RB|;Dorian Thomas|WR|;Keagan Johnson|WR|;Bryson Jones|S|",
+ "hawaii": "Micah Alejado|QB|13;Landon Sims|RB|;Pofele Ashlock|WR|;Jackson Harris|WR|;Peter Manuma|S|",
+ "wyoming": "Kaden Anderson|QB|;Sam Scott|RB|;Chris Durr Jr.|WR|;John Michael Gyllenborg|TE|;Evan Eller|LB|",
+ "coloradostate": "Jackson Brousseau|QB|;Jalen Dupree|RB|;Jett Vincent|WR|;Owen Long|LB|;Ayden Hector|S|",
+ "newmexicostate": "Logan Fife|QB|;Dijon McCree|RB|;Donovan Faupel|WR|;Tyler Martinez|LB|",
+ "utep": "Malachi Nelson|QB|7;Hahsaun Wilson|RB|;Kenny Odom|WR|;Dorian Hopkins|LB|",
+ "utsa": "Owen McCown|QB|2;Robert Henry Jr.|RB|;Devin McCuin|WR|;David Amador II|WR|;Nnanna Anyanwu|DE|",
+ "northtexas": "Drew Mestemaker|QB|;Caleb Hawkins|RB|;Wyatt Young|WR|;Miles Coleman|WR|;Ethan Weslosky|LB|",
+ "rice": "Chase Jenkins|QB|;Quinton Jackson|RB|;Drayden Dickmann|WR|;Ty Morris|LB|",
+ "tulsa": "Baylor Hayes|QB|;Dominic Richardson|RB|;Brody Foley|WR|;Zachary King|LB|",
+ "eastcarolina": "Katin Houser|QB|;London Montgomery|RB|;Yannick Smith|WR|;Anthony Smith|WR|;Gavin Gibson|S|",
+ "southcarolina": "LaNorris Sellers|QB|16;Rahsul Faison|RB|;Nyck Harbor|WR|8;Vandrevius Jacobs|WR|;Dylan Stewart|DE|6",
+ "olemiss": "Trinidad Chambliss|QB|6;Kewan Lacy|RB|;Harrison Wallace III|WR|;De'Zhaun Stribling|WR|;Suntarine Perkins|LB|",
+ "missstate": "Kamario Taylor|QB|;Fluff Bothwell|RB|;Brenen Thompson|WR|;Anthony Evans III|WR|;Isaac Smith|S|",
+ "arkansas": "Taylen Green|QB|10;Mike Washington Jr.|RB|;O'Mega Blake|WR|;Raylen Sharpe|WR|;Xavian Sorey Jr.|LB|",
+ "missouri": "Beau Pribula|QB|9;Ahmad Hardy|RB|;Kevin Coleman Jr.|WR|;Marquis Johnson|WR|;Josiah Trotter|LB|;Jalen Catalon|S|",
+ "kentucky": "Cutter Boley|QB|;Seth McGowan|RB|;Dante Dowdell|RB|;Kendrick Law|WR|;Daveren Rayner|LB|",
+}
+
+# __ROSTER_EXTRA__
+STAR345 = {
+ "T.J. Watt": ("11. Okt. 1994", "193 cm", "USA", "Saison 26/27: 11 Spiele | 28 Tackles | 7.5 Sacks | 1 INT\nKarriere: 146 Spiele | 543 Tackles | 100+ Sacks"),
+ "Arch Manning": ("27. Apr. 2005", "193 cm", "USA", "Letztes Spiel: 18/34, 143 Yards, 1 TD vs Texas A&M"),
+ "Mason Rudolph": ("17. Juli 1995", "196 cm", "USA", "Starter 2026 nach Rodgers-Abgang"),
+ "Josh Allen": ("21. Mai 1996", "196 cm", "USA", "MVP-Kandidat, Dual-Threat-QB"),
+ "Lamar Jackson": ("7. Jan. 1997", "188 cm", "USA", "2x MVP, explosivster QB der Liga"),
+ "Patrick Mahomes": ("17. Sep. 1995", "188 cm", "USA", "3x Super-Bowl-Champion"),
+ "Joe Burrow": ("10. Dez. 1996", "193 cm", "USA", "Comeback-QB, präziser Werfer"),
+ "Jayden Daniels": ("18. Dez. 2000", "193 cm", "USA", "Rookie-Sensation 2024, Dual-Threat"),
+ "Jalen Hurts": ("7. Aug. 1998", "185 cm", "USA", "Super-Bowl-Champion 2024/25"),
+ "Jared Goff": ("14. Okt. 1994", "193 cm", "USA", "Lions-Anführer"),
+ "LeBron James": ("30. Dez. 1984", "206 cm", "USA", "All-Time Scoring Leader"),
+ "Stephen Curry": ("14. März 1988", "188 cm", "USA", "Bester Shooter aller Zeiten"),
+ "Shohei Ohtani": ("5. Juli 1994", "193 cm", "Japan", "Zwei-Wege-Superstar, 50/50-Saison"),
+ "Connor McDavid": ("13. Jan. 1997", "185 cm", "Kanada", "Bester Spieler der Welt"),
+ "Sidney Crosby": ("7. Aug. 1987", "180 cm", "Kanada", "3x Stanley-Cup-Champion"),
+}
+def _roster345(league, teamkey):
+    _raw = (ROSTER345.get(league) or {}).get(teamkey) or ""
+    _out = []
+    for _part in _raw.split(";"):
+        _part = _part.strip()
+        if not _part: continue
+        _f = _part.split("|")
+        _out.append((_f[0].strip(), _f[1].strip() if len(_f) > 1 else "", _f[2].strip() if len(_f) > 2 else ""))
+    return _out
+def _player_card345(league, teamkey, idx):
+    _players = _roster345(league, teamkey)
+    if idx < 0 or idx >= len(_players): return None
+    _nm, _pos, _num = _players[idx]
+    _t = ((NERD_TEAMS.get(league) or {}).get(teamkey) or (NFL_TEAMS_NERD.get(teamkey) if league == "NFL" else None) or {})
+    _lines = [f"🎴 {_nm}", f"{_t.get('name', teamkey)} • {league}"]
+    if _pos: _lines.append(f"📍 Position: {_pos}" + (f" | 👕 Nr. {_num}" if _num else ""))
+    _st = STAR345.get(_nm)
+    if _st: _lines += [f"🎂 {_st[0]} | 📏 {_st[1]} | {_st[2]}", f"📊 {_st[3]}"]
+    _lines += ["", f"📅 Kader-Stand: Nov 2026"]
+    return "\n".join(_lines)
+async def nerd_player_cmd(update, ctx, league, teamkey, idx=0):
+    try:
+        _txt = _player_card345(league, teamkey, idx)
+        if not _txt:
+            target = update.message or update.callback_query.message
+            await target.reply_text("😅 Spieler nicht gefunden!", reply_markup=small_kb()); return
+        _team_cb = f"nerd_team:{teamkey}" if league == "NFL" else f"nerd_team:{league}:{teamkey}"
+        _kb = InlineKeyboardMarkup([
+            [InlineKeyboardButton("👥 Kader", callback_data=f"nerd_roster:{league}:{teamkey}"), InlineKeyboardButton("🏈 Team-Seite", callback_data=_team_cb)],
+            [InlineKeyboardButton("🏟️ Stadion", callback_data=f"nerd_stadium:{league}:{teamkey}")],
+        ])
+        await _nerd_show(update, ctx, _txt, _kb)
+    except Exception:
+        try:
+            target = update.message or update.callback_query.message
+            await target.reply_text("😅 Spieler-Karte konnte grad nicht geladen werden!", reply_markup=small_kb())
+        except: pass
+async def nerd_roster_cmd(update, ctx, league, teamkey):
+    try:
+        _players = _roster345(league, teamkey)
+        _t = ((NERD_TEAMS.get(league) or {}).get(teamkey) or (NFL_TEAMS_NERD.get(teamkey) if league == "NFL" else None) or {})
+        if not _players:
+            target = update.message or update.callback_query.message
+            await target.reply_text("😅 Für dieses Team liegt noch kein Kader vor!", reply_markup=small_kb()); return
+        _lines = [f"👥 Kader – {_t.get('name', teamkey)} ({league})", f"{len(_players)} Spieler – tippe auf einen Namen! 👇", ""]
+        _rows = []
+        for _i, (_nm, _pos, _num) in enumerate(_players):
+            _lbl = f"{_nm} ({_pos})" if _pos else _nm
+            if len(_lbl) > 30: _lbl = _nm
+            _rows.append([InlineKeyboardButton(_lbl, callback_data=f"nerd_player:{league}:{teamkey}:{_i}")])
+        _team_cb = f"nerd_team:{teamkey}" if league == "NFL" else f"nerd_team:{league}:{teamkey}"
+        _rows.append([InlineKeyboardButton("🏈 Team-Seite", callback_data=_team_cb)])
+        await _nerd_show(update, ctx, "\n".join(_lines), InlineKeyboardMarkup(_rows))
+    except Exception:
+        try:
+            target = update.message or update.callback_query.message
+            await target.reply_text("😅 Kader konnte grad nicht geladen werden!", reply_markup=small_kb())
+        except: pass
+
 async def inline_search_cmd(update, ctx):
-    # V344: Inline-Suche NEU! Teams + Legenden als Vorschläge! Jeder Vorschlag einzeln abgesichert!
+    # V345: Globale Suche + Liga-Filter (nfl/nba/nhl/mlb/ncaaf als erstes Wort) + Mehrwort-Suche + Spieler!
     try:
         from telegram import InlineQueryResultArticle, InputTextMessageContent
-        _q = (update.inline_query.query or "").strip().lower()
-        _alias344 = {"pats": "patriots", "boys": "cowboys", "pack": "packers", "bolts": "chargers", "fins": "dolphins", "birds": "eagles", "bucs": "buccaneers", "niners": "49ers", "hawks": "seahawks"}
-        _q344 = _alias344.get(_q, _q)
-        _favs344 = {"Pittsburgh Steelers", "Dallas Cowboys", "Green Bay Packers", "Kansas City Chiefs", "Los Angeles Lakers", "Boston Celtics", "New York Yankees", "Pittsburgh Penguins", "Chicago Bulls", "Toronto Maple Leafs"}
+        _raw = (update.inline_query.query or "").strip().lower()
+        _parts = _raw.split()
+        _lg_filter = None
+        if _parts and _parts[0] in ("nfl", "nba", "nhl", "mlb", "ncaaf"):
+            _lg_filter = _parts[0].upper(); _parts = _parts[1:]
+        _alias345 = {"pats": "patriots", "boys": "cowboys", "pack": "packers", "bolts": "chargers", "fins": "dolphins", "birds": "eagles", "bucs": "buccaneers", "niners": "49ers", "hawks": "seahawks"}
+        _terms = [_alias345.get(t, t) for t in _parts if t]
+        _favs345 = {"NFL": {"Pittsburgh Steelers", "Dallas Cowboys", "Green Bay Packers", "Kansas City Chiefs"}, "NBA": {"Los Angeles Lakers", "Boston Celtics", "Chicago Bulls", "New York Knicks"}, "MLB": {"New York Yankees", "Los Angeles Dodgers", "Boston Red Sox", "Chicago Cubs"}, "NHL": {"Pittsburgh Penguins", "Toronto Maple Leafs", "Boston Bruins", "New York Rangers"}, "NCAAF": {"Texas Longhorns", "Pitt Panthers", "Navy Midshipmen", "Alabama Crimson Tide", "Notre Dame Fighting Irish", "Michigan Wolverines"}}
         _results = []
-        # --- Teams ---
-        _all344 = dict(NERD_TEAMS or {}); _all344["NFL"] = NFL_TEAMS_NERD or {}
+        _all345 = dict(NERD_TEAMS or {}); _all345["NFL"] = NFL_TEAMS_NERD or {}
+        _leagues345 = [_lg_filter] if _lg_filter else list(_all345.keys())
         _hits = []
-        for _lg, _teams in _all344.items():
-            for _k, _t in (_teams or {}).items():
+        for _lg in _leagues345:
+            for _k, _t in (_all345.get(_lg) or {}).items():
                 try:
                     _nm = (_t.get("name") or "").strip()
                     if not _nm: continue
-                    _nml = _nm.lower(); _city = (_t.get("city") or "").lower()
-                    if not _q344:
-                        _hits.append((0 if _nm in _favs344 else 1, _lg, _k, _t))
-                    elif _nml.startswith(_q344) or _q344 in _nml or _q344 in _city or _q344 in str(_k).lower():
-                        _hits.append((0 if _nml.startswith(_q344) else 1, _lg, _k, _t))
-                except Exception:
-                    continue
+                    _hay = f"{_nm} {_t.get('city','')} {_t.get('stadion','')} {_t.get('div','')} {_lg}".lower()
+                    if not _terms:
+                        _hits.append((0 if _nm in _favs345.get(_lg, set()) else 1, _lg, _k, _t))
+                    elif all(tm in _hay for tm in _terms):
+                        _hits.append((0 if _nm.lower().startswith(_terms[0]) else 1, _lg, _k, _t))
+                except Exception: continue
         _hits.sort(key=lambda x: (x[0], x[3].get("name", "")))
-        for _score, _lg, _k, _t in _hits[:25]:
+        for _score, _lg, _k, _t in _hits[:15]:
             try:
                 _name = _t.get("name", ""); _stad = _t.get("stadion", "")
                 _text = f"{_name}\n📍 {_t.get('city','')} | 🏟️ {_stad}\n📅 Gegründet: {_t.get('gegr','')}\n🏆 {_t.get('titel','')}\n🎨 Farben: {_t.get('farben','')}\n📂 {_t.get('div','')}\n\n👇 Knöpfe unten: Hall of Famers, Stadion, Mehr Fakten!"
                 _team_cb = f"nerd_team:{_k}" if _lg == "NFL" else f"nerd_team:{_lg}:{_k}"
                 _hof_cb = f"nerd_hof:{_k}" if _lg == "NFL" else f"nerd_hof:{_lg}:{_k}"
-                _kb344 = InlineKeyboardMarkup([
+                _kb345 = InlineKeyboardMarkup([
                     [InlineKeyboardButton("⭐ Hall of Famers", callback_data=_hof_cb), InlineKeyboardButton("🏟️ Stadion", callback_data=f"nerd_stadium:{_lg}:{_k}")],
                     [InlineKeyboardButton("📊 Mehr Fakten", callback_data=f"nerd_facts:{_lg}:{_k}"), InlineKeyboardButton("🏈 Team-Seite", callback_data=_team_cb)],
                 ])
-                _results.append(InlineQueryResultArticle(id=f"T:{_lg}:{_k}", title=_name, description=f"{_lg} • {_t.get('city','')} • {_stad}", input_message_content=InputTextMessageContent(_text), reply_markup=_kb344))
-            except Exception:
-                continue
-        # --- Legenden (nur bei Sucheingabe) ---
-        if _q344:
-            _allhof344 = dict(NERD_HOF or {}); _allhof344["NFL"] = NFL_HOF or {}
+                _results.append(InlineQueryResultArticle(id=f"T:{_lg}:{_k}", title=_name, description=f"{_lg} • {_t.get('city','')} • {_stad}", input_message_content=InputTextMessageContent(_text), reply_markup=_kb345))
+            except Exception: continue
+        # --- Spieler ---
+        if _terms:
+            _pcount = 0
+            for _lg in _leagues345:
+                if _pcount >= 15: break
+                for _k, _blob in (ROSTER345.get(_lg) or {}).items():
+                    if _pcount >= 15: break
+                    _t2 = (_all345.get(_lg) or {}).get(_k) or {}
+                    _tname2 = _t2.get("name", _k)
+                    for _idx, (_pn, _pp, _pnum) in enumerate(_roster345(_lg, _k)):
+                        if _pcount >= 15: break
+                        try:
+                            _hayp = f"{_pn} {_pp} {_tname2} {_lg}".lower()
+                            if not all(tm in _hayp for tm in _terms): continue
+                            _card = _player_card345(_lg, _k, _idx) or _pn
+                            _team_cb2 = f"nerd_team:{_k}" if _lg == "NFL" else f"nerd_team:{_lg}:{_k}"
+                            _kb345p = InlineKeyboardMarkup([
+                                [InlineKeyboardButton("👥 Kader", callback_data=f"nerd_roster:{_lg}:{_k}"), InlineKeyboardButton("🏈 Team-Seite", callback_data=_team_cb2)],
+                            ])
+                            _results.append(InlineQueryResultArticle(id=f"P:{_lg}:{_k}:{_idx}", title=f"{_pn} ({_pp})" if _pp else _pn, description=f"Spieler • {_tname2} • {_lg}", input_message_content=InputTextMessageContent(_card), reply_markup=_kb345p))
+                            _pcount += 1
+                        except Exception: continue
+        # --- Legenden ---
+        if _terms:
+            _allhof345 = dict(NERD_HOF or {}); _allhof345["NFL"] = NFL_HOF or {}
             _hcount = 0
-            for _lg, _byteam in _allhof344.items():
-                if _hcount >= 15: break
-                for _k, _names in (_byteam or {}).items():
-                    if _hcount >= 15: break
+            for _lg in _leagues345:
+                if _hcount >= 10: break
+                for _k, _names in (_allhof345.get(_lg) or {}).items():
+                    if _hcount >= 10: break
+                    _t3 = (_all345.get(_lg) or {}).get(_k) or {}
                     for _idx, _entry in enumerate(_names or []):
                         try:
                             _nm2 = _entry[0] if isinstance(_entry, (list, tuple)) else str(_entry)
-                            if _q344 not in _nm2.lower(): continue
                             _pos2 = _entry[1] if isinstance(_entry, (list, tuple)) and len(_entry) > 1 else ""
-                            _t2 = ((NERD_TEAMS.get(_lg) or {}).get(_k) or (NFL_TEAMS_NERD.get(_k) if _lg == "NFL" else None) or {})
+                            _hayh = f"{_nm2} {_pos2} {_t3.get('name','')} {_lg}".lower()
+                            if not all(tm in _hayh for tm in _terms): continue
                             _det2 = (NFL_HOF_DETAILS.get(_nm2) if _lg == "NFL" else NERD_HOF_DETAILS.get(_nm2)) or ""
-                            _txt2 = f"⭐ {_nm2} ({_pos2}) – {_t2.get('name', _k)}\n{_det2[:3500]}" if _det2 else f"⭐ {_nm2} ({_pos2}) – {_t2.get('name', _k)}\n\nNoch keine ausführliche Story im Lexikon – folgt mit einem späteren Update!"
-                            _team_cb2 = f"nerd_team:{_k}" if _lg == "NFL" else f"nerd_team:{_lg}:{_k}"
-                            _hof_cb2 = f"nerd_hof:{_k}" if _lg == "NFL" else f"nerd_hof:{_lg}:{_k}"
-                            _kb344b = InlineKeyboardMarkup([
-                                [InlineKeyboardButton("🏈 Team-Seite", callback_data=_team_cb2), InlineKeyboardButton("⭐ Alle Legenden", callback_data=_hof_cb2)],
-                            ])
-                            _results.append(InlineQueryResultArticle(id=f"H:{_lg}:{_k}:{_idx}", title=f"{_nm2} ({_pos2})", description=f"Legende • {_t2.get('name', _k)} • {_lg}", input_message_content=InputTextMessageContent(_txt2), reply_markup=_kb344b))
+                            _txt2 = f"⭐ {_nm2} ({_pos2}) – {_t3.get('name', _k)}\n{_det2[:3500]}" if _det2 else f"⭐ {_nm2} ({_pos2}) – {_t3.get('name', _k)}\n\nNoch keine ausführliche Story im Lexikon – folgt mit einem späteren Update!"
+                            _team_cb3 = f"nerd_team:{_k}" if _lg == "NFL" else f"nerd_team:{_lg}:{_k}"
+                            _hof_cb3 = f"nerd_hof:{_k}" if _lg == "NFL" else f"nerd_hof:{_lg}:{_k}"
+                            _kb345h = InlineKeyboardMarkup([[InlineKeyboardButton("🏈 Team-Seite", callback_data=_team_cb3), InlineKeyboardButton("⭐ Alle Legenden", callback_data=_hof_cb3)]])
+                            _results.append(InlineQueryResultArticle(id=f"H:{_lg}:{_k}:{_idx}", title=f"{_nm2} ({_pos2})", description=f"Legende • {_t3.get('name', _k)} • {_lg}", input_message_content=InputTextMessageContent(_txt2), reply_markup=_kb345h))
                             _hcount += 1
-                        except Exception:
-                            continue
+                        except Exception: continue
         await update.inline_query.answer(_results, cache_time=0)
     except Exception:
         try: await update.inline_query.answer([], cache_time=0)
@@ -12283,7 +12616,7 @@ async def nerd_league_cmd(update, ctx, league):
             _kb_nfl = InlineKeyboardMarkup([
                 [InlineKeyboardButton("📖 NFL Regeln", callback_data="nerd_rules")],
                 [InlineKeyboardButton("🏈 NFL Teams", callback_data="nerd_teams:NFL")],
-                [InlineKeyboardButton("🔍 Suche", switch_inline_query_current_chat="")],
+                [InlineKeyboardButton("🔍 Suche", switch_inline_query_current_chat="nfl ")],
                 [InlineKeyboardButton("⬅️ Zurück", callback_data="nerd")],
             ])
             await _nerd_show(update, ctx, "🏈 NFL\nDein Lexikon für NFL – Regeln, Teams & Legenden!\n\n📖 NFL Regeln – so funktioniert Football\n🏈 NFL Teams – alle 32 Teams + Hall of Famers\n\nTippe auf einen Knopf – los geht's!", _kb_nfl)
@@ -12295,7 +12628,7 @@ async def nerd_league_cmd(update, ctx, league):
         _kb = InlineKeyboardMarkup([
             [InlineKeyboardButton(f"📖 {_m['label']} Regeln", callback_data=f"nerd_rules:{league}")],
             [InlineKeyboardButton(f"{_m['emoji']} {_m['teams']}", callback_data=f"nerd_teams:{league}")],
-            [InlineKeyboardButton("🔍 Suche", switch_inline_query_current_chat="")],
+            [InlineKeyboardButton("🔍 Suche", switch_inline_query_current_chat=f"{league.lower()} ")],
             [InlineKeyboardButton("⬅️ Zurück", callback_data="nerd")],
         ])
         _teams_label = f"alle {len(NERD_TEAMS.get(league) or {})} Teams"
@@ -12418,9 +12751,8 @@ async def nerd_league_teams_cmd(update, ctx, league, page=0):
         if page>0: _nav.append(InlineKeyboardButton("◀️", callback_data=f"nerd_teams:{league}:{page-1}"))
         if page<_pages-1: _nav.append(InlineKeyboardButton("▶️", callback_data=f"nerd_teams:{league}:{page+1}"))
         if _nav: rows.append(_nav)
-        rows.append([InlineKeyboardButton("🔍 Suche", switch_inline_query_current_chat="")])
         rows.append([InlineKeyboardButton("⬅️ Zurück", callback_data=f"nerd_league:{league}")])
-        await _nerd_show(update, ctx, f"{_m['emoji']} {_m['teams']} - {len(_teams)} Teams!\n\nWelche Conference? 👇\n\nSeite {page+1}/{_pages} • Oder 🔍 Suche, wenn du weißt was du willst!", InlineKeyboardMarkup(rows))
+        await _nerd_show(update, ctx, f"{_m['emoji']} {_m['teams']} - {len(_teams)} Teams!\n\nWelche Conference? 👇\n\nSeite {page+1}/{_pages}", InlineKeyboardMarkup(rows))
     except Exception:
         try:
             target = update.message or update.callback_query.message
@@ -13320,6 +13652,10 @@ async def on_cb(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         _pp337 = data.split(":"); await nerd_hof_detail_cmd(update, ctx, _pp337[1], int(_pp337[2]), int(_pp337[3]))
     elif data.startswith("nerd_hof_pick:"):
         _pp337 = data.split(":"); await nerd_league_hof_detail_cmd(update, ctx, _pp337[1], _pp337[2], int(_pp337[3]), int(_pp337[4]))
+    elif data.startswith("nerd_player:"):
+        _pp345=data.split(":",3); await nerd_player_cmd(update, ctx, _pp345[1], _pp345[2], int(_pp345[3]) if len(_pp345)>3 and _pp345[3].isdigit() else 0)
+    elif data.startswith("nerd_roster:"):
+        _pp345=data.split(":",2); await nerd_roster_cmd(update, ctx, _pp345[1], _pp345[2])
     elif data.startswith("nerd_hof:"):
         _parts259 = data.split(":")
         if len(_parts259) == 3: await nerd_league_hof_cmd(update, ctx, _parts259[1], _parts259[2])
