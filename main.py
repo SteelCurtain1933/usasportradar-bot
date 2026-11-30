@@ -1,4 +1,6 @@
-# USA Sport Radar - V345 FINAL
+# USA Sport Radar - V347 FINAL
+# V347: CFP-Abruf ROBUST! Mehrere ESPN-URLs + Fallback auf letztes gespeichertes Ranking + Fehler werden angezeigt statt verschluckt + "Naechstes Ranking" automatisch!
+# V346: Kader-Button auf JEDER Team-Seite (NFL + alle anderen Ligen)!
 # V345: KADER + LIGA-FILTER! Spieler suchbar (Watt, Manning), Liga-Suche mit Prefix (nfl / nba ...), Mehrwort-Suche, Suche raus ab AFC/NFC, Spieler-Karten SofaScore-Style!
 # V344: SUCHE = DIREKT VORSCHLÄGE! 🔍 Suche-Knopf ist jetzt selbst der Vorschläge-Knopf (kein Extra-Klick mehr)! + Inline-Handler bombenfest neu (jeder Vorschlag einzeln abgesichert, leerer Name killt nix mehr) + Legenden als Vorschläge + leere Suche zeigt Top-Teams!
 # V343: LIVE-VORSCHLÄGE ÜBER DEM TEXTFELD! Neuer Knopf in der Suche: tippen -> @Botname steht schon im Feld -> S, St, Ste... tippen -> Vorschläge poppen ÜBER dem Nachrichten-Feld auf! (switch_inline_query_current_chat)!
@@ -114,7 +116,7 @@ for _n in ["apscheduler", "apscheduler.executors.default", "apscheduler.schedule
 # TOKEN: Auf Render kommt der Token aus der geheimen Variable BOT_TOKEN (auf der Render-Website eintragen).
 # In dieser Datei steht KEIN echter Token - so ist sie sicher fuer GitHub.
 TOKEN = os.getenv("BOT_TOKEN") or "DEIN_TOKEN_HIER_EINTRAGEN"
-BOT_VERSION = "V345"
+BOT_VERSION = "V347"
 OWNER_CHAT_ID = os.getenv("OWNER_CHAT_ID", "").strip()  # V262: NUR diese ID kriegt die Start-Nachricht - sonst niemand!
 BERLIN = ZoneInfo("Europe/Berlin")
 FAV_FILE = "favorites.json"
@@ -5858,47 +5860,81 @@ async def _loading_done(ctx, user_id, msg):
     except: pass
 
 _CFP_CACHE={"t":0,"data":([],"")}
+_CFP_LAST_ERR = ""
+_CFP_FALLBACK = False
+_CFP_FALLBACK_TS = ""
 def _espn_cfp_top25():
-    # V189 CACHING: CFP ändert sich nur 1x pro Woche (dienstags)! 15 Min Cache = viel schneller, nie veraltet!
+    # V347 ROBUST: 3 ESPN-URLs + mehr Namens-Varianten + Fallback auf letztes gespeichertes Ranking + Fehler nicht mehr verschluckt!
+    global _CFP_LAST_ERR, _CFP_FALLBACK, _CFP_FALLBACK_TS
     try:
         import time as _time
         if _time.time()-_CFP_CACHE.get("t",0)<900 and _CFP_CACHE.get("data",([],""))[0]:
+            _CFP_LAST_ERR=""; _CFP_FALLBACK=False
             return _CFP_CACHE["data"]
     except: pass
-    try:
-        r=requests.get("https://site.api.espn.com/apis/site/v2/sports/football/college-football/rankings",timeout=10)
-        d=r.json() or {}
-        ranks=d.get("rankings") or []
-        chosen=None
-        for rk in ranks:
-            _n=str(rk.get("name","") or "").lower()
-            if "cfp" in _n or "playoff" in _n or "college football playoff" in _n: chosen=rk; break
-        if not chosen:
-            for rk in ranks:
-                if "committee" in str(rk.get("name","") or "").lower(): chosen=rk; break
-        if not chosen: return [], ""
-        _label=str(chosen.get("name","") or "CFP Top 25")
-        out=[]
-        for e in (chosen.get("ranks") or [])[:25]:
-            tm=e.get("team") or {}
-            if isinstance(tm, str): tm={"displayName": tm}
-            # V181: ESPN Ranking: location="Georgia", nickname="Georgia" (Schule kurz!), name="Bulldogs" (Maskottchen)!
-            # Location+nickname = "Georgia Georgia" FALSCH! Location+name = "Georgia Bulldogs" RICHTIG!
-            loc=str(tm.get("location","") or "").strip(); _mascot=str(tm.get("name","") or "").strip(); nick=str(tm.get("nickname","") or "").strip()
-            _dn=str(tm.get("displayName","") or "").strip()
-            if loc and _mascot and _mascot.lower()!=loc.lower(): disp=f"{loc} {_mascot}"
-            elif _dn and loc and not _dn.lower().startswith(loc.lower()): disp=f"{loc} {_dn}"
-            elif _dn: disp=_dn
-            else: disp=str(tm.get("shortDisplayName","") or _mascot or "").strip()
-            short=loc or str(tm.get("shortDisplayName","") or nick or disp or "").strip()
-            rec=str(e.get("recordSummary","") or e.get("record","") or "")
-            out.append((disp, short, rec))
+    _errs=[]
+    _urls=[
+        "https://site.api.espn.com/apis/site/v2/sports/football/college-football/rankings",
+        "https://site.api.espn.com/apis/site/v2/sports/football/college-football/rankings?season=2026",
+        "https://site.web.api.espn.com/apis/site/v2/sports/football/college-football/rankings",
+    ]
+    _names=("cfp","playoff","college football playoff","committee","selection committee","cfp top 25","playoff rankings")
+    for _url in _urls:
         try:
-            import time as _time2
-            _CFP_CACHE["t"]=_time2.time(); _CFP_CACHE["data"]=(out, _label)
-        except: pass
-        return out, _label
-    except: return [], ""
+            r=requests.get(_url,timeout=10)
+            if r.status_code!=200:
+                _errs.append(f"ESPN HTTP {r.status_code}"); continue
+            d=r.json() or {}
+            ranks=d.get("rankings") or []
+            chosen=None
+            for rk in ranks:
+                _n=str(rk.get("name","") or "").lower()
+                if any(_k in _n for _k in _names): chosen=rk; break
+            if not chosen:
+                _errs.append("ESPN: kein CFP-Eintrag im Ranking"); continue
+            _label=str(chosen.get("name","") or "CFP Top 25")
+            out=[]
+            for e in (chosen.get("ranks") or [])[:25]:
+                tm=e.get("team") or {}
+                if isinstance(tm, str): tm={"displayName": tm}
+                loc=str(tm.get("location","") or "").strip(); _mascot=str(tm.get("name","") or "").strip(); nick=str(tm.get("nickname","") or "").strip()
+                _dn=str(tm.get("displayName","") or "").strip()
+                if loc and _mascot and _mascot.lower()!=loc.lower(): disp=f"{loc} {_mascot}"
+                elif _dn and loc and not _dn.lower().startswith(loc.lower()): disp=f"{loc} {_dn}"
+                elif _dn: disp=_dn
+                else: disp=str(tm.get("shortDisplayName","") or _mascot or "").strip()
+                short=loc or str(tm.get("shortDisplayName","") or nick or disp or "").strip()
+                rec=str(e.get("recordSummary","") or e.get("record","") or "")
+                out.append((disp, short, rec))
+            if not out:
+                _errs.append("ESPN: CFP-Ranking leer"); continue
+            try:
+                import time as _time2
+                _CFP_CACHE["t"]=_time2.time(); _CFP_CACHE["data"]=(out, _label)
+            except: pass
+            try:
+                _redis_set("cfp_last_good", {"rows": out, "label": _label, "ts": _time2.time()})
+            except: pass
+            _CFP_LAST_ERR=""; _CFP_FALLBACK=False
+            return out, _label
+        except Exception as _ex:
+            _errs.append(f"Abruf fehlgeschlagen ({type(_ex).__name__})"); continue
+    # ALLE URLs fehlgeschlagen -> Fallback: letztes gespeichertes Ranking aus Redis!
+    try:
+        _g=_redis_get("cfp_last_good")
+        if isinstance(_g, dict) and _g.get("rows"):
+            _rows=[(str(a),str(b),str(c)) for a,b,c in _g["rows"]]
+            try:
+                from datetime import datetime as _dt347
+                _CFP_FALLBACK_TS=_dt347.fromtimestamp(float(_g.get("ts",0))).strftime("%d.%m. %H:%M")
+            except: _CFP_FALLBACK_TS=""
+            _CFP_FALLBACK=True
+            _CFP_LAST_ERR="Live-Abruf fehlgeschlagen ("+"; ".join(_errs[:2])+"), gespeichertes Ranking wird gezeigt."
+            return _rows, str(_g.get("label","CFP Top 25"))
+    except: pass
+    _CFP_FALLBACK=False
+    _CFP_LAST_ERR="; ".join(_errs[:2]) or "ESPN liefert grad kein CFP-Ranking."
+    return [], ""
 
 # V183: ECHTER Startwert! Ranking vom 10.11.2026 (NCAA.com) - damit Pfeile sofort stimmen, auch beim allerersten Öffnen!
 _CFP_PREV_SEED={"georgia bulldogs":1,"utah utes":2,"alabama crimson tide":3,"ucla bruins":4,"notre dame fighting irish":5,"texas longhorns":6,"miami hurricanes":7,"tennessee volunteers":8,"indiana hoosiers":9,"byu cougars":10,"kentucky wildcats":11,"texas tech red raiders":12,"wake forest demon deacons":13,"houston cougars":14,"iowa hawkeyes":15,"oregon ducks":16,"south carolina gamecocks":17,"usc trojans":18,"ole miss rebels":19,"ohio state buckeyes":20,"lsu tigers":21,"missouri tigers":22,"arizona wildcats":23,"boise state broncos":24,"oklahoma state cowboys":25,
@@ -5976,8 +6012,10 @@ async def cfp_top25_cmd(update, ctx):
         except: pass
     # V185: _new_prev wird oben schon korrekt als Cur/Prev gespeichert!
     if not rows:
-        await _cb_edit(update, "🏆 CFP Top 25\n\nGerade kein CFP-Ranking verfügbar.\nCheck später nochmal!", InlineKeyboardMarkup([[InlineKeyboardButton("⬅️ Zurück", callback_data="playoffs_league:NCAAF")]])); return
-    lines=["🏆 CFP Top 25 | Nächstes: Di 24.11.\n⭐ = Favorit\n"]
+        await _cb_edit(update, "🏆 CFP Top 25\n\n😅 Grad kein Ranking abrufbar!\n" + (_CFP_LAST_ERR or "ESPN liefert grad kein CFP-Ranking.") + "\nCheck später nochmal!", InlineKeyboardMarkup([[InlineKeyboardButton("⬅️ Zurück", callback_data="playoffs_league:NCAAF")]])); return
+    _nxt347=_cfp_next_text().replace("\n","").replace("📅 ","")
+    lines=[f"🏆 CFP Top 25 | {_nxt347}\n⭐ = Favorit\n"]
+    if _CFP_FALLBACK: lines.append(f"⚠️ Live-Abruf grad nicht möglich – letztes gespeichertes Ranking (Stand: {_CFP_FALLBACK_TS})!")
     # V184: KEINE Pfeile pro Zeile mehr! Stattdessen unten 3 kompakte Zeilen: Mover / Neu / Raus!
     _movers=[]; _news=[]; _outs=[]
     _cur_keys=set()
@@ -8889,7 +8927,7 @@ async def myweek_cmd(update, ctx, force=False):
         lines.append("📰 Neu = letzte 24 Std. Details bei 📰 News!")
     # CFP-Zeile NUR wenn NCAAF-Favorit da ist!
     if _has_ncaaf and _cfg254.get("cfp", True):
-        lines.append("📅 Nächstes CFP-Ranking: Di 24.11. 19:30 ET (01:30 bei uns)\n")
+        lines.append(_cfp_next_text()+"\n")
     try:
         if _load: await _loading_done(ctx, user.id if user else 0, _load)
     except: pass
@@ -12044,11 +12082,11 @@ async def nerd_team_cmd(update, ctx, key):
         _is_fav265 = _nerd_is_fav(_t['name'], "NFL", _uid265)
         lines = [f"🏈 {_t['name']}", f"📍 {_t['city']} | 🏟️ {_t['stadion']}", f"📅 Gegründet: {_t['gegr']}", f"🏆 {_t['titel']}", f"🎨 Farben: {_t['farben']}", f"📂 Division/Conference: {_t['div']}", "", "📖 Geschichte:", _t["geschichte"]]
         if _t['name'] in PROFESSOR_TEAM_FACTS: lines += ["", PROFESSOR_TEAM_FACTS[_t['name']]]
-        lines += ["", "📊 Zahlen & Meilensteine → 📊 Mehr Fakten! | 🏟️ Stadion → eigene Stadion-Seite!"]
+        lines += ["", "📊 Zahlen & Meilensteine → 📊 Mehr Fakten! | 🏟️ Stadion → eigene Stadion-Seite! | 👥 Kader → alle Spieler!"]
         if _is_fav265: lines += ["", "⭐ Dein Favorit!"]
         _kb = InlineKeyboardMarkup([
             [InlineKeyboardButton(("⭐ Favorit entfernen" if _is_fav265 else "⭐ Als Favorit setzen"), callback_data=f"nerd_fav:NFL:{key}")],
-            [InlineKeyboardButton("⭐ Hall of Famers", callback_data=f"nerd_hof:{key}")],
+            [InlineKeyboardButton("👥 Kader", callback_data=f"nerd_roster:NFL:{key}"), InlineKeyboardButton("⭐ Hall of Famers", callback_data=f"nerd_hof:{key}")],
             [InlineKeyboardButton("📊 Mehr Fakten", callback_data=f"nerd_facts:NFL:{key}"), InlineKeyboardButton("🏟️ Stadion", callback_data=f"nerd_stadium:NFL:{key}")],
             [InlineKeyboardButton("🏈 Alle Teams", callback_data="nerd_teams:NFL")],
             [InlineKeyboardButton("⬅️ Zurück", callback_data="nerd_teams:NFL")],
@@ -13206,11 +13244,11 @@ async def nerd_league_team_cmd(update, ctx, league, key):
         _is_fav265 = _nerd_is_fav(_t['name'], league, _uid265)
         lines = [f"{_m['emoji']} {_t['name']}", f"📍 {_t['city']} | 🏟️ {_t['stadion']}", f"📅 Gegründet: {_t['gegr']}", f"🏆 {_t['titel']}", f"🎨 Farben: {_t['farben']}", f"📂 Division/Conference: {_t['div']}", "", "📖 Geschichte:", _t["geschichte"]]
         if _t['name'] in PROFESSOR_TEAM_FACTS: lines += ["", PROFESSOR_TEAM_FACTS[_t['name']]]
-        lines += ["", "📊 Zahlen & Meilensteine → 📊 Mehr Fakten! | 🏟️ Stadion → eigene Stadion-Seite!"]
+        lines += ["", "📊 Zahlen & Meilensteine → 📊 Mehr Fakten! | 🏟️ Stadion → eigene Stadion-Seite! | 👥 Kader → alle Spieler!"]
         if _is_fav265: lines += ["", "⭐ Dein Favorit!"]
         _kb = InlineKeyboardMarkup([
             [InlineKeyboardButton(("⭐ Favorit entfernen" if _is_fav265 else "⭐ Als Favorit setzen"), callback_data=f"nerd_fav:{league}:{key}")],
-            [InlineKeyboardButton(f"⭐ {_m['hof']}", callback_data=f"nerd_hof:{league}:{key}")],
+            [InlineKeyboardButton("👥 Kader", callback_data=f"nerd_roster:{league}:{key}"), InlineKeyboardButton(f"⭐ {_m['hof']}", callback_data=f"nerd_hof:{league}:{key}")],
             [InlineKeyboardButton("📊 Mehr Fakten", callback_data=f"nerd_facts:{league}:{key}"), InlineKeyboardButton("🏟️ Stadion", callback_data=f"nerd_stadium:{league}:{key}")],
             [InlineKeyboardButton(f"{_m['emoji']} Alle Teams", callback_data=f"nerd_teams:{league}")],
             [InlineKeyboardButton("⬅️ Zurück", callback_data=f"nerd_div:{league}:{_nerd_team_conf_div(_t)[0]}:{_nerd_team_conf_div(_t)[1].replace(' ','_')}" if league!="NCAAF" else f"nerd_div:{league}:{_nerd_team_conf_div(_t)[0]}:")],
