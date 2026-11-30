@@ -1,4 +1,5 @@
-# USA Sport Radar - V359 FINAL
+# USA Sport Radar - V360 FINAL
+# V360: NEXT GAMES FIX! 5 Range-Abrufe PARALLEL statt 80 Einzel-Tage nacheinander (kalter Cache nach Neustart = minutenlang gar nix)! + Limit 1000 fuer Range-Abrufe (sonst fehlen Spiele bei NCAAF-Samstagen)!
 # V359: DOPPELTER CODE RAUS! 3 Button-Helfer (_btn_back/_btn_close/_btn_help) - 114 Buttons benutzen die jetzt statt einzeln gebaut zu werden! Text-Aenderung = 1 Zeile statt 107!
 # V358: SPEED! Playoffs: CFP nur 1x statt 3x + CFBD nur 1x statt 2x abgerufen (Ergebnis wird 3x benutzt) + bei CFP-Ausfall trotzdem Tabelle statt Absturz!
 # V357: NCAAF-Button unten (eigene Reihe, nix mehr abgeschnitten!) + Header-Changelog komprimiert (104 -> 24 Zeilen, aeltere Versionen: GitHub-Historie)!
@@ -47,7 +48,7 @@ for _n in ["apscheduler", "apscheduler.executors.default", "apscheduler.schedule
 # TOKEN: Auf Render kommt der Token aus der geheimen Variable BOT_TOKEN (auf der Render-Website eintragen).
 # In dieser Datei steht KEIN echter Token - so ist sie sicher fuer GitHub.
 TOKEN = os.getenv("BOT_TOKEN") or "DEIN_TOKEN_HIER_EINTRAGEN"
-BOT_VERSION = "V359"
+BOT_VERSION = "V360"
 OWNER_CHAT_ID = os.getenv("OWNER_CHAT_ID", "").strip()  # V262: NUR diese ID kriegt die Start-Nachricht - sonst niemand!
 BERLIN = ZoneInfo("Europe/Berlin")
 FAV_FILE = "favorites.json"
@@ -490,9 +491,9 @@ def _scoreboard_dates(league):
     try: return espn_scoreboard(league)
     except Exception: return []
 
-def espn_scoreboard(league, days=7, dates=None):
+def espn_scoreboard(league, days=7, dates=None, limit=100):
     import time as _time2
-    _ck = (league, dates)
+    _ck = (league, dates, limit)  # V360: Limit gehoert zum Key! Range-Abrufe (1000) duerfen Tages-Abrufe (100) nicht ueberschreiben!
     try:
         if _ck in _SCORE_CACHE:
             _ts, _data = _SCORE_CACHE[_ck]
@@ -502,7 +503,7 @@ def espn_scoreboard(league, days=7, dates=None):
     key = LEAGUES[league]["espn"]
     url = f"https://site.api.espn.com/apis/site/v2/sports/{'football' if league in ('NFL','NCAAF') else 'baseball' if league=='MLB' else 'hockey' if league=='NHL' else 'basketball'}/{key}/scoreboard"
     try:
-        params={"limit": 100}
+        params={"limit": limit}  # V360: Range-Abrufe brauchen 1000 (NCAAF-Samstag hat 60+ Spiele)!
         if dates: params["dates"]=dates
         r = requests.get(url, params=params, timeout=12)
         _evs = r.json().get("events", [])
@@ -4046,42 +4047,46 @@ async def next_mine_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     # Nur Spiele, die wirklich noch nicht angefangen / noch nicht fertig sind (dt >= jetzt - 3h, sonst alte Finals von gestern)!
     from datetime import datetime as _dt_now
     _now_berlin=_dt_now.now(BERLIN)
-    for league in LEAGUES:
-        for offset in range(-1, 15):
-            d = today + timedelta(days=offset)
-            ds = d.strftime("%Y%m%d")
-            for ev in espn_scoreboard(league, dates=ds):
-                eid = ev.get("id")
-                if eid in seen_ids: continue
-                seen_ids.add(eid)
-                # Nur zukünftige / heutige Spiele, keine fertigen
-                state = ev.get("status",{}).get("type",{}).get("state","")
-                if state=="post": continue
-                # V143: Gestern-Spiele nur, wenn Anpfiff noch nicht 3h+ her ist (sonst alte Spiele von gestern)!
-                try:
-                    _, _dt_ev = fmt_dt(ev.get("date",""))
-                    if _dt_ev and _dt_ev < _now_berlin - timedelta(hours=3) and state!="in":
+    # V360: 1 Range-Abruf pro Liga statt 16 Einzel-Tage - PARALLEL! 80 -> 5 Abrufe! Kalter Cache nach Neustart hat Next Games minutenlang haengen lassen (gar nix passiert)!
+    import asyncio as _aio360
+    _rng360=f"{(today+timedelta(days=-1)).strftime('%Y%m%d')}-{(today+timedelta(days=14)).strftime('%Y%m%d')}"
+    async def _fetch360(_lg):
+        try: return await _aio360.to_thread(espn_scoreboard, _lg, dates=_rng360, limit=1000)
+        except: return []
+    _all360=await _aio360.gather(*[_fetch360(_lg) for _lg in LEAGUES])
+    for _lg, _evs360 in zip(LEAGUES, _all360):
+        for ev in _evs360:
+            eid = ev.get("id")
+            if eid in seen_ids: continue
+            seen_ids.add(eid)
+            # Nur zukünftige / heutige Spiele, keine fertigen
+            state = ev.get("status",{}).get("type",{}).get("state","")
+            if state=="post": continue
+            # V143: Gestern-Spiele nur, wenn Anpfiff noch nicht 3h+ her ist (sonst alte Spiele von gestern)!
+            try:
+                _, _dt_ev = fmt_dt(ev.get("date",""))
+                if _dt_ev and _dt_ev < _now_berlin - timedelta(hours=3) and state!="in":
+                    continue
+            except Exception:
+                pass
+            teams,_ = event_teams(ev)
+            team_text = " ".join([x[0] for x in teams]).lower()
+            for disp, lg, terms, fullname in fav_list:
+                # Nur in der gleichen Liga! Pittsburgh Pirates (MLB) darf nicht East Carolina Pirates (NCAAF) matchen!
+                if lg and lg != _lg: continue
+                if any(tm in team_text for tm in terms):
+                    # Extra-Sicherheit: Bei gleichem Spitznamen (Pirates, Panthers, etc.) muss der VOLLE Name drin stehen,
+                    # nicht nur der Spitzname! "east carolina pirates" enthält nicht "pittsburgh pirates" -> kein Match!
+                    # Ausnahme: Wenn der Vollname aus nur 2 Wörtern besteht und das Team genau so heißt, reicht Vollname.
+                    # Hier: Wir verlangen Vollname-Match, wenn der Vollname in einer anderen Liga auch vorkommt.
+                    if fullname not in team_text:
+                        # Vollname nicht drin -> nur Spitzname-Match, das ist zu unsicher bei Pirates/Panthers/etc.
+                        # Wir erlauben Spitzname-Match nur, wenn kein anderes Team in dieser Liga den gleichen Spitznamen hat.
+                        # Einfachste sichere Regel: Nur Vollname zählt!
                         continue
-                except Exception:
-                    pass
-                teams,_ = event_teams(ev)
-                team_text = " ".join([x[0] for x in teams]).lower()
-                for disp, lg, terms, fullname in fav_list:
-                    # Nur in der gleichen Liga! Pittsburgh Pirates (MLB) darf nicht East Carolina Pirates (NCAAF) matchen!
-                    if lg and lg != league: continue
-                    if any(tm in team_text for tm in terms):
-                        # Extra-Sicherheit: Bei gleichem Spitznamen (Pirates, Panthers, etc.) muss der VOLLE Name drin stehen,
-                        # nicht nur der Spitzname! "east carolina pirates" enthält nicht "pittsburgh pirates" -> kein Match!
-                        # Ausnahme: Wenn der Vollname aus nur 2 Wörtern besteht und das Team genau so heißt, reicht Vollname.
-                        # Hier: Wir verlangen Vollname-Match, wenn der Vollname in einer anderen Liga auch vorkommt.
-                        if fullname not in team_text:
-                            # Vollname nicht drin -> nur Spitzname-Match, das ist zu unsicher bei Pirates/Panthers/etc.
-                            # Wir erlauben Spitzname-Match nur, wenn kein anderes Team in dieser Liga den gleichen Spitznamen hat.
-                            # Einfachste sichere Regel: Nur Vollname zählt!
-                            continue
-                        _, dt = fmt_dt(ev.get("date",""))
-                        all_events.append((dt or datetime.now(BERLIN), league, ev, disp))
-                        break
+                    _, dt = fmt_dt(ev.get("date",""))
+                    all_events.append((dt or datetime.now(BERLIN), _lg, ev, disp))
+                    break
     # Sortiert nach Datum, pro Favorit nur das nächste Spiel
     all_events.sort(key=lambda x: x[0])
     shown=set()
@@ -4105,7 +4110,7 @@ async def next_mine_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
                 s = today + timedelta(days=chunk_start)
                 e = today + timedelta(days=chunk_start+29)
                 rng = f"{s.strftime('%Y%m%d')}-{e.strftime('%Y%m%d')}"
-                for ev in espn_scoreboard(lg, dates=rng):
+                for ev in espn_scoreboard(lg, dates=rng, limit=1000):  # V360: Range braucht 1000!
                     state = ev.get("status",{}).get("type",{}).get("state","")
                     if state=="post": continue
                     teams,_ = event_teams(ev)
