@@ -1,4 +1,5 @@
-# USA Sport Radar - V353 FINAL
+# USA Sport Radar - V354 FINAL
+# V354: NIE MEHR "Message is too long"! "Sicher"-Liste gedeckelt + Nachrichten werden automatisch in Teile gesplittet (Edit + Reply) + T25 Neu-Liste gedeckelt!
 # V353: Version steht jetzt in der Fehlermeldung (man sieht sofort, welche Version laeuft!) + sonst identisch zu V352!
 # V352: URSACHEN-FIX! CFP-Abruf im Thread (Event-Loop nie mehr blockiert -> keine abgelaufenen Klicks mehr!) + q.answer() abgesichert + voller Fehlertext + "not modified" = Erfolg!
 # V351: NIE WIEDER STILLE! Zentraler Callback-Handler mit Fehler-Fang (immer eine Antwort!) + CFP-Abruf kugelsicher + Team-Katalog erst bei Bedarf!
@@ -122,7 +123,7 @@ for _n in ["apscheduler", "apscheduler.executors.default", "apscheduler.schedule
 # TOKEN: Auf Render kommt der Token aus der geheimen Variable BOT_TOKEN (auf der Render-Website eintragen).
 # In dieser Datei steht KEIN echter Token - so ist sie sicher fuer GitHub.
 TOKEN = os.getenv("BOT_TOKEN") or "DEIN_TOKEN_HIER_EINTRAGEN"
-BOT_VERSION = "V353"
+BOT_VERSION = "V354"
 OWNER_CHAT_ID = os.getenv("OWNER_CHAT_ID", "").strip()  # V262: NUR diese ID kriegt die Start-Nachricht - sonst niemand!
 BERLIN = ZoneInfo("Europe/Berlin")
 FAV_FILE = "favorites.json"
@@ -2608,7 +2609,7 @@ async def top10_league_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE, leagu
         try:
             if _load: await ctx.bot.delete_message(chat_id=update.effective_user.id, message_id=_load.message_id)
         except Exception: pass
-        _m201 = await target.reply_text("\n".join(lines), reply_markup=kb)
+        _m201 = await _send_long(target, "\n".join(lines), kb)  # V354: Splitten statt "too long"!
         try: _chain_add(update.effective_user.id if update.effective_user else 0, _m201.message_id)
         except: pass
     except Exception as e:
@@ -2792,7 +2793,7 @@ async def top10_detail_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE, idx: 
         [InlineKeyboardButton("⬅️ Zurück", callback_data="back")],
     ])
     lines.append("\n💡 Schreib eine andere Zahl (z.B. 5) in den Chat für ein anderes Spiel!")
-    _m201 = await target.reply_text("\n".join(lines), reply_markup=kb)
+    _m201 = await _send_long(target, "\n".join(lines), kb)  # V354: Splitten statt "too long"!
     try: _chain_add(update.effective_user.id if update.effective_user else 0, _m201.message_id)
     except: pass
 # --- Tabellen / Standings via ESPN ---
@@ -3294,7 +3295,7 @@ async def playoffs_bowls_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE, lea
         _bn_txt = f" — {_bn}" if _bn else " — Bowl Game"
         lines.append(f"{LEAGUES[league]['emoji']} {game_line(ev, league, show_broadcast=True)}{_bn_txt}")
     kb = InlineKeyboardMarkup([[InlineKeyboardButton("🏆 CFP Playoffs", callback_data="playoffs_cfp:NCAAF")], [InlineKeyboardButton("🏆 Andere Liga", callback_data="playoffs")], [InlineKeyboardButton("⬅️ Zurück", callback_data="back")]])
-    _m201 = await target.reply_text("\n".join(lines), reply_markup=kb)
+    _m201 = await _send_long(target, "\n".join(lines), kb)  # V354: Splitten statt "too long"!
     try: _chain_add(update.effective_user.id if update.effective_user else 0, _m201.message_id)
     except: pass
 async def playoffs_league_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE, league: str, force_cfp: bool = False):
@@ -3349,7 +3350,7 @@ async def playoffs_league_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE, le
                 lines.append(f"{LEAGUES[league]['emoji']} {game_line(ev, league, show_broadcast=True)}{_bn_txt}")
             kb = InlineKeyboardMarkup([[InlineKeyboardButton("🥣 Bowl Games", callback_data="playoffs_bowls:NCAAF")], [InlineKeyboardButton("🏆 Andere Liga", callback_data="playoffs")], [InlineKeyboardButton("⬅️ Zurück", callback_data="back")]])
             await _loading_done(ctx, _uid_pl, _load_pl)
-            _m201 = await target.reply_text("\n".join(lines), reply_markup=kb)
+            _m201 = await _send_long(target, "\n".join(lines), kb)  # V354: Splitten statt "too long"!
             try: _chain_add(update.effective_user.id if update.effective_user else 0, _m201.message_id)
             except: pass
             return
@@ -3364,7 +3365,7 @@ async def playoffs_league_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE, le
             lines.append(f"{LEAGUES[league]['emoji']} {game_line(ev, league, show_broadcast=True)}")
         kb = InlineKeyboardMarkup([[InlineKeyboardButton("🏆 Andere Liga", callback_data="playoffs")], [InlineKeyboardButton("⬅️ Zurück", callback_data="back")]])
         await _loading_done(ctx, _uid_pl, _load_pl)
-        _m201 = await target.reply_text("\n".join(lines), reply_markup=kb)
+        _m201 = await _send_long(target, "\n".join(lines), kb)  # V354: Splitten statt "too long"!
         try: _chain_add(update.effective_user.id if update.effective_user else 0, _m201.message_id)
         except: pass
         return
@@ -3383,7 +3384,7 @@ async def playoffs_league_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE, le
         _note = f"\n💡 {ch['note']}" if ch.get("note") else ""
         lines = [f"🏆 Playoffs - {LEAGUES[league]['emoji']} {league}\nSaison vorbei! {LEAGUES[league]['emoji']}\n\n🏆 **{_ch_label}:**\n{ch['team']} ({ch['year']})\n{ch['result']}{_note}"]
         kb = InlineKeyboardMarkup([[InlineKeyboardButton("🏆 Andere Liga", callback_data="playoffs")], [InlineKeyboardButton("⬅️ Zurück", callback_data="back")]])
-        _m201 = await target.reply_text("\n".join(lines), reply_markup=kb)
+        _m201 = await _send_long(target, "\n".join(lines), kb)  # V354: Splitten statt "too long"!
         try: _chain_add(update.effective_user.id if update.effective_user else 0, _m201.message_id)
         except: pass
         return
@@ -3391,7 +3392,7 @@ async def playoffs_league_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE, le
     if not _playoff_mode(league):
         lines = [f"🏆 Playoffs - {LEAGUES[league]['emoji']} {league}\n\nNoch nix fest! 😅\nNoch kein Team ist sicher in den Playoffs oder raus!\nSchau später nochmal vorbei!"]
         kb = InlineKeyboardMarkup([[InlineKeyboardButton("🏆 Andere Liga", callback_data="playoffs")], [InlineKeyboardButton("⬅️ Zurück", callback_data="back")]])
-        _m201 = await target.reply_text("\n".join(lines), reply_markup=kb)
+        _m201 = await _send_long(target, "\n".join(lines), kb)  # V354: Splitten statt "too long"!
         try: _chain_add(update.effective_user.id if update.effective_user else 0, _m201.message_id)
         except: pass
         return
@@ -3440,7 +3441,8 @@ async def playoffs_league_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE, le
     else:
         if _sicher:
             lines.append("\n✅ **Sicher in den Playoffs:**")
-            lines.extend([f"• {_s}" for _s in _sicher])
+            lines.extend([f"• {_s}" for _s in _sicher[:12]])
+            if len(_sicher) > 12: lines.append(f"... und {len(_sicher)-12} weitere sicher!")  # V354: Deckel! Sonst sprengt NCAAF (135 Teams) die Nachricht!
         # V179: NCAAF Top 12 = ECHTE CFP Top 12 (gleiche Quelle wie CFP Top 25)! Kein Wins-Sort mehr - das hat Georgia/Alabama falsch einsortiert!
         if league == "NCAAF":
             import asyncio as _aio352b
@@ -3543,13 +3545,13 @@ async def playoffs_league_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE, le
     if league == "NCAAF" and force_cfp:
         kb = InlineKeyboardMarkup([[InlineKeyboardButton("🥣 Bowl Games", callback_data="playoffs_bowls:NCAAF")], [InlineKeyboardButton("🏆 Andere Liga", callback_data="playoffs")], [InlineKeyboardButton("⬅️ Zurück", callback_data="back")]])
         await _loading_done(ctx, _uid_pl, _load_pl)
-        _m201 = await target.reply_text("\n".join(lines), reply_markup=kb)
+        _m201 = await _send_long(target, "\n".join(lines), kb)  # V354: Splitten statt "too long"!
         try: _chain_add(update.effective_user.id if update.effective_user else 0, _m201.message_id)
         except: pass
         return
     kb = InlineKeyboardMarkup([[InlineKeyboardButton("🏆 Andere Liga", callback_data="playoffs")], [InlineKeyboardButton("⬅️ Zurück", callback_data="back")]])
     await _loading_done(ctx, _uid_pl, _load_pl)
-    _m201 = await target.reply_text("\n".join(lines), reply_markup=kb)
+    _m201 = await _send_long(target, "\n".join(lines), kb)  # V354: Splitten statt "too long"!
     try: _chain_add(update.effective_user.id if update.effective_user else 0, _m201.message_id)
     except: pass
 async def tables_all_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
@@ -3650,7 +3652,7 @@ async def tables_div_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE, league:
         _kb_rows.append([InlineKeyboardButton("❓ Was bedeutet W-L-OTL / OT1?", callback_data="nhl_help")])
     _kb_rows.append([InlineKeyboardButton("⬅️ Zurück", callback_data="back")])
     kb = InlineKeyboardMarkup(_kb_rows)
-    _m201 = await target.reply_text("\n".join(lines), reply_markup=kb)
+    _m201 = await _send_long(target, "\n".join(lines), kb)  # V354: Splitten statt "too long"!
     try: _chain_add(update.effective_user.id if update.effective_user else 0, _m201.message_id)
     except: pass
 async def tables_conf_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE, league: str, conf: str):
@@ -3694,7 +3696,7 @@ async def tables_conf_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE, league
         _kb_rows2.append([InlineKeyboardButton("❓ Was bedeutet W-L-OTL / OT1?", callback_data="nhl_help")])
     _kb_rows2.append([InlineKeyboardButton("⬅️ Zurück", callback_data="back")])
     kb = InlineKeyboardMarkup(_kb_rows2)
-    _m201 = await target.reply_text("\n".join(lines), reply_markup=kb)
+    _m201 = await _send_long(target, "\n".join(lines), kb)  # V354: Splitten statt "too long"!
     try: _chain_add(update.effective_user.id if update.effective_user else 0, _m201.message_id)
     except: pass
 async def tables_top25_cmd(update, ctx, league: str, divs):
@@ -3726,7 +3728,7 @@ async def tables_top25_cmd(update, ctx, league: str, divs):
     try: ctx.user_data["tables_team_list"] = {"league": league, "div": "Top 25", "rows": list(top), "back": "tables_league:NCAAF"}; ctx.user_data["await_live_stats_pick"] = False  # V246: Live-Flag aus! Diese Liste gewinnt jetzt!
     except: pass
     kb = InlineKeyboardMarkup([[InlineKeyboardButton("⭐ Meine Teams", callback_data="tables_mine")],[InlineKeyboardButton("⬅️ Zurück", callback_data="back")],[InlineKeyboardButton("✖️ Fenster schließen", callback_data="close")],])
-    _m201 = await target.reply_text("\n".join(lines), reply_markup=kb)
+    _m201 = await _send_long(target, "\n".join(lines), kb)  # V354: Splitten statt "too long"!
     try: _chain_add(update.effective_user.id if update.effective_user else 0, _m201.message_id)
     except: pass
 def _ncaaf_team_overall(team_full):
@@ -3821,7 +3823,7 @@ async def tables_mine_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     try:
         if _load2: await ctx.bot.delete_message(chat_id=update.effective_user.id, message_id=_load2.message_id)
     except Exception: pass
-    _m201 = await target.reply_text("\n".join(lines), reply_markup=kb)
+    _m201 = await _send_long(target, "\n".join(lines), kb)  # V354: Splitten statt "too long"!
     try: _chain_add(update.effective_user.id if update.effective_user else 0, _m201.message_id)
     except: pass
 # ===== V267: Teamsuche + Spielplan in Next Games =====
@@ -5568,6 +5570,26 @@ async def _autoclose_prev(ctx, uid, keep_mid=None):
         except: pass
     except: pass
 
+def _split_text(text, limit=4000):
+    # V354: Lange Nachrichten an Zeilen-Grenzen in Teile schneiden - Telegram-Limit 4096 Zeichen nie sprengen!
+    if len(text)<=limit: return [text]
+    parts=[]; cur=""
+    for _ln in str(text).split("\n"):
+        if len(cur)+len(_ln)+1>limit and cur:
+            parts.append(cur); cur=_ln
+        else:
+            cur=(cur+"\n"+_ln) if cur else _ln
+    if cur: parts.append(cur)
+    return parts or [text]
+async def _send_long(target, text, kb):
+    # V354: Lange Texte in mehreren Nachrichten schicken (statt "Message is too long")!
+    for _i,_part in enumerate(_split_text(text)):
+        _m=await target.reply_text(_part, reply_markup=kb if _i==len(_split_text(text))-1 else None)
+        try:
+            _uid_sl=target.chat_id if hasattr(target,"chat_id") else 0
+            _chain_add(_uid_sl, _m.message_id)
+        except: pass
+    return _m
 async def _cb_edit(update, text, kb):
     # V95: /start-Hauptmenue bleibt IMMER da! Nie bearbeiten!
     # Wenn der Klick aus dem Hauptmenue kommt, NEUE Nachricht als Fenster schicken, Hauptmenue bleibt oben!
@@ -5605,7 +5627,12 @@ async def _cb_edit(update, text, kb):
             try: _chain_add(_uid_cb, update.callback_query.message.message_id)
             except: pass
             try:
-                await update.callback_query.message.edit_text(text, reply_markup=_with_close(kb)); return update.callback_query.message  # V210
+                _parts354=_split_text(text)
+                await update.callback_query.message.edit_text(_parts354[0], reply_markup=_with_close(kb) if len(_parts354)==1 else None)
+                for _extra354 in _parts354[1:]:
+                    try: await update.callback_query.message.reply_text(_extra354)
+                    except: pass
+                return update.callback_query.message  # V210
             except Exception as _e352:
                 if "not modified" in str(_e352).lower(): return update.callback_query.message  # V352: Doppel-Tap! Text schon da = Erfolg, kein Duplikat!
                 raise
@@ -5614,7 +5641,11 @@ async def _cb_edit(update, text, kb):
     try:
         target = update.message or (update.callback_query.message if update.callback_query else None)
         if target is not None:
-            _m2 = await target.reply_text(text, reply_markup=_with_close(kb))
+            _parts354b=_split_text(text)
+            _m2 = await target.reply_text(_parts354b[0], reply_markup=_with_close(kb) if len(_parts354b)==1 else None)
+            for _extra354b in _parts354b[1:]:
+                try: await target.reply_text(_extra354b)
+                except: pass
             try:
                 _uid2 = update.effective_user.id if update.effective_user else 0
                 _chain_add(_uid2, _m2.message_id)
@@ -6212,7 +6243,7 @@ async def cfp_top25_cmd(update, ctx):
     _movers.sort(key=lambda x: -abs(x[0]))
     # V187: Mover nur Top 6 (größte Sprünge), sonst wird die Zeile 4 Zeilen lang!
     if _movers: lines.append("\n📈 Mover: "+", ".join(_m[1] for _m in _movers[:6]))
-    if _news: lines.append("🆕 Neu: "+", ".join(_news))
+    if _news: lines.append("🆕 Neu: "+", ".join(_news[:6]))  # V354: Deckel!
     # V187 FIX: [:6] stand hinter dem join -> hat den STRING auf 6 Zeichen gekürzt ("LSU, M")! Jetzt: erst Liste kürzen, dann joinen!
     # + Duplikate ohne Groß/Klein-Unterschied entfernen (LSU vs. lsu aus Seed-Aliasen)!
     if _outs:
