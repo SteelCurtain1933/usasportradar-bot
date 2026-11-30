@@ -1,4 +1,5 @@
-# USA Sport Radar - V343 FINAL
+# USA Sport Radar - V344 FINAL
+# V344: SUCHE = DIREKT VORSCHLÄGE! 🔍 Suche-Knopf ist jetzt selbst der Vorschläge-Knopf (kein Extra-Klick mehr)! + Inline-Handler bombenfest neu (jeder Vorschlag einzeln abgesichert, leerer Name killt nix mehr) + Legenden als Vorschläge + leere Suche zeigt Top-Teams!
 # V343: LIVE-VORSCHLÄGE ÜBER DEM TEXTFELD! Neuer Knopf in der Suche: tippen -> @Botname steht schon im Feld -> S, St, Ste... tippen -> Vorschläge poppen ÜBER dem Nachrichten-Feld auf! (switch_inline_query_current_chat)!
 # V342: SUCHE 2.0! 1) In-Bot-Suche: Treffer jetzt als Knöpfe zum Draufdrücken (statt Zahl tippen) + Team-Modus (wenn Teams passen, NUR Teams)! 2) INLINE-MODUS: @Botname + tippen in JEDEM Chat -> Live-Vorschläge! (BotFather: Inline Mode an!)
 # V341: STADION-HISTORIE! Eigene Rubrik FRÜHERE STADIEN auf der Stadion-Seite (Vorgänger-Stadien mit Jahren + Abriss-Notiz)! Steelers: Forbes Field -> Pitt Stadium -> Three Rivers -> Heinz/Acrisure! NFL komplett + Penguins/Pirates + Klassiker!
@@ -112,7 +113,7 @@ for _n in ["apscheduler", "apscheduler.executors.default", "apscheduler.schedule
 # TOKEN: Auf Render kommt der Token aus der geheimen Variable BOT_TOKEN (auf der Render-Website eintragen).
 # In dieser Datei steht KEIN echter Token - so ist sie sicher fuer GitHub.
 TOKEN = os.getenv("BOT_TOKEN") or "DEIN_TOKEN_HIER_EINTRAGEN"
-BOT_VERSION = "V343"
+BOT_VERSION = "V344"
 OWNER_CHAT_ID = os.getenv("OWNER_CHAT_ID", "").strip()  # V262: NUR diese ID kriegt die Start-Nachricht - sonst niemand!
 BERLIN = ZoneInfo("Europe/Berlin")
 FAV_FILE = "favorites.json"
@@ -11963,7 +11964,7 @@ async def nerd_cmd(update, ctx):
         _kb = InlineKeyboardMarkup([
             [InlineKeyboardButton("🏈 NFL", callback_data="nerd_league:NFL"), InlineKeyboardButton("🏀 NBA", callback_data="nerd_league:NBA")],
             [InlineKeyboardButton("🏒 NHL", callback_data="nerd_league:NHL"), InlineKeyboardButton("⚾ MLB", callback_data="nerd_league:MLB")],
-            [InlineKeyboardButton("🎓 NCAAF", callback_data="nerd_league:NCAAF"), InlineKeyboardButton("🔍 Suche", callback_data="nerd_search")],
+            [InlineKeyboardButton("🎓 NCAAF", callback_data="nerd_league:NCAAF"), InlineKeyboardButton("🔍 Suche", switch_inline_query_current_chat="")],
             [InlineKeyboardButton("🤓 Frag den Professor", callback_data="professor")],
             [InlineKeyboardButton("⬅️ Zurück", callback_data="back")],
         ])
@@ -12207,33 +12208,69 @@ async def nerd_search_do_cmd(update, ctx, query):
 
 
 async def inline_search_cmd(update, ctx):
-    # V342: Inline-Modus! In JEDEM Chat @Botname + Team tippen -> Live-Vorschläge beim Tippen, draufdrücken = Team-Karte!
+    # V344: Inline-Suche NEU! Teams + Legenden als Vorschläge! Jeder Vorschlag einzeln abgesichert!
     try:
         from telegram import InlineQueryResultArticle, InputTextMessageContent
         _q = (update.inline_query.query or "").strip().lower()
+        _alias344 = {"pats": "patriots", "boys": "cowboys", "pack": "packers", "bolts": "chargers", "fins": "dolphins", "birds": "eagles", "bucs": "buccaneers", "niners": "49ers", "hawks": "seahawks"}
+        _q344 = _alias344.get(_q, _q)
+        _favs344 = {"Pittsburgh Steelers", "Dallas Cowboys", "Green Bay Packers", "Kansas City Chiefs", "Los Angeles Lakers", "Boston Celtics", "New York Yankees", "Pittsburgh Penguins", "Chicago Bulls", "Toronto Maple Leafs"}
         _results = []
-        if _q:
-            _alias342 = {"pats": "patriots", "boys": "cowboys", "pack": "packers", "bolts": "chargers", "fins": "dolphins", "birds": "eagles", "bucs": "buccaneers", "niners": "49ers", "hawks": "seahawks"}
-            _q342 = _alias342.get(_q, _q)
-            _all342 = dict(NERD_TEAMS or {}); _all342["NFL"] = NFL_TEAMS_NERD or {}
-            _hits = []
-            for _lg, _teams in _all342.items():
-                for _k, _t in (_teams or {}).items():
-                    _nm = (_t.get("name") or "").lower(); _city = (_t.get("city") or "").lower()
-                    if _q342 and (_nm.startswith(_q342) or _q342 in _nm or _q342 in _city or _q342 in str(_k).lower()):
-                        _hits.append((0 if _nm.startswith(_q342) else 1, _lg, _k, _t))
-            _hits.sort(key=lambda x: (x[0], x[3].get("name", "")))
-            for _score, _lg, _k, _t in _hits[:30]:
+        # --- Teams ---
+        _all344 = dict(NERD_TEAMS or {}); _all344["NFL"] = NFL_TEAMS_NERD or {}
+        _hits = []
+        for _lg, _teams in _all344.items():
+            for _k, _t in (_teams or {}).items():
+                try:
+                    _nm = (_t.get("name") or "").strip()
+                    if not _nm: continue
+                    _nml = _nm.lower(); _city = (_t.get("city") or "").lower()
+                    if not _q344:
+                        _hits.append((0 if _nm in _favs344 else 1, _lg, _k, _t))
+                    elif _nml.startswith(_q344) or _q344 in _nml or _q344 in _city or _q344 in str(_k).lower():
+                        _hits.append((0 if _nml.startswith(_q344) else 1, _lg, _k, _t))
+                except Exception:
+                    continue
+        _hits.sort(key=lambda x: (x[0], x[3].get("name", "")))
+        for _score, _lg, _k, _t in _hits[:25]:
+            try:
                 _name = _t.get("name", ""); _stad = _t.get("stadion", "")
                 _text = f"{_name}\n📍 {_t.get('city','')} | 🏟️ {_stad}\n📅 Gegründet: {_t.get('gegr','')}\n🏆 {_t.get('titel','')}\n🎨 Farben: {_t.get('farben','')}\n📂 {_t.get('div','')}\n\n👇 Knöpfe unten: Hall of Famers, Stadion, Mehr Fakten!"
                 _team_cb = f"nerd_team:{_k}" if _lg == "NFL" else f"nerd_team:{_lg}:{_k}"
                 _hof_cb = f"nerd_hof:{_k}" if _lg == "NFL" else f"nerd_hof:{_lg}:{_k}"
-                _kb342 = InlineKeyboardMarkup([
+                _kb344 = InlineKeyboardMarkup([
                     [InlineKeyboardButton("⭐ Hall of Famers", callback_data=_hof_cb), InlineKeyboardButton("🏟️ Stadion", callback_data=f"nerd_stadium:{_lg}:{_k}")],
                     [InlineKeyboardButton("📊 Mehr Fakten", callback_data=f"nerd_facts:{_lg}:{_k}"), InlineKeyboardButton("🏈 Team-Seite", callback_data=_team_cb)],
                 ])
-                _results.append(InlineQueryResultArticle(id=f"{_lg}:{_k}", title=_name, description=f"{_lg} • {_t.get('city','')} • {_stad}", input_message_content=InputTextMessageContent(_text), reply_markup=_kb342))
-        await update.inline_query.answer(_results, cache_time=0, is_personal=True, switch_pm_text="🔍 Im Bot öffnen" if not _results else None, switch_pm_parameter="nerd" if not _results else None)
+                _results.append(InlineQueryResultArticle(id=f"T:{_lg}:{_k}", title=_name, description=f"{_lg} • {_t.get('city','')} • {_stad}", input_message_content=InputTextMessageContent(_text), reply_markup=_kb344))
+            except Exception:
+                continue
+        # --- Legenden (nur bei Sucheingabe) ---
+        if _q344:
+            _allhof344 = dict(NERD_HOF or {}); _allhof344["NFL"] = NFL_HOF or {}
+            _hcount = 0
+            for _lg, _byteam in _allhof344.items():
+                if _hcount >= 15: break
+                for _k, _names in (_byteam or {}).items():
+                    if _hcount >= 15: break
+                    for _idx, _entry in enumerate(_names or []):
+                        try:
+                            _nm2 = _entry[0] if isinstance(_entry, (list, tuple)) else str(_entry)
+                            if _q344 not in _nm2.lower(): continue
+                            _pos2 = _entry[1] if isinstance(_entry, (list, tuple)) and len(_entry) > 1 else ""
+                            _t2 = ((NERD_TEAMS.get(_lg) or {}).get(_k) or (NFL_TEAMS_NERD.get(_k) if _lg == "NFL" else None) or {})
+                            _det2 = (NFL_HOF_DETAILS.get(_nm2) if _lg == "NFL" else NERD_HOF_DETAILS.get(_nm2)) or ""
+                            _txt2 = f"⭐ {_nm2} ({_pos2}) – {_t2.get('name', _k)}\n{_det2[:3500]}" if _det2 else f"⭐ {_nm2} ({_pos2}) – {_t2.get('name', _k)}\n\nNoch keine ausführliche Story im Lexikon – folgt mit einem späteren Update!"
+                            _team_cb2 = f"nerd_team:{_k}" if _lg == "NFL" else f"nerd_team:{_lg}:{_k}"
+                            _hof_cb2 = f"nerd_hof:{_k}" if _lg == "NFL" else f"nerd_hof:{_lg}:{_k}"
+                            _kb344b = InlineKeyboardMarkup([
+                                [InlineKeyboardButton("🏈 Team-Seite", callback_data=_team_cb2), InlineKeyboardButton("⭐ Alle Legenden", callback_data=_hof_cb2)],
+                            ])
+                            _results.append(InlineQueryResultArticle(id=f"H:{_lg}:{_k}:{_idx}", title=f"{_nm2} ({_pos2})", description=f"Legende • {_t2.get('name', _k)} • {_lg}", input_message_content=InputTextMessageContent(_txt2), reply_markup=_kb344b))
+                            _hcount += 1
+                        except Exception:
+                            continue
+        await update.inline_query.answer(_results, cache_time=0)
     except Exception:
         try: await update.inline_query.answer([], cache_time=0)
         except Exception: pass
@@ -12246,7 +12283,7 @@ async def nerd_league_cmd(update, ctx, league):
             _kb_nfl = InlineKeyboardMarkup([
                 [InlineKeyboardButton("📖 NFL Regeln", callback_data="nerd_rules")],
                 [InlineKeyboardButton("🏈 NFL Teams", callback_data="nerd_teams:NFL")],
-                [InlineKeyboardButton("🔍 Suche", callback_data="nerd_search:NFL")],
+                [InlineKeyboardButton("🔍 Suche", switch_inline_query_current_chat="")],
                 [InlineKeyboardButton("⬅️ Zurück", callback_data="nerd")],
             ])
             await _nerd_show(update, ctx, "🏈 NFL\nDein Lexikon für NFL – Regeln, Teams & Legenden!\n\n📖 NFL Regeln – so funktioniert Football\n🏈 NFL Teams – alle 32 Teams + Hall of Famers\n\nTippe auf einen Knopf – los geht's!", _kb_nfl)
@@ -12258,7 +12295,7 @@ async def nerd_league_cmd(update, ctx, league):
         _kb = InlineKeyboardMarkup([
             [InlineKeyboardButton(f"📖 {_m['label']} Regeln", callback_data=f"nerd_rules:{league}")],
             [InlineKeyboardButton(f"{_m['emoji']} {_m['teams']}", callback_data=f"nerd_teams:{league}")],
-            [InlineKeyboardButton("🔍 Suche", callback_data=f"nerd_search:{league}")],
+            [InlineKeyboardButton("🔍 Suche", switch_inline_query_current_chat="")],
             [InlineKeyboardButton("⬅️ Zurück", callback_data="nerd")],
         ])
         _teams_label = f"alle {len(NERD_TEAMS.get(league) or {})} Teams"
@@ -12381,7 +12418,7 @@ async def nerd_league_teams_cmd(update, ctx, league, page=0):
         if page>0: _nav.append(InlineKeyboardButton("◀️", callback_data=f"nerd_teams:{league}:{page-1}"))
         if page<_pages-1: _nav.append(InlineKeyboardButton("▶️", callback_data=f"nerd_teams:{league}:{page+1}"))
         if _nav: rows.append(_nav)
-        rows.append([InlineKeyboardButton("🔍 Suche", callback_data=f"nerd_search:{league}")])
+        rows.append([InlineKeyboardButton("🔍 Suche", switch_inline_query_current_chat="")])
         rows.append([InlineKeyboardButton("⬅️ Zurück", callback_data=f"nerd_league:{league}")])
         await _nerd_show(update, ctx, f"{_m['emoji']} {_m['teams']} - {len(_teams)} Teams!\n\nWelche Conference? 👇\n\nSeite {page+1}/{_pages} • Oder 🔍 Suche, wenn du weißt was du willst!", InlineKeyboardMarkup(rows))
     except Exception:
