@@ -1,4 +1,5 @@
-# USA Sport Radar - V355 FINAL
+# USA Sport Radar - V356 FINAL
+# V356: 4 Kleinigkeiten! Keine ** mehr in Playoffs + T25 mit Stand-Datum + "Spiele noch" aus CFP-Bilanz + NCAAF Sicher = CFP Top 12 (Liberty raus)!
 # V355: CFP-Bilanz sauber! record-Dict wird entpackt (10-1 statt {...stats...}) - in allen 3 Parse-Stellen!
 # V354: NIE MEHR "Message is too long"! "Sicher"-Liste gedeckelt + Nachrichten werden automatisch in Teile gesplittet (Edit + Reply) + T25 Neu-Liste gedeckelt!
 # V353: Version steht jetzt in der Fehlermeldung (man sieht sofort, welche Version laeuft!) + sonst identisch zu V352!
@@ -124,7 +125,7 @@ for _n in ["apscheduler", "apscheduler.executors.default", "apscheduler.schedule
 # TOKEN: Auf Render kommt der Token aus der geheimen Variable BOT_TOKEN (auf der Render-Website eintragen).
 # In dieser Datei steht KEIN echter Token - so ist sie sicher fuer GitHub.
 TOKEN = os.getenv("BOT_TOKEN") or "DEIN_TOKEN_HIER_EINTRAGEN"
-BOT_VERSION = "V355"
+BOT_VERSION = "V356"
 OWNER_CHAT_ID = os.getenv("OWNER_CHAT_ID", "").strip()  # V262: NUR diese ID kriegt die Start-Nachricht - sonst niemand!
 BERLIN = ZoneInfo("Europe/Berlin")
 FAV_FILE = "favorites.json"
@@ -3440,40 +3441,48 @@ async def playoffs_league_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE, le
     if not _sicher and not _raus:
         lines.append("\nNoch nix fest! 😅\nNoch kein Team ist sicher in den Playoffs oder raus!\nSchau später nochmal vorbei!")
     else:
-        if _sicher:
-            lines.append("\n✅ **Sicher in den Playoffs:**")
-            lines.extend([f"• {_s}" for _s in _sicher[:12]])
-            if len(_sicher) > 12: lines.append(f"... und {len(_sicher)-12} weitere sicher!")  # V354: Deckel! Sonst sprengt NCAAF (135 Teams) die Nachricht!
-        # V179: NCAAF Top 12 = ECHTE CFP Top 12 (gleiche Quelle wie CFP Top 25)! Kein Wins-Sort mehr - das hat Georgia/Alabama falsch einsortiert!
         if league == "NCAAF":
+            # V356: NCAAF Sicher = CFP Top 12 (echte Playoff-Auswahl)! Tabellen-Mathematik hat z.B. Liberty (11-1, nicht in Top 12) faelschlich als sicher markiert!
             import asyncio as _aio352b
             _cfp_rows, _cfp_lbl = await _aio352b.to_thread(_espn_cfp_top25)  # V352: Thread!
             if _cfp_rows:
                 _u12 = update.effective_user or (update.callback_query.from_user if update.callback_query else None)
                 _favs12 = favs_for(_u12.id) if _u12 else []
-                lines.append("\n🔝 **Aktuell Top 12 (CFP):**")
+                lines.append("\n✅ Sicher in den Playoffs (CFP Top 12):")
                 for _i, (_disp, _short, _rec) in enumerate(_cfp_rows[:12], 1):
                     _show = _cfp_short(_disp, _short)  # V185: Kurz-Name wie in CFP Top 25! Texas=Longhorns!
                     _rec_txt = f" {_rec}" if _rec else ""
                     _star12 = " ⭐" if _is_fav_team(_disp, _favs12, "NCAAF") else ""
                     lines.append(f"{_i}. {_show}{_rec_txt}{_star12}")
+                if len(_cfp_rows) > 12:
+                    lines.append("\n🔥 Noch im Rennen (CFP 13-25):")
+                    for _i, (_disp, _short, _rec) in enumerate(_cfp_rows[12:25], 13):
+                        _show = _cfp_short(_disp, _short)
+                        _rec_txt = f" {_rec}" if _rec else ""
+                        _star12b = " ⭐" if _is_fav_team(_disp, _favs12, "NCAAF") else ""
+                        lines.append(f"{_i}. {_show}{_rec_txt}{_star12b}")
             else:
-                # Fallback: nur wenn CFP-API down ist - Wins-Sort!
-                _all_sorted = []
-                for _dk, _rv in divs.items():
-                    for (disp, short, abbr, W, L, T, streak) in _rv:
-                        _all_sorted.append((disp, W, L))
-                _all_sorted.sort(key=lambda x: (x[1], -x[2]), reverse=True)
-                lines.append("\n🔝 **Aktuell Top 12:**")
-                for _i, (disp, W, L) in enumerate(_all_sorted[:12], 1):
-                    lines.append(f"{_i}. {disp} ({W}-{L})")
-        elif _rennen:
-            lines.append("\n🔥 **Noch im Rennen:**")
-            lines.extend([f"• {_s}" for _s in _rennen[:12]])
-            if len(_rennen) > 12: lines.append(f"... und {len(_rennen)-12} weitere!")
+                # Fallback: nur wenn CFP-API down ist - Tabellen-Mathematik!
+                if _sicher:
+                    lines.append("\n✅ Sicher in den Playoffs:")
+                    lines.extend([f"• {_s}" for _s in _sicher[:12]])
+                    if len(_sicher) > 12: lines.append(f"... und {len(_sicher)-12} weitere sicher!")
+                if _rennen:
+                    lines.append("\n🔥 Noch im Rennen:")
+                    lines.extend([f"• {_s}" for _s in _rennen[:12]])
+                    if len(_rennen) > 12: lines.append(f"... und {len(_rennen)-12} weitere!")
+        else:
+            if _sicher:
+                lines.append("\n✅ Sicher in den Playoffs:")
+                lines.extend([f"• {_s}" for _s in _sicher[:12]])
+                if len(_sicher) > 12: lines.append(f"... und {len(_sicher)-12} weitere sicher!")
+            if _rennen:
+                lines.append("\n🔥 Noch im Rennen:")
+                lines.extend([f"• {_s}" for _s in _rennen[:12]])
+                if len(_rennen) > 12: lines.append(f"... und {len(_rennen)-12} weitere!")
         if _raus:
             # V179: Raus NIE alle auflisten! Nur Zahl + Favoriten, die raus sind! Vorher: 70 Teams = endloser Roman!
-            lines.append(f"\n❌ **Raus:** {len(_raus)} Teams")
+            lines.append(f"\n❌ Raus: {len(_raus)} Teams")
             try:
                 _u = update.effective_user or (update.callback_query.from_user if update.callback_query else None)
                 _favs_r = favs_for(_u.id) if _u else []
@@ -3508,23 +3517,31 @@ async def playoffs_league_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE, le
         _u2 = update.effective_user or (update.callback_query.from_user if update.callback_query else None)
         _favs2 = favs_for(_u2.id) if _u2 else []
         if _favs2:
-            _f_lines=["\n⭐ **Deine Favoriten - Playoff-Stand:**"]
+            _f_lines=["\n⭐ Deine Favoriten - Playoff-Stand:"]
             if league=="NCAAF":
                 import asyncio as _aio352d
                 _cfp_r2,_=await _aio352d.to_thread(_espn_cfp_top25)  # V352: Thread!
                 _rank_map={_d.lower():_i for _i,(_d,_s,_r) in enumerate(_cfp_r2,1)}
+                _rec_map356={_d.lower(): _r for (_d,_s,_r) in _cfp_r2}  # V356: Bilanz fuer "Spiele noch"!
                 _cfbd2=_cfbd_records()
                 for _f in _favs2:
                     _flg2=_f.split(" (")[-1].replace(")","").strip() if " (" in _f else ""
                     if _flg2 and _flg2!=league: continue
                     _fname2=_f.split(" (")[0].strip()
-                    _rank2=None
+                    _rank2=None; _rec_fav356=""
                     for _cd,_ri in _rank_map.items():
-                        if _is_fav_team(_cd, [_f], "NCAAF"): _rank2=_ri; break
+                        if _is_fav_team(_cd, [_f], "NCAAF"): _rank2=_ri; _rec_fav356=_rec_map356.get(_cd,""); break
                     _ov2=_cfbd_overall_for(_fname2, _cfbd2)
                     if _rank2 and _rank2<=12:
-                        _rem2=max(0,12-((_ov2[0]+_ov2[1]) if _ov2 else 10))
-                        _f_lines.append(f"• {_cfp_short(_fname2, '')} - Top 12 (#{_rank2}) - drin! {_rem2} Spiele noch")
+                        # V356: "Spiele noch" aus der CFP-Bilanz (9-2 -> 1 Spiel noch)! CFBD hat Texas faelschlich 10-2 gegeben -> 0!
+                        _played356=0
+                        try:
+                            _pp356=_rec_fav356.split("-")
+                            _played356=int(_pp356[0])+int(_pp356[1])
+                        except:
+                            _played356=((_ov2[0]+_ov2[1]) if _ov2 else 10)
+                        _rem2=max(0,12-_played356)
+                        _f_lines.append(f"• {_cfp_short(_fname2, '')} - Top 12 (#{_rank2}) - drin! {_rem2} Spiel{'e' if _rem2!=1 else ''} noch")
                     elif _rank2 and _rank2<=25:
                         _f_lines.append(f"• {_cfp_short(_fname2, '')} - CFP #{_rank2} - noch im Rennen, braucht Siege + Hilfe!")
                     elif _ov2 and _ov2[1]>=3:
@@ -6166,6 +6183,20 @@ def _cfp_next_text():
             if _dt>=_today: return f"\n📅 Nächstes Ranking: {_label}"
         return "\n📅 Nächstes Ranking: Nächste Season (ab Anfang Nov)!"
     except: return ""
+def _cfp_stand_label():
+    # V356: Datum des aktuellen Rankings = letzter Ranking-Termin <= heute!
+    try:
+        from datetime import date as _d356
+        _today=_d356.today()
+        _best=None
+        for _day,_mon,_label in _CFP_DATES:
+            _dt=_d356(2026,_mon,_day)
+            if _dt<=_today: _best=_dt
+        if _best:
+            _wd=["Mo","Di","Mi","Do","Fr","Sa","So"][_best.weekday()]
+            return f"{_wd}, {_best.day:02d}.{_best.month:02d}."
+        return ""
+    except: return ""
 # V184: Kurz-Namen! Texas=Longhorns, Texas A&M=Aggies - KEINE Verwechslung! Nur Miami (FL) braucht Zusatz!
 _CFP_SHORT={"georgia bulldogs":"Georgia","utah utes":"Utah","alabama crimson tide":"Alabama","ucla bruins":"UCLA","texas longhorns":"Texas","notre dame fighting irish":"Notre Dame","miami hurricanes":"Miami (FL)","indiana hoosiers":"Indiana","tennessee volunteers":"Tennessee","byu cougars":"BYU","wake forest demon deacons":"Wake Forest","texas tech red raiders":"Texas Tech","oregon ducks":"Oregon","ohio state buckeyes":"Ohio State","iowa hawkeyes":"Iowa","kentucky wildcats":"Kentucky","boise state broncos":"Boise State","usc trojans":"USC","arizona wildcats":"Arizona","houston cougars":"Houston","south carolina gamecocks":"South Carolina","oklahoma sooners":"Oklahoma","louisville cardinals":"Louisville","florida gators":"Florida","ole miss rebels":"Ole Miss","texas a&m aggies":"Texas A&M","lsu tigers":"LSU","missouri tigers":"Missouri","oklahoma state cowboys":"Oklahoma State","florida state seminoles":"Florida State","georgia tech yellow jackets":"Georgia Tech","miami (oh) redhawks":"Miami (OH)","arizona state sun devils":"Arizona State","mississippi state bulldogs":"Mississippi State","north carolina tar heels":"North Carolina","penn state nittany lions":"Penn State","michigan wolverines":"Michigan","wisconsin badgers":"Wisconsin","nebraska cornhuskers":"Nebraska","clemson tigers":"Clemson","smu mustangs":"SMU","vanderbilt commodores":"Vanderbilt","auburn tigers":"Auburn","northwestern wildcats":"Northwestern","duke blue devils":"Duke","pittsburgh panthers":"Pitt","navy midshipmen":"Navy","illinois fighting illini":"Illinois","tcu horned frogs":"TCU","kansas state wildcats":"Kansas State","kansas jayhawks":"Kansas","west virginia mountaineers":"West Virginia","colorado buffaloes":"Colorado","utah state aggies":"Utah State"}
 def _cfp_short(disp, short=""):
@@ -6231,7 +6262,12 @@ async def cfp_top25_cmd(update, ctx):
     if not rows:
         await _cb_edit(update, "🏆 CFP Top 25\n\n😅 Grad kein Ranking abrufbar!\n" + (_CFP_LAST_ERR or "ESPN liefert grad kein CFP-Ranking.") + "\nCheck später nochmal!", InlineKeyboardMarkup([[InlineKeyboardButton("⬅️ Zurück", callback_data="playoffs_league:NCAAF")]])); return
     _nxt347=_cfp_next_text().replace("\n","").replace("📅 ","")
-    lines=[f"🏆 CFP Top 25 | {_nxt347}\n⭐ = Favorit\n"]
+    # V356: Stand-Datum dazu - welches Ranking ist das ueberhaupt? (bei Fallback der gespeicherte Stand!)
+    _stand356=_CFP_FALLBACK_TS if (_CFP_FALLBACK and _CFP_FALLBACK_TS) else _cfp_stand_label()
+    _hdr356="🏆 CFP Top 25"
+    if _stand356: _hdr356+=f" | Stand: {_stand356}"
+    _hdr356+=f" • {_nxt347}"
+    lines=[f"{_hdr356}\n⭐ = Favorit\n"]
     if _CFP_FALLBACK: lines.append(f"⚠️ Live-Abruf grad nicht möglich – letztes gespeichertes Ranking (Stand: {_CFP_FALLBACK_TS})!")
     # V184: KEINE Pfeile pro Zeile mehr! Stattdessen unten 3 kompakte Zeilen: Mover / Neu / Raus!
     _movers=[]; _news=[]; _outs=[]
