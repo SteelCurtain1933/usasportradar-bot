@@ -1,4 +1,5 @@
-# USA Sport Radar - V348 FINAL
+# USA Sport Radar - V349 FINAL
+# V349: CFP-Core-Abruf SCHNELL! Direkter CFP-Pfad (ID 21) statt Wochen-Scan + 20s-Zeitbudget + Negativ-Cache (kein 3x-Haengen mehr)!
 # V348: CFP ueber ESPN-Core-API (alter Endpunkt liefert kein CFP mehr!) + Kader in Gruppen (Offense/Defense/...) + 5er-Blaettern!
 # V347: CFP-Abruf ROBUST! Mehrere ESPN-URLs + Fallback auf letztes gespeichertes Ranking + Fehler werden angezeigt statt verschluckt + "Naechstes Ranking" automatisch!
 # V346: Kader-Button auf JEDER Team-Seite (NFL + alle anderen Ligen)!
@@ -117,7 +118,7 @@ for _n in ["apscheduler", "apscheduler.executors.default", "apscheduler.schedule
 # TOKEN: Auf Render kommt der Token aus der geheimen Variable BOT_TOKEN (auf der Render-Website eintragen).
 # In dieser Datei steht KEIN echter Token - so ist sie sicher fuer GitHub.
 TOKEN = os.getenv("BOT_TOKEN") or "DEIN_TOKEN_HIER_EINTRAGEN"
-BOT_VERSION = "V348"
+BOT_VERSION = "V349"
 OWNER_CHAT_ID = os.getenv("OWNER_CHAT_ID", "").strip()  # V262: NUR diese ID kriegt die Start-Nachricht - sonst niemand!
 BERLIN = ZoneInfo("Europe/Berlin")
 FAV_FILE = "favorites.json"
@@ -5864,13 +5865,14 @@ _CFP_CACHE={"t":0,"data":([],"")}
 _CFP_LAST_ERR = ""
 _CFP_FALLBACK = False
 _CFP_FALLBACK_TS = ""
+_CFP_FAIL_UNTIL = 0
 _CFP_TEAMCAT={"t":0,"map":{}}
 def _cfp_teamcat():
     # V348: ESPN-ID -> (Anzeige-Name, Ort, Spitzname) - 1 Call, 1h gecacht! Braucht der Core-Abruf fuer Team-Namen!
     try:
         import time as _t
         if _t.time()-_CFP_TEAMCAT.get("t",0)<3600 and _CFP_TEAMCAT.get("map"): return _CFP_TEAMCAT["map"]
-        r=requests.get("https://site.api.espn.com/apis/site/v2/sports/football/college-football/teams",params={"limit":1000},timeout=15)
+        r=requests.get("https://site.api.espn.com/apis/site/v2/sports/football/college-football/teams",params={"limit":1000},timeout=10)
         d=r.json() or {}
         _m={}
         for entry in (d.get("sports") or [{}])[0].get("leagues") or []:
@@ -5883,59 +5885,93 @@ def _cfp_teamcat():
         return _m
     except: return {}
 def _cfp_core_fetch():
-    # V348: Core-v2! Wochen-Rankings abscannen (16 -> 9), CFP-Poll finden, Teams ueber Katalog aufloesen!
+    # V349 SCHNELL: 1) CFP-Ranking DIREKT per ID 21 (2 Calls!) - 2) Nur falls das leer ist: begrenzter Wochen-Scan (Wochen 15-13, nur CFP-Kandidaten) - 3) Max. 20s Budget, dann Abbruch!
+    import time as _tc
+    _deadline=_tc.time()+20
+    def _left(): return _tc.time() < _deadline
     _cat=_cfp_teamcat()
     _base="https://sports.core.api.espn.com/v2/sports/football/leagues/college-football/seasons/2026"
-    for _stype in (2,3):
-        for _week in (range(16,8,-1) if _stype==2 else range(1,4)):
-            try:
-                r=requests.get(f"{_base}/types/{_stype}/weeks/{_week}/rankings",timeout=12)
-                if r.status_code!=200: continue
-                d=r.json() or {}
-                _items=d.get("items") or []
-                _cands=[]
+    def _parse_poll(_pd):
+        _pn=str(_pd.get("name","") or _pd.get("shortName","") or _pd.get("type","") or "").lower()
+        if not ("cfp" in _pn or "playoff" in _pn or "committee" in _pn): return [], ""
+        _ranks=_pd.get("ranks") or []
+        if not _ranks and isinstance(_pd.get("rankings"), list):
+            for _occ in reversed(_pd["rankings"]):
+                if isinstance(_occ, dict) and (_occ.get("ranks") or _occ.get("$ref")):
+                    if _occ.get("$ref") and _left():
+                        try:
+                            _rr=requests.get(_occ["$ref"],timeout=8)
+                            if _rr.status_code==200: return _parse_poll(_rr.json() or {})
+                        except: pass
+                    elif _occ.get("ranks"): _ranks=_occ["ranks"]; break
+        _out=[]
+        for _e in _ranks:
+            if not isinstance(_e, dict): continue
+            _rk=_e.get("current", _e.get("rank", _e.get("currentRank")))
+            try: _rk=int(_rk)
+            except: continue
+            _tm=_e.get("team") or {}
+            _tid=""
+            if isinstance(_tm, dict):
+                _tid=str(_tm.get("id","") or "")
+                if not _tid and _tm.get("$ref"): _tid=str(_tm["$ref"]).rstrip("/").split("/")[-1].split("?")[0]
+            elif isinstance(_tm, str): _tid=_tm.rstrip("/").split("/")[-1].split("?")[0]
+            _dn,_loc,_nick=_cat.get(_tid,("","",""))
+            if _loc and _nick and _nick.lower()!=_loc.lower(): disp=f"{_loc} {_nick}"
+            elif _dn: disp=_dn
+            else: disp=f"Team {_tid}"
+            short=_loc or disp
+            rec=str(_e.get("recordSummary","") or _e.get("record","") or "")
+            _out.append((_rk,disp,short,rec))
+        if not _out: return [], ""
+        _out.sort(key=lambda x: x[0])
+        return [(disp,short,rec) for _rk,disp,short,rec in _out[:25]], str(_pd.get("name","") or "CFP Top 25")
+    # 1) DIREKT: Ranking-Index -> CFP-$ref (ID 21) -> dereferenzieren!
+    try:
+        if _left():
+            r=requests.get(f"{_base}/rankings",timeout=8)
+            if r.status_code==200:
+                _items=(r.json() or {}).get("items") or []
+                _ref=""
                 for _it in _items:
                     if not isinstance(_it, dict): continue
-                    _ref=_it.get("$ref") or ""
+                    _rr=_it.get("$ref") or ""
                     _nm=str(_it.get("name","") or _it.get("shortName","") or _it.get("type","") or "").lower()
-                    if _ref and ("cfp" in _nm or "playoff" in _nm or "committee" in _nm): _cands.insert(0,_ref)
-                    elif _ref: _cands.append(_ref)
-                for _ref in _cands:
-                    try:
-                        _pr=requests.get(_ref,timeout=12)
-                        if _pr.status_code!=200: continue
-                        _pd=_pr.json() or {}
-                        _pn=str(_pd.get("name","") or _pd.get("shortName","") or _pd.get("type","") or "").lower()
-                        if not ("cfp" in _pn or "playoff" in _pn or "committee" in _pn): continue
-                        _ranks=_pd.get("ranks") or []
-                        _out=[]
-                        for _e in _ranks:
-                            if not isinstance(_e, dict): continue
-                            _rk=_e.get("current", _e.get("rank", _e.get("currentRank")))
-                            try: _rk=int(_rk)
-                            except: continue
-                            _tm=_e.get("team") or {}
-                            _tid=""
-                            if isinstance(_tm, dict):
-                                _tid=str(_tm.get("id","") or "")
-                                if not _tid and _tm.get("$ref"): _tid=str(_tm["$ref"]).rstrip("/").split("/")[-1].split("?")[0]
-                            elif isinstance(_tm, str): _tid=_tm.rstrip("/").split("/")[-1].split("?")[0]
-                            _dn,_loc,_nick=_cat.get(_tid,("","",""))
-                            if _loc and _nick and _nick.lower()!=_loc.lower(): disp=f"{_loc} {_nick}"
-                            elif _dn: disp=_dn
-                            else: disp=f"Team {_tid}"
-                            short=_loc or disp
-                            rec=str(_e.get("recordSummary","") or _e.get("record","") or "")
-                            _out.append((_rk,disp,short,rec))
-                        if not _out: continue
-                        _out.sort(key=lambda x: x[0])
-                        return [(disp,short,rec) for _rk,disp,short,rec in _out[:25]], str(_pd.get("name","") or "CFP Top 25")
-                    except: continue
-            except: continue
+                    if _rr and ("cfp" in _nm or "playoff" in _nm or "committee" in _nm): _ref=_rr; break
+                    if _rr and _rr.rstrip("/").endswith("/rankings/21"): _ref=_rr
+                if _ref and _left():
+                    _pr=requests.get(_ref,timeout=8)
+                    if _pr.status_code==200:
+                        _rows,_lbl=_parse_poll(_pr.json() or {})
+                        if _rows: return _rows, _lbl
+    except: pass
+    # 2) FALLBACK: begrenzter Wochen-Scan (nur Wochen 15-13, nur CFP-Kandidaten, max. 2 Derefs/Woche)!
+    for _week in (15,14,13):
+        if not _left(): break
+        try:
+            r=requests.get(f"{_base}/types/2/weeks/{_week}/rankings",timeout=8)
+            if r.status_code!=200: continue
+            _items=(r.json() or {}).get("items") or []
+            _cands=[]
+            for _it in _items:
+                if not isinstance(_it, dict): continue
+                _ref=_it.get("$ref") or ""
+                _nm=str(_it.get("name","") or _it.get("shortName","") or _it.get("type","") or "").lower()
+                if _ref and ("cfp" in _nm or "playoff" in _nm or "committee" in _nm): _cands.append(_ref)
+            for _ref in _cands[:2]:
+                if not _left(): break
+                try:
+                    _pr=requests.get(_ref,timeout=8)
+                    if _pr.status_code!=200: continue
+                    _rows,_lbl=_parse_poll(_pr.json() or {})
+                    if _rows: return _rows, _lbl
+                except: continue
+        except: continue
     return [], ""
+
 def _espn_cfp_top25():
     # V347 ROBUST: 3 ESPN-URLs + mehr Namens-Varianten + Fallback auf letztes gespeichertes Ranking + Fehler nicht mehr verschluckt!
-    global _CFP_LAST_ERR, _CFP_FALLBACK, _CFP_FALLBACK_TS
+    global _CFP_LAST_ERR, _CFP_FALLBACK, _CFP_FALLBACK_TS, _CFP_FAIL_UNTIL
     try:
         import time as _time
         if _time.time()-_CFP_CACHE.get("t",0)<900 and _CFP_CACHE.get("data",([],""))[0]:
@@ -5989,22 +6025,29 @@ def _espn_cfp_top25():
             return out, _label
         except Exception as _ex:
             _errs.append(f"Abruf fehlgeschlagen ({type(_ex).__name__})"); continue
-    # V348: Core-v2! Alter Endpunkt liefert kein CFP mehr -> Wochen-Rankings abscannen!
-    try:
-        _core_rows,_core_label=_cfp_core_fetch()
-        if _core_rows:
-            try:
-                import time as _time2
-                _CFP_CACHE["t"]=_time2.time(); _CFP_CACHE["data"]=(_core_rows, _core_label)
-            except: pass
-            try:
-                _redis_set("cfp_last_good", {"rows": _core_rows, "label": _core_label, "ts": _time2.time()})
-            except: pass
-            _CFP_LAST_ERR=""; _CFP_FALLBACK=False
-            return _core_rows, _core_label
-        _errs.append("Core-API: kein CFP-Poll in den Wochen gefunden")
-    except Exception as _ex:
-        _errs.append(f"Core-Abruf fehlgeschlagen ({type(_ex).__name__})")
+    # V349: Negativ-Cache + Zeitbudget! Wenn Core eben erst fehlschlug, nicht nochmal haengen - direkt zum Redis-Fallback!
+    import time as _t349
+    _core_rows, _core_label = [], ""
+    if _t349.time() < _CFP_FAIL_UNTIL:
+        _errs.append("Core-Abruf grad pausiert (vorher fehlgeschlagen)")
+    else:
+        try:
+            _core_rows,_core_label=_cfp_core_fetch()
+            if not _core_rows: _CFP_FAIL_UNTIL=_t349.time()+300
+        except Exception as _ex:
+            _errs.append(f"Core-Abruf fehlgeschlagen ({type(_ex).__name__})")
+            _CFP_FAIL_UNTIL=_t349.time()+300
+    if _core_rows:
+        try:
+            import time as _time2
+            _CFP_CACHE["t"]=_time2.time(); _CFP_CACHE["data"]=(_core_rows, _core_label)
+        except: pass
+        try:
+            _redis_set("cfp_last_good", {"rows": _core_rows, "label": _core_label, "ts": _time2.time()})
+        except: pass
+        _CFP_LAST_ERR=""; _CFP_FALLBACK=False
+        return _core_rows, _core_label
+    _errs.append("Core-API: kein CFP-Poll gefunden")
     # ALLE URLs fehlgeschlagen -> Fallback: letztes gespeichertes Ranking aus Redis!
     try:
         _g=_redis_get("cfp_last_good")
