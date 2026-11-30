@@ -1,4 +1,5 @@
-# USA Sport Radar - V360 FINAL
+# USA Sport Radar - V361 FINAL
+# V361: RECURSION-FIX! _btn_help + _btn_close haben sich selbst aufgerufen (V359 Suchen&Ersetzen-Bug -> Start tot)! Jetzt echte Buttons zurueck! + Selbst-Aufruf-Scan im Test!
 # V360: NEXT GAMES FIX! 5 Range-Abrufe PARALLEL statt 80 Einzel-Tage nacheinander (kalter Cache nach Neustart = minutenlang gar nix)! + Limit 1000 fuer Range-Abrufe (sonst fehlen Spiele bei NCAAF-Samstagen)!
 # V359: DOPPELTER CODE RAUS! 3 Button-Helfer (_btn_back/_btn_close/_btn_help) - 114 Buttons benutzen die jetzt statt einzeln gebaut zu werden! Text-Aenderung = 1 Zeile statt 107!
 # V358: SPEED! Playoffs: CFP nur 1x statt 3x + CFBD nur 1x statt 2x abgerufen (Ergebnis wird 3x benutzt) + bei CFP-Ausfall trotzdem Tabelle statt Absturz!
@@ -48,7 +49,7 @@ for _n in ["apscheduler", "apscheduler.executors.default", "apscheduler.schedule
 # TOKEN: Auf Render kommt der Token aus der geheimen Variable BOT_TOKEN (auf der Render-Website eintragen).
 # In dieser Datei steht KEIN echter Token - so ist sie sicher fuer GitHub.
 TOKEN = os.getenv("BOT_TOKEN") or "DEIN_TOKEN_HIER_EINTRAGEN"
-BOT_VERSION = "V360"
+BOT_VERSION = "V361"
 OWNER_CHAT_ID = os.getenv("OWNER_CHAT_ID", "").strip()  # V262: NUR diese ID kriegt die Start-Nachricht - sonst niemand!
 BERLIN = ZoneInfo("Europe/Berlin")
 FAV_FILE = "favorites.json"
@@ -176,9 +177,9 @@ def save_favs(d):
 def _btn_back(cb="back"):
     return InlineKeyboardButton("⬅️ Zurück", callback_data=cb)
 def _btn_close():
-    return _btn_close()
+    return InlineKeyboardButton("✖️ Fenster schließen", callback_data="close")  # V361: War Selbst-Aufruf!
 def _btn_help():
-    return _btn_help()
+    return InlineKeyboardButton("❓ Hilfe", callback_data="help")  # V361: War Selbst-Aufruf!
 def favs_for(user_id): return load_favs().get(str(user_id), [])
 # V67: Einstellungen pro User (Reminder-Zeit) - in Redis, wie Favoriten!
 def load_settings():
