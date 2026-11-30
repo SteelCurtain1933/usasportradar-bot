@@ -1,4 +1,5 @@
-# USA Sport Radar - V347 FINAL
+# USA Sport Radar - V348 FINAL
+# V348: CFP ueber ESPN-Core-API (alter Endpunkt liefert kein CFP mehr!) + Kader in Gruppen (Offense/Defense/...) + 5er-Blaettern!
 # V347: CFP-Abruf ROBUST! Mehrere ESPN-URLs + Fallback auf letztes gespeichertes Ranking + Fehler werden angezeigt statt verschluckt + "Naechstes Ranking" automatisch!
 # V346: Kader-Button auf JEDER Team-Seite (NFL + alle anderen Ligen)!
 # V345: KADER + LIGA-FILTER! Spieler suchbar (Watt, Manning), Liga-Suche mit Prefix (nfl / nba ...), Mehrwort-Suche, Suche raus ab AFC/NFC, Spieler-Karten SofaScore-Style!
@@ -116,7 +117,7 @@ for _n in ["apscheduler", "apscheduler.executors.default", "apscheduler.schedule
 # TOKEN: Auf Render kommt der Token aus der geheimen Variable BOT_TOKEN (auf der Render-Website eintragen).
 # In dieser Datei steht KEIN echter Token - so ist sie sicher fuer GitHub.
 TOKEN = os.getenv("BOT_TOKEN") or "DEIN_TOKEN_HIER_EINTRAGEN"
-BOT_VERSION = "V347"
+BOT_VERSION = "V348"
 OWNER_CHAT_ID = os.getenv("OWNER_CHAT_ID", "").strip()  # V262: NUR diese ID kriegt die Start-Nachricht - sonst niemand!
 BERLIN = ZoneInfo("Europe/Berlin")
 FAV_FILE = "favorites.json"
@@ -5863,6 +5864,75 @@ _CFP_CACHE={"t":0,"data":([],"")}
 _CFP_LAST_ERR = ""
 _CFP_FALLBACK = False
 _CFP_FALLBACK_TS = ""
+_CFP_TEAMCAT={"t":0,"map":{}}
+def _cfp_teamcat():
+    # V348: ESPN-ID -> (Anzeige-Name, Ort, Spitzname) - 1 Call, 1h gecacht! Braucht der Core-Abruf fuer Team-Namen!
+    try:
+        import time as _t
+        if _t.time()-_CFP_TEAMCAT.get("t",0)<3600 and _CFP_TEAMCAT.get("map"): return _CFP_TEAMCAT["map"]
+        r=requests.get("https://site.api.espn.com/apis/site/v2/sports/football/college-football/teams",params={"limit":1000},timeout=15)
+        d=r.json() or {}
+        _m={}
+        for entry in (d.get("sports") or [{}])[0].get("leagues") or []:
+            for t in (entry.get("teams") or []):
+                tm=t.get("team") or {}
+                _tid=str(tm.get("id","") or "")
+                if not _tid: continue
+                _m[_tid]=(str(tm.get("displayName","") or ""), str(tm.get("location","") or ""), str(tm.get("nickname","") or tm.get("name","") or ""))
+        if _m: _CFP_TEAMCAT.update({"t":_t.time(),"map":_m})
+        return _m
+    except: return {}
+def _cfp_core_fetch():
+    # V348: Core-v2! Wochen-Rankings abscannen (16 -> 9), CFP-Poll finden, Teams ueber Katalog aufloesen!
+    _cat=_cfp_teamcat()
+    _base="https://sports.core.api.espn.com/v2/sports/football/leagues/college-football/seasons/2026"
+    for _stype in (2,3):
+        for _week in (range(16,8,-1) if _stype==2 else range(1,4)):
+            try:
+                r=requests.get(f"{_base}/types/{_stype}/weeks/{_week}/rankings",timeout=12)
+                if r.status_code!=200: continue
+                d=r.json() or {}
+                _items=d.get("items") or []
+                _cands=[]
+                for _it in _items:
+                    if not isinstance(_it, dict): continue
+                    _ref=_it.get("$ref") or ""
+                    _nm=str(_it.get("name","") or _it.get("shortName","") or _it.get("type","") or "").lower()
+                    if _ref and ("cfp" in _nm or "playoff" in _nm or "committee" in _nm): _cands.insert(0,_ref)
+                    elif _ref: _cands.append(_ref)
+                for _ref in _cands:
+                    try:
+                        _pr=requests.get(_ref,timeout=12)
+                        if _pr.status_code!=200: continue
+                        _pd=_pr.json() or {}
+                        _pn=str(_pd.get("name","") or _pd.get("shortName","") or _pd.get("type","") or "").lower()
+                        if not ("cfp" in _pn or "playoff" in _pn or "committee" in _pn): continue
+                        _ranks=_pd.get("ranks") or []
+                        _out=[]
+                        for _e in _ranks:
+                            if not isinstance(_e, dict): continue
+                            _rk=_e.get("current", _e.get("rank", _e.get("currentRank")))
+                            try: _rk=int(_rk)
+                            except: continue
+                            _tm=_e.get("team") or {}
+                            _tid=""
+                            if isinstance(_tm, dict):
+                                _tid=str(_tm.get("id","") or "")
+                                if not _tid and _tm.get("$ref"): _tid=str(_tm["$ref"]).rstrip("/").split("/")[-1].split("?")[0]
+                            elif isinstance(_tm, str): _tid=_tm.rstrip("/").split("/")[-1].split("?")[0]
+                            _dn,_loc,_nick=_cat.get(_tid,("","",""))
+                            if _loc and _nick and _nick.lower()!=_loc.lower(): disp=f"{_loc} {_nick}"
+                            elif _dn: disp=_dn
+                            else: disp=f"Team {_tid}"
+                            short=_loc or disp
+                            rec=str(_e.get("recordSummary","") or _e.get("record","") or "")
+                            _out.append((_rk,disp,short,rec))
+                        if not _out: continue
+                        _out.sort(key=lambda x: x[0])
+                        return [(disp,short,rec) for _rk,disp,short,rec in _out[:25]], str(_pd.get("name","") or "CFP Top 25")
+                    except: continue
+            except: continue
+    return [], ""
 def _espn_cfp_top25():
     # V347 ROBUST: 3 ESPN-URLs + mehr Namens-Varianten + Fallback auf letztes gespeichertes Ranking + Fehler nicht mehr verschluckt!
     global _CFP_LAST_ERR, _CFP_FALLBACK, _CFP_FALLBACK_TS
@@ -5919,6 +5989,22 @@ def _espn_cfp_top25():
             return out, _label
         except Exception as _ex:
             _errs.append(f"Abruf fehlgeschlagen ({type(_ex).__name__})"); continue
+    # V348: Core-v2! Alter Endpunkt liefert kein CFP mehr -> Wochen-Rankings abscannen!
+    try:
+        _core_rows,_core_label=_cfp_core_fetch()
+        if _core_rows:
+            try:
+                import time as _time2
+                _CFP_CACHE["t"]=_time2.time(); _CFP_CACHE["data"]=(_core_rows, _core_label)
+            except: pass
+            try:
+                _redis_set("cfp_last_good", {"rows": _core_rows, "label": _core_label, "ts": _time2.time()})
+            except: pass
+            _CFP_LAST_ERR=""; _CFP_FALLBACK=False
+            return _core_rows, _core_label
+        _errs.append("Core-API: kein CFP-Poll in den Wochen gefunden")
+    except Exception as _ex:
+        _errs.append(f"Core-Abruf fehlgeschlagen ({type(_ex).__name__})")
     # ALLE URLs fehlgeschlagen -> Fallback: letztes gespeichertes Ranking aus Redis!
     try:
         _g=_redis_get("cfp_last_good")
@@ -12534,27 +12620,77 @@ async def nerd_player_cmd(update, ctx, league, teamkey, idx=0):
             target = update.message or update.callback_query.message
             await target.reply_text("😅 Spieler-Karte konnte grad nicht geladen werden!", reply_markup=small_kb())
         except: pass
-async def nerd_roster_cmd(update, ctx, league, teamkey):
+# V348: Kader-Gruppen! NFL/NCAAF: Offense/Defense/Special Teams - NBA: Guards/Forwards/Centers - NHL: Torhueter/Verteidiger/Stuermer - MLB: Pitcher/Catcher/Infield/Outfield!
+_ROSTER_GROUPS={
+ "NFL":[("off","⚔️ Offense"),("def","🛡️ Defense"),("st","🎯 Special Teams")],
+ "NCAAF":[("off","⚔️ Offense"),("def","🛡️ Defense"),("st","🎯 Special Teams")],
+ "NBA":[("g","🏀 Guards"),("f","🏀 Forwards"),("c","🏀 Centers")],
+ "NHL":[("g","🥅 Torhüter"),("d","🛡️ Verteidiger"),("f","⚡ Stürmer")],
+ "MLB":[("p","⚾ Pitcher"),("c","🧤 Catcher"),("i","💎 Infield"),("o","🌳 Outfield")],
+}
+def _roster_group(league, pos):
+    _p=(pos or "").upper().strip()
+    _map={
+      "NFL":{"off":{"QB","RB","FB","WR","TE","OL","OT","OG","C","G","T","LT","RT","LG","RG"},"def":{"DL","DE","DT","NT","LB","ILB","OLB","MLB","CB","S","DB","FS","SS"},"st":{"K","P","LS","KR","PR"}},
+      "NCAAF":{"off":{"QB","RB","FB","WR","TE","OL","OT","OG","C","G","T","LT","RT","LG","RG"},"def":{"DL","DE","DT","NT","LB","ILB","OLB","MLB","CB","S","DB","FS","SS"},"st":{"K","P","LS","KR","PR"}},
+      "NBA":{"g":{"PG","SG","G"},"f":{"SF","PF","F"},"c":{"C"}},
+      "NHL":{"g":{"G"},"d":{"D"},"f":{"C","LW","RW","F"}},
+      "MLB":{"p":{"P","SP","RP","CL"},"c":{"C"},"i":{"1B","2B","3B","SS","IF","DH"},"o":{"LF","CF","RF","OF"}},
+    }
+    _lg=_map.get(league) or _map.get("NFL")
+    for _gk,_ps in _lg.items():
+        if _p in _ps: return _gk
+    return "other"
+def _roster_group_label(league, gk):
+    for _k,_lbl in _ROSTER_GROUPS.get(league) or _ROSTER_GROUPS.get("NFL"):
+        if _k==gk: return _lbl
+    return "❓ Sonstige"
+async def nerd_roster_cmd(update, ctx, league, teamkey, group=None, page=0):
+    # V348: Erst Gruppen-Auswahl, dann 5 Spieler pro Seite mit Pfeilen! Spieler-Buttons tragen weiter den ORIGINAL-Index!
     try:
         _players = _roster345(league, teamkey)
         _t = ((NERD_TEAMS.get(league) or {}).get(teamkey) or (NFL_TEAMS_NERD.get(teamkey) if league == "NFL" else None) or {})
         if not _players:
             target = update.message or update.callback_query.message
             await target.reply_text("😅 Für dieses Team liegt noch kein Kader vor!", reply_markup=small_kb()); return
-        _lines = [f"👥 Kader – {_t.get('name', teamkey)} ({league})", f"{len(_players)} Spieler – tippe auf einen Namen! 👇", ""]
-        _rows = []
-        for _i, (_nm, _pos, _num) in enumerate(_players):
-            _lbl = f"{_nm} ({_pos})" if _pos else _nm
-            if len(_lbl) > 30: _lbl = _nm
-            _rows.append([InlineKeyboardButton(_lbl, callback_data=f"nerd_player:{league}:{teamkey}:{_i}")])
         _team_cb = f"nerd_team:{teamkey}" if league == "NFL" else f"nerd_team:{league}:{teamkey}"
-        _rows.append([InlineKeyboardButton("🏈 Team-Seite", callback_data=_team_cb)])
+        _base = f"nerd_roster:{league}:{teamkey}"
+        if not group:
+            _cnt={}
+            for _nm,_pos,_num in _players:
+                _gk=_roster_group(league,_pos); _cnt[_gk]=_cnt.get(_gk,0)+1
+            _lines=[f"👥 Kader – {_t.get('name', teamkey)} ({league})", f"{len(_players)} Spieler – wähl eine Gruppe! 👇", ""]
+            _rows=[]
+            for _gk,_lbl in _ROSTER_GROUPS.get(league) or _ROSTER_GROUPS.get("NFL"):
+                if _cnt.get(_gk): _rows.append([InlineKeyboardButton(f"{_lbl} ({_cnt[_gk]})", callback_data=f"{_base}:{_gk}:0")])
+            if _cnt.get("other"): _rows.append([InlineKeyboardButton(f"❓ Sonstige ({_cnt['other']})", callback_data=f"{_base}:other:0")])
+            _rows.append([InlineKeyboardButton("🏈 Team-Seite", callback_data=_team_cb)])
+            await _nerd_show(update, ctx, "\n".join(_lines), InlineKeyboardMarkup(_rows)); return
+        _gplayers=[(_i,_nm,_pos,_num) for _i,(_nm,_pos,_num) in enumerate(_players) if _roster_group(league,_pos)==group]
+        if not _gplayers:
+            await _nerd_show(update, ctx, "😅 In dieser Gruppe ist noch keiner!", InlineKeyboardMarkup([[InlineKeyboardButton("⬅️ Gruppen", callback_data=_base)]])); return
+        _per=5; _pages=max(1,(len(_gplayers)+_per-1)//_per)
+        page=max(0,min(page,_pages-1))
+        _lbl=_roster_group_label(league,group)
+        _lines=[f"👥 Kader – {_t.get('name', teamkey)} ({league})", f"{_lbl} • {len(_gplayers)} Spieler • Seite {page+1}/{_pages} – tippe auf einen Namen! 👇", ""]
+        _rows=[]
+        for _i,_nm,_pos,_num in _gplayers[page*_per:(page+1)*_per]:
+            _l=f"{_nm} ({_pos})" if _pos else _nm
+            if len(_l)>30: _l=_nm
+            _rows.append([InlineKeyboardButton(_l, callback_data=f"nerd_player:{league}:{teamkey}:{_i}")])
+        _nav=[]
+        if page>0: _nav.append(InlineKeyboardButton("◀", callback_data=f"{_base}:{group}:{page-1}"))
+        if _pages>1: _nav.append(InlineKeyboardButton(f"{page+1}/{_pages}", callback_data=f"{_base}:{group}:{page}"))
+        if page<_pages-1: _nav.append(InlineKeyboardButton("▶", callback_data=f"{_base}:{group}:{page+1}"))
+        if _nav: _rows.append(_nav)
+        _rows.append([InlineKeyboardButton("⬅️ Gruppen", callback_data=_base), InlineKeyboardButton("🏈 Team-Seite", callback_data=_team_cb)])
         await _nerd_show(update, ctx, "\n".join(_lines), InlineKeyboardMarkup(_rows))
     except Exception:
         try:
             target = update.message or update.callback_query.message
             await target.reply_text("😅 Kader konnte grad nicht geladen werden!", reply_markup=small_kb())
         except: pass
+
 
 async def inline_search_cmd(update, ctx):
     # V345: Globale Suche + Liga-Filter (nfl/nba/nhl/mlb/ncaaf als erstes Wort) + Mehrwort-Suche + Spieler!
@@ -13693,7 +13829,10 @@ async def on_cb(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     elif data.startswith("nerd_player:"):
         _pp345=data.split(":",3); await nerd_player_cmd(update, ctx, _pp345[1], _pp345[2], int(_pp345[3]) if len(_pp345)>3 and _pp345[3].isdigit() else 0)
     elif data.startswith("nerd_roster:"):
-        _pp345=data.split(":",2); await nerd_roster_cmd(update, ctx, _pp345[1], _pp345[2])
+        _pp345=data.split(":"); _grp345=_pp345[3] if len(_pp345)>3 and _pp345[3] else None; _pg345=0
+        try: _pg345=int(_pp345[4]) if len(_pp345)>4 else 0
+        except: _pg345=0
+        await nerd_roster_cmd(update, ctx, _pp345[1], _pp345[2], _grp345, _pg345)
     elif data.startswith("nerd_hof:"):
         _parts259 = data.split(":")
         if len(_parts259) == 3: await nerd_league_hof_cmd(update, ctx, _parts259[1], _parts259[2])
