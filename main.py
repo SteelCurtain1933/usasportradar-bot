@@ -1,4 +1,5 @@
-# USA Sport Radar - V356 FINAL
+# USA Sport Radar - V357 FINAL
+# V357: NCAAF-Button unten (eigene Reihe, nix mehr abgeschnitten!) + Header-Changelog komprimiert (104 -> 24 Zeilen, aeltere Versionen: GitHub-Historie)!
 # V356: 4 Kleinigkeiten! Keine ** mehr in Playoffs + T25 mit Stand-Datum + "Spiele noch" aus CFP-Bilanz + NCAAF Sicher = CFP Top 12 (Liberty raus)!
 # V355: CFP-Bilanz sauber! record-Dict wird entpackt (10-1 statt {...stats...}) - in allen 3 Parse-Stellen!
 # V354: NIE MEHR "Message is too long"! "Sicher"-Liste gedeckelt + Nachrichten werden automatisch in Teile gesplittet (Edit + Reply) + T25 Neu-Liste gedeckelt!
@@ -14,94 +15,13 @@
 # V344: SUCHE = DIREKT VORSCHLÄGE! 🔍 Suche-Knopf ist jetzt selbst der Vorschläge-Knopf (kein Extra-Klick mehr)! + Inline-Handler bombenfest neu (jeder Vorschlag einzeln abgesichert, leerer Name killt nix mehr) + Legenden als Vorschläge + leere Suche zeigt Top-Teams!
 # V343: LIVE-VORSCHLÄGE ÜBER DEM TEXTFELD! Neuer Knopf in der Suche: tippen -> @Botname steht schon im Feld -> S, St, Ste... tippen -> Vorschläge poppen ÜBER dem Nachrichten-Feld auf! (switch_inline_query_current_chat)!
 # V342: SUCHE 2.0! 1) In-Bot-Suche: Treffer jetzt als Knöpfe zum Draufdrücken (statt Zahl tippen) + Team-Modus (wenn Teams passen, NUR Teams)! 2) INLINE-MODUS: @Botname + tippen in JEDEM Chat -> Live-Vorschläge! (BotFather: Inline Mode an!)
-# V341: STADION-HISTORIE! Eigene Rubrik FRÜHERE STADIEN auf der Stadion-Seite (Vorgänger-Stadien mit Jahren + Abriss-Notiz)! Steelers: Forbes Field -> Pitt Stadium -> Three Rivers -> Heinz/Acrisure! NFL komplett + Penguins/Pirates + Klassiker!
-# V340: HOF-Knöpfe jetzt Name (Position) – kein Abschneiden mehr! + EIGENE STADION-SEITE (🏟️ Stadion-Knopf auf jeder Team-Seite, alle Ligen) mit mehr Stadion-Fakten! Mehr-Fakten-Seite ohne Stadion-Block = mehr Platz!
-# V339: KOMPAKT 2.0! Conference- + Team-Listen jetzt auch 2 Knöpfe nebeneinander + lange HOF-Namen gekürzt (Marshall ohne Positions-Anhang)! Divisions waren schon 2er!
-# V338: KOMPAKT-MODUS! Nerd-Menü + HOF-Listen jetzt 2 Knöpfe nebeneinander statt kilometerlange 1er-Spalte! 9 Knöpfe -> 5 Reihen!
-# V337: HOF-PAGINATION! Hall-of-Famers-Listen jetzt 5 Leute pro Seite als Knöpfe + Weiter/Zurück – genau wie bei der Team-Auswahl! Alle Ligen + NFL-Pfad!
-# V336: HOF-AUDIT 100%! Letzte 9 Commanders/Titans-Legenden + NFL_HOF_DETAILS komplett mit NERD_HOF_DETAILS synchronisiert! Beide Pfade voll abgedeckt!
-# V335: HOF-AUDIT FINALE! Die 18 Stars (Bettis, Polamalu, Swann, Lombardi & Co.) jetzt auch in NERD_HOF_DETAILS + NFL_HOF auf den kompletten Kader synchronisiert! Beide Anzeige-Pfade 100%!
-# V334: HOF-AUDIT KOMPLETT & SAUBER! Alle 32 NFL-Teams mit vollständigem Hall-of-Fame-Kader (Bettis, Polamalu & Co. endlich bei den Steelers!) + MLB-Nachzügler! CHAMPIONS heil!
-# V332: FIX! Die 25 NFL-Stars, die V330 versehentlich mit kurzen College-Versionen überschrieben hatte, kriegen ihre fetten NFL-Stories zurück!
-# V331: HOF-Details MEGA 3! NBA + NHL + MLB + letzte College-Legenden – jetzt hat JEDER HOFer eine Story!
-# V330: HOF-Details MEGA 2! Alle College-Legenden mit Stats, Story + College!
-# V329: HOF-Details MEGA! Alle NFL-Legenden mit Stats, Story, HOF-Jahr + College!
-# V328: Hall of Fame für ALLE Teams! NFL-Block komplett neu (32 Teams) + 105 fehlende College-Teams + Legenden-Stories!
-# V327: Meilensteine-Fix! Zeitleiste zeigt jetzt den ERÖFFNUNGSNAMEN (2001: Heinz Field, nicht Acrisure!) + Louisville/OK-State/UCLA-Jahre korrigiert!
-# V326: Stadion-Namen Audit! Alle Namen aktuell + Früher-Historie bei allen Sponsorwechseln (Heinz Field -> Acrisure & Co.)!
-# V325: Stadion-Dopplung raus! Team-Seite ohne Stadion-Block + Mehr-Fakten NEU: Zahlen & Rekorde (ausgerechnet!) + Meilensteine-Zeitleiste!
-# V324: Steelers-Coach-Fix! 3 Coaches -> 4 Coaches (Noll, Cowher, Tomlin & McCarthy)! Tomlin-Ära vorbei!
-# V323: Stadion-Infos + Rivalen für NBA/NHL/MLB (92 Teams) – jetzt alle Ligen voll!
-# V322: Texte fixen (28->133) + Stadion-Infos für alle 133 College-Teams + Mehr-Fakten-Knopf!
-# V321: Nur Kopfzeile gefixt! Inhalt = V320 (133 College-Teams, Teams von NFL nach NCAAF umgezogen, Big-Ten-Fix, Blättern).
-# V315: Alter NFL-Weg -> auch Klick-Baum! Alle nerd_teams-Knöpfe -> Baum!
-# V314: Klick-Baum statt Zahlen-Liste! Liga -> Conference -> Division -> Team (max 4-8 Knöpfe)!
-# V313: MEGA MEGA FINALE - International Stars + Legenden-Zitate + Glossar!
-# V312: MEGA MEGA Teil 5 - Alle Champions seit 2000 + Retired Numbers!
-# V311: MEGA MEGA Teil 4 - Hall of Fame komplett + Awards + Historie!
-# V310: MEGA MEGA Teil 3 - Trainer-Legenden + 50 Fun-Facts + Arena-Trivia!
-# V309: MEGA MEGA Teil 2 - Rekorde + Rivalitäten + Trophäen + Draft-Fakten!
-# V308: MEGA MEGA Teil 1 - NFL komplett im Nerd-Modus (32 Teams) + 90 Spieler-Stars!
-# V307: 200% Update Teil 5 - NCAAF komplett! Alle 28 NCAAF-Stadien im Nerd-Modus (Quelle: NCAA / Schulen)!
-# V306: 200% Update Teil 4 - MLB komplett! Alle 30 MLB-Ballparks (Quelle: Wikipedia Liste MLB-Stadien)!
-# V305: 200% Update Teil 3 - NHL komplett! Alle 32 NHL-Arenen (Quelle: ESPN NHL-Arenen 2025)!
-# V304: 200% Update Teil 2 - NBA komplett! Alle 30 NBA-Arenen (Quelle: Wikipedia Liste NBA-Arenen)!
-# V303: 200% Update Teil 1 - NFL komplett! Alle 30 NFL-Stadien mit Kapazitaet/Ort/Eroeffnet/Rasen/Dach (Quelle: Wikipedia Liste NFL-Stadien)!
-# V302: Wikipedia-Fallback + Stadion-Fakten! Professor holt live von Wikipedia wenn er was nicht weiss + Stadion: Name/Ort/Kapazitaet/Eroeffnet!
-# V301: Professor-Wissen Step 1! 🤓 Frag den Professor + tiefe Stats bei Top-Legenden + Team-Fakten! Ton bleibt freundlich, Infos werden Professor-Level!
-# V300: Nerd-Modus Aufraeumen Step 1! Suche findet jetzt auch NFL (Steelers-Bug fix) + Spitznamen + Brady als Patriots-Legende mit echten Stats!
-# V299: Mini-Fix! Fehler-Fall-Knoepfe untereinander statt nebeneinander - Ja, nochmal schauen! wird nicht mehr abgeschnitten!
-# V298: Dev-Engine Mini-Fixes! 1) oben->unten 2) Online-Version dynamisch 3) Fehler-Fall mit Knoepfen 4) Feedback-Satz raus!
-# V297: Dev-Engine Fix! Zurueck-zur-Engine geht jetzt wirklich + 🧹 Alle Simulationen loeschen! Sim-IDs werden getrackt!
-# V296: Developer-Engine mit Guide! Nur Owner (OWNER_CHAT_ID), geheim /dev, kein Menue-Eintrag, kein Feedback-Knopf - Guide fuehrt Schritt fuer Schritt!
-# V295: Stumm-Funktion pro Spiel wie bei SofaScore! 🔇 auf Live-Nachricht = nur dieses Spiel stumm, DND nicht noetig, auto-weg nach Spielende!
-# V294: Persoenliche Endstand-Nachricht komplett raus! Nur noch sauberer Endstand!
-# V292: Nr.6 - Suche im Nerd-Modus! 🔍 Suche-Knopf + Brady/Steelers tippen -> direkt zur Seite, mehrere Treffer -> nummerierte Liste!
-# V291: Nr.5b - Countdown auch in Heute/Morgen! Slot-Zeile: ⏰ 21:00 • ⏳ in 47 Min statt nur 21:00!
-# V290: Nr.5 - Countdown in Naechste Spiele! Jede Zeile kriegt ⏳ in X Std. Y Min / in X Tg + **-Bug im Tages-Header fix!
-# V289: NCAAF-Emojis! Navy ⚓, Texas 🐂, Alabama 🌊, Georgia 🐶 etc. - vorher nur 🏈-Fallback bei College!
-# V288: **-Bug in Verletzungen-meine-Teams fix (**Pittsburgh Steelers:** -> 🌉 Steelers:) - kein Markdown, nur Klartext wie V279!
-# V287: Nr.4 - Stand: Uhrzeit bei Verletzungen! Spiel-Detail + IR-Liste kriegen Stand: DD.MM. HH:MM (Verletzungen-meine-Teams hatte das schon)!
-# V286: Steelers-Emoji fix (🔩 -> 🌉 Bruecke / City of Bridges - sieht jeder auch ohne Premium)!
-# V285: Steelers-Emoji fix (⚙️ -> 🔩 Schraube/Mutter = richtig Stahl)!
-# V284: Steelers-Emoji fix (🖤 doof -> ⚙️ Stahl / Steel City)!
-# V283: Steelers-Emoji fix (🏭 -> 🖤, Fabrik sah kacke aus!) + Naechstes Spiel zeigt Kurzname (Steelers @ Broncos statt volle Namen)!
-# V282: Leere Zustaende schoener! "Nix live" zeigt jetzt das naechste Spiel + Countdown! Statt nur "schau bei Next Games vorbei"!
-# V281: Spiel-Infos schoener! Wetter-Emoji passend zum Wetter (☀️🌧️❄️⛈️ statt immer 🌦️)! Kickoff = ⏰, Stadion = 🏟️!
-# V280: Team-Emojis! Verletzungen + Spiel-Infos zeigen jetzt 🐏 Rams / 🧀 Packers statt immer nur 🏈! Fallback: Liga-Ball wenn kein Emoji bekannt!
-# V279: Hilfe: **-Sterne raus! Telegram zeigt ohne parse_mode sonst **Text** als Text (Screenshot)! Hilfe jetzt ohne Markdown, nur Emoji + Klartext!
-# V278: Hilfe: Verletzungs-Legende (❌🟡❓) endlich nachlesbar! In News-Kategorie + Kurz-Hilfe!
-# V277: Injury-Report: Doubtful = 🟡 ueberall (statt ⚠️), Leerzeile zwischen den Teams!
-# V276: Injury-Report SCHOEN ueberall! game_info_detail + Verletzungen-meine-Teams im gleichen Stil wie Spiel-Informationen! + Leerzeile vor Verletzungen!
-# V275: Injury-Report SCHOEN! Ein Spieler pro Zeile (kein Text-Batzen mit Bullet-Punkten mehr)! Status nur noch als Emoji (das doppelte "— Out" am Ende fliegt raus)! Team als Kopfzeile mit Kurznamen (Rams statt Los Angeles Rams)! Sortiert: Out zuerst, dann Doubtful, dann Questionable!
-# V274: Injury-Report in den Spiel-Informationen (kommende Spiele)! Pro Team: Out/Doubtful/Questionable mit Emoji (NFL=Sleeper, Rest=ESPN, NCAAF=kein offizieller Report -> nix anzeigen)! Ehrlich: keine Daten = Team wird ausgelassen, keine Meldungen = "Keine Meldungen"! Max 4 pro Team + "+X weitere", damit das Fenster kompakt bleibt! Gilt fuer Heute/Morgen, Next Games UND Spielplan-Zahl (gleicher Detail-View)!
-# V273: Auch die GETIPPTE Nachricht des Users loeschen! Sobald der Spielplan da ist, fliegt z.B. das "Steelers" raus! Korrektur zu V271: Im privaten Chat darf der Bot auch User-Nachrichten loeschen (nur in Gruppen braucht er extra Loesch-Recht)! Gilt auch fuer Kandidaten-Weg: "Texas" + getippte Zahl werden beide geloescht!
-# V272: Spielplan-Zurueck loescht jetzt die Nachricht! Vorher: Zurueck = Nachricht wurde nur in den Next-Games-Hub verwandelt (blieb stehen), erst ein 2. Zurueck loeschte. Jetzt: Zurueck = Nachricht weg (wie Zurueck ueberall sonst)! Schliessen (X) loeschte schon immer! Hub bleibt uebers Hauptmenue erreichbar!
-# V271: Spielplan mit ZAHLEN! Spiele auf der Seite nummeriert (1-10) -> Zahl tippen = kommend: Spiel-Informationen (wie Heute/Morgen), fertig: Final Stats (wie Ergebnisse, inkl. Experten-Stats + YouTube)! + Aufraeumen: Sobald der Spielplan da ist, loescht der Bot seine Vorschlags-Nachrichten (Kandidaten-Liste + "Welches Team?"-Abfrage)! Eigene User-Nachrichten kann der Bot per Telegram NICHT loeschen, nur seine eigenen!
-# V270: Spielplan SCHOENER! Kuerzel statt volle Namen (vs CLE statt vs Cleveland Browns) -> jede Zeile passt auf EINE Zeile! W/L + Emoji (27:6 W ✅ / 18:38 L ❌)! Trennlinie "Kommende Spiele" zwischen gespielt + kommend! Bilanz oben (nur Regular Season)! Kuerzere Zeiten (15:00 EST (21:00), ohne "Uhr")! "PS" statt "Preseason"!
-# V269: Score-Bug im Spielplan! Schedule-Endpunkt liefert Score als Dict {value: 28.0, displayValue: 28}, Scoreboard als String "28" -> Bot zeigte das rohe Dict + W/L-Rechnung stuerzte ab -> W/L fehlte! Jetzt: Score normalisieren (displayValue bevorzugt) -> "28:9 W" statt Dict-Kauderwelsch!
-# V268: Spielplan-Fixes! 1) Status-Bug: Schedule-Endpunkt hat Status in competitions[0].status, NICHT oben im Event -> fertige Spiele zeigten als kommend! Jetzt competitions zuerst lesen! 2) Preseason: zusaetzlich seasontype=1 (Kleinschreibung, Core-API) probieren! 3) Flex-Spiele mit 00:00-Platzhalter -> "Zeit TBD" + Hinweis, dass Datum sich noch aendern kann! 4) Blaetter-Buttons: IMMER 2 kleine Buttons in einer Reihe (Vorherige / Naechste), am Rand = Toast-Hinweis statt verwirrendem Einzel-Knopf!
-# V267: Teamsuche + Spielplan in Next Games! Knopf "Team suchen" -> Name tippen (gleiche Suche wie Favoriten: Vollname/Spitzname/Stadt/Teil) -> Spielplan: vergangene Spiele mit Ergebnis + W/L, kommende mit Kickoff (US-Zeit zuerst, DE in Klammern), Preseason mit drin, 10 Spiele pro Seite mit Pfeilen blaettern! ESPN Team-Schedule-Endpunkt (1 Call), Preseason extra dazu-gemerged!
-# V266: Online-Nachricht gefixt! 1) Uhrzeit: datetime.now() (UTC, 1 Std. hinter Berlin) -> datetime.now(BERLIN)! 2) Loesch-Knopf "Nachricht loeschen" an der Online-Nachricht (online_del loescht sie)! 3) BOT_VERSION V262 -> V266!
-# V265: Nerd-Modus + Favoriten! Team-Seite: "Als Favorit setzen" / "Favorit entfernen" (Umschalten) + "Dein Favorit!"-Zeile. Team-Listen: Favoriten mit Stern markiert (7. Stern Texas Longhorns)! NFL + NBA/NHL/MLB/NCAAF!
-# V264: NCAAF ehrlich gemacht! NCAAF hat in echt ueber 130 FBS-Teams - wir zeigen nur die 28 groessten! "Alle 28" -> "die 28 groessten" + Hinweis in der Team-Liste. NFL/NBA/NHL/MLB bleiben "alle Teams" (da haben wir wirklich alle)!
-# V263: Nerd-Modus Phase 2 KOMPLETT! MLB (30 Teams + Baseball Hall of Fame) + NCAAF (28 Top-Teams + Legenden) dazu! Nerd-Modus hat jetzt alle 5 Ligen: NFL, NBA, NHL, MLB, NCAAF!
-# V262: Start-Nachricht NUR an den Owner! /myid zeigt die Chat-ID (kommt auf Render als OWNER_CHAT_ID rein). Beim Start schickt der Bot dem Owner "Bot ist wieder online!" - ohne ID passiert einfach nix, kein Fehler!
-# V261: Nerd-Modus CLEANUP! "Nerd-Modus"-Knopf auf allen Nerd-Unter-Seiten entfernt (Zurueck reicht)! Nur Hauptmenue behaelt den Nerd-Modus-Einstieg!
-# V260: Nerd-Modus FIX! Hub = nur Liga-Knoepfe (NFL/NBA/NHL, jede Liga eigener Hub)! Zurueck = ECHT eine Ebene hoch im Nerd-Fenster (statt Fenster zu)! Globaler back-Handler (Fenster loeschen) wird im Nerd-Modus nicht mehr getroffen!
-# V259: Nerd-Modus Phase 2, Teil 1! NBA + NHL: Regeln, alle Teams, Hall of Famers + Detail-Seiten! Generische Liga-Funktionen (nerd_league:*), NFL bleibt unveraendert! MLB + NCAAF kommen in V260!
-# V258: Live-Hub komplett im Ticker-Stil! Favoriten-Live + Favoriten-Finals + Meine Live-Spiele (live/fertig) = Kuerzel + Stand + Spielzeit, Sender -> Detail-Ansicht! Anstehende Einzel-Spiele bleiben game_line (Anpfiff-Zeit)!
-# V257: Lade-Ticker ohne Stoppuhr! Statt "laedt schon Xs" rotieren beruhigende Saetze (kurzer Moment -> gleich da -> fast geschafft -> dauert heute laenger)! Keine falsche Restzeit, die kennt der Bot nicht!
-# V256: Lade-Dauer-Ticker! Lade-Nachricht zeigt nach 10s live die Dauer (alle 15s aktualisiert, ab 60s als Min:Sek)! + ESPN-Bilanz-Fallback 6h gecached (war die lange Meine-Woche-Ladezeit)!
-# V255: NCAAF-Status ehrlich! CFBD-Ausfall -> Bilanz-Fallback aus ESPN-Scoreboard! Ohne Daten KEIN "noch im Rennen!" mehr, sondern "Stand gerade nicht verfuegbar"!
-# V254: Meine Woche anpassbar! Einstellungen -> Meine Woche anpassen: News / Naechstes Spiel / Letztes Ergebnis (neu, Standard AUS) / CFP-Fusszeile an-aus!
-# V253: Meine Woche + naechstes Spiel pro Favorit (Gegner, US-Zeit zuerst, DE-Zeit in Klammern)! Nur wenn es eins in den naechsten 14 Tagen gibt!
-# V252: Ergebnisse im Scoreboard-Stil - Kuerzel statt Kurznamen, Gast @ Heim, wie in Alle Spiele! (Alle Ergebnisse + Nur meine Favoriten)!
-# V251: Hilfe-Split - Riesen-Fenster weg! Ueberall nur noch Kategorien (8 Themen, neu geschrieben fuer alle neuen Features)! "Ganze Hilfe" = Kategorien-Menue!
-# V250: Meine Woche geht nie mehr per Auto-Schliessen weg - sie kriegt den gleichen Schutz wie das Hauptmenue (nur Zurueck / Fenster schliessen / Alle schliessen macht sie zu)!
-# V249: Auto-Schliessen FIX - V248 hing nur an _cb_edit, aber die meisten Listen schicken per reply_text direkt -> nie gegriffen! Jetzt zentral im Dispatcher on_cb: Klick aus Hauptmenue -> alte Fenster zu!
-# V248: Lade-Anzeigen fuer Detailansicht/Naechste Spiele/Team-News + Auto-Schliessen: Neues Fenster aus Hauptmenue macht alte Fenster zu (An/Aus in Einstellungen, Standard AN)!
-# V247 CACHE: Team-News (5 Min), Tabellen (5 Min), Verletzungen (5 Min), Spiel-Details (60 Sek) cachen - Fenster oeffnen sich sofort! Scoreboard-Cache gab es schon seit V114 (30 Sek)!
+# AELTERE VERSIONEN (V247-V341, Details: GitHub-Historie - da liegt jede Version einzeln)!
+# V330-V341: HOF-Stories fuer alle Teams + Stadion-Seiten + Kompakt-Menues + HOF-Pagination!
+# V314-V329: Klick-Baum + MEGA-Datenbank (Stadien, HOF, Rekorde, Trainer, Fun-Facts)!
+# V300-V313: Nerd-Modus: Suche, Professor, Wikipedia-Fallback, Stadion-Fakten!
+# V280-V299: Team-Emojis + Verletzungen schoen + Spiel-Infos + Dev-Engine + Stumm-Funktion!
+# V260-V279: Nerd-Modus Phase 2 (alle Ligen) + Hilfe-Split + Spielplan + Live-Hub + Lade-Ticker!
+# V247-V259: Cache (News/Tabellen/Verletzungen) + Meine Woche + Auto-Schliessen + Lade-Anzeigen!
 # Laeuft auf Render / Pydroid. Token kommt aus Umgebungsvariable BOT_TOKEN.
 import os, json, logging, re
 from datetime import datetime, timedelta, timezone
@@ -125,7 +45,7 @@ for _n in ["apscheduler", "apscheduler.executors.default", "apscheduler.schedule
 # TOKEN: Auf Render kommt der Token aus der geheimen Variable BOT_TOKEN (auf der Render-Website eintragen).
 # In dieser Datei steht KEIN echter Token - so ist sie sicher fuer GitHub.
 TOKEN = os.getenv("BOT_TOKEN") or "DEIN_TOKEN_HIER_EINTRAGEN"
-BOT_VERSION = "V356"
+BOT_VERSION = "V357"
 OWNER_CHAT_ID = os.getenv("OWNER_CHAT_ID", "").strip()  # V262: NUR diese ID kriegt die Start-Nachricht - sonst niemand!
 BERLIN = ZoneInfo("Europe/Berlin")
 FAV_FILE = "favorites.json"
@@ -3252,10 +3172,10 @@ async def playoffs_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     # Erst wenn man drauf drückt, kommt: "Noch nix fest!" / "Saison vorbei + Champion!" / Playoff-Übersicht!
     kb = InlineKeyboardMarkup([
         [InlineKeyboardButton("🏈 NFL", callback_data="playoffs_league:NFL"),
-         InlineKeyboardButton("🎓 NCAAF", callback_data="playoffs_league:NCAAF")],
-        [InlineKeyboardButton("🏒 NHL", callback_data="playoffs_league:NHL"),
-         InlineKeyboardButton("🏀 NBA", callback_data="playoffs_league:NBA")],
-        [InlineKeyboardButton("⚾ MLB", callback_data="playoffs_league:MLB")],
+         InlineKeyboardButton("🏒 NHL", callback_data="playoffs_league:NHL")],
+        [InlineKeyboardButton("🏀 NBA", callback_data="playoffs_league:NBA"),
+         InlineKeyboardButton("⚾ MLB", callback_data="playoffs_league:MLB")],
+        [InlineKeyboardButton("🎓 NCAAF", callback_data="playoffs_league:NCAAF")],  # V357: eigene Reihe unten - sonst wird das F abgeschnitten!
         [InlineKeyboardButton("❓ Hilfe", callback_data="help")],
         [InlineKeyboardButton("⬅️ Zurück", callback_data="back")],
     ])
