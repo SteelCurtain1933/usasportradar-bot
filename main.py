@@ -1,4 +1,7 @@
-# USA Sport Radar - V340 FINAL
+# USA Sport Radar - V343 FINAL
+# V343: LIVE-VORSCHLÄGE ÜBER DEM TEXTFELD! Neuer Knopf in der Suche: tippen -> @Botname steht schon im Feld -> S, St, Ste... tippen -> Vorschläge poppen ÜBER dem Nachrichten-Feld auf! (switch_inline_query_current_chat)!
+# V342: SUCHE 2.0! 1) In-Bot-Suche: Treffer jetzt als Knöpfe zum Draufdrücken (statt Zahl tippen) + Team-Modus (wenn Teams passen, NUR Teams)! 2) INLINE-MODUS: @Botname + tippen in JEDEM Chat -> Live-Vorschläge! (BotFather: Inline Mode an!)
+# V341: STADION-HISTORIE! Eigene Rubrik FRÜHERE STADIEN auf der Stadion-Seite (Vorgänger-Stadien mit Jahren + Abriss-Notiz)! Steelers: Forbes Field -> Pitt Stadium -> Three Rivers -> Heinz/Acrisure! NFL komplett + Penguins/Pirates + Klassiker!
 # V340: HOF-Knöpfe jetzt Name (Position) – kein Abschneiden mehr! + EIGENE STADION-SEITE (🏟️ Stadion-Knopf auf jeder Team-Seite, alle Ligen) mit mehr Stadion-Fakten! Mehr-Fakten-Seite ohne Stadion-Block = mehr Platz!
 # V339: KOMPAKT 2.0! Conference- + Team-Listen jetzt auch 2 Knöpfe nebeneinander + lange HOF-Namen gekürzt (Marshall ohne Positions-Anhang)! Divisions waren schon 2er!
 # V338: KOMPAKT-MODUS! Nerd-Menü + HOF-Listen jetzt 2 Knöpfe nebeneinander statt kilometerlange 1er-Spalte! 9 Knöpfe -> 5 Reihen!
@@ -95,7 +98,7 @@ import threading
 import asyncio
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from telegram import Update, InlineKeyboardButton, InlineKeyboardMarkup
-from telegram.ext import Application, CommandHandler, CallbackQueryHandler, MessageHandler, ContextTypes, filters
+from telegram.ext import Application, CommandHandler, CallbackQueryHandler, MessageHandler, ContextTypes, filters, InlineQueryHandler
 
 # V116: CLEAN LOGS! Nur Warnungen + Fehler, kein INFO-Gelaber!
 # Vorher: level=INFO -> APScheduler hat alle 60 Sek "Running job..." geloggt, Logs vollgemüllt!
@@ -109,7 +112,7 @@ for _n in ["apscheduler", "apscheduler.executors.default", "apscheduler.schedule
 # TOKEN: Auf Render kommt der Token aus der geheimen Variable BOT_TOKEN (auf der Render-Website eintragen).
 # In dieser Datei steht KEIN echter Token - so ist sie sicher fuer GitHub.
 TOKEN = os.getenv("BOT_TOKEN") or "DEIN_TOKEN_HIER_EINTRAGEN"
-BOT_VERSION = "V340"
+BOT_VERSION = "V343"
 OWNER_CHAT_ID = os.getenv("OWNER_CHAT_ID", "").strip()  # V262: NUR diese ID kriegt die Start-Nachricht - sonst niemand!
 BERLIN = ZoneInfo("Europe/Berlin")
 FAV_FILE = "favorites.json"
@@ -12121,9 +12124,12 @@ async def nerd_search_prompt_cmd(update, ctx, league=""):
         ctx.user_data["awaiting_nerd_search"] = True
         ctx.user_data["nerd_search_league"] = league or ""
         ctx.user_data["nerd_search_candidates"] = None
-        _kb = InlineKeyboardMarkup([[InlineKeyboardButton("⬅️ Zurück", callback_data=f"nerd_league:{league}" if league else "nerd")]])
+        _kb = InlineKeyboardMarkup([
+            [InlineKeyboardButton("⌨️ Live-Vorschläge beim Tippen", switch_inline_query_current_chat="")],
+            [InlineKeyboardButton("⬅️ Zurück", callback_data=f"nerd_league:{league}" if league else "nerd")],
+        ])
         _lg_txt = f" in {league}" if league else ""
-        await _nerd_show(update, ctx, f"🔍 Suche im Nerd-Modus{_lg_txt}\n\nTippe einfach ein Wort — z.B.:\n• Brady → direkt zur Legende\n• Steelers → direkt zur Team-Seite\n• Jordan → alle Jordans\n\nEinfach hier in den Chat tippen!", _kb)
+        await _nerd_show(update, ctx, f"🔍 Suche im Nerd-Modus{_lg_txt}\n\nTippe einfach ein Wort — z.B.:\n• Brady → direkt zur Legende\n• Steelers → direkt zur Team-Seite\n• Jordan → alle Jordans\n\nEinfach hier in den Chat tippen!\n\n💡 ODER: Knopf oben tippen → im Nachrichten-Feld steht dann schon @Botname → einfach S, St, Ste… tippen und die Vorschläge poppen ÜBER dem Textfeld auf — draufdrücken, fertig!", _kb)
     except Exception:
         pass
 
@@ -12156,6 +12162,9 @@ async def nerd_search_do_cmd(update, ctx, query):
                     if _q and _q in _nm2.lower():
                         _t2 = ((NERD_TEAMS.get(_lg) or {}).get(_k) or (NFL_TEAMS_NERD.get(_k) if _lg=="NFL" else None) or {})
                         _cands.append(("hof", _lg, _k, _idx, f"{_nm2} — {_t2.get('name', _k)} ({_lg}) — Legende"))
+        # V342: Team-Modus! Wenn Teams passen, NUR Teams zeigen (keine Legenden-Mischung)!
+        _team_cands342 = [c for c in _cands if c[0] == "team"]
+        if _team_cands342: _cands = _team_cands342
         if not _cands:
             ctx.user_data["awaiting_nerd_search"] = True
             _kb = InlineKeyboardMarkup([[InlineKeyboardButton("⬅️ Zurück", callback_data=f"nerd_league:{_league_filter}" if _league_filter else "nerd")]])
@@ -12172,15 +12181,62 @@ async def nerd_search_do_cmd(update, ctx, query):
                 if _lg == "NFL": await nerd_hof_detail_cmd(update, ctx, _k, _idx)
                 else: await nerd_league_hof_detail_cmd(update, ctx, _lg, _k, _idx)
             return
-        # Mehrere -> nummerierte Liste
+        # V342: Mehrere -> VORSCHLÄGE als Knöpfe! Draufdrücken statt Zahl tippen!
         ctx.user_data["nerd_search_candidates"] = _cands
-        _lines = [f"🔍 Suche: \"{query}\" — {len(_cands)} Treffer!", "Tippe die Zahl!", ""]
-        for _i, (_, _, _, _, _lbl) in enumerate(_cands[:20], 1):
-            _lines.append(f"{_i}. {_lbl}")
-        _kb = InlineKeyboardMarkup([[InlineKeyboardButton("⬅️ Zurück", callback_data=f"nerd_league:{_league_filter}" if _league_filter else "nerd")]])
+        _show342 = _cands[:10]
+        _lines = [f"🔍 Suche: \"{query}\" — {len(_cands)} Treffer!", "Einfach draufdrücken! 👇"]
+        if len(_cands) > 10: _lines.append(f"(+{len(_cands) - 10} mehr — tippe genauer oder die Zahl 1–{len(_cands)})")
+        else: _lines.append("(Zahl tippen geht auch noch!)")
+        _rows342 = []
+        for _s342 in range(0, len(_show342), 2):
+            _row342 = []
+            for (_kind342, _lg342, _k342, _idx342, _lbl342) in _show342[_s342:_s342 + 2]:
+                if _kind342 == "team":
+                    _cb342 = f"nerd_team:{_k342}" if _lg342 == "NFL" else f"nerd_team:{_lg342}:{_k342}"
+                    _txt342 = f"{_lbl342.split(' (')[0]} ({_lg342})"
+                else:
+                    _cb342 = f"nerd_hof_pick_nfl:{_k342}:{_idx342}:0" if _lg342 == "NFL" else f"nerd_hof_pick:{_lg342}:{_k342}:{_idx342}:0"
+                    _txt342 = _lbl342.split(" — ")[0]
+                _row342.append(InlineKeyboardButton(_txt342, callback_data=_cb342))
+            _rows342.append(_row342)
+        _rows342.append([InlineKeyboardButton("⬅️ Zurück", callback_data=f"nerd_league:{_league_filter}" if _league_filter else "nerd")])
+        _kb = InlineKeyboardMarkup(_rows342)
         await _nerd_show(update, ctx, "\n".join(_lines), _kb)
     except Exception:
         pass
+
+
+async def inline_search_cmd(update, ctx):
+    # V342: Inline-Modus! In JEDEM Chat @Botname + Team tippen -> Live-Vorschläge beim Tippen, draufdrücken = Team-Karte!
+    try:
+        from telegram import InlineQueryResultArticle, InputTextMessageContent
+        _q = (update.inline_query.query or "").strip().lower()
+        _results = []
+        if _q:
+            _alias342 = {"pats": "patriots", "boys": "cowboys", "pack": "packers", "bolts": "chargers", "fins": "dolphins", "birds": "eagles", "bucs": "buccaneers", "niners": "49ers", "hawks": "seahawks"}
+            _q342 = _alias342.get(_q, _q)
+            _all342 = dict(NERD_TEAMS or {}); _all342["NFL"] = NFL_TEAMS_NERD or {}
+            _hits = []
+            for _lg, _teams in _all342.items():
+                for _k, _t in (_teams or {}).items():
+                    _nm = (_t.get("name") or "").lower(); _city = (_t.get("city") or "").lower()
+                    if _q342 and (_nm.startswith(_q342) or _q342 in _nm or _q342 in _city or _q342 in str(_k).lower()):
+                        _hits.append((0 if _nm.startswith(_q342) else 1, _lg, _k, _t))
+            _hits.sort(key=lambda x: (x[0], x[3].get("name", "")))
+            for _score, _lg, _k, _t in _hits[:30]:
+                _name = _t.get("name", ""); _stad = _t.get("stadion", "")
+                _text = f"{_name}\n📍 {_t.get('city','')} | 🏟️ {_stad}\n📅 Gegründet: {_t.get('gegr','')}\n🏆 {_t.get('titel','')}\n🎨 Farben: {_t.get('farben','')}\n📂 {_t.get('div','')}\n\n👇 Knöpfe unten: Hall of Famers, Stadion, Mehr Fakten!"
+                _team_cb = f"nerd_team:{_k}" if _lg == "NFL" else f"nerd_team:{_lg}:{_k}"
+                _hof_cb = f"nerd_hof:{_k}" if _lg == "NFL" else f"nerd_hof:{_lg}:{_k}"
+                _kb342 = InlineKeyboardMarkup([
+                    [InlineKeyboardButton("⭐ Hall of Famers", callback_data=_hof_cb), InlineKeyboardButton("🏟️ Stadion", callback_data=f"nerd_stadium:{_lg}:{_k}")],
+                    [InlineKeyboardButton("📊 Mehr Fakten", callback_data=f"nerd_facts:{_lg}:{_k}"), InlineKeyboardButton("🏈 Team-Seite", callback_data=_team_cb)],
+                ])
+                _results.append(InlineQueryResultArticle(id=f"{_lg}:{_k}", title=_name, description=f"{_lg} • {_t.get('city','')} • {_stad}", input_message_content=InputTextMessageContent(_text), reply_markup=_kb342))
+        await update.inline_query.answer(_results, cache_time=0, is_personal=True, switch_pm_text="🔍 Im Bot öffnen" if not _results else None, switch_pm_parameter="nerd" if not _results else None)
+    except Exception:
+        try: await update.inline_query.answer([], cache_time=0)
+        except Exception: pass
 
 async def nerd_league_cmd(update, ctx, league):
     # V259: Liga-Hub! Regeln + Teams + zurück zum Nerd-Modus!
@@ -12587,6 +12643,55 @@ EROEFFNUNGSNAME = {
 }
 
 
+
+# V341: Stadion-Historie! Vorgänger-Stadien pro Team: (Name, Jahre, Notiz) – NICHT das aktuelle Stadion!
+STADION_HISTORIE = {
+ "Pittsburgh Steelers": [("Forbes Field", "1933–1963", "abgerissen 1971"), ("Pitt Stadium", "1964–1969", "abgerissen 1999"), ("Three Rivers Stadium", "1970–2000", "abgerissen 2001, ersetzt durch Heinz Field")],
+ "Dallas Cowboys": [("Cotton Bowl", "1960–1971", ""), ("Texas Stadium", "1971–2008", "abgerissen 2010")],
+ "Green Bay Packers": [("City Stadium", "1921–1956", "")],
+ "Chicago Bears": [("Wrigley Field", "1921–1970", ""), ("Soldier Field alt", "1971–2001", "2002/03 umgebaut")],
+ "New York Giants": [("Polo Grounds", "1925–1955", "abgerissen 1964"), ("Yankee Stadium", "1956–1973", ""), ("Yale Bowl + Shea Stadium", "1973–1975", "Übergang"), ("Giants Stadium", "1976–2009", "abgerissen 2010")],
+ "New York Jets": [("Polo Grounds", "1960–1963", ""), ("Shea Stadium", "1964–1983", "abgerissen 2009"), ("Giants Stadium", "1984–2009", "abgerissen 2010")],
+ "New England Patriots": [("Nickerson Field", "1960–1962", ""), ("Fenway Park", "1963–1968", ""), ("Foxboro Stadium", "1971–2001", "abgerissen 2002")],
+ "San Francisco 49ers": [("Kezar Stadium", "1946–1970", ""), ("Candlestick Park", "1971–2013", "abgerissen 2015")],
+ "Seattle Seahawks": [("Kingdome", "1976–1999", "abgerissen 2000"), ("Husky Stadium", "2000–2001", "Übergang")],
+ "Denver Broncos": [("Mile High Stadium", "1960–2000", "abgerissen 2002")],
+ "Minnesota Vikings": [("Metropolitan Stadium", "1961–1981", "abgerissen 1985"), ("Hubert H. Humphrey Metrodome", "1982–2013", "abgerissen 2014"), ("TCF Bank Stadium", "2014–2015", "Übergang")],
+ "Atlanta Falcons": [("Atlanta-Fulton County Stadium", "1966–1991", "abgerissen 1997"), ("Georgia Dome", "1992–2016", "abgerissen 2017")],
+ "New Orleans Saints": [("Tulane Stadium", "1967–1974", "abgerissen 1980")],
+ "Buffalo Bills": [("War Memorial Stadium", "1960–1972", "")],
+ "Miami Dolphins": [("Miami Orange Bowl", "1966–1986", "abgerissen 2008")],
+ "Philadelphia Eagles": [("Franklin Field", "1958–1970", ""), ("Veterans Stadium", "1971–2002", "abgerissen 2004")],
+ "Detroit Lions": [("Tiger Stadium", "1934–1974", ""), ("Pontiac Silverdome", "1975–2001", "abgerissen 2017")],
+ "Arizona Cardinals": [("Sportsman's Park", "1960–1965", ""), ("Busch Memorial Stadium", "1966–1987", ""), ("Sun Devil Stadium", "1988–2005", "")],
+ "Kansas City Chiefs": [("Municipal Stadium", "1963–1971", "")],
+ "Las Vegas Raiders": [("Kezar Stadium", "1960–1961", ""), ("Candlestick Park", "1961–1965", ""), ("Oakland Coliseum", "1966–1981", ""), ("LA Memorial Coliseum", "1982–1994", ""), ("Oakland Coliseum", "1995–2019", "")],
+ "Los Angeles Chargers": [("LA Memorial Coliseum", "1960", ""), ("Balboa Stadium", "1961–1966", ""), ("San Diego Stadium / Qualcomm", "1967–2016", "abgerissen 2021"), ("Dignity Health Sports Park", "2017–2019", "Übergang")],
+ "Los Angeles Rams": [("Cleveland Stadium", "1936–1945", ""), ("LA Memorial Coliseum", "1946–1979", ""), ("Anaheim Stadium", "1980–1994", ""), ("Busch Memorial / Edward Jones Dome, St. Louis", "1995–2019", "")],
+ "Baltimore Ravens": [("Memorial Stadium", "1996–1997", "")],
+ "Carolina Panthers": [("Clemson Memorial Stadium", "1995", "Übergangsspielzeit")],
+ "Cincinnati Bengals": [("Nippert Stadium", "1968–1969", ""), ("Riverfront Stadium", "1970–1999", "abgerissen 2002")],
+ "Cleveland Browns": [("Cleveland Stadium", "1946–1995", "abgerissen 1996")],
+ "Indianapolis Colts": [("Memorial Stadium, Baltimore", "1953–1983", ""), ("RCA Dome", "1984–2007", "abgerissen 2008")],
+ "Jacksonville Jaguars": [("Gator Bowl", "1995", "am selben Ort neu gebaut")],
+ "Tampa Bay Buccaneers": [("Tampa Stadium", "1976–1997", "abgerissen 1999")],
+ "Tennessee Titans": [("Liberty Bowl, Memphis", "1997", "Übergang"), ("Vanderbilt Stadium", "1998", "Übergang")],
+ "Washington Commanders": [("Griffith Stadium", "1937–1960", "abgerissen 1965"), ("RFK Stadium", "1961–1996", "abgerissen 2022")],
+ "Pittsburgh Penguins": [("Civic Arena / Mellon Arena", "1967–2010", "abgerissen 2012")],
+ "Pittsburgh Pirates": [("Forbes Field", "1909–1970", "abgerissen 1971"), ("Three Rivers Stadium", "1970–2000", "abgerissen 2001")],
+ "New York Yankees": [("Hilltop Park", "1903–1912", ""), ("Polo Grounds", "1913–1922", ""), ("Yankee Stadium alt", "1923–2008", "2009 neu gebaut")],
+ "Chicago Cubs": [("West Side Park", "1894–1915", "")],
+ "Philadelphia Phillies": [("Veterans Stadium", "1971–2003", "abgerissen 2004")],
+ "St. Louis Cardinals": [("Sportsman's Park / Busch Stadium I", "1920–1966", ""), ("Busch Memorial Stadium II", "1966–2005", "abgerissen 2005")],
+ "Boston Celtics": [("Boston Garden", "1946–1995", "abgerissen 1998")],
+ "Los Angeles Lakers": [("Minneapolis Auditorium", "1947–1960", ""), ("LA Memorial Sports Arena", "1960–1967", ""), ("The Forum", "1967–1999", "")],
+ "Montreal Canadiens": [("Montreal Forum", "1926–1996", "")],
+ "Toronto Maple Leafs": [("Maple Leaf Gardens", "1931–1999", "")],
+ "Chicago Blackhawks": [("Chicago Stadium", "1929–1994", "abgerissen 1995")],
+ "Detroit Red Wings": [("Olympia Stadium", "1927–1979", "abgerissen 1987"), ("Joe Louis Arena", "1979–2017", "abgerissen 2020")],
+ "New York Rangers": [("Madison Square Garden III", "1926–1968", "abgerissen 1968")],
+}
+
 async def nerd_stadium_cmd(update, ctx, league, key):
     # V340: Eigene Stadion-Seite! Alle Stadion-Fakten + extra ausgerechnete Fakten (Rang, Schnitt, Teiler, Team-vs-Stadion-Alter)!
     try:
@@ -12598,6 +12703,12 @@ async def nerd_stadium_cmd(update, ctx, league, key):
         _sb = stadium_block_for(_t['name'])
         if _sb: _lines += ["", _sb]
         else: _lines += ["", "😅 Für dieses Stadion stehen noch keine Fakten im Lexikon – folgt mit einem späteren Update!"]
+        # V341: Frühere Stadien (Vorgänger)!
+        _hist341 = STADION_HISTORIE.get(_t['name']) or []
+        if _hist341:
+            _lines += ["", "🏛️ FRÜHERE STADIEN:"]
+            for _hn341, _hj341, _hnot341 in _hist341:
+                _lines.append(f"• {_hj341}: {_hn341}" + (f" – {_hnot341}" if _hnot341 else ""))
         _extra = []
         _ey = _re340.search(r"\d{4}", str(_sf.get('eroeffnet','')))
         if _ey: _extra.append(f"🎂 Stadion-Alter: {2026-int(_ey.group(0))} Jahre (eröffnet {_ey.group(0)})")
@@ -13426,6 +13537,7 @@ def main():
     except Exception as e:
         print("JobQueue:", e)
     app.add_handler(CallbackQueryHandler(on_cb))
+    app.add_handler(InlineQueryHandler(inline_search_cmd))
     app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, on_text))
     print(f"✅ USA Sport Radar Bot online - {BOT_VERSION} - is live")
     logger.info(f"✅ USA Sport Radar Bot online - {BOT_VERSION} - is live")
