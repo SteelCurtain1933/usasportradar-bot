@@ -1,4 +1,5 @@
-# USA Sport Radar - V349 FINAL
+# USA Sport Radar - V350 FINAL
+# V350: CFP-Eintrag richtig erkennen (Query-String-Bug!) + Notfall-Fallback auf letztes bekanntes Ranking (cfp_cur) - nie wieder leere CFP-Seite!
 # V349: CFP-Core-Abruf SCHNELL! Direkter CFP-Pfad (ID 21) statt Wochen-Scan + 20s-Zeitbudget + Negativ-Cache (kein 3x-Haengen mehr)!
 # V348: CFP ueber ESPN-Core-API (alter Endpunkt liefert kein CFP mehr!) + Kader in Gruppen (Offense/Defense/...) + 5er-Blaettern!
 # V347: CFP-Abruf ROBUST! Mehrere ESPN-URLs + Fallback auf letztes gespeichertes Ranking + Fehler werden angezeigt statt verschluckt + "Naechstes Ranking" automatisch!
@@ -118,7 +119,7 @@ for _n in ["apscheduler", "apscheduler.executors.default", "apscheduler.schedule
 # TOKEN: Auf Render kommt der Token aus der geheimen Variable BOT_TOKEN (auf der Render-Website eintragen).
 # In dieser Datei steht KEIN echter Token - so ist sie sicher fuer GitHub.
 TOKEN = os.getenv("BOT_TOKEN") or "DEIN_TOKEN_HIER_EINTRAGEN"
-BOT_VERSION = "V349"
+BOT_VERSION = "V350"
 OWNER_CHAT_ID = os.getenv("OWNER_CHAT_ID", "").strip()  # V262: NUR diese ID kriegt die Start-Nachricht - sonst niemand!
 BERLIN = ZoneInfo("Europe/Berlin")
 FAV_FILE = "favorites.json"
@@ -5937,8 +5938,11 @@ def _cfp_core_fetch():
                     if not isinstance(_it, dict): continue
                     _rr=_it.get("$ref") or ""
                     _nm=str(_it.get("name","") or _it.get("shortName","") or _it.get("type","") or "").lower()
+                    _id=str(_it.get("id","") or "")
                     if _rr and ("cfp" in _nm or "playoff" in _nm or "committee" in _nm): _ref=_rr; break
-                    if _rr and _rr.rstrip("/").endswith("/rankings/21"): _ref=_rr
+                    if _rr and "rankings/21" in _rr.split("?")[0]: _ref=_rr; break
+                    if _id=="21" and not _ref: _ref=f"{_base}/rankings/21"
+                    if _id=="21" and _rr: _ref=_rr; break
                 if _ref and _left():
                     _pr=requests.get(_ref,timeout=8)
                     if _pr.status_code==200:
@@ -6048,6 +6052,20 @@ def _espn_cfp_top25():
         _CFP_LAST_ERR=""; _CFP_FALLBACK=False
         return _core_rows, _core_label
     _errs.append("Core-API: kein CFP-Poll gefunden")
+    # V350 NOTFALL: Wenn ESPN gar nicht will -> letztes bekanntes Ranking aus cfp_cur (nie wieder leere CFP-Seite)!
+    try:
+        _cc=_redis_get("cfp_cur")
+        if isinstance(_cc, dict) and _cc:
+            _pairs=sorted(_cc.items(), key=lambda kv: kv[1])
+            _rows2=[]
+            for _k,_rk in _pairs[:25]:
+                _disp=_CFP_SHORT.get(str(_k).lower(), str(_k).title())
+                _rows2.append((_disp, _disp, ""))
+            if _rows2:
+                _CFP_FALLBACK=True; _CFP_FALLBACK_TS="letzter bekannter Stand"
+                _CFP_LAST_ERR="Live-Abruf fehlgeschlagen - letztes bekanntes Ranking wird gezeigt."
+                return _rows2, "CFP Top 25 (gespeichert)"
+    except: pass
     # ALLE URLs fehlgeschlagen -> Fallback: letztes gespeichertes Ranking aus Redis!
     try:
         _g=_redis_get("cfp_last_good")
