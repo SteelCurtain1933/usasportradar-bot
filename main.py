@@ -1,4 +1,5 @@
-# USA Sport Radar - V368 FINAL
+# USA Sport Radar - V369 FINAL
+# V369: SPEED! 19 Tages-Schleifen -> Range-Abrufe (bis zu 330 Abrufe -> 32)! Playoffs 39->2, Favoriten-Spiele 75->5, Top10, Form, Ergebnisse u.v.m.! Gleiches Ergebnis, viel schneller!
 # V368: V-Nummern aus den Code-Kommentaren raus! 464 Kommentar-Zeilen entschlackt (V-Prefix weg), Erklaerungen bleiben! Code 1:1 gleich!
 # V367: DEDUP! _combine_pen 3x -> 1x + Siegquote-Helfer 3x -> 1x (Kopien waren byte-identisch)! ~32 Zeilen weniger, Logik 1:1 gleich!
 # V366: Toter Code raus! 5 ungenutzte Funktionen geloescht (~116 Zeilen: Breaking-Job, Sleeper-Injuries, alte Next-Live-Ansicht)! Health-Server-Methoden (do_GET/log_message) bleiben - die ruft das Framework auf!
@@ -56,7 +57,7 @@ for _n in ["apscheduler", "apscheduler.executors.default", "apscheduler.schedule
 # TOKEN: Auf Render kommt der Token aus der geheimen Variable BOT_TOKEN (auf der Render-Website eintragen).
 # In dieser Datei steht KEIN echter Token - so ist sie sicher fuer GitHub.
 TOKEN = os.getenv("BOT_TOKEN") or "DEIN_TOKEN_HIER_EINTRAGEN"
-BOT_VERSION = "V368"
+BOT_VERSION = "V369"
 # STILLE-FEHLER-SPEICHER! Statt except: pass -> Fehler landen hier (max 30, Ring)! Owner sieht sie per /fehler!
 _SILENT_ERRORS = []  # [(zeit, wo, fehler)]
 _SELFTEST362 = "noch nicht gelaufen"
@@ -439,12 +440,11 @@ def _has_game_next_week(team_full, lg):
     try:
         from datetime import date as _d
         today=_d.today()
-        for off in range(1,8):
-            d=today+timedelta(days=off)
-            for ev in espn_scoreboard(lg, dates=d.strftime("%Y%m%d")):
-                teams,_=event_teams(ev)
-                txt=" ".join([x[0] for x in teams]).lower()
-                if team_full.lower() in txt: return True
+        # V369 SPEED: 1 Range-Abruf statt 7 Tages-Abrufe (Bye-Week-Check)! Gleiches Ergebnis!
+        for ev in espn_scoreboard(lg, dates=f"{(today+timedelta(days=1)).strftime('%Y%m%d')}-{(today+timedelta(days=7)).strftime('%Y%m%d')}", limit=1000):
+            teams,_=event_teams(ev)
+            txt=" ".join([x[0] for x in teams]).lower()
+            if team_full.lower() in txt: return True
         return False
     except: return True
 
@@ -493,12 +493,13 @@ def _scoreboard_dates(league):
     # Explizite Berlin-Daten: gestern + heute + morgen, dedup per Event-ID - genau wie der V204-Fix bei Next Games!
     try:
         _seen=set(); _out=[]
-        for _off in (-1, 0, 1):
-            _d = datetime.now(BERLIN).date() + timedelta(days=_off)
-            for _ev in espn_scoreboard(league, dates=_d.strftime("%Y%m%d")):
-                _eid=str(_ev.get("id",""))
-                if _eid in _seen: continue
-                _seen.add(_eid); _out.append(_ev)
+        # V369 SPEED: 1 Range-Abruf statt 3 Tages-Abrufe (Live-Slate gestern/heute/morgen)! Dedupe bleibt!
+        _sd0 = datetime.now(BERLIN).date() + timedelta(days=-1)
+        _sd1 = datetime.now(BERLIN).date() + timedelta(days=1)
+        for _ev in espn_scoreboard(league, dates=f"{_sd0.strftime('%Y%m%d')}-{_sd1.strftime('%Y%m%d')}", limit=1000):
+            _eid=str(_ev.get("id",""))
+            if _eid in _seen: continue
+            _seen.add(_eid); _out.append(_ev)
         if _out: return _out
     except Exception:
         pass
@@ -2471,47 +2472,41 @@ async def top10_league_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE, leagu
         _win_end = today + timedelta(days=_win_days - 1)
         all_games=[]; seen=set()
         for lg in leagues:
-            for offset in range(0, _win_days):
-                d = today + timedelta(days=offset)
-                ds = d.strftime("%Y%m%d")
+            # V369 SPEED: 1 Range-Abruf statt bis zu 7 Tages-Abrufe (Top10 kommend - heute bis Sonntag)! Reihenfolge gleich (aufsteigend)!
+            try: _evs = espn_scoreboard(lg, dates=f"{today.strftime('%Y%m%d')}-{_win_end.strftime('%Y%m%d')}", limit=1000) or []
+            except Exception: _evs = []
+            for ev in _evs:
                 try:
-                    _evs = espn_scoreboard(lg, dates=ds)
+                    eid = ev.get("id")
+                    if eid in seen: continue
+                    seen.add(eid)
+                    state = ev.get("status",{}).get("type",{}).get("state","")
+                    if state=="post": continue
+                    if _v135_is_finished(ev): continue
+                    try:
+                        score, bd = rank_game(ev, lg)
+                    except Exception:
+                        score, bd = 5.0, {}
+                    all_games.append((score, lg, ev, bd))
                 except Exception:
                     continue
-                for ev in _evs or []:
+        # Fallback: wenn keine kommenden Spiele (z.B. API liefert Woche anders), nimm letzte Finals der letzten 7 Tage
+        if not all_games:
+            for lg in leagues:
+                # V369 SPEED: 1 Range-Abruf statt 8 Tages-Abrufe (Top10 vergangen)! Neueste zuerst (stable sort)!
+                try: _evs = sorted(espn_scoreboard(lg, dates=f"{(today-timedelta(days=7)).strftime('%Y%m%d')}-{today.strftime('%Y%m%d')}", limit=1000) or [], key=lambda e: e.get("date",""), reverse=True)
+                except Exception: _evs = []
+                for ev in _evs:
                     try:
                         eid = ev.get("id")
                         if eid in seen: continue
                         seen.add(eid)
                         state = ev.get("status",{}).get("type",{}).get("state","")
-                        if state=="post": continue
-                        if _v135_is_finished(ev): continue
-                        try:
-                            score, bd = rank_game(ev, lg)
-                        except Exception:
-                            score, bd = 5.0, {}
+                        if state!="post": continue
+                        try: score, bd = rank_game(ev, lg)
+                        except Exception: score, bd = 5.0, {}
                         all_games.append((score, lg, ev, bd))
-                    except Exception:
-                        continue
-        # Fallback: wenn keine kommenden Spiele (z.B. API liefert Woche anders), nimm letzte Finals der letzten 7 Tage
-        if not all_games:
-            for lg in leagues:
-                for offset in range(0, 8):
-                    d = today - timedelta(days=offset)
-                    ds = d.strftime("%Y%m%d")
-                    try: _evs = espn_scoreboard(lg, dates=ds)
                     except Exception: continue
-                    for ev in _evs or []:
-                        try:
-                            eid = ev.get("id")
-                            if eid in seen: continue
-                            seen.add(eid)
-                            state = ev.get("status",{}).get("type",{}).get("state","")
-                            if state!="post": continue
-                            try: score, bd = rank_game(ev, lg)
-                            except Exception: score, bd = 5.0, {}
-                            all_games.append((score, lg, ev, bd))
-                        except Exception: continue
         # Gleichstand = fruehere Anstosszeit zuerst (deterministisch, kein Zufall)!
         all_games.sort(key=lambda x: (-x[0], x[2].get("date","")))
         top = all_games[:10]
@@ -3002,29 +2997,29 @@ def _espn_record_fallback(league, team_full):
     try:
         from datetime import date as _d255
         _today = _d255.today()
-        for _off in range(0, 8):
-            _ds = (_today - timedelta(days=_off)).strftime("%Y%m%d")
-            for _ev in espn_scoreboard(league, dates=_ds) or []:
-                _teams, _ = event_teams(_ev)
-                _names = [x[0] for x in _teams]
-                if team_full.lower() not in " ".join(_names).lower(): continue
-                _comp = (_ev.get("competitions", [{}])[0] or {})
-                for _c in (_comp.get("competitors", []) or []):
-                    _tm = (_c.get("team", {}) or {})
-                    _dn = (_tm.get("displayName", "") or "")
-                    if team_full.lower() in _dn.lower() or _dn.lower() in team_full.lower():
-                        for _r in (_c.get("records") or []):
-                            _s = (_r.get("summary", "") or "").strip()
-                            if (_r.get("type", "") or "") == "total" and "-" in _s:
+        # V369 SPEED: 1 Range-Abruf statt 8 Tages-Abrufe (Record-Fallback)! Neueste zuerst (stable sort) - gleicher Treffer!
+        _evs3006 = sorted(espn_scoreboard(league, dates=f"{(_today-timedelta(days=7)).strftime('%Y%m%d')}-{_today.strftime('%Y%m%d')}", limit=1000) or [], key=lambda e: e.get("date",""), reverse=True)
+        for _ev in _evs3006:
+            _teams, _ = event_teams(_ev)
+            _names = [x[0] for x in _teams]
+            if team_full.lower() not in " ".join(_names).lower(): continue
+            _comp = (_ev.get("competitions", [{}])[0] or {})
+            for _c in (_comp.get("competitors", []) or []):
+                _tm = (_c.get("team", {}) or {})
+                _dn = (_tm.get("displayName", "") or "")
+                if team_full.lower() in _dn.lower() or _dn.lower() in team_full.lower():
+                    for _r in (_c.get("records") or []):
+                        _s = (_r.get("summary", "") or "").strip()
+                        if (_r.get("type", "") or "") == "total" and "-" in _s:
+                            try:
+                                _w, _l = _s.split("-")[:2]
+                                _res256=(int(_w), int(_l))
                                 try:
-                                    _w, _l = _s.split("-")[:2]
-                                    _res256=(int(_w), int(_l))
-                                    try:
-                                        import time as _t256c
-                                        if _key256: _ESPN_REC_CACHE[_key256]=(_t256c.time(), _res256)
-                                    except: pass
-                                    return _res256
+                                    import time as _t256c
+                                    if _key256: _ESPN_REC_CACHE[_key256]=(_t256c.time(), _res256)
                                 except: pass
+                                return _res256
+                            except: pass
     except: return None
     return None
 
@@ -3313,14 +3308,9 @@ async def playoffs_league_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE, le
         except: pass
         return
     # --- Saison vorbei? Keine Spiele in den nächsten 30 Tagen + keine in den letzten 7 Tagen + Champion bekannt? ---
-    _future = []
-    for _off in range(0, 31):
-        _d = today + timedelta(days=_off)
-        _future.extend(espn_scoreboard(league, dates=_d.strftime("%Y%m%d")))
-    _recent = []
-    for _off in range(0, 8):
-        _d = today - timedelta(days=_off)
-        _recent.extend(espn_scoreboard(league, dates=_d.strftime("%Y%m%d")))
+    # V369 SPEED: 2 Range-Abrufe statt 39 Tages-Abrufe (31 Zukunft + 8 Vergangenheit)! _future/_recent werden nur auf LEER geprueft - gleiches Ergebnis, ~20x schneller!
+    _future = espn_scoreboard(league, dates=f"{today.strftime('%Y%m%d')}-{(today + timedelta(days=30)).strftime('%Y%m%d')}", limit=1000)
+    _recent = espn_scoreboard(league, dates=f"{(today - timedelta(days=7)).strftime('%Y%m%d')}-{today.strftime('%Y%m%d')}", limit=1000)
     if not _future and not _recent and league in CHAMPIONS:
         ch = CHAMPIONS[league]
         _ch_label = {"NFL": "Super Bowl Champion", "NCAAF": "National Champion", "MLB": "World Series Champion", "NHL": "Stanley Cup Champion", "NBA": "NBA Champion"}.get(league, "Champion")
@@ -4169,20 +4159,19 @@ def _fav_next_games(user_id):
     from datetime import date as _date
     _today=_date.today()
     for _lg in LEAGUES:
-        for _off in range(0,15):
-            _d=_today+timedelta(days=_off); _ds=_d.strftime("%Y%m%d")
-            for _ev in espn_scoreboard(_lg, dates=_ds):
-                _eid=_ev.get("id")
-                if _eid in _seen: continue
-                _seen.add(_eid)
-                if _ev.get("status",{}).get("type",{}).get("state","")=="post": continue
-                _teams,_=event_teams(_ev); _txt=" ".join([x[0] for x in _teams]).lower()
-                for _f in _favs:
-                    _nm=_f.split(" (")[0].strip(); _l2=_f.split(" (")[-1].replace(")","").strip() if " (" in _f else None
-                    if _l2 and _l2!=_lg: continue
-                    if _nm.lower() in _txt:
-                        _,_dt=fmt_dt(_ev.get("date",""))
-                        _out.append((_dt or datetime.now(BERLIN),_lg,_ev,_f)); break
+        # V369 SPEED: 1 Range-Abruf pro Liga statt 15 Tages-Abrufe (Favoriten-Spiele)! Finale Sortierung bleibt!
+        for _ev in espn_scoreboard(_lg, dates=f"{_today.strftime('%Y%m%d')}-{(_today+timedelta(days=14)).strftime('%Y%m%d')}", limit=1000):
+            _eid=_ev.get("id")
+            if _eid in _seen: continue
+            _seen.add(_eid)
+            if _ev.get("status",{}).get("type",{}).get("state","")=="post": continue
+            _teams,_=event_teams(_ev); _txt=" ".join([x[0] for x in _teams]).lower()
+            for _f in _favs:
+                _nm=_f.split(" (")[0].strip(); _l2=_f.split(" (")[-1].replace(")","").strip() if " (" in _f else None
+                if _l2 and _l2!=_lg: continue
+                if _nm.lower() in _txt:
+                    _,_dt=fmt_dt(_ev.get("date",""))
+                    _out.append((_dt or datetime.now(BERLIN),_lg,_ev,_f)); break
     _out.sort(key=lambda x: x[0]); _seen_f=set(); _res=[]
     for _x in _out:
         if _x[3] in _seen_f: continue
@@ -4219,16 +4208,16 @@ def _team_form(league, team_full):
     try:
         from datetime import date as _date
         _today=_date.today(); _res=[]
-        for _off in range(1,31):
-            _d=_today-timedelta(days=_off); _ds=_d.strftime("%Y%m%d")
-            for _ev in espn_scoreboard(league, dates=_ds):
-                if _ev.get("status",{}).get("type",{}).get("state","")!="post": continue
-                _teams,_=event_teams(_ev); _txt=" ".join([x[0] for x in _teams]).lower()
-                if team_full.lower() not in _txt: continue
-                _sc={x[0]:(int(x[2]) if str(x[2]).isdigit() else 0) for x in _teams}
-                _my=_sc.get(team_full,0); _opp=max([v for k,v in _sc.items() if k!=team_full] or [0])
-                _res.append("W" if _my>_opp else "L")
-                if len(_res)>=5: return "-".join(_res)
+        # V369 SPEED: 1 Range-Abruf statt 30 Tages-Abrufe (Form - letzte 5)! Neueste zuerst (stable sort) - gleiche Reihenfolge!
+        _evs4218 = sorted(espn_scoreboard(league, dates=f"{(_today-timedelta(days=30)).strftime('%Y%m%d')}-{(_today-timedelta(days=1)).strftime('%Y%m%d')}", limit=1000) or [], key=lambda e: e.get("date",""), reverse=True)
+        for _ev in _evs4218:
+            if _ev.get("status",{}).get("type",{}).get("state","")!="post": continue
+            _teams,_=event_teams(_ev); _txt=" ".join([x[0] for x in _teams]).lower()
+            if team_full.lower() not in _txt: continue
+            _sc={x[0]:(int(x[2]) if str(x[2]).isdigit() else 0) for x in _teams}
+            _my=_sc.get(team_full,0); _opp=max([v for k,v in _sc.items() if k!=team_full] or [0])
+            _res.append("W" if _my>_opp else "L")
+            if len(_res)>=5: return "-".join(_res)
         return "-".join(_res) if _res else "Keine Daten"
     except Exception: return "Keine Daten"
 async def game_info_detail_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE, eid: str):
@@ -4316,83 +4305,84 @@ async def heute_morgen(update: Update, ctx: ContextTypes.DEFAULT_TYPE, morgen=Fa
     _seen_hm=set()
     for league in LEAGUES:
         if lg_filter and lg_filter != "ALL" and league != lg_filter: continue  # V207: Liga-Fach!
-        for _off_hm in (-1, 0, 1, 2):
-            _d_hm = datetime.now(BERLIN).date() + timedelta(days=_off_hm)
-            for ev in espn_scoreboard(league, dates=_d_hm.strftime("%Y%m%d")):
-                _eid_hm = str(ev.get("id",""))
-                if _eid_hm in _seen_hm: continue
-                _seen_hm.add(_eid_hm)
-                _, dt = fmt_dt(ev.get("date",""))
-                if dt and dt.date()==want:
-                    state = ev.get("status",{}).get("type",{}).get("state","")
-                    # Heute: NUR Live + Noch heute! Finals kommen bei ✅ Ergebnisse rein, sonst ewige Liste!
-                    if not morgen and state=="post":
-                        continue
-                    _line_hm = game_line(ev, league, show_broadcast=True)  # V210: Kein Liga-Emoji mehr vor dem Spiel -> passt in eine Zeile!
-                    # Kompakt! Datum steht schon oben in der Ueberschrift - nicht 50x wiederholen!
-                    _line_hm = _line_hm.replace(f" {want.strftime('%d.%m.')} ", " ").replace("  ", " ")
-                    # ⭐ bei Favoriten-Spielen! Gleiches exaktes Matching wie Ergebnisse/Live!
-                    try:
-                        _is_fav_hm = False
-                        _comp_hm = ev.get("competitions", [{}])[0]
-                        for _c_hm in _comp_hm.get("competitors", []):
-                            _tm_hm = _c_hm.get("team", {}) or {}
-                            if _is_fav_team(_tm_hm.get("displayName",""), _favs_hm, league):
-                                _is_fav_hm = True; break
-                        if _is_fav_hm: _line_hm = "⭐ " + _line_hm
-                    except: pass
-                    # Kuerzel sauber NEU AUFBAUEN! V230-Bug: ESPN-shortDisplayName ("San Diego St") ist nur ein PRAEFIX von "San Diego State Aztecs" -> Replace liess "ate" uebrig ("SDSUate")! Nie wieder Substring-Replace!
-                    try:
-                        _comp231 = ev.get("competitions", [{}])[0]
-                        _away231 = _home231 = None
-                        for _c231 in _comp231.get("competitors", []):
-                            _tm231 = _c231.get("team", {}) or {}
-                            # Record aus ESPN (z.B. "7-4") - wie aufm Scoreboard! Kein Record da = leer, nix erfinden!
-                            _rec234 = ""
-                            try:
+        _hm0 = datetime.now(BERLIN).date() + timedelta(days=-1)
+        _hm1 = datetime.now(BERLIN).date() + timedelta(days=2)
+        # V369 SPEED: 1 Range-Abruf pro Liga statt 4 Tages-Abrufe! Dedupe + Want-Filter bleiben!
+        for ev in espn_scoreboard(league, dates=f"{_hm0.strftime('%Y%m%d')}-{_hm1.strftime('%Y%m%d')}", limit=1000):
+            _eid_hm = str(ev.get("id",""))
+            if _eid_hm in _seen_hm: continue
+            _seen_hm.add(_eid_hm)
+            _, dt = fmt_dt(ev.get("date",""))
+            if dt and dt.date()==want:
+                state = ev.get("status",{}).get("type",{}).get("state","")
+                # Heute: NUR Live + Noch heute! Finals kommen bei ✅ Ergebnisse rein, sonst ewige Liste!
+                if not morgen and state=="post":
+                    continue
+                _line_hm = game_line(ev, league, show_broadcast=True)  # V210: Kein Liga-Emoji mehr vor dem Spiel -> passt in eine Zeile!
+                # Kompakt! Datum steht schon oben in der Ueberschrift - nicht 50x wiederholen!
+                _line_hm = _line_hm.replace(f" {want.strftime('%d.%m.')} ", " ").replace("  ", " ")
+                # ⭐ bei Favoriten-Spielen! Gleiches exaktes Matching wie Ergebnisse/Live!
+                try:
+                    _is_fav_hm = False
+                    _comp_hm = ev.get("competitions", [{}])[0]
+                    for _c_hm in _comp_hm.get("competitors", []):
+                        _tm_hm = _c_hm.get("team", {}) or {}
+                        if _is_fav_team(_tm_hm.get("displayName",""), _favs_hm, league):
+                            _is_fav_hm = True; break
+                    if _is_fav_hm: _line_hm = "⭐ " + _line_hm
+                except: pass
+                # Kuerzel sauber NEU AUFBAUEN! V230-Bug: ESPN-shortDisplayName ("San Diego St") ist nur ein PRAEFIX von "San Diego State Aztecs" -> Replace liess "ate" uebrig ("SDSUate")! Nie wieder Substring-Replace!
+                try:
+                    _comp231 = ev.get("competitions", [{}])[0]
+                    _away231 = _home231 = None
+                    for _c231 in _comp231.get("competitors", []):
+                        _tm231 = _c231.get("team", {}) or {}
+                        # Record aus ESPN (z.B. "7-4") - wie aufm Scoreboard! Kein Record da = leer, nix erfinden!
+                        _rec234 = ""
+                        try:
+                            for _r234 in (_c231.get("records") or []):
+                                _s234 = (_r234.get("summary") or "").strip()
+                                if (_r234.get("type") or "") == "total" and "-" in _s234:
+                                    _rec234 = _s234; break
+                            if not _rec234:
                                 for _r234 in (_c231.get("records") or []):
                                     _s234 = (_r234.get("summary") or "").strip()
-                                    if (_r234.get("type") or "") == "total" and "-" in _s234:
+                                    if "-" in _s234:
                                         _rec234 = _s234; break
-                                if not _rec234:
-                                    for _r234 in (_c231.get("records") or []):
-                                        _s234 = (_r234.get("summary") or "").strip()
-                                        if "-" in _s234:
-                                            _rec234 = _s234; break
-                            except: _rec234 = ""
-                            _rec231 = ((_tm231.get("abbreviation", "") or "").upper(), _c231.get("score"), _rec234)
-                            if _c231.get("homeAway", "") == "away": _away231 = _rec231
-                            else: _home231 = _rec231
-                        if _away231 and _home231:
-                            _star231 = ""
-                            _work231 = _line_hm
-                            if _work231.startswith("⭐ "): _star231, _work231 = "⭐ ", _work231[2:]
-                            _segs231 = _work231.split(" • ", 1)
-                            _a231, _sa231, _ra231 = _away231
-                            _h231, _sh231, _rh231 = _home231
-                            # Score NUR bei Live/Final! ESPN liefert fuer kommende Spiele Score "0" -> sonst steht da "MIA 0 @ BUF 0" obwohl noch gar nicht gespielt wurde!
-                            if state in ("in", "post") and _sa231 is not None and _sh231 is not None:
-                                _match231 = f"{_a231} {_sa231} @ {_h231} {_sh231}"
-                            elif _ra231 and _rh231:
-                                # Kommende Spiele mit Record - wie aufm ESPN-Scoreboard! MIA (4-7) @ BUF (7-4)
-                                _match231 = f"{_a231} ({_ra231}) @ {_h231} ({_rh231})"
-                            else:
-                                _match231 = f"{_a231} @ {_h231}"
-                            _line_hm = _star231 + _match231 + (f" • {_segs231[1]}" if len(_segs231) > 1 else "")
-                    except: pass
-                    # Sender RAUS aus der Liste! Steht jetzt in den Details - und 📺 + Sender waren die 2 Zeichen, die die Zeile immer noch umbrechen liessen!
-                    try:
-                        if " • 📺 " in _line_hm: _line_hm = _line_hm.split(" • 📺 ")[0]
-                    except: pass
-                    if state=="in":
-                        # Kein "LIVE" in jeder Zeile! Oben steht schon "🔴 Live:" als Ueberschrift - sonst doppelt gemoppelt!
-                        _line_hm = _line_hm.replace(" • 🔴 LIVE", "").replace("🔴 LIVE • ", "").replace("🔴 LIVE", "")
-                        live_lines.append((_eid_hm, league, _line_hm))  # V227: eid + Liga mitnehmen fuer Zahlen-Pick!
-                    else:
-                        # Anstosszeit raus aus der Zeile - sie steht 1x als Gruppen-Ueberschrift!
-                        if dt: _line_hm = _line_hm.replace(f" • ⏰ {dt.strftime('%H:%M')} Uhr", "")
-                        _line_hm = _line_hm.replace("📺 ", "")
-                        _up_hm.append((dt, _eid_hm, league, _line_hm))  # V227: eid + Liga mitnehmen fuer Zahlen-Pick!
+                        except: _rec234 = ""
+                        _rec231 = ((_tm231.get("abbreviation", "") or "").upper(), _c231.get("score"), _rec234)
+                        if _c231.get("homeAway", "") == "away": _away231 = _rec231
+                        else: _home231 = _rec231
+                    if _away231 and _home231:
+                        _star231 = ""
+                        _work231 = _line_hm
+                        if _work231.startswith("⭐ "): _star231, _work231 = "⭐ ", _work231[2:]
+                        _segs231 = _work231.split(" • ", 1)
+                        _a231, _sa231, _ra231 = _away231
+                        _h231, _sh231, _rh231 = _home231
+                        # Score NUR bei Live/Final! ESPN liefert fuer kommende Spiele Score "0" -> sonst steht da "MIA 0 @ BUF 0" obwohl noch gar nicht gespielt wurde!
+                        if state in ("in", "post") and _sa231 is not None and _sh231 is not None:
+                            _match231 = f"{_a231} {_sa231} @ {_h231} {_sh231}"
+                        elif _ra231 and _rh231:
+                            # Kommende Spiele mit Record - wie aufm ESPN-Scoreboard! MIA (4-7) @ BUF (7-4)
+                            _match231 = f"{_a231} ({_ra231}) @ {_h231} ({_rh231})"
+                        else:
+                            _match231 = f"{_a231} @ {_h231}"
+                        _line_hm = _star231 + _match231 + (f" • {_segs231[1]}" if len(_segs231) > 1 else "")
+                except: pass
+                # Sender RAUS aus der Liste! Steht jetzt in den Details - und 📺 + Sender waren die 2 Zeichen, die die Zeile immer noch umbrechen liessen!
+                try:
+                    if " • 📺 " in _line_hm: _line_hm = _line_hm.split(" • 📺 ")[0]
+                except: pass
+                if state=="in":
+                    # Kein "LIVE" in jeder Zeile! Oben steht schon "🔴 Live:" als Ueberschrift - sonst doppelt gemoppelt!
+                    _line_hm = _line_hm.replace(" • 🔴 LIVE", "").replace("🔴 LIVE • ", "").replace("🔴 LIVE", "")
+                    live_lines.append((_eid_hm, league, _line_hm))  # V227: eid + Liga mitnehmen fuer Zahlen-Pick!
+                else:
+                    # Anstosszeit raus aus der Zeile - sie steht 1x als Gruppen-Ueberschrift!
+                    if dt: _line_hm = _line_hm.replace(f" • ⏰ {dt.strftime('%H:%M')} Uhr", "")
+                    _line_hm = _line_hm.replace("📺 ", "")
+                    _up_hm.append((dt, _eid_hm, league, _line_hm))  # V227: eid + Liga mitnehmen fuer Zahlen-Pick!
     # Spiele NUMMERIERT! Zahl schreiben -> Detail + Benachrichtigungen!
     _ng227 = []  # [(liga, eid)] in Anzeige-Reihenfolge!
     _n227 = 0
@@ -4576,31 +4566,30 @@ async def results_mine_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         _wanted = fav_by_league.get(league, [])
         if not _wanted: continue
         seen = set()
-        for offset in range(0, 8):
-            d = today - timedelta(days=offset)
-            ds = d.strftime("%Y%m%d")
-            for ev in espn_scoreboard(league, dates=ds):
-                eid = ev.get("id")
-                if eid in seen: continue
-                seen.add(eid)
-                state = ev.get("status",{}).get("type",{}).get("state","")
-                if state != "post": continue
-                # Ist ein Favorit dabei? Vollname oder Kurzname muss matchen!
-                try:
-                    _comp = ev.get("competitions", [{}])[0]
-                    _is_fav_game = False
-                    for _c in _comp.get("competitors", []):
-                        _tm = _c.get("team", {}) or {}
-                        _full = (_tm.get("displayName","") or "").lower()
-                        # Schule EXAKT pruefen, nicht nur Maskottchen! Vorher: 'panthers' in 'Georgia State Panthers' / 'FIU Panthers' -> beide falsch drin, obwohl nur Pittsburgh Panthers gemeint ist! _is_fav_team vergleicht die Schule (Pittsburgh != Georgia State != FIU) + Liga!
-                        if _is_fav_team(_full, favs, league):
-                            _is_fav_game = True
-                            break
-                        if _is_fav_game: break
-                    if not _is_fav_game: continue
-                except: continue
-                _, dt = fmt_dt(ev.get("date",""))
-                finals_all.append((dt or datetime.now(BERLIN), league, ev))
+        # V369 SPEED: 1 Range-Abruf statt 8 Tages-Abrufe (Favoriten-Ergebnisse)! Neueste zuerst (stable sort)!
+        _evs4575 = sorted(espn_scoreboard(league, dates=f"{(today-timedelta(days=7)).strftime('%Y%m%d')}-{today.strftime('%Y%m%d')}", limit=1000) or [], key=lambda e: e.get("date",""), reverse=True)
+        for ev in _evs4575:
+            eid = ev.get("id")
+            if eid in seen: continue
+            seen.add(eid)
+            state = ev.get("status",{}).get("type",{}).get("state","")
+            if state != "post": continue
+            # Ist ein Favorit dabei? Vollname oder Kurzname muss matchen!
+            try:
+                _comp = ev.get("competitions", [{}])[0]
+                _is_fav_game = False
+                for _c in _comp.get("competitors", []):
+                    _tm = _c.get("team", {}) or {}
+                    _full = (_tm.get("displayName","") or "").lower()
+                    # Schule EXAKT pruefen, nicht nur Maskottchen! Vorher: 'panthers' in 'Georgia State Panthers' / 'FIU Panthers' -> beide falsch drin, obwohl nur Pittsburgh Panthers gemeint ist! _is_fav_team vergleicht die Schule (Pittsburgh != Georgia State != FIU) + Liga!
+                    if _is_fav_team(_full, favs, league):
+                        _is_fav_game = True
+                        break
+                    if _is_fav_game: break
+                if not _is_fav_game: continue
+            except: continue
+            _, dt = fmt_dt(ev.get("date",""))
+            finals_all.append((dt or datetime.now(BERLIN), league, ev))
     finals_all.sort(key=lambda x: x[0], reverse=True)
     finals_all = finals_all[:15]
     lines = ["⭐ Ergebnisse - Nur meine Favoriten (letzte 7 Tage)\n"]
@@ -4672,17 +4661,16 @@ async def results_league_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE, lea
     from datetime import date as _date
     today = _date.today()
     finals=[]; seen=set()
-    for offset in range(0, 8):
-        d = today - timedelta(days=offset)
-        ds = d.strftime("%Y%m%d")
-        for ev in espn_scoreboard(league, dates=ds):
-            eid = ev.get("id")
-            if eid in seen: continue
-            seen.add(eid)
-            state = ev.get("status",{}).get("type",{}).get("state","")
-            if state!="post": continue
-            _, dt = fmt_dt(ev.get("date",""))
-            finals.append((dt or datetime.now(BERLIN), ev))
+    # V369 SPEED: 1 Range-Abruf statt 8 Tages-Abrufe (Ergebnisse)! Neueste zuerst (stable sort)!
+    _evs4671 = sorted(espn_scoreboard(league, dates=f"{(today-timedelta(days=7)).strftime('%Y%m%d')}-{today.strftime('%Y%m%d')}", limit=1000) or [], key=lambda e: e.get("date",""), reverse=True)
+    for ev in _evs4671:
+        eid = ev.get("id")
+        if eid in seen: continue
+        seen.add(eid)
+        state = ev.get("status",{}).get("type",{}).get("state","")
+        if state!="post": continue
+        _, dt = fmt_dt(ev.get("date",""))
+        finals.append((dt or datetime.now(BERLIN), ev))
     finals.sort(key=lambda x: x[0], reverse=True)
     finals = finals[:limit]
     _favs_r = favs_for(update.effective_user.id) if update.effective_user else []
@@ -6224,19 +6212,18 @@ def _espn_team_id_for(league, team_full):
             if low in k or k in low: return v
         # 2) Fallback: Scoreboard letzte Tage
         from datetime import date as _date
-        for off in range(0,7):
-            ds=(_date.today()-timedelta(days=off)).strftime("%Y%m%d")
-            try: evs=espn_scoreboard(league,dates=ds) or []
-            except: evs=[]
-            for ev in evs:
-                for comp in (ev.get("competitions") or [{}]):
-                    for c in (comp.get("competitors") or []):
-                        tm=c.get("team",{}) or {}
-                        dn=str(tm.get("displayName","") or "").lower()
-                        sn=str(tm.get("shortDisplayName","") or "").lower()
-                        if low in dn or dn in low or low in sn or sn in low:
-                            tid=tm.get("id")
-                            if tid: return str(tid)
+        # V369 SPEED: 1 Range-Abruf statt 7 Tages-Abrufe (Team-ID-Suche)! ID ist in jedem Event gleich!
+        try: _evs6224 = espn_scoreboard(league, dates=f"{(_date.today()-timedelta(days=6)).strftime('%Y%m%d')}-{_date.today().strftime('%Y%m%d')}", limit=1000) or []
+        except: _evs6224 = []
+        for ev in _evs6224:
+            for comp in (ev.get("competitions") or [{}]):
+                for c in (comp.get("competitors") or []):
+                    tm=c.get("team",{}) or {}
+                    dn=str(tm.get("displayName","") or "").lower()
+                    sn=str(tm.get("shortDisplayName","") or "").lower()
+                    if low in dn or dn in low or low in sn or sn in low:
+                        tid=tm.get("id")
+                        if tid: return str(tid)
         return ""
     except: return ""
 def _espn_team_news(league, team_full, limit=8):
@@ -6768,14 +6755,12 @@ async def my_live_games_cmd(update, ctx):
         try:
             from datetime import date as _date209
             _today209 = _date209.today()
-            for _off209 in (0, 1, -1, 2, -2, -3, -4, -5, -6, -7, -8):
-                _dd209 = _today209 + timedelta(days=_off209)
-                _evs209 = espn_scoreboard(lg, dates=_dd209.strftime("%Y%m%d"))
-                if _evs209: _any_data209 = True
-                for _ev209 in _evs209:
-                    if str(_ev209.get("id","")) == str(eid):
-                        _fresh209 = _ev209; break
-                if _fresh209 is not None: break
+            # V369 SPEED: 1 Range-Abruf statt 11 Tages-Abrufe (Spiel-Refresh)! EID ist eindeutig - gleicher Treffer!
+            _evs209 = espn_scoreboard(lg, dates=f"{(_today209+timedelta(days=-8)).strftime('%Y%m%d')}-{(_today209+timedelta(days=2)).strftime('%Y%m%d')}", limit=1000)
+            if _evs209: _any_data209 = True
+            for _ev209 in _evs209:
+                if str(_ev209.get("id","")) == str(eid):
+                    _fresh209 = _ev209; break
         except: _fresh209 = None
         _skip209 = False; _nm_clean = ""
         if _fresh209 is not None:
@@ -7420,25 +7405,26 @@ async def reminder_job(context):
             # Naechste Spiele der Favoriten in den naechsten (mins+15) Min suchen
             upcoming = []  # (start_dt, league, ev, fav_name)
             for league in LEAGUES:
-                for offset in range(0, 3):
-                    d = now.date() + timedelta(days=offset)
-                    for ev in espn_scoreboard(league, dates=d.strftime("%Y%m%d")):
-                        if ev.get("status",{}).get("type",{}).get("state","")=="post": continue
-                        _, dt = fmt_dt(ev.get("date",""))
-                        if not dt: continue
-                        diff = (dt - now).total_seconds()/60
-                        if diff < 0 or diff > mins + 15: continue
-                        teams,_ = event_teams(ev)
-                        team_text = " ".join([x[0] for x in teams]).lower()
-                        for f in favs:
-                            name = f.split(" (")[0].strip()
-                            lg = f.split(" (")[-1].replace(")", "").strip() if " (" in f else None
-                            if lg and lg != league: continue
-                            if name.lower() in team_text:
-                                key = (uid, ev.get("id"), mins)
-                                if key in _REMINDER_SENT: break
-                                upcoming.append((dt, league, ev, name))
-                                break
+                # V369 SPEED: 1 Range-Abruf pro Liga statt 3 Tages-Abrufe (Reminder-Job)! Filter bleiben!
+                _rm0 = now.date()
+                _rm1 = now.date() + timedelta(days=2)
+                for ev in espn_scoreboard(league, dates=f"{_rm0.strftime('%Y%m%d')}-{_rm1.strftime('%Y%m%d')}", limit=1000):
+                    if ev.get("status",{}).get("type",{}).get("state","")=="post": continue
+                    _, dt = fmt_dt(ev.get("date",""))
+                    if not dt: continue
+                    diff = (dt - now).total_seconds()/60
+                    if diff < 0 or diff > mins + 15: continue
+                    teams,_ = event_teams(ev)
+                    team_text = " ".join([x[0] for x in teams]).lower()
+                    for f in favs:
+                        name = f.split(" (")[0].strip()
+                        lg = f.split(" (")[-1].replace(")", "").strip() if " (" in f else None
+                        if lg and lg != league: continue
+                        if name.lower() in team_text:
+                            key = (uid, ev.get("id"), mins)
+                            if key in _REMINDER_SENT: break
+                            upcoming.append((dt, league, ev, name))
+                            break
             # Reminder auch fuer einzelne Live-Spiele (One-Off)! Gleicher Reminder wie Favoriten!
             try:
                 _oo204 = (load_settings().get(str(uid), {}) or {}).get("oneoff_live", {}) or {}
@@ -7446,18 +7432,19 @@ async def reminder_job(context):
                     if not _od204 or not _od204.get("reminder"): continue
                     _lg204 = _od204.get("lg","")
                     if _lg204 not in LEAGUES: continue
-                    for _off204 in range(-1, 3):
-                        _d204 = now.date() + timedelta(days=_off204)
-                        for _ev204 in espn_scoreboard(_lg204, dates=_d204.strftime("%Y%m%d")):
-                            if str(_ev204.get("id","")) != str(_eid204): continue
-                            if _ev204.get("status",{}).get("type",{}).get("state","") == "post": continue
-                            _, _dt204 = fmt_dt(_ev204.get("date",""))
-                            if not _dt204: continue
-                            _diff204 = (_dt204 - now).total_seconds()/60
-                            if _diff204 < 0 or _diff204 > mins + 15: continue
-                            _key204 = (uid, _ev204.get("id"), mins)
-                            if _key204 in _REMINDER_SENT: continue
-                            upcoming.append((_dt204, _lg204, _ev204, _od204.get("name","") or f"Spiel {_eid204}"))
+                    # V369 SPEED: 1 Range-Abruf statt 4 Tages-Abrufe (One-Off-Reminder)!
+                    _oo0 = now.date() + timedelta(days=-1)
+                    _oo1 = now.date() + timedelta(days=2)
+                    for _ev204 in espn_scoreboard(_lg204, dates=f"{_oo0.strftime('%Y%m%d')}-{_oo1.strftime('%Y%m%d')}", limit=1000):
+                        if str(_ev204.get("id","")) != str(_eid204): continue
+                        if _ev204.get("status",{}).get("type",{}).get("state","") == "post": continue
+                        _, _dt204 = fmt_dt(_ev204.get("date",""))
+                        if not _dt204: continue
+                        _diff204 = (_dt204 - now).total_seconds()/60
+                        if _diff204 < 0 or _diff204 > mins + 15: continue
+                        _key204 = (uid, _ev204.get("id"), mins)
+                        if _key204 in _REMINDER_SENT: continue
+                        upcoming.append((_dt204, _lg204, _ev204, _od204.get("name","") or f"Spiel {_eid204}"))
             except: pass
             if not upcoming: continue
             # Gruppieren nach Startzeit (gleiche Minute = gleiche Nachricht!)
@@ -8634,84 +8621,85 @@ async def next_live_pick_cmd(update, ctx, league, eid, num_mid=None, expanded235
     try:
         from datetime import date as _date
         today = _date.today()
-        for offset in (-1,0,1,2):  # V204: -1 dazu (Nacht-Spiele!)
-            d = today + timedelta(days=offset)
-            for ev in espn_scoreboard(league, dates=d.strftime("%Y%m%d")):
-                if str(ev.get("id","")) == str(eid):
-                    _teams,_ = event_teams(ev)
-                    _name = game_line(ev, league)
-                    try: _post213 = (ev.get("status",{}).get("type",{}).get("state","") == "post")
-                    except: pass
-                    # Doppelte Kickoff-Zeit raus! game_line hat schon "• ⏰ 22.11. 19:00 Uhr" - und unten steht Kickoff nochmal!
-                    try:
-                        if (ev.get("status",{}) or {}).get("type",{}).get("state","") == "pre":
-                            _name = _name.split(" • ⏰ ")[0]
-                    except: pass
-                    # Echte Details! Sonst luegt "Details + Benachrichtigungen" - da kamen ja nur Schalter!
-                    try:
-                        _comp230 = ev.get("competitions", [{}])[0]
-                        _ven230 = _comp230.get("venue", {}) or {}
-                        _ven230_s = _ven230.get("fullName", "") or ""
-                        _city230 = ((_ven230.get("address", {}) or {}).get("city", "") or "")
-                        _bc230 = broadcast_line(ev) or ""
-                        _, _dt230 = fmt_dt(ev.get("date", ""))
-                        _parts230 = []
-                        _st230 = (ev.get("status", {}) or {}).get("type", {}).get("state", "")
-                        # Wetter holen (NFL/NCAAF only) - liefert auch die Stadion-Zeitzone fuer die Ami-Kickoff-Zeit!
-                        if league in ("NFL", "NCAAF") and _st230 in ("pre", "in") and _city230 and _dt230:
-                            try: _wet235, _tz235 = _game_weather235(_city230, _dt230, _st230)
-                            except: _wet235, _tz235 = "", None
-                            if not _wet235: _wetdbg238 = _WETTER_DEBUG238 or "Unbekannt"  # V238: Debug-Grund merken!
-                        if _st230 == "pre" and _dt230:
-                            _today230 = datetime.now(BERLIN).date()
-                            _day230 = "heute" if _dt230.date() == _today230 else "morgen" if _dt230.date() == (_today230 + timedelta(days=1)) else _dt230.strftime("%d.%m.")
-                            # Kickoff mit Ami-Zeit zuerst! "🏈 Kickoff 13:00 ET (19:00 Uhr)" - Stadion-Zeit oder ET als Fallback!
-                            try:
-                                from zoneinfo import ZoneInfo as _ZI235
-                                try: _tz235b = _tz235 or _ZI235("America/New_York")
-                                except: _tz235b = None
-                                if _tz235b is None:
-                                    from datetime import timezone as _tzmod235
-                                    _tz235b = _tzmod235(timedelta(hours=-5))
-                                _ko235 = _dt230.astimezone(_tz235b)
-                                _abbr235 = _ko235.strftime("%Z") or "ET"
-                                _day235 = f"{_day230} " if _day230 != "heute" else ""
-                                _parts230.append(f"⏰ Kickoff {_day235}{_ko235.strftime('%H:%M')} {_abbr235} ({_dt230.strftime('%H:%M')} Uhr)")
-                            except:
-                                _parts230.append(f"⏰ Kickoff {_day230} {_dt230.strftime('%H:%M')} Uhr")
-                        if _ven230_s: _parts230.append(f"🏟️ {_ven230_s}" + (f", {_city230}" if _city230 else ""))
-                        if _bc230: _parts230.append(f"📺 {_bc230}")
-                        # Jede Info eigene Zeile! Kickoff / Ort / Sender je eigene Zeile - 2 Zeilen mehr, aber endlich uebersichtlich!
-                        _det230 = "\n".join(_parts230)
-                    except: _det230 = ""
-                    # Injury-Report SCHOEN! Ein Spieler pro Zeile, Status nur als Emoji, Team als Kopfzeile mit Kurznamen! Sortiert: Out zuerst!
-                    try:
-                        if _st230 == "pre" and league != "NCAAF" and _teams:
-                            _inj_lines274 = []
-                            _ord275 = {"Out": 0, "IR": 0, "PUP": 1, "Doubtful": 2, "Questionable": 3}
-                            for _tn274, _, _ in _teams:
-                                _il274, _has274 = _team_injuries_with_status(league, _tn274)
-                                if not _has274: continue
-                                if _inj_lines274: _inj_lines274.append("")  # V277: Leerzeile zwischen Teams!
-                                _short275 = _tn274.split()[-1] if _tn274 else _tn274
-                                _inj_lines274.append(f"{_team_emoji280(_tn274, league)} {_short275}")
-                                if not _il274:
-                                    _inj_lines274.append("  ✅ Keine Meldungen")
-                                else:
-                                    _sorted275 = sorted(_il274, key=lambda x: _ord275.get(x.split(" — ")[-1].strip() if " — " in x else "", 9))
-                                    for _e274 in _sorted275[:4]:
-                                        _st274 = _e274.split(" — ")[-1].strip() if " — " in _e274 else ""
-                                        _em274 = "❌" if _st274 in ("Out", "IR", "PUP") else "🟡" if _st274 == "Doubtful" else "❓" if _st274 == "Questionable" else "🏥"
-                                        _txt275 = _e274.rsplit(" — ", 1)[0] if " — " in _e274 else _e274
-                                        _inj_lines274.append(f"  {_em274} {_txt275}")
-                                    if len(_sorted275) > 4:
-                                        _inj_lines274.append(f"  … +{len(_sorted275)-4} weitere")
-                            if _inj_lines274:
-                                _now287b = datetime.now(BERLIN)
-                                _s287b = _now287b.strftime("%d.%m. %H:%M")
-                                _inj274 = f"🏥 Verletzungen:\n📅 Stand: {_s287b}\n" + "\n".join(_inj_lines274)
-                    except: _inj274 = ""
-                    break
+        # V369 SPEED: 1 Range-Abruf statt 4 Tages-Abrufe (Spiel-Details)! Gleiches Spiel, gleicher Break!
+        _det0 = today + timedelta(days=-1)
+        _det1 = today + timedelta(days=2)
+        for ev in espn_scoreboard(league, dates=f"{_det0.strftime('%Y%m%d')}-{_det1.strftime('%Y%m%d')}", limit=1000):
+            if str(ev.get("id","")) == str(eid):
+                _teams,_ = event_teams(ev)
+                _name = game_line(ev, league)
+                try: _post213 = (ev.get("status",{}).get("type",{}).get("state","") == "post")
+                except: pass
+                # Doppelte Kickoff-Zeit raus! game_line hat schon "• ⏰ 22.11. 19:00 Uhr" - und unten steht Kickoff nochmal!
+                try:
+                    if (ev.get("status",{}) or {}).get("type",{}).get("state","") == "pre":
+                        _name = _name.split(" • ⏰ ")[0]
+                except: pass
+                # Echte Details! Sonst luegt "Details + Benachrichtigungen" - da kamen ja nur Schalter!
+                try:
+                    _comp230 = ev.get("competitions", [{}])[0]
+                    _ven230 = _comp230.get("venue", {}) or {}
+                    _ven230_s = _ven230.get("fullName", "") or ""
+                    _city230 = ((_ven230.get("address", {}) or {}).get("city", "") or "")
+                    _bc230 = broadcast_line(ev) or ""
+                    _, _dt230 = fmt_dt(ev.get("date", ""))
+                    _parts230 = []
+                    _st230 = (ev.get("status", {}) or {}).get("type", {}).get("state", "")
+                    # Wetter holen (NFL/NCAAF only) - liefert auch die Stadion-Zeitzone fuer die Ami-Kickoff-Zeit!
+                    if league in ("NFL", "NCAAF") and _st230 in ("pre", "in") and _city230 and _dt230:
+                        try: _wet235, _tz235 = _game_weather235(_city230, _dt230, _st230)
+                        except: _wet235, _tz235 = "", None
+                        if not _wet235: _wetdbg238 = _WETTER_DEBUG238 or "Unbekannt"  # V238: Debug-Grund merken!
+                    if _st230 == "pre" and _dt230:
+                        _today230 = datetime.now(BERLIN).date()
+                        _day230 = "heute" if _dt230.date() == _today230 else "morgen" if _dt230.date() == (_today230 + timedelta(days=1)) else _dt230.strftime("%d.%m.")
+                        # Kickoff mit Ami-Zeit zuerst! "🏈 Kickoff 13:00 ET (19:00 Uhr)" - Stadion-Zeit oder ET als Fallback!
+                        try:
+                            from zoneinfo import ZoneInfo as _ZI235
+                            try: _tz235b = _tz235 or _ZI235("America/New_York")
+                            except: _tz235b = None
+                            if _tz235b is None:
+                                from datetime import timezone as _tzmod235
+                                _tz235b = _tzmod235(timedelta(hours=-5))
+                            _ko235 = _dt230.astimezone(_tz235b)
+                            _abbr235 = _ko235.strftime("%Z") or "ET"
+                            _day235 = f"{_day230} " if _day230 != "heute" else ""
+                            _parts230.append(f"⏰ Kickoff {_day235}{_ko235.strftime('%H:%M')} {_abbr235} ({_dt230.strftime('%H:%M')} Uhr)")
+                        except:
+                            _parts230.append(f"⏰ Kickoff {_day230} {_dt230.strftime('%H:%M')} Uhr")
+                    if _ven230_s: _parts230.append(f"🏟️ {_ven230_s}" + (f", {_city230}" if _city230 else ""))
+                    if _bc230: _parts230.append(f"📺 {_bc230}")
+                    # Jede Info eigene Zeile! Kickoff / Ort / Sender je eigene Zeile - 2 Zeilen mehr, aber endlich uebersichtlich!
+                    _det230 = "\n".join(_parts230)
+                except: _det230 = ""
+                # Injury-Report SCHOEN! Ein Spieler pro Zeile, Status nur als Emoji, Team als Kopfzeile mit Kurznamen! Sortiert: Out zuerst!
+                try:
+                    if _st230 == "pre" and league != "NCAAF" and _teams:
+                        _inj_lines274 = []
+                        _ord275 = {"Out": 0, "IR": 0, "PUP": 1, "Doubtful": 2, "Questionable": 3}
+                        for _tn274, _, _ in _teams:
+                            _il274, _has274 = _team_injuries_with_status(league, _tn274)
+                            if not _has274: continue
+                            if _inj_lines274: _inj_lines274.append("")  # V277: Leerzeile zwischen Teams!
+                            _short275 = _tn274.split()[-1] if _tn274 else _tn274
+                            _inj_lines274.append(f"{_team_emoji280(_tn274, league)} {_short275}")
+                            if not _il274:
+                                _inj_lines274.append("  ✅ Keine Meldungen")
+                            else:
+                                _sorted275 = sorted(_il274, key=lambda x: _ord275.get(x.split(" — ")[-1].strip() if " — " in x else "", 9))
+                                for _e274 in _sorted275[:4]:
+                                    _st274 = _e274.split(" — ")[-1].strip() if " — " in _e274 else ""
+                                    _em274 = "❌" if _st274 in ("Out", "IR", "PUP") else "🟡" if _st274 == "Doubtful" else "❓" if _st274 == "Questionable" else "🏥"
+                                    _txt275 = _e274.rsplit(" — ", 1)[0] if " — " in _e274 else _e274
+                                    _inj_lines274.append(f"  {_em274} {_txt275}")
+                                if len(_sorted275) > 4:
+                                    _inj_lines274.append(f"  … +{len(_sorted275)-4} weitere")
+                        if _inj_lines274:
+                            _now287b = datetime.now(BERLIN)
+                            _s287b = _now287b.strftime("%d.%m. %H:%M")
+                            _inj274 = f"🏥 Verletzungen:\n📅 Stand: {_s287b}\n" + "\n".join(_inj_lines274)
+                except: _inj274 = ""
+                break
     except: pass
     # Spiel schon vorbei? -> Keine Schalter mehr! Nur "Spiel vorbei" + Entfernen!
     if _post213:
@@ -9038,15 +9026,15 @@ def _v214_team_next_games(league, team_full, n=3):
         from datetime import date as _d214
         out = []
         _today = _d214.today()
-        for _off in range(0, 15):
-            _ds = (_today + timedelta(days=_off)).strftime("%Y%m%d")
-            for _ev in espn_scoreboard(league, dates=_ds) or []:
-                if _ev.get("status", {}).get("type", {}).get("state", "") == "post": continue
-                _teams, _ = event_teams(_ev)
-                _names = [x[0] for x in _teams]
-                if team_full.lower() not in " ".join(_names).lower(): continue
-                out.append(_ev)
-                if len(out) >= n: return out
+        # V369 SPEED: 1 Range-Abruf statt 15 Tages-Abrufe (Naechste Spiele)! Reihenfolge gleich (aufsteigend)!
+        _evs9041 = espn_scoreboard(league, dates=f"{_today.strftime('%Y%m%d')}-{(_today+timedelta(days=14)).strftime('%Y%m%d')}", limit=1000) or []
+        for _ev in _evs9041:
+            if _ev.get("status", {}).get("type", {}).get("state", "") == "post": continue
+            _teams, _ = event_teams(_ev)
+            _names = [x[0] for x in _teams]
+            if team_full.lower() not in " ".join(_names).lower(): continue
+            out.append(_ev)
+            if len(out) >= n: return out
         return out
     except: return []
 
@@ -9056,15 +9044,15 @@ def _v214_team_last_results(league, team_full, n=3):
         from datetime import date as _d214
         out = []
         _today = _d214.today()
-        for _off in range(1, 31):
-            _ds = (_today - timedelta(days=_off)).strftime("%Y%m%d")
-            for _ev in espn_scoreboard(league, dates=_ds) or []:
-                if _ev.get("status", {}).get("type", {}).get("state", "") != "post": continue
-                _teams, _ = event_teams(_ev)
-                _names = [x[0] for x in _teams]
-                if team_full.lower() not in " ".join(_names).lower(): continue
-                out.append(_ev)
-                if len(out) >= n: return out
+        # V369 SPEED: 1 Range-Abruf statt 30 Tages-Abrufe (Letzte Ergebnisse)! Neueste zuerst (stable sort) - gleicher Treffer!
+        _evs9059 = sorted(espn_scoreboard(league, dates=f"{(_today-timedelta(days=30)).strftime('%Y%m%d')}-{(_today-timedelta(days=1)).strftime('%Y%m%d')}", limit=1000) or [], key=lambda e: e.get("date",""), reverse=True)
+        for _ev in _evs9059:
+            if _ev.get("status", {}).get("type", {}).get("state", "") != "post": continue
+            _teams, _ = event_teams(_ev)
+            _names = [x[0] for x in _teams]
+            if team_full.lower() not in " ".join(_names).lower(): continue
+            out.append(_ev)
+            if len(out) >= n: return out
         return out
     except: return []
 
@@ -9309,15 +9297,14 @@ async def team_next_cmd(update, ctx, league, team_full):
         from datetime import date as _d214
         out = []
         _today = _d214.today()
-        for _off in range(0, 31):
-            _ds = (_today + timedelta(days=_off)).strftime("%Y%m%d")
-            for _ev in espn_scoreboard(league, dates=_ds) or []:
-                if _ev.get("status", {}).get("type", {}).get("state", "") == "post": continue
-                _teams, _ = event_teams(_ev)
-                _names = [x[0] for x in _teams]
-                if team_full.lower() not in " ".join(_names).lower(): continue
-                out.append(_ev)
-                if len(out) >= 8: break
+        # V369 SPEED: 1 Range-Abruf statt 31 Tages-Abrufe (Naechste Spiele)! Reihenfolge gleich (aufsteigend)!
+        _evs9312 = espn_scoreboard(league, dates=f"{_today.strftime('%Y%m%d')}-{(_today+timedelta(days=30)).strftime('%Y%m%d')}", limit=1000) or []
+        for _ev in _evs9312:
+            if _ev.get("status", {}).get("type", {}).get("state", "") == "post": continue
+            _teams, _ = event_teams(_ev)
+            _names = [x[0] for x in _teams]
+            if team_full.lower() not in " ".join(_names).lower(): continue
+            out.append(_ev)
             if len(out) >= 8: break
         try: await _loading_done(ctx, uid, _load)
         except: pass
