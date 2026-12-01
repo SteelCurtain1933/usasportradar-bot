@@ -1,4 +1,5 @@
-# USA Sport Radar - V365 FINAL
+# USA Sport Radar - V366 FINAL
+# V366: Toter Code raus! 5 ungenutzte Funktionen geloescht (~116 Zeilen: Breaking-Job, Sleeper-Injuries, alte Next-Live-Ansicht)! Health-Server-Methoden (do_GET/log_message) bleiben - die ruft das Framework auf!
 # V365: Playoffs NCAAF ehrlich! Stand = echter CFP-Stand (V363-Logik) statt "heute" + Header "CFP Top 12" statt "Sicher" + 1 Zeile Warnung (5 Champs auto drin)! Andere Ligen unveraendert!
 # V364: Playoffs CLEANUP! Raus-Zeile + Favoriten-Block unten raus (Sterne in den Listen sagen schon alles!) + toter Fav-Raus-Code geloescht! CFP Top 25 Mover-Raus bleibt!
 # V363: CFP-HEADER RICHTIG! Stand/Nächstes Ranking rechnen jetzt die Release-Zeit mit (Ranking vom Dienstag erst Mittwoch 01:00 bei uns raus)! + Labels mit deutschem Tag (Mi, 02.12. 01:00) statt nur "(01:00 bei uns)"!
@@ -53,7 +54,7 @@ for _n in ["apscheduler", "apscheduler.executors.default", "apscheduler.schedule
 # TOKEN: Auf Render kommt der Token aus der geheimen Variable BOT_TOKEN (auf der Render-Website eintragen).
 # In dieser Datei steht KEIN echter Token - so ist sie sicher fuer GitHub.
 TOKEN = os.getenv("BOT_TOKEN") or "DEIN_TOKEN_HIER_EINTRAGEN"
-BOT_VERSION = "V365"
+BOT_VERSION = "V366"
 # V362: STILLE-FEHLER-SPEICHER! Statt except: pass -> Fehler landen hier (max 30, Ring)! Owner sieht sie per /fehler!
 _SILENT_ERRORS = []  # [(zeit, wo, fehler)]
 _SELFTEST362 = "noch nicht gelaufen"
@@ -444,8 +445,6 @@ def _has_game_next_week(team_full, lg):
                 if team_full.lower() in txt: return True
         return False
     except: return True
-def _breaking_seen_key(uid,eid,title): return (uid,eid,title)
-_BREAKING_SEEN=set()
 
 def game_start_label(league):
     # V118: Spielstart pro Liga anders! Nicht überall "Anpfiff"!
@@ -631,34 +630,6 @@ def _league_in_season(league):
     _m = _d.today().month; _s, _e = LEAGUE_SEASON.get(league, (1, 12))
     if _s <= _e: return _s <= _m <= _e
     return _m >= _s or _m <= _e
-def _sleeper_team_injuries(team_full):
-    # V86: (Liste, hat_Daten) - Sleeper liefert injury_status + body_part!
-    try:
-        _abbr = NFL_ABBR.get((team_full or "").strip(), "")
-        if not _abbr: return [], False
-        _players = _sleeper_players()
-        if not _players: return [], False
-        out = []
-        for _p in _players.values():
-            if not isinstance(_p, dict): continue
-            if (_p.get("team") or "") != _abbr: continue
-            _st = (_p.get("injury_status") or "").strip()
-            if not _st or _st in ("Healthy", "NA", "N/A"): continue
-            if _st not in ("Questionable", "Doubtful", "Out", "IR", "PUP", "DNP", "Suspended"): continue
-            _name = _p.get("full_name") or ((_p.get("first_name","")+" "+_p.get("last_name","")).strip())
-            _pos = _p.get("position") or ""
-            _body = _p.get("injury_body_part") or ""
-            _label = _name
-            if _pos: _label += f" ({_pos})"
-            if _body: _label += f" - {_body}"
-            _label += f" — {_st}"
-            out.append(_label)
-        # Sortieren: Out/IR zuerst, dann Doubtful, dann Questionable!
-        _order = {"Out": 0, "IR": 0, "PUP": 1, "Doubtful": 2, "Questionable": 3}
-        out.sort(key=lambda x: _order.get(x.split(" — ")[-1].strip(), 9))
-        return out[:8], True
-    except Exception:
-        return [], False
 def _sleeper_split(team_full):
     try:
         _abbr = NFL_ABBR.get((team_full or "").strip(), "")
@@ -6748,46 +6719,6 @@ async def news_team_cmd(update, ctx, idx):
     except Exception:
         await _cb_edit(update, "\n".join([f"📰 News - {f}\n"]+[f"{i}. {a['headline']}" for i,a in enumerate(arts,1)]), _kb)
 
-async def news_breaking_job(context):
-    # V134: Alle 10 Min: Liga-Breaking + Spiel-Breaking checken! Kein Spam: nur 1x pro Headline!
-    try:
-        for uid_str in list(load_settings().keys()):
-            try: uid=int(uid_str)
-            except: continue
-            _lbmap = get_league_breaking_map(uid)
-            sent=_news_sent(uid)
-            # Liga-Breaking: nur große Themen, pro Liga eigene Begriffe + pro Liga Toggle!
-            for lg in ["NFL","NCAAF","NBA","NHL","MLB"]:
-                if not _lbmap.get(lg, True): continue
-                _keys = _LIGA_BREAKING_PER_LEAGUE.get(lg, _LIGA_BREAKING_KEYS)
-                for a in espn_news(lg, limit=5):
-                    hl=(a.get("headline") or "").lower()
-                    if not any(k in hl for k in _keys): continue
-                    key=f"liga:{lg}:{a['headline']}"
-                    if key in sent: continue
-                    _news_mark_sent(uid, key)
-                    # V167: Bei Spielplan-Aenderung Hinweis dazu - Next Games zieht nach, sobald ESPN es hat (ESPN ist oft Stunden hinter Schefter her)!
-                    _is_sched = any(k in hl for k in _SCHEDULE_CHANGE_KEYS)
-                    _hint = "\n\n📅 Hinweis: Sobald ESPN es bestätigt, steht die neue Zeit auch in Next Games!" if _is_sched else ""
-                    try: await context.bot.send_message(chat_id=uid, text=f"🌍 LIGA-BREAKING: {lg}\n\n{a['headline']}\n🔗 {a.get('link','')}{_hint}")
-                    except: pass
-            # Spiel-Breaking: nur wenn Breaking AN + Headline hat OUT/Ejection + Team ist Favorit!
-            favs=favs_for(uid)
-            for f in favs:
-                cfg=get_live_team(uid, f)
-                if not cfg.get("breaking"): continue
-                lg=f.split(" (")[-1].replace(")","").strip() if " (" in f else "NFL"
-                short=_short_team(f)
-                for a in espn_news(lg, limit=8):
-                    hl_low=(a.get("headline") or "").lower()
-                    if short.lower() not in hl_low: continue
-                    if not any(k in hl_low for k in _BREAKING_KEYS): continue
-                    key=f"spiel:{f}:{a['headline']}"
-                    if key in sent: continue
-                    _news_mark_sent(uid, key)
-                    try: await context.bot.send_message(chat_id=uid, text=f"🚨 SPIEL-BREAKING: {f}\n\n{a['headline']}\n🔗 {a.get('link','')}")
-                    except: pass
-    except: pass
 
 async def notif_cmd(update, ctx):
     target = update.message or update.callback_query.message
@@ -8616,50 +8547,7 @@ def set_oneoff_live_toggle(uid, eid, kind):
     save_settings(s)
     return not cur
 
-async def next_live_league_cmd(update, ctx):
-    kb = InlineKeyboardMarkup([
-        [InlineKeyboardButton("🏈 NFL", callback_data="next_live_list:NFL"), InlineKeyboardButton("🏒 NHL", callback_data="next_live_list:NHL")],
-        [InlineKeyboardButton("⚾ MLB", callback_data="next_live_list:MLB"), InlineKeyboardButton("🏀 NBA", callback_data="next_live_list:NBA")],
-        [InlineKeyboardButton("🎓 NCAAF", callback_data="next_live_list:NCAAF")],
-        [_btn_back()],
-    ])
-    await _cb_edit(update, "🔴 Live für ein Spiel\n\nWelche Liga?\nDanach wählst du das Spiel und stellst ein wie bei Favoriten: Score / Perioden-Ende / Endstand / Crunch-Time!", kb)
 
-async def next_live_list_cmd(update, ctx, league):
-    # Heute + Morgen Spiele für Liga, nummeriert mit Buttons
-    from datetime import date as _date
-    today = _date.today()
-    evs = []
-    seen = set()
-    for offset in (-1,0,1):  # V204: -1 dazu! Nach Mitternacht DE-Zeit liegen die 00:00-03:00-Spiele auf dem US-Gestern-Slate!
-        d = today + timedelta(days=offset)
-        ds = d.strftime("%Y%m%d")
-        for ev in espn_scoreboard(league, dates=ds):
-            eid = str(ev.get("id",""))
-            if eid in seen: continue
-            seen.add(eid)
-            state = ev.get("status",{}).get("type",{}).get("state","")
-            if state == "post": continue
-            evs.append(ev)
-    evs.sort(key=lambda e: (fmt_dt(e.get("date",""))[1] or datetime.now(BERLIN)))  # V204: Nach Anpfiff sortieren - Nacht-Spiele zuerst!
-    evs = evs[:12]
-    if not evs:
-        await _cb_edit(update, f"🔴 Live für ein Spiel - {league}\n\nHeute / Morgen keine Spiele gefunden.", InlineKeyboardMarkup([[_btn_back()]]))
-        return
-    lines = [f"🔴 Live für ein Spiel - {LEAGUES[league]['emoji']} {league} (Heute / Morgen)\n"]
-    # V110: Keine Buttons! Nur Zahl schicken wie bei Favoriten!
-    try: ctx.user_data["next_live_list"] = [(league, str(ev.get("id",""))) for ev in evs]
-    except: pass
-    try: ctx.user_data["results_list"] = None
-    except: pass
-    for i, ev in enumerate(evs, start=1):
-        try:
-            _line = game_line(ev, league)
-            lines.append(f"{i}. {_line}")
-        except: continue
-    lines.append("\n🔴 Einfach die Zahl schicken! z.B. 1 für Spiel 1")
-    rows = [[_btn_back()]]
-    await _cb_edit(update, "\n".join(lines), InlineKeyboardMarkup(rows))
 
 # V235: Wetter via Open-Meteo (gratis, ohne Key)! ESPN liefert kein Wetter - also ueber den Stadion-Ort! Gibt (wetter_zeile, stadion_tz) zurueck!
 _WETTER235 = {0:"Klar", 1:"Überwiegend klar", 2:"Wechselhaft", 3:"Bedeckt", 45:"Nebel", 48:"Nebel mit Reif", 51:"Leichter Nieselregen", 53:"Nieselregen", 55:"Starker Nieselregen", 56:"Gefrierender Nieselregen", 57:"Gefrierender Nieselregen", 61:"Leichter Regen", 63:"Regen", 65:"Starker Regen", 66:"Gefrierender Regen", 67:"Gefrierender Regen", 71:"Leichter Schnee", 73:"Schnee", 75:"Starker Schnee", 77:"Schneekörner", 80:"Leichte Regenschauer", 81:"Regenschauer", 82:"Starke Regenschauer", 85:"Schneeschauer", 86:"Schneeschauer", 95:"Gewitter", 96:"Gewitter mit Hagel", 99:"Gewitter mit starkem Hagel"}
