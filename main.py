@@ -1,4 +1,5 @@
-# USA Sport Radar - V363 FINAL
+# USA Sport Radar - V364 FINAL
+# V364: Playoffs CLEANUP! Raus-Zeile + Favoriten-Block unten raus (Sterne in den Listen sagen schon alles!) + toter Fav-Raus-Code geloescht! CFP Top 25 Mover-Raus bleibt!
 # V363: CFP-HEADER RICHTIG! Stand/Nächstes Ranking rechnen jetzt die Release-Zeit mit (Ranking vom Dienstag erst Mittwoch 01:00 bei uns raus)! + Labels mit deutschem Tag (Mi, 02.12. 01:00) statt nur "(01:00 bei uns)"!
 # V362: SELBSTTEST + STILLE-FEHLER SICHTBAR! Startup-Selbsttest (Buttons/Menues durchbauen) + _SILENT_ERRORS-Ring (max 30) + /version + /fehler (nur Owner)! Kritische except:pass -> _log_silent (Rest folgt Schritt fuer Schritt)!
 # V361: RECURSION-FIX! _btn_help + _btn_close haben sich selbst aufgerufen (V359 Suchen&Ersetzen-Bug -> Start tot)! Jetzt echte Buttons zurueck! + Selbst-Aufruf-Scan im Test!
@@ -51,7 +52,7 @@ for _n in ["apscheduler", "apscheduler.executors.default", "apscheduler.schedule
 # TOKEN: Auf Render kommt der Token aus der geheimen Variable BOT_TOKEN (auf der Render-Website eintragen).
 # In dieser Datei steht KEIN echter Token - so ist sie sicher fuer GitHub.
 TOKEN = os.getenv("BOT_TOKEN") or "DEIN_TOKEN_HIER_EINTRAGEN"
-BOT_VERSION = "V363"
+BOT_VERSION = "V364"
 # V362: STILLE-FEHLER-SPEICHER! Statt except: pass -> Fehler landen hier (max 30, Ring)! Owner sieht sie per /fehler!
 _SILENT_ERRORS = []  # [(zeit, wo, fehler)]
 _SELFTEST362 = "noch nicht gelaufen"
@@ -3459,83 +3460,6 @@ async def playoffs_league_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE, le
                 lines.append("\n🔥 Noch im Rennen:")
                 lines.extend([f"• {_s}" for _s in _rennen[:12]])
                 if len(_rennen) > 12: lines.append(f"... und {len(_rennen)-12} weitere!")
-        if _raus:
-            # V179: Raus NIE alle auflisten! Nur Zahl + Favoriten, die raus sind! Vorher: 70 Teams = endloser Roman!
-            lines.append(f"\n❌ Raus: {len(_raus)} Teams")
-            try:
-                _u = update.effective_user or (update.callback_query.from_user if update.callback_query else None)
-                _favs_r = favs_for(_u.id) if _u else []
-                # V181: NCAAF Raus-Favoriten aus GESAMT-Bilanz (CFBD) + CFP Top 25!
-                # Conference-Tabelle hat nur Conference-W/L - Pitt 2-4 ACC sah aus wie "noch drin", obwohl 3-7 gesamt raus!
-                # Regel: Favorit raus, wenn NICHT in CFP Top 25 UND 3+ Niederlagen gesamt!
-                if league=="NCAAF":
-                    _cfp_rows_r=_cfp_once  # V358: schon oben 1x abgerufen!
-                    _cfp_disps=[_d for (_d,_s,_r) in _cfp_rows_r]
-                    _cfbd_r=_cfbd_once  # V358: schon oben 1x abgerufen!
-                    _fav_raus=[]
-                    for _f in _favs_r:
-                        _flg_f=_f.split(" (")[-1].replace(")","").strip() if " (" in _f else ""
-                        if _flg_f and _flg_f!=league: continue
-                        _fname=_f.split(" (")[0].strip()
-                        # In CFP Top 25? Dann NICHT raus!
-                        if any(_is_fav_team(_cd, [_f], "NCAAF") for _cd in _cfp_disps): continue
-                        _ov=_cfbd_overall_for(_fname, _cfbd_r)
-                        if _ov and _ov[1]>=3:
-                            _fav_raus.append(f"{_fname} ({_ov[0]}-{_ov[1]})")
-                        elif not _ov:
-                            # Fallback: alte _raus-Liste, wenn CFBD down ist!
-                            for _r in _raus:
-                                if _is_fav_team(_r, [_f], league): _fav_raus.append(_r); break
-                else:
-                    _fav_raus = [_r for _r in _raus if _is_fav_team(_r, _favs_r, league)]
-                # V184: GELÖSCHT! Stand schon im Favoriten-Block unten doppelt!
-            except: pass
-    # V182: ⭐ Deine Favoriten - Was brauchen sie noch?
-    try:
-        _u2 = update.effective_user or (update.callback_query.from_user if update.callback_query else None)
-        _favs2 = favs_for(_u2.id) if _u2 else []
-        if _favs2:
-            _f_lines=["\n⭐ Deine Favoriten - Playoff-Stand:"]
-            if league=="NCAAF":
-                _cfp_r2=_cfp_once  # V358: schon oben 1x abgerufen!
-                _rank_map={_d.lower():_i for _i,(_d,_s,_r) in enumerate(_cfp_r2,1)}
-                _rec_map356={_d.lower(): _r for (_d,_s,_r) in _cfp_r2}  # V356: Bilanz fuer "Spiele noch"!
-                _cfbd2=_cfbd_once  # V358: schon oben 1x abgerufen!
-                for _f in _favs2:
-                    _flg2=_f.split(" (")[-1].replace(")","").strip() if " (" in _f else ""
-                    if _flg2 and _flg2!=league: continue
-                    _fname2=_f.split(" (")[0].strip()
-                    _rank2=None; _rec_fav356=""
-                    for _cd,_ri in _rank_map.items():
-                        if _is_fav_team(_cd, [_f], "NCAAF"): _rank2=_ri; _rec_fav356=_rec_map356.get(_cd,""); break
-                    _ov2=_cfbd_overall_for(_fname2, _cfbd2)
-                    if _rank2 and _rank2<=12:
-                        # V356: "Spiele noch" aus der CFP-Bilanz (9-2 -> 1 Spiel noch)! CFBD hat Texas faelschlich 10-2 gegeben -> 0!
-                        _played356=0
-                        try:
-                            _pp356=_rec_fav356.split("-")
-                            _played356=int(_pp356[0])+int(_pp356[1])
-                        except:
-                            _played356=((_ov2[0]+_ov2[1]) if _ov2 else 10)
-                        _rem2=max(0,12-_played356)
-                        _f_lines.append(f"• {_cfp_short(_fname2, '')} - Top 12 (#{_rank2}) - drin! {_rem2} Spiel{'e' if _rem2!=1 else ''} noch")
-                    elif _rank2 and _rank2<=25:
-                        _f_lines.append(f"• {_cfp_short(_fname2, '')} - CFP #{_rank2} - noch im Rennen, braucht Siege + Hilfe!")
-                    elif _ov2 and _ov2[1]>=3:
-                        _f_lines.append(f"• {_cfp_short(_fname2, '')} ({_ov2[0]}-{_ov2[1]}) - raus 😔")
-                    else:
-                        _f_lines.append(f"• {_cfp_short(_fname2, '')} - noch im Rennen!")
-            else:
-                for _f in _favs2:
-                    _flg2=_f.split(" (")[-1].replace(")","").strip() if " (" in _f else ""
-                    if _flg2 and _flg2!=league: continue
-                    _fname2=_f.split(" (")[0].strip()
-                    _st="noch im Rennen!"
-                    if any(_is_fav_team(_s, [_f], league) for _s in _sicher): _st="sicher in den Playoffs! ✅"
-                    elif any(_is_fav_team(_s, [_f], league) for _s in _raus): _st="raus 😔"
-                    _f_lines.append(f"• {_fname2} - {_st}")
-            lines.extend(_f_lines)
-    except: pass
     # V83: NCAAF CFP -> Bowl-Button dazu!
     if league == "NCAAF" and force_cfp:
         kb = InlineKeyboardMarkup([[InlineKeyboardButton("🥣 Bowl Games", callback_data="playoffs_bowls:NCAAF")], [InlineKeyboardButton("🏆 Andere Liga", callback_data="playoffs")], [_btn_back()]])
