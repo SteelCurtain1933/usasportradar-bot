@@ -1,4 +1,4 @@
-# USA Sport Radar - V369 FINAL
+# USA Sport Radar - V370 FINAL
 # V369: SPEED! 19 Tages-Schleifen -> Range-Abrufe (bis zu 330 Abrufe -> 32)! Playoffs 39->2, Favoriten-Spiele 75->5, Top10, Form, Ergebnisse u.v.m.! Gleiches Ergebnis, viel schneller!
 # V368: V-Nummern aus den Code-Kommentaren raus! 464 Kommentar-Zeilen entschlackt (V-Prefix weg), Erklaerungen bleiben! Code 1:1 gleich!
 # V367: DEDUP! _combine_pen 3x -> 1x + Siegquote-Helfer 3x -> 1x (Kopien waren byte-identisch)! ~32 Zeilen weniger, Logik 1:1 gleich!
@@ -57,7 +57,7 @@ for _n in ["apscheduler", "apscheduler.executors.default", "apscheduler.schedule
 # TOKEN: Auf Render kommt der Token aus der geheimen Variable BOT_TOKEN (auf der Render-Website eintragen).
 # In dieser Datei steht KEIN echter Token - so ist sie sicher fuer GitHub.
 TOKEN = os.getenv("BOT_TOKEN") or "DEIN_TOKEN_HIER_EINTRAGEN"
-BOT_VERSION = "V369"
+BOT_VERSION = "V370"
 # STILLE-FEHLER-SPEICHER! Statt except: pass -> Fehler landen hier (max 30, Ring)! Owner sieht sie per /fehler!
 _SILENT_ERRORS = []  # [(zeit, wo, fehler)]
 _SELFTEST362 = "noch nicht gelaufen"
@@ -523,12 +523,28 @@ def espn_scoreboard(league, days=7, dates=None, limit=100):
         if dates: params["dates"]=dates
         r = requests.get(url, params=params, timeout=12)
         _evs = r.json().get("events", [])
-        try: _SCORE_CACHE[_ck] = (_time2.time(), _evs)
-        except Exception as _e362c: _log_silent("espn_scoreboard:cache", _e362c)
-        return _evs
     except Exception as e:
         _log_silent(f"espn_scoreboard:{league}", e)  # V362: ESPN-Fehler sichtbar per /fehler!
         logger.warning(f"ESPN langsam / Fehler bei {league}: {e}"); return _SCORE_CACHE.get(_ck, (0, []))[1] if _ck in _SCORE_CACHE else []
+    # V370 FIX: ESPN-Ranges liefern fuer NCAAF LEER zurueck (Top10/Ergebnisse/Playoffs am 01.12. bewiesen!) - ein leerer Range-Abruf heisst NICHT "keine Spiele"!
+    # -> Verifizierung per Tages-Abrufen (max. 45 Tage). Nur wenn AUCH die leer sind, ist die Range wirklich leer. Cache speichert das VERIFIZIERTE Ergebnis!
+    # -> Fehler oben (Timeout/ESPN down) springen SOFORT raus ohne Nachschieben - sonst 30x Timeout!
+    if not _evs and dates and "-" in str(dates):
+        try:
+            from datetime import datetime as _dt370, timedelta as _td370
+            _a370, _b370 = str(dates).split("-", 1)
+            _d1 = _dt370.strptime(_a370, "%Y%m%d").date(); _d2 = _dt370.strptime(_b370, "%Y%m%d").date()
+            if 0 <= (_d2 - _d1).days <= 45:
+                _all370 = []
+                _d370 = _d1
+                while _d370 <= _d2:
+                    _all370.extend(espn_scoreboard(league, dates=_d370.strftime("%Y%m%d")))  # Einzeltag = kein Range -> kein weiterer Fallback, keine Rekursion!
+                    _d370 += _td370(days=1)
+                _evs = _all370
+        except Exception as _e370: _log_silent("espn_scoreboard:range-fallback", _e370)
+    try: _SCORE_CACHE[_ck] = (_time2.time(), _evs)
+    except Exception as _e362c: _log_silent("espn_scoreboard:cache", _e362c)
+    return _evs
 
 def _espn_injuries_uncached(league):
     if league == "NCAAF": return []
@@ -3256,7 +3272,7 @@ async def playoffs_league_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE, le
     # CFP laeuft nur Dez/Jan! Im Nov kein Scoreboard-Check noetig - spart 2 Calls, gleiche Werte!
     _skip_phase2 = (league=="NCAAF" and force_cfp and today.month not in (12,1))
     for _rng in ([] if _skip_phase2 else [f"{(today - timedelta(days=30)).strftime('%Y%m%d')}-{today.strftime('%Y%m%d')}", f"{today.strftime('%Y%m%d')}-{(today + timedelta(days=30)).strftime('%Y%m%d')}"]):
-        for ev in espn_scoreboard(league, dates=_rng):
+        for ev in espn_scoreboard(league, dates=_rng, limit=1000):  # V370 FIX: 30-Tage-Range mit limit=100 schnitt CFP-Spiele am Fenster-Ende weg!
             _season = (ev.get("season", {}) or {}).get("type", {}) or {}
             _sname = ((_season.get("name","") or "") + " " + (_season.get("slug","") or "")).lower()
             _detail = ((ev.get("status", {}) or {}).get("type", {}) or {}).get("detail","") or ""
@@ -3311,7 +3327,8 @@ async def playoffs_league_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE, le
     # V369 SPEED: 2 Range-Abrufe statt 39 Tages-Abrufe (31 Zukunft + 8 Vergangenheit)! _future/_recent werden nur auf LEER geprueft - gleiches Ergebnis, ~20x schneller!
     _future = espn_scoreboard(league, dates=f"{today.strftime('%Y%m%d')}-{(today + timedelta(days=30)).strftime('%Y%m%d')}", limit=1000)
     _recent = espn_scoreboard(league, dates=f"{(today - timedelta(days=7)).strftime('%Y%m%d')}-{today.strftime('%Y%m%d')}", limit=1000)
-    if not _future and not _recent and league in CHAMPIONS:
+    _IN_SEASON370 = {"NCAAF": {8,9,10,11,12,1}, "NFL": {8,9,10,11,12,1,2}, "NBA": {10,11,12,1,2,3,4,5,6}, "NHL": {10,11,12,1,2,3,4,5,6}, "MLB": {3,4,5,6,7,8,9,10,11}}  # V370 FIX: "Saison vorbei" nur AUSSERHALB der Saison moeglich! Am 01.12. ist NCAAF mitten in der Saison - nie Champion behaupten!
+    if not _future and not _recent and league in CHAMPIONS and today.month not in _IN_SEASON370.get(league, set()):
         ch = CHAMPIONS[league]
         _ch_label = {"NFL": "Super Bowl Champion", "NCAAF": "National Champion", "MLB": "World Series Champion", "NHL": "Stanley Cup Champion", "NBA": "NBA Champion"}.get(league, "Champion")
         _note = f"\n💡 {ch['note']}" if ch.get("note") else ""
