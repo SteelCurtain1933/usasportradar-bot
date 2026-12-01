@@ -1,4 +1,4 @@
-# USA Sport Radar - V372 FINAL
+# USA Sport Radar - V373 FINAL
 # V369: SPEED! 19 Tages-Schleifen -> Range-Abrufe (bis zu 330 Abrufe -> 32)! Playoffs 39->2, Favoriten-Spiele 75->5, Top10, Form, Ergebnisse u.v.m.! Gleiches Ergebnis, viel schneller!
 # V368: V-Nummern aus den Code-Kommentaren raus! 464 Kommentar-Zeilen entschlackt (V-Prefix weg), Erklaerungen bleiben! Code 1:1 gleich!
 # V367: DEDUP! _combine_pen 3x -> 1x + Siegquote-Helfer 3x -> 1x (Kopien waren byte-identisch)! ~32 Zeilen weniger, Logik 1:1 gleich!
@@ -57,7 +57,7 @@ for _n in ["apscheduler", "apscheduler.executors.default", "apscheduler.schedule
 # TOKEN: Auf Render kommt der Token aus der geheimen Variable BOT_TOKEN (auf der Render-Website eintragen).
 # In dieser Datei steht KEIN echter Token - so ist sie sicher fuer GitHub.
 TOKEN = os.getenv("BOT_TOKEN") or "DEIN_TOKEN_HIER_EINTRAGEN"
-BOT_VERSION = "V372"
+BOT_VERSION = "V373"
 # STILLE-FEHLER-SPEICHER! Statt except: pass -> Fehler landen hier (max 30, Ring)! Owner sieht sie per /fehler!
 _SILENT_ERRORS = []  # [(zeit, wo, fehler)]
 _SELFTEST362 = "noch nicht gelaufen"
@@ -1373,23 +1373,24 @@ DEV_STEPS = {
   ("Fehler-Fall", "Schritt 2: Fehler-Fall - ESPN langsam!", "😅 Grad noch keine Stats vorhanden!\nESPN ist noch langsam!\nSoll ich in 5 Min nochmal schauen?", "dev_noop_error"),
  ],
 }
+async def _owner_gate(update):
+    # V373: Owner-Gate war 4x identisch (version/fehler/test/dev) -> 1x!
+    _uid = update.effective_user.id if update.effective_user else 0
+    if _is_dev(_uid):
+        return True
+    try: await update.message.reply_text("😅 Hmm, den Befehl kenn ich nicht!")
+    except: pass
+    return False
+
 async def version_cmd(update, ctx):
     # Nur Owner! Andere kriegen fake "kenn ich nicht" (wie Dev-Engine)!
-    _uid = update.effective_user.id if update.effective_user else 0
-    if not _is_dev(_uid):
-        try: await update.message.reply_text("😅 Hmm, den Befehl kenn ich nicht!")
-        except: pass
-        return
+    if not await _owner_gate(update): return
     try: await update.message.reply_text(f"🤖 Läuft gerade: {BOT_VERSION}\n✅ Selbsttest: {_SELFTEST362}\n⚠️ Stille Fehler seit Start: {len(_SILENT_ERRORS)} (per /fehler ansehen)")
     except: pass
 
 async def fehler_cmd(update, ctx):
     # Stille Fehler ansehen - nur Owner!
-    _uid = update.effective_user.id if update.effective_user else 0
-    if not _is_dev(_uid):
-        try: await update.message.reply_text("😅 Hmm, den Befehl kenn ich nicht!")
-        except: pass
-        return
+    if not await _owner_gate(update): return
     if not _SILENT_ERRORS:
         try: await update.message.reply_text("✅ Keine stillen Fehler seit Start!\nAlles sauber!")
         except: pass
@@ -1516,11 +1517,7 @@ def _test_run_all():
 
 async def test_cmd(update, ctx):
     # /test - alle Live-Daten einmal durchpruefen! Nur Owner!
-    _uid = update.effective_user.id if update.effective_user else 0
-    if not _is_dev(_uid):
-        try: await update.message.reply_text("😅 Hmm, den Befehl kenn ich nicht!")
-        except: pass
-        return
+    if not await _owner_gate(update): return
     try: await update.message.reply_text("🧪 Teste alle Live-Daten... einen Moment ⏳\nDas dauert ~30-60 Sekunden.")
     except: pass
     try:
@@ -1539,11 +1536,7 @@ async def test_cmd(update, ctx):
     except: pass
 
 async def dev_cmd(update, ctx):
-    _uid = update.effective_user.id if update.effective_user else 0
-    if not _is_dev(_uid):
-        try: await update.message.reply_text("😅 Hmm, den Befehl kenn ich nicht!")
-        except: pass
-        return
+    if not await _owner_gate(update): return
     _kb = InlineKeyboardMarkup([
         [InlineKeyboardButton("🏈 Live & Endstand", callback_data="dev_cat:live")],
         [InlineKeyboardButton("📣 Benachrichtigungen", callback_data="dev_cat:notify")],
@@ -3398,7 +3391,7 @@ async def playoffs_bowls_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE, lea
             _bowls.append((_dt or datetime.now(BERLIN), _bn, ev))
     if not _bowls:
         kb = InlineKeyboardMarkup([[InlineKeyboardButton("🏆 CFP Playoffs", callback_data="playoffs_cfp:NCAAF")], [_btn_back()]])
-        await target.reply_text("🥣 Bowl Games - 🎓🏈 NCAAF\n\nBowl Games starten erst im Dezember! 😅\nDie Matchups werden am Selection Sunday Anfang Dezember festgelegt!\nSchau dann nochmal vorbei!", reply_markup=kb); return
+        await target.reply_text("🥣 Bowl Games - 🎓🏈 NCAAF\n\nBowl-Matchups noch nicht gesetzt — werden am Selection Sunday, 06.12., entschieden! 😅\nSchau dann nochmal vorbei!", reply_markup=kb); return
     _bowls.sort(key=lambda x: x[0])
     lines = ["🥣 Bowl Games - 🎓🏈 NCAAF\n"]
     _last_day = ""
@@ -8398,6 +8391,15 @@ def _pick_norm_global(sd, keys):
             if _nk and _nk in _kk and len(_kk) >= len(_nk) and str(_vv).strip() not in ('', '-', 'None'): return str(_vv).strip()
     return ''
 
+def _score_for_str(competitors, nm):
+    # V373: _score_for war 2x identisch (_expert_generic + get_final_stats_text) -> 1x!
+    for c in competitors:
+        _t = c.get("team", {}) or {}
+        _n = _t.get("shortDisplayName", "") or _t.get("displayName", "")
+        if _n == nm or nm in _n or _n in nm:
+            return c.get("score", "")
+    return ""
+
 def _expert_generic(eid, lg):
     # Experten-Stats fuer NHL / NBA / MLB - gleiche Struktur wie NFL, Gruppen pro Liga, alles aus ESPN Boxscore!
     try:
@@ -8427,13 +8429,7 @@ def _expert_generic(eid, lg):
         if len(names) < 2: return ""
         a, b = names[0], names[1]
         sa, sb = stats_by_team.get(a, {}), stats_by_team.get(b, {})
-        def _score_for(nm):
-            for c in competitors:
-                _t = c.get("team", {}) or {}
-                _n = _t.get("shortDisplayName","") or _t.get("displayName","")
-                if _n == nm or nm in _n or _n in nm: return c.get("score","")
-            return ""
-        sca, scb = _score_for(a), _score_for(b)
+        sca, scb = _score_for_str(competitors, a), _score_for_str(competitors, b)
         lines = [f"\U0001f9e0 Experten-Stats: {a} {sca} @ {b} {scb}", f"{abbrs.get(a,'') or a} - {abbrs.get(b,'') or b}"]
         def _fmt(va, vb): return f"{va or '-'} - {vb or '-'}"
         def _group(title, items):
@@ -8495,19 +8491,12 @@ def get_final_stats_text(eid, lg):
             return ""
         a, b = names[0], names[1]
         sa, sb = stats_by_team.get(a, {}), stats_by_team.get(b, {})
-        def _score_for(nm):
-            for c in competitors:
-                _t = c.get("team", {}) or {}
-                _n = _t.get("shortDisplayName","") or _t.get("displayName","")
-                if _n == nm or nm in _n or _n in nm:
-                    return c.get("score","")
-            return ""
         # Abkürzungen aus competitors falls boxscore keine hat
         for c in competitors:
             _t=c.get("team",{}) or {}
             _n=_t.get("shortDisplayName","") or _t.get("displayName","")
             if _n in abbrs and not abbrs[_n]: abbrs[_n]=_t.get("abbreviation","") or ""
-        sca, scb = _score_for(a), _score_for(b)
+        sca, scb = _score_for_str(competitors, a), _score_for_str(competitors, b)
         _ab_a = abbrs.get(a,"") or a
         _ab_b = abbrs.get(b,"") or b
         lines = [f"📊 Final Stats: {a} {sca} @ {b} {scb}" if sca!="" else f"📊 Final Stats: {a} @ {b}", f"{_ab_a} - {_ab_b}"]
