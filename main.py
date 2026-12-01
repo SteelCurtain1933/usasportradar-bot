@@ -1,4 +1,4 @@
-# USA Sport Radar - V375 FINAL
+# USA Sport Radar - V376 FINAL
 # V369: SPEED! 19 Tages-Schleifen -> Range-Abrufe (bis zu 330 Abrufe -> 32)! Playoffs 39->2, Favoriten-Spiele 75->5, Top10, Form, Ergebnisse u.v.m.! Gleiches Ergebnis, viel schneller!
 # V368: V-Nummern aus den Code-Kommentaren raus! 464 Kommentar-Zeilen entschlackt (V-Prefix weg), Erklaerungen bleiben! Code 1:1 gleich!
 # V367: DEDUP! _combine_pen 3x -> 1x + Siegquote-Helfer 3x -> 1x (Kopien waren byte-identisch)! ~32 Zeilen weniger, Logik 1:1 gleich!
@@ -57,7 +57,7 @@ for _n in ["apscheduler", "apscheduler.executors.default", "apscheduler.schedule
 # TOKEN: Auf Render kommt der Token aus der geheimen Variable BOT_TOKEN (auf der Render-Website eintragen).
 # In dieser Datei steht KEIN echter Token - so ist sie sicher fuer GitHub.
 TOKEN = os.getenv("BOT_TOKEN") or "DEIN_TOKEN_HIER_EINTRAGEN"
-BOT_VERSION = "V375"
+BOT_VERSION = "V376"
 # STILLE-FEHLER-SPEICHER! Statt except: pass -> Fehler landen hier (max 30, Ring)! Owner sieht sie per /fehler!
 _SILENT_ERRORS = []  # [(zeit, wo, fehler)]
 _SELFTEST362 = "noch nicht gelaufen"
@@ -2701,9 +2701,7 @@ async def top10_league_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE, leagu
         try:
             if _load: await ctx.bot.delete_message(chat_id=update.effective_user.id, message_id=_load.message_id)
         except Exception: pass
-        _m201 = await _send_long(target, "\n".join(lines), kb)  # V354: Splitten statt "too long"!
-        try: _chain_add(update.effective_user.id if update.effective_user else 0, _m201.message_id)
-        except: pass
+        _m201 = await _send_tracked(update, target, lines, kb)
     except Exception as e:
         try:
             if _load: await ctx.bot.delete_message(chat_id=update.effective_user.id, message_id=_load.message_id)
@@ -2885,9 +2883,7 @@ async def top10_detail_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE, idx: 
         [_btn_back()],
     ])
     lines.append("\n💡 Schreib eine andere Zahl (z.B. 5) in den Chat für ein anderes Spiel!")
-    _m201 = await _send_long(target, "\n".join(lines), kb)  # V354: Splitten statt "too long"!
-    try: _chain_add(update.effective_user.id if update.effective_user else 0, _m201.message_id)
-    except: pass
+    _m201 = await _send_tracked(update, target, lines, kb)
 # --- Tabellen / Standings via ESPN ---
 STANDINGS_URL = {
     "NFL": "https://site.api.espn.com/apis/site/v2/sports/football/nfl/standings",
@@ -3405,9 +3401,7 @@ async def playoffs_bowls_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE, lea
         _bn_txt = f" — {_bn}" if _bn else " — Bowl Game"
         lines.append(f"{LEAGUES[league]['emoji']} {game_line(ev, league, show_broadcast=True)}{_bn_txt}")
     kb = InlineKeyboardMarkup([[InlineKeyboardButton("🏆 CFP Playoffs", callback_data="playoffs_cfp:NCAAF")], [InlineKeyboardButton("🏆 Andere Liga", callback_data="playoffs")], [_btn_back()]])
-    _m201 = await _send_long(target, "\n".join(lines), kb)  # V354: Splitten statt "too long"!
-    try: _chain_add(update.effective_user.id if update.effective_user else 0, _m201.message_id)
-    except: pass
+    _m201 = await _send_tracked(update, target, lines, kb)
 async def playoffs_league_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE, league: str, force_cfp: bool = False):
     target = update.message or update.callback_query.message
     # NCAAF -> erst Auswahl! CFP Playoffs vs. Bowl Games! Bowls sind keine Playoffs!
@@ -3468,9 +3462,7 @@ async def playoffs_league_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE, le
                 lines.append(f"{LEAGUES[league]['emoji']} {game_line(ev, league, show_broadcast=True)}{_bn_txt}")
             kb = InlineKeyboardMarkup([[InlineKeyboardButton("🥣 Bowl Games", callback_data="playoffs_bowls:NCAAF")], [InlineKeyboardButton("🏆 Andere Liga", callback_data="playoffs")], [_btn_back()]])
             await _loading_done(ctx, _uid_pl, _load_pl)
-            _m201 = await _send_long(target, "\n".join(lines), kb)  # V354: Splitten statt "too long"!
-            try: _chain_add(update.effective_user.id if update.effective_user else 0, _m201.message_id)
-            except: pass
+            _m201 = await _send_tracked(update, target, lines, kb)
             return
     if _post:
         _post.sort(key=lambda x: x[0])
@@ -3483,9 +3475,7 @@ async def playoffs_league_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE, le
             lines.append(f"{LEAGUES[league]['emoji']} {game_line(ev, league, show_broadcast=True)}")
         kb = InlineKeyboardMarkup([[InlineKeyboardButton("🏆 Andere Liga", callback_data="playoffs")], [_btn_back()]])
         await _loading_done(ctx, _uid_pl, _load_pl)
-        _m201 = await _send_long(target, "\n".join(lines), kb)  # V354: Splitten statt "too long"!
-        try: _chain_add(update.effective_user.id if update.effective_user else 0, _m201.message_id)
-        except: pass
+        _m201 = await _send_tracked(update, target, lines, kb)
         return
     # --- Saison vorbei? Keine Spiele in den nächsten 30 Tagen + keine in den letzten 7 Tagen + Champion bekannt? ---
     # V369 SPEED: 2 Range-Abrufe statt 39 Tages-Abrufe (31 Zukunft + 8 Vergangenheit)! _future/_recent werden nur auf LEER geprueft - gleiches Ergebnis, ~20x schneller!
@@ -3498,17 +3488,13 @@ async def playoffs_league_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE, le
         _note = f"\n💡 {ch['note']}" if ch.get("note") else ""
         lines = [f"🏆 Playoffs - {LEAGUES[league]['emoji']} {league}\nSaison vorbei! {LEAGUES[league]['emoji']}\n\n🏆 **{_ch_label}:**\n{ch['team']} ({ch['year']})\n{ch['result']}{_note}"]
         kb = InlineKeyboardMarkup([[InlineKeyboardButton("🏆 Andere Liga", callback_data="playoffs")], [_btn_back()]])
-        _m201 = await _send_long(target, "\n".join(lines), kb)  # V354: Splitten statt "too long"!
-        try: _chain_add(update.effective_user.id if update.effective_user else 0, _m201.message_id)
-        except: pass
+        _m201 = await _send_tracked(update, target, lines, kb)
         return
     # --- Phase 1: Vor den Playoffs ---
     if not _playoff_mode(league):
         lines = [f"🏆 Playoffs - {LEAGUES[league]['emoji']} {league}\n\nNoch nix fest! 😅\nNoch kein Team ist sicher in den Playoffs oder raus!\nSchau später nochmal vorbei!"]
         kb = InlineKeyboardMarkup([[InlineKeyboardButton("🏆 Andere Liga", callback_data="playoffs")], [_btn_back()]])
-        _m201 = await _send_long(target, "\n".join(lines), kb)  # V354: Splitten statt "too long"!
-        try: _chain_add(update.effective_user.id if update.effective_user else 0, _m201.message_id)
-        except: pass
+        _m201 = await _send_tracked(update, target, lines, kb)
         return
     # Spät in der Saison: Sicher / Rennen / Raus - einfach gedacht, kein Tiebreaker!
     # Conference-Listen aus Divisionen bauen!
@@ -3606,15 +3592,11 @@ async def playoffs_league_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE, le
     if league == "NCAAF" and force_cfp:
         kb = InlineKeyboardMarkup([[InlineKeyboardButton("🥣 Bowl Games", callback_data="playoffs_bowls:NCAAF")], [InlineKeyboardButton("🏆 Andere Liga", callback_data="playoffs")], [_btn_back()]])
         await _loading_done(ctx, _uid_pl, _load_pl)
-        _m201 = await _send_long(target, "\n".join(lines), kb)  # V354: Splitten statt "too long"!
-        try: _chain_add(update.effective_user.id if update.effective_user else 0, _m201.message_id)
-        except: pass
+        _m201 = await _send_tracked(update, target, lines, kb)
         return
     kb = InlineKeyboardMarkup([[InlineKeyboardButton("🏆 Andere Liga", callback_data="playoffs")], [_btn_back()]])
     await _loading_done(ctx, _uid_pl, _load_pl)
-    _m201 = await _send_long(target, "\n".join(lines), kb)  # V354: Splitten statt "too long"!
-    try: _chain_add(update.effective_user.id if update.effective_user else 0, _m201.message_id)
-    except: pass
+    _m201 = await _send_tracked(update, target, lines, kb)
 async def tables_all_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     target = update.message or update.callback_query.message
     kb = InlineKeyboardMarkup([
@@ -3713,9 +3695,7 @@ async def tables_div_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE, league:
         _kb_rows.append([InlineKeyboardButton("❓ Was bedeutet W-L-OTL / OT1?", callback_data="nhl_help")])
     _kb_rows.append([_btn_back()])
     kb = InlineKeyboardMarkup(_kb_rows)
-    _m201 = await _send_long(target, "\n".join(lines), kb)  # V354: Splitten statt "too long"!
-    try: _chain_add(update.effective_user.id if update.effective_user else 0, _m201.message_id)
-    except: pass
+    _m201 = await _send_tracked(update, target, lines, kb)
 async def tables_conf_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE, league: str, conf: str):
     target = update.message or update.callback_query.message
     divs = ctx.user_data.get("tables_divs_"+league)
@@ -3757,9 +3737,7 @@ async def tables_conf_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE, league
         _kb_rows2.append([InlineKeyboardButton("❓ Was bedeutet W-L-OTL / OT1?", callback_data="nhl_help")])
     _kb_rows2.append([_btn_back()])
     kb = InlineKeyboardMarkup(_kb_rows2)
-    _m201 = await _send_long(target, "\n".join(lines), kb)  # V354: Splitten statt "too long"!
-    try: _chain_add(update.effective_user.id if update.effective_user else 0, _m201.message_id)
-    except: pass
+    _m201 = await _send_tracked(update, target, lines, kb)
 async def tables_top25_cmd(update, ctx, league: str, divs):
     target = update.message or update.callback_query.message
     top = _espn_ap_top25()
@@ -3789,9 +3767,7 @@ async def tables_top25_cmd(update, ctx, league: str, divs):
     try: ctx.user_data["tables_team_list"] = {"league": league, "div": "Top 25", "rows": list(top), "back": "tables_league:NCAAF"}; ctx.user_data["await_live_stats_pick"] = False  # V246: Live-Flag aus! Diese Liste gewinnt jetzt!
     except: pass
     kb = InlineKeyboardMarkup([[InlineKeyboardButton("⭐ Meine Teams", callback_data="tables_mine")],[_btn_back()],[_btn_close()],])
-    _m201 = await _send_long(target, "\n".join(lines), kb)  # V354: Splitten statt "too long"!
-    try: _chain_add(update.effective_user.id if update.effective_user else 0, _m201.message_id)
-    except: pass
+    _m201 = await _send_tracked(update, target, lines, kb)
 def _ncaaf_team_overall(team_full):
     # CFBD zuerst (Navy 8-2, nicht 0-1 / 3-6!), dann Scoreboard, nie Schedule!
     try:
@@ -3884,9 +3860,7 @@ async def tables_mine_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     try:
         if _load2: await ctx.bot.delete_message(chat_id=update.effective_user.id, message_id=_load2.message_id)
     except Exception: pass
-    _m201 = await _send_long(target, "\n".join(lines), kb)  # V354: Splitten statt "too long"!
-    try: _chain_add(update.effective_user.id if update.effective_user else 0, _m201.message_id)
-    except: pass
+    _m201 = await _send_tracked(update, target, lines, kb)
 # ===== V267: Teamsuche + Spielplan in Next Games =====
 _SCHED_PAGE_SIZE267 = 10
 _SCHED_WD267 = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"]
@@ -5644,6 +5618,13 @@ def _split_text(text, limit=4000):
             cur=(cur+"\n"+_ln) if cur else _ln
     if cur: parts.append(cur)
     return parts or [text]
+async def _send_tracked(update, target, lines, kb):
+    # V376: _send_long + _chain_add war 13x identisch -> 1x!
+    _m = await _send_long(target, "\n".join(lines), kb)
+    try: _chain_add(update.effective_user.id if update.effective_user else 0, _m.message_id)
+    except: pass
+    return _m
+
 async def _send_long(target, text, kb):
     # Lange Texte in mehreren Nachrichten schicken (statt "Message is too long")!
     for _i,_part in enumerate(_split_text(text)):
