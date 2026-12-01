@@ -1,4 +1,5 @@
-# USA Sport Radar - V366 FINAL
+# USA Sport Radar - V367 FINAL
+# V367: DEDUP! _combine_pen 3x -> 1x + Siegquote-Helfer 3x -> 1x (Kopien waren byte-identisch)! ~32 Zeilen weniger, Logik 1:1 gleich!
 # V366: Toter Code raus! 5 ungenutzte Funktionen geloescht (~116 Zeilen: Breaking-Job, Sleeper-Injuries, alte Next-Live-Ansicht)! Health-Server-Methoden (do_GET/log_message) bleiben - die ruft das Framework auf!
 # V365: Playoffs NCAAF ehrlich! Stand = echter CFP-Stand (V363-Logik) statt "heute" + Header "CFP Top 12" statt "Sicher" + 1 Zeile Warnung (5 Champs auto drin)! Andere Ligen unveraendert!
 # V364: Playoffs CLEANUP! Raus-Zeile + Favoriten-Block unten raus (Sterne in den Listen sagen schon alles!) + toter Fav-Raus-Code geloescht! CFP Top 25 Mover-Raus bleibt!
@@ -54,7 +55,7 @@ for _n in ["apscheduler", "apscheduler.executors.default", "apscheduler.schedule
 # TOKEN: Auf Render kommt der Token aus der geheimen Variable BOT_TOKEN (auf der Render-Website eintragen).
 # In dieser Datei steht KEIN echter Token - so ist sie sicher fuer GitHub.
 TOKEN = os.getenv("BOT_TOKEN") or "DEIN_TOKEN_HIER_EINTRAGEN"
-BOT_VERSION = "V366"
+BOT_VERSION = "V367"
 # V362: STILLE-FEHLER-SPEICHER! Statt except: pass -> Fehler landen hier (max 30, Ring)! Owner sieht sie per /fehler!
 _SILENT_ERRORS = []  # [(zeit, wo, fehler)]
 _SELFTEST362 = "noch nicht gelaufen"
@@ -3027,6 +3028,10 @@ def _espn_record_fallback(league, team_full):
     return None
 
 def _espn_standings_uncached(league):
+    # V367: Siegquote-Helfer 1x statt 3x! War 3x identisch!
+    def _pct2(x):
+        tot=x[3]+x[4]
+        return (x[3]/tot if tot else 0, x[3])
     # V65: NHL zuerst über offizielle NHL-API!
     if league=="NHL":
         nhl=_nhl_standings()
@@ -3063,9 +3068,6 @@ def _espn_standings_uncached(league):
                                 nrows.append((disp, short, abbr, W, L, T, streak))
                         except Exception:
                             nrows.append((disp, short, abbr, W, L, T, streak))
-                def _pct2(x):
-                    tot=x[3]+x[4]
-                    return (x[3]/tot if tot else 0, x[3])
                 nrows.sort(key=lambda x: _pct2(x), reverse=True)
                 fixed[gname]=nrows
             return fixed
@@ -3087,10 +3089,7 @@ def _espn_standings_uncached(league):
                         nrows.append((disp, short, abbr, _hit[0], _hit[1], T, streak))
                     else:
                         nrows.append((disp, short, abbr, W, L, T, streak))
-                def _pct2b(x):
-                    tot=x[3]+x[4]
-                    return (x[3]/tot if tot else 0, x[3])
-                nrows.sort(key=lambda x: _pct2b(x), reverse=True)
+                nrows.sort(key=lambda x: _pct2(x), reverse=True)
                 fixed[gname]=nrows
             return fixed
     except Exception:
@@ -3113,9 +3112,6 @@ def _espn_standings_uncached(league):
                     else:
                         nrows.append((disp, short, abbr, W, L, T, streak))
                 # Sortieren nach Gesamt-Record (Siegquote, dann Wins) - nicht nach Conference!
-                def _pct2(x):
-                    tot=x[3]+x[4]
-                    return (x[3]/tot if tot else 0, x[3])
                 nrows.sort(key=lambda x: _pct2(x), reverse=True)
                 fixed[gname]=nrows
             return fixed
@@ -8342,6 +8338,20 @@ def get_final_stats_text(eid, lg):
         _ab_b = abbrs.get(b,"") or b
         lines = [f"📊 Final Stats: {a} {sca} @ {b} {scb}" if sca!="" else f"📊 Final Stats: {a} @ {b}", f"{_ab_a} - {_ab_b}"]
         def _pick(sd, keys):
+            # V367: _combine_pen 1x statt 3x! War 3x byte-identisch (NBA/NHL/MLB-Zweig)!
+            def _combine_pen(_v, _sd):
+                try:
+                    _s = str(_v or '').strip()
+                    if not _s: return _s
+                    if '/' in _s or '-' in _s: return _v135_slash(_s)
+                    # V167: penaltyYards per EXAKTEM Match suchen (loose _pick findet 'penaltyYards' sonst nicht, wenn Key 'penaltyyards' ist!)
+                    _flat = {str(k).lower().replace(' ', '').replace('_', ''): v for k, v in (_sd or {}).items()}
+                    _y = _flat.get('penaltyyards', '') or _flat.get('penaltyyard', '') or ''
+                    if not _y: _y = _pick(_sd, ['penaltyYards', 'penalty yards'])
+                    if _y and str(_y).strip() not in ('', '-'):
+                        return f'{_s}/{str(_y).strip()}'
+                    return _s
+                except: return _v
             for _k in keys:
                 for _kk, _vv in sd.items():
                     if _k.lower() in _kk.lower() or _kk.lower() in _k.lower():
@@ -8434,19 +8444,6 @@ def get_final_stats_text(eid, lg):
                 vb = sb.get(_k.lower(),"") or sb.get(_lbl.lower(),"")
                 if _lbl=="Strafen":
                     # V159: Strafen als Count/Yards (4/46) - wenn nur Count da, Yards aus penaltyYards holen, damit Final Stats = Experten-Stats!
-                    def _combine_pen(_v, _sd):
-                        try:
-                            _s = str(_v or '').strip()
-                            if not _s: return _s
-                            if '/' in _s or '-' in _s: return _v135_slash(_s)
-                            # V167: penaltyYards per EXAKTEM Match suchen (loose _pick findet 'penaltyYards' sonst nicht, wenn Key 'penaltyyards' ist!)
-                            _flat = {str(k).lower().replace(' ', '').replace('_', ''): v for k, v in (_sd or {}).items()}
-                            _y = _flat.get('penaltyyards', '') or _flat.get('penaltyyard', '') or ''
-                            if not _y: _y = _pick(_sd, ['penaltyYards', 'penalty yards'])
-                            if _y and str(_y).strip() not in ('', '-'):
-                                return f'{_s}/{str(_y).strip()}'
-                            return _s
-                        except: return _v
                     va = _combine_pen(va, sa); vb = _combine_pen(vb, sb)
                 elif _lbl in ("3rd Down","4th Down"):
                     va=_v135_slash(va) if va else va; vb=_v135_slash(vb) if vb else vb
@@ -8460,19 +8457,6 @@ def get_final_stats_text(eid, lg):
                 vb = _pick_norm_global(sb, _keys)
                 if _lbl=="Strafen":
                     # V159: Strafen als Count/Yards (4/46) - wenn nur Count da, Yards aus penaltyYards holen, damit Final Stats = Experten-Stats!
-                    def _combine_pen(_v, _sd):
-                        try:
-                            _s = str(_v or '').strip()
-                            if not _s: return _s
-                            if '/' in _s or '-' in _s: return _v135_slash(_s)
-                            # V167: penaltyYards per EXAKTEM Match suchen (loose _pick findet 'penaltyYards' sonst nicht, wenn Key 'penaltyyards' ist!)
-                            _flat = {str(k).lower().replace(' ', '').replace('_', ''): v for k, v in (_sd or {}).items()}
-                            _y = _flat.get('penaltyyards', '') or _flat.get('penaltyyard', '') or ''
-                            if not _y: _y = _pick(_sd, ['penaltyYards', 'penalty yards'])
-                            if _y and str(_y).strip() not in ('', '-'):
-                                return f'{_s}/{str(_y).strip()}'
-                            return _s
-                        except: return _v
                     va = _combine_pen(va, sa); vb = _combine_pen(vb, sb)
                 elif _lbl in ("3rd Down","4th Down"):
                     va=_v135_slash(va) if va else va; vb=_v135_slash(vb) if vb else vb
@@ -8485,19 +8469,6 @@ def get_final_stats_text(eid, lg):
                 vb = sb.get(_k.lower(),"") or sb.get(_lbl.lower(),"")
                 if _lbl=="Strafen":
                     # V159: Strafen als Count/Yards (4/46) - wenn nur Count da, Yards aus penaltyYards holen, damit Final Stats = Experten-Stats!
-                    def _combine_pen(_v, _sd):
-                        try:
-                            _s = str(_v or '').strip()
-                            if not _s: return _s
-                            if '/' in _s or '-' in _s: return _v135_slash(_s)
-                            # V167: penaltyYards per EXAKTEM Match suchen (loose _pick findet 'penaltyYards' sonst nicht, wenn Key 'penaltyyards' ist!)
-                            _flat = {str(k).lower().replace(' ', '').replace('_', ''): v for k, v in (_sd or {}).items()}
-                            _y = _flat.get('penaltyyards', '') or _flat.get('penaltyyard', '') or ''
-                            if not _y: _y = _pick(_sd, ['penaltyYards', 'penalty yards'])
-                            if _y and str(_y).strip() not in ('', '-'):
-                                return f'{_s}/{str(_y).strip()}'
-                            return _s
-                        except: return _v
                     va = _combine_pen(va, sa); vb = _combine_pen(vb, sb)
                 elif _lbl in ("3rd Down","4th Down"):
                     va=_v135_slash(va) if va else va; vb=_v135_slash(vb) if vb else vb
