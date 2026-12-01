@@ -1,4 +1,5 @@
-# USA Sport Radar - V362 FINAL
+# USA Sport Radar - V363 FINAL
+# V363: CFP-HEADER RICHTIG! Stand/Nächstes Ranking rechnen jetzt die Release-Zeit mit (Ranking vom Dienstag erst Mittwoch 01:00 bei uns raus)! + Labels mit deutschem Tag (Mi, 02.12. 01:00) statt nur "(01:00 bei uns)"!
 # V362: SELBSTTEST + STILLE-FEHLER SICHTBAR! Startup-Selbsttest (Buttons/Menues durchbauen) + _SILENT_ERRORS-Ring (max 30) + /version + /fehler (nur Owner)! Kritische except:pass -> _log_silent (Rest folgt Schritt fuer Schritt)!
 # V361: RECURSION-FIX! _btn_help + _btn_close haben sich selbst aufgerufen (V359 Suchen&Ersetzen-Bug -> Start tot)! Jetzt echte Buttons zurueck! + Selbst-Aufruf-Scan im Test!
 # V360: NEXT GAMES FIX! 5 Range-Abrufe PARALLEL statt 80 Einzel-Tage nacheinander (kalter Cache nach Neustart = minutenlang gar nix)! + Limit 1000 fuer Range-Abrufe (sonst fehlen Spiele bei NCAAF-Samstagen)!
@@ -50,7 +51,7 @@ for _n in ["apscheduler", "apscheduler.executors.default", "apscheduler.schedule
 # TOKEN: Auf Render kommt der Token aus der geheimen Variable BOT_TOKEN (auf der Render-Website eintragen).
 # In dieser Datei steht KEIN echter Token - so ist sie sicher fuer GitHub.
 TOKEN = os.getenv("BOT_TOKEN") or "DEIN_TOKEN_HIER_EINTRAGEN"
-BOT_VERSION = "V362"
+BOT_VERSION = "V363"
 # V362: STILLE-FEHLER-SPEICHER! Statt except: pass -> Fehler landen hier (max 30, Ring)! Owner sieht sie per /fehler!
 _SILENT_ERRORS = []  # [(zeit, wo, fehler)]
 _SELFTEST362 = "noch nicht gelaufen"
@@ -6153,25 +6154,27 @@ def _espn_cfp_top25():
 _CFP_PREV_SEED={"georgia bulldogs":1,"utah utes":2,"alabama crimson tide":3,"ucla bruins":4,"notre dame fighting irish":5,"texas longhorns":6,"miami hurricanes":7,"tennessee volunteers":8,"indiana hoosiers":9,"byu cougars":10,"kentucky wildcats":11,"texas tech red raiders":12,"wake forest demon deacons":13,"houston cougars":14,"iowa hawkeyes":15,"oregon ducks":16,"south carolina gamecocks":17,"usc trojans":18,"ole miss rebels":19,"ohio state buckeyes":20,"lsu tigers":21,"missouri tigers":22,"arizona wildcats":23,"boise state broncos":24,"oklahoma state cowboys":25,
 # Aliase: Kurzformen, falls ESPN nur Kurzname liefert!
 "georgia":1,"utah":2,"alabama":3,"ucla":4,"notre dame":5,"texas":6,"miami":7,"tennessee":8,"indiana":9,"byu":10,"kentucky":11,"texas tech":12,"wake forest":13,"houston":14,"iowa":15,"oregon":16,"south carolina":17,"usc":18,"southern cal":18,"ole miss":19,"ohio state":20,"lsu":21,"missouri":22,"arizona":23,"boise state":24,"oklahoma state":25}
-_CFP_DATES=[(3,11,"Di, 03.11."),(10,11,"Di, 10.11."),(17,11,"Di, 17.11."),(24,11,"Di, 24.11. 19:30 ET (01:30 bei uns)"),(1,12,"Di, 01.12. 19:00 ET (01:00 bei uns)"),(6,12,"So, 06.12. Selection Day - FINALES Ranking!")]
+_CFP_DATES=[(3,11,"Di, 03.11."),(10,11,"Di, 10.11."),(17,11,"Di, 17.11."),(24,11,"Di, 24.11. 19:30 ET = Mi, 25.11. 01:30 bei uns"),(1,12,"Di, 01.12. 19:00 ET = Mi, 02.12. 01:00 bei uns"),(6,12,"So, 06.12. Selection Day 18:00 bei uns - FINALES Ranking!")]
 def _cfp_next_text():
+    # V363: Release-Zeit mitrechnen! Ranking vom Dienstag kommt erst Mittwoch 01:00 bei uns raus (19:00 ET)! Vorher zaehlt es noch NICHT!
     try:
-        from datetime import date as _d
-        _today=_d.today()
+        _now = datetime.now(BERLIN)
         for _day,_mon,_label in _CFP_DATES:
-            _dt=_d(2026,_mon,_day)
-            if _dt>=_today: return f"\n📅 Nächstes Ranking: {_label}"
+            _rel = datetime(2026,_mon,_day,tzinfo=BERLIN) + timedelta(days=1, hours=1)  # Folgetag 01:00 bei uns!
+            if (_day,_mon)==(6,12): _rel = datetime(2026,_mon,_day,18,0,tzinfo=BERLIN)  # Selection Day: Sonntag 18:00 bei uns!
+            if _rel > _now: return f"\n📅 Nächstes Ranking: {_label}"
         return "\n📅 Nächstes Ranking: Nächste Season (ab Anfang Nov)!"
     except: return ""
 def _cfp_stand_label():
-    # V356: Datum des aktuellen Rankings = letzter Ranking-Termin <= heute!
+    # V363: Stand = letztes Ranking, das WIRKLICH schon raus ist (Release-Zeit vorbei)! Nicht nur Kalenderdatum! Sonst steht am Ranking-Tag frueh schon das neue Datum, obwohl die Daten noch alt sind!
     try:
-        from datetime import date as _d356
-        _today=_d356.today()
+        _now = datetime.now(BERLIN)
         _best=None
         for _day,_mon,_label in _CFP_DATES:
-            _dt=_d356(2026,_mon,_day)
-            if _dt<=_today: _best=_dt
+            _rel = datetime(2026,_mon,_day,tzinfo=BERLIN) + timedelta(days=1, hours=1)  # Folgetag 01:00 bei uns!
+            if (_day,_mon)==(6,12): _rel = datetime(2026,_mon,_day,18,0,tzinfo=BERLIN)  # Selection Day: Sonntag 18:00 bei uns!
+            _dt = datetime(2026,_mon,_day,tzinfo=BERLIN)
+            if _rel <= _now: _best=_dt
         if _best:
             _wd=["Mo","Di","Mi","Do","Fr","Sa","So"][_best.weekday()]
             return f"{_wd}, {_best.day:02d}.{_best.month:02d}."
