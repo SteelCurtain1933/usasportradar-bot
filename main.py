@@ -1,4 +1,4 @@
-# USA Sport Radar - V373 FINAL
+# USA Sport Radar - V374 FINAL
 # V369: SPEED! 19 Tages-Schleifen -> Range-Abrufe (bis zu 330 Abrufe -> 32)! Playoffs 39->2, Favoriten-Spiele 75->5, Top10, Form, Ergebnisse u.v.m.! Gleiches Ergebnis, viel schneller!
 # V368: V-Nummern aus den Code-Kommentaren raus! 464 Kommentar-Zeilen entschlackt (V-Prefix weg), Erklaerungen bleiben! Code 1:1 gleich!
 # V367: DEDUP! _combine_pen 3x -> 1x + Siegquote-Helfer 3x -> 1x (Kopien waren byte-identisch)! ~32 Zeilen weniger, Logik 1:1 gleich!
@@ -57,7 +57,7 @@ for _n in ["apscheduler", "apscheduler.executors.default", "apscheduler.schedule
 # TOKEN: Auf Render kommt der Token aus der geheimen Variable BOT_TOKEN (auf der Render-Website eintragen).
 # In dieser Datei steht KEIN echter Token - so ist sie sicher fuer GitHub.
 TOKEN = os.getenv("BOT_TOKEN") or "DEIN_TOKEN_HIER_EINTRAGEN"
-BOT_VERSION = "V373"
+BOT_VERSION = "V374"
 # STILLE-FEHLER-SPEICHER! Statt except: pass -> Fehler landen hier (max 30, Ring)! Owner sieht sie per /fehler!
 _SILENT_ERRORS = []  # [(zeit, wo, fehler)]
 _SELFTEST362 = "noch nicht gelaufen"
@@ -1518,11 +1518,12 @@ def _test_run_all():
 async def test_cmd(update, ctx):
     # /test - alle Live-Daten einmal durchpruefen! Nur Owner!
     if not await _owner_gate(update): return
-    try: await update.message.reply_text("🧪 Teste alle Live-Daten... einen Moment ⏳\nDas dauert ~30-60 Sekunden.")
-    except: pass
+    # V374: Lade-Nachricht ueber _loading_start! Vorher plain reply_text -> wurde NIE geloescht, blieb fuer immer stehen!
+    _load374 = await _loading_start(update.message, "🧪 Teste alle Live-Daten... einen Moment ⏳\nDas dauert ~30-60 Sekunden.")
     try:
         _res, _secs = await asyncio.to_thread(_test_run_all)
     except Exception as e:
+        await _loading_done(ctx, update.effective_user.id if update.effective_user else 0, _load374)
         try: await update.message.reply_text(f"🧪 Test selbst abgestuerzt 😅\n{type(e).__name__}: {str(e)[:200]}")
         except: pass
         return
@@ -1532,6 +1533,7 @@ async def test_cmd(update, ctx):
         _lines.append(("✅ " if _st == "ok" else "⚠️ " if _st == "warn" else "❌ ") + _t)
     _lines.append(f"✅ {_ok} ok · ⚠️ {_warn} Warnungen · ❌ {_fail} Fehler")
     if _fail: _lines.append("Bei ❌: Diese Nachricht einfach weiterleiten!")
+    await _loading_done(ctx, update.effective_user.id if update.effective_user else 0, _load374)
     try: await _send_long(update.message, "\n".join(_lines), InlineKeyboardMarkup([[_btn_back()]]))
     except: pass
 
