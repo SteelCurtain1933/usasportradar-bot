@@ -1,4 +1,4 @@
-# USA Sport Radar - V370 FINAL
+# USA Sport Radar - V371 FINAL
 # V369: SPEED! 19 Tages-Schleifen -> Range-Abrufe (bis zu 330 Abrufe -> 32)! Playoffs 39->2, Favoriten-Spiele 75->5, Top10, Form, Ergebnisse u.v.m.! Gleiches Ergebnis, viel schneller!
 # V368: V-Nummern aus den Code-Kommentaren raus! 464 Kommentar-Zeilen entschlackt (V-Prefix weg), Erklaerungen bleiben! Code 1:1 gleich!
 # V367: DEDUP! _combine_pen 3x -> 1x + Siegquote-Helfer 3x -> 1x (Kopien waren byte-identisch)! ~32 Zeilen weniger, Logik 1:1 gleich!
@@ -57,7 +57,7 @@ for _n in ["apscheduler", "apscheduler.executors.default", "apscheduler.schedule
 # TOKEN: Auf Render kommt der Token aus der geheimen Variable BOT_TOKEN (auf der Render-Website eintragen).
 # In dieser Datei steht KEIN echter Token - so ist sie sicher fuer GitHub.
 TOKEN = os.getenv("BOT_TOKEN") or "DEIN_TOKEN_HIER_EINTRAGEN"
-BOT_VERSION = "V370"
+BOT_VERSION = "V371"
 # STILLE-FEHLER-SPEICHER! Statt except: pass -> Fehler landen hier (max 30, Ring)! Owner sieht sie per /fehler!
 _SILENT_ERRORS = []  # [(zeit, wo, fehler)]
 _SELFTEST362 = "noch nicht gelaufen"
@@ -3212,6 +3212,29 @@ async def playoffs_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         [_btn_back()],
     ])
     await target.reply_text("🏆 Playoffs\n\nWelche Liga?", reply_markup=kb)
+def _season_name(ev):
+    # V371 FIX: ESPN liefert season.type bei NCAAF als INT (1=Preseason, 2=Regular, 3=Postseason, 4=Offseason), bei anderen Ligen als Dict! .get("name") auf INT = Crash!
+    _s = ev.get("season", {}) or {}
+    if not isinstance(_s, dict): return ""
+    _t = _s.get("type", {})
+    if isinstance(_t, dict):
+        _name = _t.get("name", "") or ""; _slug = _t.get("slug", "") or ""
+    elif isinstance(_t, int):
+        _name = {1: "Preseason", 2: "Regular Season", 3: "Postseason", 4: "Offseason"}.get(_t, ""); _slug = _s.get("slug", "") or ""
+    else:
+        _name = ""; _slug = _s.get("slug", "") or ""
+    return f"{_name} {_slug}".strip()
+
+def _season_round(ev):
+    # V371 FIX: Runden-Label, INT- und Dict-sicher (s. _season_name)!
+    _s = ev.get("season", {}) or {}
+    if not isinstance(_s, dict): return "Playoffs"
+    _t = _s.get("type", {})
+    if isinstance(_t, dict): return _t.get("name", "") or "Playoffs"
+    if isinstance(_t, int): return {1: "Preseason", 2: "Regular Season", 3: "Postseason", 4: "Offseason"}.get(_t, "Playoffs")
+    return "Playoffs"
+
+
 async def playoffs_bowls_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE, league: str):
     target = update.message or update.callback_query.message
     from datetime import date as _date
@@ -3223,7 +3246,7 @@ async def playoffs_bowls_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE, lea
         _start, _end = _date(today.year, 12, 1), _date(today.year+1, 1, 31)
     _bowls = []
     for ev in espn_scoreboard(league, dates=f"{_start.strftime('%Y%m%d')}-{_end.strftime('%Y%m%d')}"):
-        _sn = ((ev.get("season", {}) or {}).get("type", {}) or {}).get("name","").lower() + " " + ((ev.get("season", {}) or {}).get("type", {}) or {}).get("slug","").lower()
+        _sn = _season_name(ev).lower()  # V371: season.type INT-sicher!
         _bn = _bowl_name(ev)
         # Bowl = Season-Type enthält "bowl" ODER Bowl-Name enthält "Bowl"! CFP-Spiele (playoff) raus, ausser sie sind auch ein Bowl als CFP-Viertelfinale - die bleiben in CFP!
         if "bowl" in _sn or "bowl" in _bn.lower():
@@ -3273,19 +3296,27 @@ async def playoffs_league_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE, le
     _skip_phase2 = (league=="NCAAF" and force_cfp and today.month not in (12,1))
     for _rng in ([] if _skip_phase2 else [f"{(today - timedelta(days=30)).strftime('%Y%m%d')}-{today.strftime('%Y%m%d')}", f"{today.strftime('%Y%m%d')}-{(today + timedelta(days=30)).strftime('%Y%m%d')}"]):
         for ev in espn_scoreboard(league, dates=_rng, limit=1000):  # V370 FIX: 30-Tage-Range mit limit=100 schnitt CFP-Spiele am Fenster-Ende weg!
-            _season = (ev.get("season", {}) or {}).get("type", {}) or {}
-            _sname = ((_season.get("name","") or "") + " " + (_season.get("slug","") or "")).lower()
+            _sname = _season_name(ev).lower()  # V371: season.type ist bei NCAAF ein INT, kein Dict!
             _detail = ((ev.get("status", {}) or {}).get("type", {}) or {}).get("detail","") or ""
             if any(k in _sname for k in ["post", "playoff", "wild", "divisional", "conference", "championship", "final", "world series", "super bowl"]) or any(k in _detail.lower() for k in ["wild card", "divisional", "conference", "championship"]):
                 _, _dt = fmt_dt(ev.get("date",""))
-                _round = _season.get("name","") or "Playoffs"
-                _post.append((_dt or datetime.now(BERLIN), _round, ev))
+                _round = _season_round(ev)
+                _teams371, _ = event_teams(ev)  # V371: TBD-Spiele (CFP 19./20.12., Teams noch unbekannt) duerfen Phase-2 nicht kapern - sonst keine Top-12/Sicher/Raus-Ansicht!
+                if len(_teams371) >= 2 and not any("TBD" in (t[0] or "").upper() for t in _teams371):
+                    _post.append((_dt or datetime.now(BERLIN), _round, ev))
     # NCAAF CFP -> Bowls raus! Nur Spiele, deren Season-Type "playoff" enthält, keine reinen Bowls!
     if league == "NCAAF" and force_cfp:
         _filtered = []
         for _dt, _round, ev in _post:
-            _sn = ((ev.get("season", {}) or {}).get("type", {}) or {}).get("name","").lower() + " " + ((ev.get("season", {}) or {}).get("type", {}) or {}).get("slug","").lower()
-            if "playoff" in _sn or "championship" in _sn or "quarterfinal" in _sn or "semifinal" in _sn:
+            _sn = _season_name(ev).lower()
+            # V371: ESPN nennt NCAAF-Postseason nur "postseason", nie "playoff"! CFP-Spiele ueber Detail + Bowl-Name erkennen - sonst wuerde der Filter ALLE CFP-Spiele rauswerfen!
+            _det371 = (((ev.get("status", {}) or {}).get("type", {}) or {}).get("detail", "") or "").lower()
+            _bn371 = _bowl_name(ev).lower()
+            _cfp371 = ("playoff" in _sn or "championship" in _sn or "quarterfinal" in _sn or "semifinal" in _sn
+                       or "cfp" in _det371 or "cfp" in _bn371 or "quarterfinal" in _det371 or "semifinal" in _det371
+                       or "national championship" in _det371 or "national championship" in _bn371
+                       or any(_b in _bn371 for _b in ["rose bowl", "sugar bowl", "cotton bowl", "orange bowl", "fiesta bowl", "peach bowl"]))
+            if _cfp371:
                 _filtered.append((_dt, _round, ev))
         _post = _filtered
         if not _post:
@@ -4060,7 +4091,7 @@ async def next_mine_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
                     if any(tm in team_text for tm in terms):
                         _, dt = fmt_dt(ev.get("date",""))
                         # Preseason-Label aus ESPN season type, z.B. "Pre-Season" / "Spring Training"
-                        season_name = (ev.get("season",{}) or {}).get("type",{}).get("name","") or (ev.get("season",{}) or {}).get("slug","") or ""
+                        season_name = _season_name(ev)  # V371: season.type INT-sicher!
                         is_pre = any(k in season_name.lower() for k in ["pre", "spring", "exhibition"]) or chunk_start>=14 and dt and (dt - datetime.now(BERLIN)).days>21 and lg=="MLB"
                         found_pre=(dt, lg, ev, disp, is_pre, season_name)
                         break
