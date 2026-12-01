@@ -1,4 +1,4 @@
-# USA Sport Radar - V376 FINAL
+# USA Sport Radar - V377 FINAL
 # V369: SPEED! 19 Tages-Schleifen -> Range-Abrufe (bis zu 330 Abrufe -> 32)! Playoffs 39->2, Favoriten-Spiele 75->5, Top10, Form, Ergebnisse u.v.m.! Gleiches Ergebnis, viel schneller!
 # V368: V-Nummern aus den Code-Kommentaren raus! 464 Kommentar-Zeilen entschlackt (V-Prefix weg), Erklaerungen bleiben! Code 1:1 gleich!
 # V367: DEDUP! _combine_pen 3x -> 1x + Siegquote-Helfer 3x -> 1x (Kopien waren byte-identisch)! ~32 Zeilen weniger, Logik 1:1 gleich!
@@ -57,7 +57,7 @@ for _n in ["apscheduler", "apscheduler.executors.default", "apscheduler.schedule
 # TOKEN: Auf Render kommt der Token aus der geheimen Variable BOT_TOKEN (auf der Render-Website eintragen).
 # In dieser Datei steht KEIN echter Token - so ist sie sicher fuer GitHub.
 TOKEN = os.getenv("BOT_TOKEN") or "DEIN_TOKEN_HIER_EINTRAGEN"
-BOT_VERSION = "V376"
+BOT_VERSION = "V377"
 # STILLE-FEHLER-SPEICHER! Statt except: pass -> Fehler landen hier (max 30, Ring)! Owner sieht sie per /fehler!
 _SILENT_ERRORS = []  # [(zeit, wo, fehler)]
 _SELFTEST362 = "noch nicht gelaufen"
@@ -557,20 +557,32 @@ def _espn_injuries_uncached(league):
     except Exception:
         return []
 
-def espn_injuries(league):
-    # Verletzungen aendern sich langsam -> 5 Min cachen! Team-Fenster oeffnen sich sofort!
-    import time as _time2
-    _ck = ("inj", league)
+_CACHE_MISS = object()
+def _cache_get(cache, key, ttl):
+    # V377: Cache-Check war 4x identisch (Injuries/Summary/Standings/News) -> 1x!
     try:
-        if _ck in _V247_INJ_CACHE:
-            _ts, _data = _V247_INJ_CACHE[_ck]
-            if (_time2.time() - _ts) < 300:
+        if key in cache:
+            _ts, _data = cache[key]
+            import time as _t377
+            if (_t377.time() - _ts) < ttl:
                 return _data
     except: pass
-    _res = _espn_injuries_uncached(league)
-    try: _V247_INJ_CACHE[_ck] = (_time2.time(), _res)
+    return _CACHE_MISS
+def _cache_set(cache, key, value):
+    # V377: Cache-Set war 4x identisch -> 1x!
+    try:
+        import time as _t377
+        cache[key] = (_t377.time(), value)
     except: pass
-    return _res
+    return value
+
+def espn_injuries(league):
+    # Verletzungen aendern sich langsam -> 5 Min cachen! Team-Fenster oeffnen sich sofort!
+    _ck = ("inj", league)
+    _hit = _cache_get(_V247_INJ_CACHE, _ck, 300)
+    if _hit is not _CACHE_MISS: return _hit
+    _res = _espn_injuries_uncached(league)
+    return _cache_set(_V247_INJ_CACHE, _ck, _res)
 def _team_injuries(league, team_full):
     if league == "NCAAF": return []
     try:
@@ -969,20 +981,13 @@ def _espn_summary_details_uncached(ev, league):
 
 def espn_summary_details(ev, league):
     # Spiel-Details 60 Sek cachen! Detailansicht beim 2. Oeffnen sofort da, Live bleibt frisch (60 Sek, wie Scoreboard 30 Sek)!
-    import time as _time2
     try: _eid = ev.get("id") if isinstance(ev, dict) else None
     except: _eid = None
     _ck = ("sum", _eid, league)
-    try:
-        if _eid and _ck in _V247_SUMMARY_CACHE:
-            _ts, _data = _V247_SUMMARY_CACHE[_ck]
-            if (_time2.time() - _ts) < 60:
-                return _data
-    except: pass
+    _hit = _cache_get(_V247_SUMMARY_CACHE, _ck, 60) if _eid else _CACHE_MISS
+    if _hit is not _CACHE_MISS: return _hit
     _res = _espn_summary_details_uncached(ev, league)
-    try:
-        if _eid: _V247_SUMMARY_CACHE[_ck] = (_time2.time(), _res)
-    except: pass
+    if _eid: _cache_set(_V247_SUMMARY_CACHE, _ck, _res)
     return _res
 def shootout_lines(ev, league):
     # Nur NHL Shootout: zeigt jeden Versuch mit ✅ / ❌, wie bei ESPN: "Ben Kindel ✅, Ivar Stenberg ❌"
@@ -3262,18 +3267,11 @@ def _espn_standings_uncached(league):
 
 def espn_standings(league):
     # Tabellen aendern sich selten -> 5 Min cachen! Tabellen-Fenster sofort da!
-    import time as _time2
     _ck = ("stand", league)
-    try:
-        if _ck in _V247_STAND_CACHE:
-            _ts, _data = _V247_STAND_CACHE[_ck]
-            if (_time2.time() - _ts) < 300:
-                return _data
-    except: pass
+    _hit = _cache_get(_V247_STAND_CACHE, _ck, 300)
+    if _hit is not _CACHE_MISS: return _hit
     _res = _espn_standings_uncached(league)
-    try: _V247_STAND_CACHE[_ck] = (_time2.time(), _res)
-    except: pass
-    return _res
+    return _cache_set(_V247_STAND_CACHE, _ck, _res)
 def standings_conferences(league, divs):
     # Für NBA/NHL: Eastern/Western als Sammel-Liste (sortiert nach Wins)
     # Division -> Conference Mapping
@@ -6701,18 +6699,11 @@ def _team_news_all_uncached(league, team_full, limit=8):
 
 def _team_news_all(league, team_full, limit=8):
     # Team-News 5 Min cachen! News braucht bis zu 4 Abrufe (ESPN + Google) -> Team-Fenster oeffnen sich sofort!
-    import time as _time2
     _ck = ("news", league, team_full, limit)
-    try:
-        if _ck in _V247_NEWS_CACHE:
-            _ts, _data = _V247_NEWS_CACHE[_ck]
-            if (_time2.time() - _ts) < 300:
-                return _data
-    except: pass
+    _hit = _cache_get(_V247_NEWS_CACHE, _ck, 300)
+    if _hit is not _CACHE_MISS: return _hit
     _res = _team_news_all_uncached(league, team_full, limit=limit)
-    try: _V247_NEWS_CACHE[_ck] = (_time2.time(), _res)
-    except: pass
-    return _res
+    return _cache_set(_V247_NEWS_CACHE, _ck, _res)
 # ===== /V135 HELPERS =====
 
 def espn_news(league, limit=8):
