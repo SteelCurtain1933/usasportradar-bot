@@ -1,4 +1,4 @@
-# USA Sport Radar - V374 FINAL
+# USA Sport Radar - V375 FINAL
 # V369: SPEED! 19 Tages-Schleifen -> Range-Abrufe (bis zu 330 Abrufe -> 32)! Playoffs 39->2, Favoriten-Spiele 75->5, Top10, Form, Ergebnisse u.v.m.! Gleiches Ergebnis, viel schneller!
 # V368: V-Nummern aus den Code-Kommentaren raus! 464 Kommentar-Zeilen entschlackt (V-Prefix weg), Erklaerungen bleiben! Code 1:1 gleich!
 # V367: DEDUP! _combine_pen 3x -> 1x + Siegquote-Helfer 3x -> 1x (Kopien waren byte-identisch)! ~32 Zeilen weniger, Logik 1:1 gleich!
@@ -57,7 +57,7 @@ for _n in ["apscheduler", "apscheduler.executors.default", "apscheduler.schedule
 # TOKEN: Auf Render kommt der Token aus der geheimen Variable BOT_TOKEN (auf der Render-Website eintragen).
 # In dieser Datei steht KEIN echter Token - so ist sie sicher fuer GitHub.
 TOKEN = os.getenv("BOT_TOKEN") or "DEIN_TOKEN_HIER_EINTRAGEN"
-BOT_VERSION = "V374"
+BOT_VERSION = "V375"
 # STILLE-FEHLER-SPEICHER! Statt except: pass -> Fehler landen hier (max 30, Ring)! Owner sieht sie per /fehler!
 _SILENT_ERRORS = []  # [(zeit, wo, fehler)]
 _SELFTEST362 = "noch nicht gelaufen"
@@ -6753,16 +6753,6 @@ def espn_news(league, limit=8):
             if hl: out.append({"headline": hl, "link": link, "published": a.get("published","")})
         return out
     except: return []
-def _news_sent(uid):
-    try: return set(load_settings().get(str(uid),{}).get("news_sent",[]) or [])
-    except: return set()
-def _news_mark_sent(uid, key):
-    try:
-        s=load_settings(); s.setdefault(str(uid),{}); s[str(uid)].setdefault("news_sent",[])
-        if key not in s[str(uid)]["news_sent"]: s[str(uid)]["news_sent"].append(key)
-        s[str(uid)]["news_sent"]=s[str(uid)]["news_sent"][-200:]
-        save_settings(s)
-    except: pass
 def get_league_breaking(uid):
     try: return bool(load_settings().get(str(uid),{}).get("league_breaking", True))
     except: return True
