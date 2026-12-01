@@ -1,4 +1,4 @@
-# USA Sport Radar - V371 FINAL
+# USA Sport Radar - V372 FINAL
 # V369: SPEED! 19 Tages-Schleifen -> Range-Abrufe (bis zu 330 Abrufe -> 32)! Playoffs 39->2, Favoriten-Spiele 75->5, Top10, Form, Ergebnisse u.v.m.! Gleiches Ergebnis, viel schneller!
 # V368: V-Nummern aus den Code-Kommentaren raus! 464 Kommentar-Zeilen entschlackt (V-Prefix weg), Erklaerungen bleiben! Code 1:1 gleich!
 # V367: DEDUP! _combine_pen 3x -> 1x + Siegquote-Helfer 3x -> 1x (Kopien waren byte-identisch)! ~32 Zeilen weniger, Logik 1:1 gleich!
@@ -57,7 +57,7 @@ for _n in ["apscheduler", "apscheduler.executors.default", "apscheduler.schedule
 # TOKEN: Auf Render kommt der Token aus der geheimen Variable BOT_TOKEN (auf der Render-Website eintragen).
 # In dieser Datei steht KEIN echter Token - so ist sie sicher fuer GitHub.
 TOKEN = os.getenv("BOT_TOKEN") or "DEIN_TOKEN_HIER_EINTRAGEN"
-BOT_VERSION = "V371"
+BOT_VERSION = "V372"
 # STILLE-FEHLER-SPEICHER! Statt except: pass -> Fehler landen hier (max 30, Ring)! Owner sieht sie per /fehler!
 _SILENT_ERRORS = []  # [(zeit, wo, fehler)]
 _SELFTEST362 = "noch nicht gelaufen"
@@ -1398,6 +1398,144 @@ async def fehler_cmd(update, ctx):
     for _ts, _wo, _err in _SILENT_ERRORS[-20:]:
         _lines.append(f"• {_ts} | {_wo} | {_err}")
     try: await update.message.reply_text("\n".join(_lines))
+    except: pass
+
+def _test_run_all():
+    # V372: /test - ALLE Live-Daten-Pfade einmal durchlaufen + pruefen! Nur lesend, keine Nachrichten, keine Aenderungen!
+    # Laeuft in to_thread (Bot bleibt bedienbar). Jeder Check: try/except - ein Crash in einem Check reisst nie den ganzen Test mit!
+    import time as _t372
+    from datetime import date as _date372, timedelta as _td372
+    _t0 = _t372.time()
+    _today = _date372.today()
+    _IN_SEASON = {"NCAAF": {8,9,10,11,12,1}, "NFL": {8,9,10,11,12,1,2}, "NBA": {10,11,12,1,2,3,4,5,6}, "NHL": {10,11,12,1,2,3,4,5,6}, "MLB": {3,4,5,6,7,8,9,10,11}}
+    _TEST_TEAM = {"NFL": ("steelers", "steelers"), "MLB": ("yankees", "yankees"), "NHL": ("bruins", "bruins"), "NBA": ("lakers", "lakers"), "NCAAF": ("texas", "texas")}
+    _LEAK = ["callback_data", "InlineKeyboard", "await ", "def ", "message_id", "```", "InlineKeyboardButton"]
+    _res = []
+    def _add(st, text): _res.append((st, text))
+    for league in ["NFL", "NCAAF", "NBA", "NHL", "MLB"]:
+        _in_season = _today.month in _IN_SEASON.get(league, set())
+        _key, _q = _TEST_TEAM[league]
+        _fut, _rec = [], []
+        # 1) Scoreboard kommend (Live! V369/V370-Range-Pfad)
+        try:
+            _fut = espn_scoreboard(league, dates=f"{_today.strftime('%Y%m%d')}-{(_today + _td372(days=7)).strftime('%Y%m%d')}", limit=1000)
+            if _fut: _add("ok", f"{league} Scoreboard kommend ({len(_fut)} Spiele) [espn_scoreboard]")
+            elif _in_season: _add("fail", f"{league} Scoreboard kommend LEER (Saison laeuft!) [espn_scoreboard]")
+            else: _add("warn", f"{league} Scoreboard kommend leer (Offseason)")
+        except Exception as e: _add("fail", f"{league} Scoreboard kommend CRASH ({type(e).__name__}: {str(e)[:100]}) [espn_scoreboard]")
+        # 2) Scoreboard vergangen (Live!)
+        try:
+            _rec = espn_scoreboard(league, dates=f"{(_today - _td372(days=7)).strftime('%Y%m%d')}-{_today.strftime('%Y%m%d')}", limit=1000)
+            if _rec: _add("ok", f"{league} Scoreboard vergangen ({len(_rec)} Spiele) [espn_scoreboard]")
+            elif _in_season: _add("fail", f"{league} Scoreboard vergangen LEER (Saison laeuft!) [espn_scoreboard]")
+            else: _add("warn", f"{league} Scoreboard vergangen leer (Offseason)")
+        except Exception as e: _add("fail", f"{league} Scoreboard vergangen CRASH ({type(e).__name__}: {str(e)[:100]}) [espn_scoreboard]")
+        # 3) Standings (Live!)
+        try:
+            _divs = espn_standings(league)
+            if _divs: _add("ok", f"{league} Standings ({len(_divs)} Divisionen) [espn_standings]")
+            elif _in_season: _add("fail", f"{league} Standings LEER (Saison laeuft!) [espn_standings]")
+            else: _add("warn", f"{league} Standings leer (Offseason)")
+        except Exception as e: _add("fail", f"{league} Standings CRASH ({type(e).__name__}: {str(e)[:100]}) [espn_standings]")
+        # 4) Playoffs-Smoke: Phase-2-Filter + CFP-Filter auf echten Daten (V371-Pfade!) + kein falsches "Saison vorbei"!
+        try:
+            _post = []
+            for _ev in (_fut + _rec):
+                _sname = _season_name(_ev).lower()
+                _det = (((_ev.get("status", {}) or {}).get("type", {}) or {}).get("detail", "") or "").lower()
+                if any(k in _sname for k in ["post", "playoff", "wild", "divisional", "conference", "championship", "final", "world series", "super bowl"]) or any(k in _det for k in ["wild card", "divisional", "conference", "championship"]):
+                    _teams371, _ = event_teams(_ev)
+                    if len(_teams371) >= 2 and not any("TBD" in (t[0] or "").upper() for t in _teams371):
+                        _post.append(_ev)
+            if league == "NCAAF":
+                _cfp = []
+                for _ev in _post:
+                    _sn = _season_name(_ev).lower()
+                    _det2 = (((_ev.get("status", {}) or {}).get("type", {}) or {}).get("detail", "") or "").lower()
+                    _bn2 = _bowl_name(_ev).lower()
+                    if ("playoff" in _sn or "championship" in _sn or "quarterfinal" in _sn or "semifinal" in _sn
+                        or "cfp" in _det2 or "cfp" in _bn2 or "quarterfinal" in _det2 or "semifinal" in _det2
+                        or "national championship" in _det2 or "national championship" in _bn2
+                        or any(_b in _bn2 for _b in ["rose bowl", "sugar bowl", "cotton bowl", "orange bowl", "fiesta bowl", "peach bowl"])):
+                        _cfp.append(_ev)
+                _post = _cfp
+            if _in_season and not _fut and not _rec:
+                _add("fail", f"{league} Playoffs KEINE DATEN in der Saison! [playoffs_league_cmd Saison-vorbei-Check]")
+            else:
+                _add("ok", f"{league} Playoffs-Smoke ({len(_post)} Postseason-Spiele, kein Crash) [playoffs_league_cmd]")
+        except Exception as e: _add("fail", f"{league} Playoffs-Smoke CRASH ({type(e).__name__}: {str(e)[:100]}) [playoffs_league_cmd]")
+        # 5) Suche (statisch - NERD_TEAMS! Dedup darf keine Teams loeschen!)
+        try:
+            _pool = (NFL_TEAMS_NERD or {}) if league == "NFL" else ((NERD_TEAMS or {}).get(league) or {})
+            _hit = any(_q in ((_t.get("name") or "").lower()) or _q in ((_t.get("city") or "").lower()) or _q in str(_k).lower() for _k, _t in _pool.items())
+            if _hit: _add("ok", f"{league} Suche findet '{_q}' [nerd_search_do_cmd]")
+            else: _add("fail", f"{league} Suche findet '{_q}' NICHT! [nerd_search_do_cmd / NERD_TEAMS]")
+        except Exception as e: _add("fail", f"{league} Suche CRASH ({type(e).__name__}: {str(e)[:100]}) [nerd_search_do_cmd]")
+        # 6) Roster (statisch - ROSTER345! Dedup darf keine Kader loeschen!)
+        try:
+            _ros = _roster345(league, _key)
+            if _ros: _add("ok", f"{league} Roster '{_key}' ({len(_ros)} Spieler) [_roster345]")
+            else: _add("fail", f"{league} Roster '{_key}' LEER! [_roster345 / ROSTER345]")
+        except Exception as e: _add("fail", f"{league} Roster CRASH ({type(e).__name__}: {str(e)[:100]}) [_roster345]")
+        # 7) Text-Builder-Scan: Markup-Leak + Laenge (die Klammern-Riesen-Nachrichten fangen!)
+        try:
+            _evs = _fut or _rec
+            if _evs:
+                _txt = game_line(_evs[0], league, show_broadcast=True)
+                _leaks = [p for p in _LEAK if p in _txt]
+                if _leaks: _add("fail", f"{league} Text-Builder MARKUP-LEAK ({', '.join(_leaks)}) [game_line]")
+                elif len(_txt) > 4000: _add("warn", f"{league} Text-Builder zu lang ({len(_txt)} Zeichen) [game_line]")
+                else: _add("ok", f"{league} Text-Builder sauber [game_line]")
+            else: _add("warn", f"{league} Text-Builder kein Event zum Testen")
+        except Exception as e: _add("fail", f"{league} Text-Builder CRASH ({type(e).__name__}: {str(e)[:100]}) [game_line]")
+    # 8) CFP Top 25 (nur NCAAF, Live!)
+    try:
+        _rows, _lbl = _espn_cfp_top25()
+        if len(_rows) >= 25: _add("ok", f"NCAAF CFP Top 25 ({len(_rows)} Teams) [_espn_cfp_top25]")
+        elif len(_rows) > 0: _add("warn", f"NCAAF CFP Top 25 nur {len(_rows)} Teams (erwartet 25) [_espn_cfp_top25]")
+        elif _today.month in _IN_SEASON.get("NCAAF", set()): _add("fail", "NCAAF CFP Top 25 LEER (Saison laeuft!) [_espn_cfp_top25]")
+        else: _add("warn", "NCAAF CFP Top 25 leer (Offseason)")
+    except Exception as e: _add("fail", f"NCAAF CFP Top 25 CRASH ({type(e).__name__}: {str(e)[:100]}) [_espn_cfp_top25]")
+    # 9) CHAMPIONS (statisch - darf nie fehlen!)
+    try:
+        _missing = [lg for lg in ["NFL", "NCAAF", "NBA", "NHL", "MLB"] if not (CHAMPIONS.get(lg) or {}).get("team")]
+        if not _missing: _add("ok", "CHAMPIONS alle 5 Ligen da [CHAMPIONS]")
+        else: _add("fail", f"CHAMPIONS fehlt: {', '.join(_missing)}! [CHAMPIONS]")
+    except Exception as e: _add("fail", f"CHAMPIONS CRASH ({type(e).__name__}: {str(e)[:100]}) [CHAMPIONS]")
+    # 10) Bowls-Smoke (nur NCAAF, Live! Vor Selection Sunday leer = normal -> nur Warnung!)
+    try:
+        _bowls = []
+        for _ev in espn_scoreboard("NCAAF", dates=f"{_today.strftime('%Y%m%d')}-{(_today + _td372(days=45)).strftime('%Y%m%d')}", limit=1000):
+            _bn = _bowl_name(_ev)
+            if "bowl" in _season_name(_ev).lower() or "bowl" in _bn.lower():
+                _bowls.append(_ev)
+        if _bowls: _add("ok", f"NCAAF Bowls-Smoke ({len(_bowls)} Bowls) [playoffs_bowls_cmd]")
+        else: _add("warn", "NCAAF Bowls-Smoke keine Bowls (Matchups noch nicht gesetzt?) [playoffs_bowls_cmd]")
+    except Exception as e: _add("fail", f"NCAAF Bowls-Smoke CRASH ({type(e).__name__}: {str(e)[:100]}) [playoffs_bowls_cmd]")
+    return _res, _t372.time() - _t0
+
+async def test_cmd(update, ctx):
+    # /test - alle Live-Daten einmal durchpruefen! Nur Owner!
+    _uid = update.effective_user.id if update.effective_user else 0
+    if not _is_dev(_uid):
+        try: await update.message.reply_text("😅 Hmm, den Befehl kenn ich nicht!")
+        except: pass
+        return
+    try: await update.message.reply_text("🧪 Teste alle Live-Daten... einen Moment ⏳\nDas dauert ~30-60 Sekunden.")
+    except: pass
+    try:
+        _res, _secs = await asyncio.to_thread(_test_run_all)
+    except Exception as e:
+        try: await update.message.reply_text(f"🧪 Test selbst abgestuerzt 😅\n{type(e).__name__}: {str(e)[:200]}")
+        except: pass
+        return
+    _ok = sum(1 for s, _ in _res if s == "ok"); _warn = sum(1 for s, _ in _res if s == "warn"); _fail = sum(1 for s, _ in _res if s == "fail")
+    _lines = [f"🧪 Live-Test — {len(_res)} Checks, {_secs:.0f}s"]
+    for _st, _t in _res:
+        _lines.append(("✅ " if _st == "ok" else "⚠️ " if _st == "warn" else "❌ ") + _t)
+    _lines.append(f"✅ {_ok} ok · ⚠️ {_warn} Warnungen · ❌ {_fail} Fehler")
+    if _fail: _lines.append("Bei ❌: Diese Nachricht einfach weiterleiten!")
+    try: await _send_long(update.message, "\n".join(_lines), InlineKeyboardMarkup([[_btn_back()]]))
     except: pass
 
 async def dev_cmd(update, ctx):
@@ -14065,6 +14203,7 @@ def main():
     app.add_handler(CommandHandler("myid", myid_cmd))
     app.add_handler(CommandHandler("version", version_cmd))  # V362: Nur Owner!
     app.add_handler(CommandHandler("fehler", fehler_cmd))  # V362: Nur Owner!
+    app.add_handler(CommandHandler("test", test_cmd))  # V372: Nur Owner! Live-Selbsttest!
     app.add_handler(CommandHandler("dev", dev_cmd))
     app.add_handler(CommandHandler("professor", professor_cmd))
     app.add_handler(CommandHandler("simulate", dev_cmd))
