@@ -1,4 +1,5 @@
-# USA Sport Radar - V367 FINAL
+# USA Sport Radar - V368 FINAL
+# V368: V-Nummern aus den Code-Kommentaren raus! 464 Kommentar-Zeilen entschlackt (V-Prefix weg), Erklaerungen bleiben! Code 1:1 gleich!
 # V367: DEDUP! _combine_pen 3x -> 1x + Siegquote-Helfer 3x -> 1x (Kopien waren byte-identisch)! ~32 Zeilen weniger, Logik 1:1 gleich!
 # V366: Toter Code raus! 5 ungenutzte Funktionen geloescht (~116 Zeilen: Breaking-Job, Sleeper-Injuries, alte Next-Live-Ansicht)! Health-Server-Methoden (do_GET/log_message) bleiben - die ruft das Framework auf!
 # V365: Playoffs NCAAF ehrlich! Stand = echter CFP-Stand (V363-Logik) statt "heute" + Header "CFP Top 12" statt "Sicher" + 1 Zeile Warnung (5 Champs auto drin)! Andere Ligen unveraendert!
@@ -43,7 +44,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from telegram import Update, InlineKeyboardButton, InlineKeyboardMarkup
 from telegram.ext import Application, CommandHandler, CallbackQueryHandler, MessageHandler, ContextTypes, filters, InlineQueryHandler
 
-# V116: CLEAN LOGS! Nur Warnungen + Fehler, kein INFO-Gelaber!
+# CLEAN LOGS! Nur Warnungen + Fehler, kein INFO-Gelaber!
 # Vorher: level=INFO -> APScheduler hat alle 60 Sek "Running job..." geloggt, Logs vollgemüllt!
 # Jetzt: level=WARNING -> Nur noch: Bot online + echte Fehler! Saubere Render-Logs!
 logging.basicConfig(level=logging.WARNING, format="%(asctime)s [%(levelname)s] %(message)s", datefmt="%H:%M:%S")
@@ -55,8 +56,8 @@ for _n in ["apscheduler", "apscheduler.executors.default", "apscheduler.schedule
 # TOKEN: Auf Render kommt der Token aus der geheimen Variable BOT_TOKEN (auf der Render-Website eintragen).
 # In dieser Datei steht KEIN echter Token - so ist sie sicher fuer GitHub.
 TOKEN = os.getenv("BOT_TOKEN") or "DEIN_TOKEN_HIER_EINTRAGEN"
-BOT_VERSION = "V367"
-# V362: STILLE-FEHLER-SPEICHER! Statt except: pass -> Fehler landen hier (max 30, Ring)! Owner sieht sie per /fehler!
+BOT_VERSION = "V368"
+# STILLE-FEHLER-SPEICHER! Statt except: pass -> Fehler landen hier (max 30, Ring)! Owner sieht sie per /fehler!
 _SILENT_ERRORS = []  # [(zeit, wo, fehler)]
 _SELFTEST362 = "noch nicht gelaufen"
 def _log_silent(where, e):
@@ -70,13 +71,13 @@ BERLIN = ZoneInfo("Europe/Berlin")
 FAV_FILE = "favorites.json"
 
 # --- Champions - NUR HIER EDITIEREN ---
-# V81: Alle Champions auf 2026 aktualisiert! Wir haben November 2026, nicht mehr 2024/2025!
+# Alle Champions auf 2026 aktualisiert! Wir haben November 2026, nicht mehr 2024/2025!
 # NFL: Super Bowl LX (Feb 2026, Saison 2025) - Seahawks 29-13 gegen Patriots!
 # NCAAF: CFP Finale (Jan 2026, Saison 2025) - Indiana 27-21 gegen Miami, 16-0 ungeschlagen!
 # MLB: World Series 2026 - Brewers 4-1 gegen Rays, erster Titel ever!
 # NHL: Stanley Cup 2026 - Hurricanes 4-2 gegen Golden Knights!
 # NBA: NBA Finals 2026 - Knicks 4-1 gegen Spurs, erster Titel seit 1973!
-# V84: Champions-Jahr = Jahr vom FINALE, nicht Saison-Start! Wir sind in Season 2026!
+# Champions-Jahr = Jahr vom FINALE, nicht Saison-Start! Wir sind in Season 2026!
 # NFL: Super Bowl LX Feb 2026 -> zeigt 2026, nicht 2025! NCAAF: CFP Finale Jan 2026 -> zeigt 2026!
 # Sonst denkt man "2025 = alt"! Alle Champions zeigen jetzt 2026!
 CHAMPIONS = {
@@ -187,7 +188,7 @@ def save_favs(d):
         with open(FAV_FILE, "w", encoding="utf-8") as f: json.dump(d, f, ensure_ascii=False, indent=2)
     except: pass
 
-# V359: Button-Helfer! 107x Zurueck + 29x Fenster schliessen + 31x Hilfe waren alle einzeln geschrieben!
+# Button-Helfer! 107x Zurueck + 29x Fenster schliessen + 31x Hilfe waren alle einzeln geschrieben!
 # Jetzt: 1x gebaut, ueberall benutzt - Text-Aenderung = 1 Zeile statt 107!
 def _btn_back(cb="back"):
     return InlineKeyboardButton("⬅️ Zurück", callback_data=cb)
@@ -196,7 +197,7 @@ def _btn_close():
 def _btn_help():
     return InlineKeyboardButton("❓ Hilfe", callback_data="help")  # V361: War Selbst-Aufruf!
 def favs_for(user_id): return load_favs().get(str(user_id), [])
-# V67: Einstellungen pro User (Reminder-Zeit) - in Redis, wie Favoriten!
+# Einstellungen pro User (Reminder-Zeit) - in Redis, wie Favoriten!
 def load_settings():
     d = _redis_get("settings_all")
     if isinstance(d, dict): return d
@@ -217,13 +218,13 @@ def get_reminder_minutes(user_id):
 def set_reminder_minutes(user_id, minutes):
     s = load_settings(); s.setdefault(str(user_id), {})["reminder_minutes"] = minutes; save_settings(s)
 def get_autoclose(uid):
-    # V248: Alte Fenster auto-schliessen? Default AN (User-Wunsch)! Aus in Einstellungen!
+    # Alte Fenster auto-schliessen? Default AN (User-Wunsch)! Aus in Einstellungen!
     try: return bool(load_settings().get(str(uid), {}).get("autoclose", True))
     except: return True
 def set_autoclose(uid, val):
     s = load_settings(); s.setdefault(str(uid), {})["autoclose"] = bool(val); save_settings(s)
 def get_myweek_cfg(uid):
-    # V254: Meine-Woche-Anzeige: welche Zeilen zeigt Meine Woche? Defaults = wie bisher (News an, Naechstes an, Letztes aus, CFP an)!
+    # Meine-Woche-Anzeige: welche Zeilen zeigt Meine Woche? Defaults = wie bisher (News an, Naechstes an, Letztes aus, CFP an)!
     _defs254 = {"news": True, "next": True, "last": False, "cfp": True}
     try:
         d = load_settings().get(str(uid), {}).get("myweek_cfg", {}) or {}
@@ -293,11 +294,11 @@ def clear_pending(uid):
     try: _redis_set(f"dnd_pending_{uid}", [])
     except: pass
 async def _live_send_dnd(context, uid, eid, lg, name, text):
-    # V295: Stumm fuer dieses Spiel? -> NIX schicken!
+    # Stumm fuer dieses Spiel? -> NIX schicken!
     try:
         if is_game_muted(uid, eid): return None
     except: pass
-    # V203: DND an? -> NIX schicken, nur auf den Zettel schreiben! Sonst normal schicken!
+    # DND an? -> NIX schicken, nur auf den Zettel schreiben! Sonst normal schicken!
     try:
         if dnd_active(uid):
             add_pending(uid, eid, lg, name)
@@ -305,7 +306,7 @@ async def _live_send_dnd(context, uid, eid, lg, name, text):
     except: pass
     return await _live_send(context, uid, eid, text, lg=lg)
 def _dnd_final_text(lg, eid, name):
-    # V203: Endergebnis + Torschuetzen aus ESPN-Summary (nix erfunden - was ESPN nicht liefert, steht nicht da!)
+    # Endergebnis + Torschuetzen aus ESPN-Summary (nix erfunden - was ESPN nicht liefert, steht nicht da!)
     try:
         key = LEAGUES[lg]["espn"]
         sport = 'hockey' if lg=='NHL' else 'basketball' if lg=='NBA' else 'football' if lg in ('NFL','NCAAF') else 'baseball'
@@ -333,7 +334,7 @@ def _dnd_final_text(lg, eid, name):
         return txt
     except: return None
 def _dnd_game_state(lg, eid):
-    # V222: Frischer Status + Matchup OHNE Score fuer die Spoiler-Ansicht!
+    # Frischer Status + Matchup OHNE Score fuer die Spoiler-Ansicht!
     # Gibt (state, matchup) zurueck: state = "in" / "post" / "pre" / "", matchup = "Away @ Home" (ohne Score!)
     # Vorher: Zettel zeigte den gespeicherten Namen (bei One-Off inkl. Score!) + kein Status -> Spoiler-Leak!
     try:
@@ -363,7 +364,7 @@ def _dnd_summary_build(uid, pend, spoiler):
         lines.append(f"{len(pend)} Spiel(e) lief(en), waehrend Nicht-Stoeren an war - Ergebnisse versteckt, damit du erst Highlights gucken kannst! \U0001f92b\n")
         _any_live = False
         for q in pend:
-            # V222: Frisch von ESPN + Matchup OHNE Score! Kein gespeicherter Name mehr (da konnte Score drinstehen)!
+            # Frisch von ESPN + Matchup OHNE Score! Kein gespeicherter Name mehr (da konnte Score drinstehen)!
             _st, _match = _dnd_game_state(q["lg"], q["eid"])
             _name = _match or q["name"]
             if _st == "in":
@@ -407,7 +408,7 @@ def live_period_label(league, period):
     if league=="MLB": return f"{per}. Inning"
     return f"Abschnitt {per}"
 
-# V124: Warme Benachrichtigungen - kurz + Score in Mitte + Custom!
+# Warme Benachrichtigungen - kurz + Score in Mitte + Custom!
 def _short_team(full):
     # "New England Patriots" -> "Patriots", "Detroit Lions" -> "Lions", "Texas Longhorns" -> "Texas"
     # Kurz-Namen: letztes Wort, außer Texas Tech / Ohio State etc - da 2 Wörter!
@@ -422,7 +423,7 @@ def _short_team(full):
         return parts[-1] if parts else s
     except: return full or ""
 def _score_line_short(ev, lg):
-    # V124: "Patriots 3 : 21 Lions" - kurz, Score in Mitte, wie Anzeigetafel!
+    # "Patriots 3 : 21 Lions" - kurz, Score in Mitte, wie Anzeigetafel!
     try:
         teams,_=event_teams(ev)
         home_t=next((x for x in teams if (x[1] or "").lower()=="home"), None)
@@ -434,7 +435,7 @@ def _score_line_short(ev, lg):
         try: return _score_only(ev)
         except: return ""
 def _has_game_next_week(team_full, lg):
-    # V124: Bye Week Check! Hat Team in nächsten 7 Tagen (ab morgen) ein Spiel?
+    # Bye Week Check! Hat Team in nächsten 7 Tagen (ab morgen) ein Spiel?
     try:
         from datetime import date as _d
         today=_d.today()
@@ -448,7 +449,7 @@ def _has_game_next_week(team_full, lg):
     except: return True
 
 def game_start_label(league):
-    # V118: Spielstart pro Liga anders! Nicht überall "Anpfiff"!
+    # Spielstart pro Liga anders! Nicht überall "Anpfiff"!
     # NFL/NCAAF: Kickoff, NBA: Tip-Off, NHL: Puck Drop, MLB: First Pitch
     if league in ("NFL","NCAAF"): return "🏈 Kickoff!"
     if league=="NBA": return "🏀 Tip-Off!"
@@ -457,7 +458,7 @@ def game_start_label(league):
     return "🚨 Spielstart!"
 
 def period_word(league):
-    # V117: Pro Liga das richtige Wort! Nicht überall "Perioden"!
+    # Pro Liga das richtige Wort! Nicht überall "Perioden"!
     # NFL/NCAAF: Quarter, NBA: Viertel, NHL: Drittel, MLB: Inning
     if league in ("NFL","NCAAF"): return "Quarter"
     if league=="NBA": return "Viertel"
@@ -465,7 +466,7 @@ def period_word(league):
     if league=="MLB": return "Inning"
     return "Abschnitt"
 def period_toggle_label(league):
-    # V119: V124: Spielstart + Quarter-Wechsel! Wechsel = Ende + Beginn in 1 Wort! Nicht zu kurz, nicht Roman! Spielstart gehört zum Perioden-Schalter! Wer Quarter-Ende + Beginn will, will auch Spielstart wissen!
+    # V124: Spielstart + Quarter-Wechsel! Wechsel = Ende + Beginn in 1 Wort! Nicht zu kurz, nicht Roman! Spielstart gehört zum Perioden-Schalter! Wer Quarter-Ende + Beginn will, will auch Spielstart wissen!
     # "Spielstart + Quarter-Ende + Quarter-Beginn" - 1 Schalter, alles drin!
     w = period_word(league)
     return f"Spielstart + {w}-Wechsel"
@@ -477,17 +478,17 @@ def fmt_dt(iso):
         return dt.strftime("%d.%m. %H:%M"), dt
     except: return iso, None
 
-# V114: Caching - Scoreboard 30 Sek merken, damit alles flüssiger geht!
+# Caching - Scoreboard 30 Sek merken, damit alles flüssiger geht!
 _SCORE_CACHE = {}
 
-# V247 CACHE: News, Tabellen, Verletzungen, Spiel-Details - Scoreboard (V114) gab es schon, das hier ist neu!
+# News, Tabellen, Verletzungen, Spiel-Details - Scoreboard (V114) gab es schon, das hier ist neu!
 _V247_NEWS_CACHE = {}
 _V247_STAND_CACHE = {}
 _V247_INJ_CACHE = {}
 _V247_SUMMARY_CACHE = {}
 
 def _scoreboard_dates(league):
-    # V221: Live-Ansichten duerfen sich NICHT auf ESPNs No-Dates-Standard-Slate verlassen!
+    # Live-Ansichten duerfen sich NICHT auf ESPNs No-Dates-Standard-Slate verlassen!
     # Der hat Navy @ Memphis (live, 7-7 Q1!) rausgeworfen -> Bot sagte "kein Favorit live".
     # Explizite Berlin-Daten: gestern + heute + morgen, dedup per Event-ID - genau wie der V204-Fix bei Next Games!
     try:
@@ -540,7 +541,7 @@ def _espn_injuries_uncached(league):
         return []
 
 def espn_injuries(league):
-    # V247 CACHE: Verletzungen aendern sich langsam -> 5 Min cachen! Team-Fenster oeffnen sich sofort!
+    # Verletzungen aendern sich langsam -> 5 Min cachen! Team-Fenster oeffnen sich sofort!
     import time as _time2
     _ck = ("inj", league)
     try:
@@ -580,7 +581,7 @@ def _team_injuries(league, team_full):
     except Exception:
         return []
 NFL_ABBR = {"Arizona Cardinals":"ARI","Atlanta Falcons":"ATL","Baltimore Ravens":"BAL","Buffalo Bills":"BUF","Carolina Panthers":"CAR","Chicago Bears":"CHI","Cincinnati Bengals":"CIN","Cleveland Browns":"CLE","Dallas Cowboys":"DAL","Denver Broncos":"DEN","Detroit Lions":"DET","Green Bay Packers":"GB","Houston Texans":"HOU","Indianapolis Colts":"IND","Jacksonville Jaguars":"JAX","Kansas City Chiefs":"KC","Las Vegas Raiders":"LV","Los Angeles Chargers":"LAC","Los Angeles Rams":"LAR","Miami Dolphins":"MIA","Minnesota Vikings":"MIN","New England Patriots":"NE","New Orleans Saints":"NO","New York Giants":"NYG","New York Jets":"NYJ","Philadelphia Eagles":"PHI","Pittsburgh Steelers":"PIT","San Francisco 49ers":"SF","Seattle Seahawks":"SEA","Tampa Bay Buccaneers":"TB","Tennessee Titans":"TEN","Washington Commanders":"WAS"}
-# V280: Team-Emojis - Kurzname -> Emoji! Volle Namen unten in Helper gemappt, damit "Los Angeles Rams" und "Rams" beides klappt!
+# Team-Emojis - Kurzname -> Emoji! Volle Namen unten in Helper gemappt, damit "Los Angeles Rams" und "Rams" beides klappt!
 TEAM_EMOJI_SHORT = {
  "Cardinals": "🐦", "Falcons": "🦅", "Ravens": "🐦‍⬛", "Bills": "🦬", "Panthers": "🐆", "Bears": "🐻", "Bengals": "🐯",
  "Browns": "🐶", "Cowboys": "🤠", "Broncos": "🐴", "Lions": "🦁", "Packers": "🧀", "Texans": "🤠", "Colts": "🐴",
@@ -612,7 +613,7 @@ def _team_emoji280(team_full, league=""):
         return "🏈"
 _SLEEPER_CACHE = {"ts": 0, "data": None}
 def _sleeper_players():
-    # V89: Sleeper NFL-Spielerliste, nur noch 15 Min cachen (war 60 Min)!
+    # Sleeper NFL-Spielerliste, nur noch 15 Min cachen (war 60 Min)!
     # Damit Harmon-Aktivierung & Co. max. 15 Min spaeter im Bot sind!
     import time as _time
     try:
@@ -662,7 +663,7 @@ def _sleeper_split(team_full):
     except Exception:
         return [], [], False
 def _team_injuries_with_status(league, team_full):
-    # V86: (Liste, hat_Daten) - NFL=Sleeper, Rest=ESPN!
+    # (Liste, hat_Daten) - NFL=Sleeper, Rest=ESPN!
     if league == "NCAAF": return [], True
     if league == "NFL":
         _g, _ir, _has = _sleeper_split(team_full)
@@ -723,7 +724,7 @@ def _team_winpct(competitor):
 
 def rank_game(ev, league):
     teams, comp = event_teams(ev)
-    # V219: EHRLICHES Ranking! Exakte Vollnamen statt Teilwoerter!
+    # EHRLICHES Ranking! Exakte Vollnamen statt Teilwoerter!
     # Vorher: "Georgia State Panthers" hat "georgia"+"panthers" getriggert und Punkte fuer die Georgia Bulldogs gekriegt!
     # Jetzt: Nur der ECHTE Teamname zaehlt - "georgia bulldogs" == "Georgia Bulldogs", sonst nix!
     names = [x[0].lower().strip() for x in teams]
@@ -746,14 +747,14 @@ def rank_game(ev, league):
     big_count = sum(1 for n in names if n in famous)
     tabelle = 2.0 + min(1.5, big_count*0.7)
     # Rivalitaeten als exakte Vollnamen-Paare! Vorher: "Texas A&M" hat "texas" getriggert und die Texas-Oklahoma-Rivalitaet geklaut!
-    # V219 NEU: Texas-Arkansas dazu (SWC-Klassiker seit 1894, jetzt wieder SEC!) + Texas A&M-Oklahoma (echte Big-12-Rivalitaet)!
+    # Texas-Arkansas dazu (SWC-Klassiker seit 1894, jetzt wieder SEC!) + Texas A&M-Oklahoma (echte Big-12-Rivalitaet)!
     rival_pairs = [
         # NFL - AFC North (die härteste Division!)
         ("pittsburgh steelers","baltimore ravens"),("pittsburgh steelers","cincinnati bengals"),("pittsburgh steelers","cleveland browns"),
         ("cincinnati bengals","baltimore ravens"),("cincinnati bengals","cleveland browns"),("baltimore ravens","cleveland browns"),
         # NFL - NFC North / East / West
         ("dallas cowboys","san francisco 49ers"),("dallas cowboys","philadelphia eagles"),("dallas cowboys","new york giants"),("philadelphia eagles","new york giants"),
-        # V220: Battle of Pennsylvania! Steelers-Eagles seit 1933, In-State-Rivalitaet!
+        # Battle of Pennsylvania! Steelers-Eagles seit 1933, In-State-Rivalitaet!
         ("pittsburgh steelers","philadelphia eagles"),
         ("green bay packers","chicago bears"),("green bay packers","minnesota vikings"),("chicago bears","minnesota vikings"),("detroit lions","green bay packers"),
         ("kansas city chiefs","buffalo bills"),("kansas city chiefs","las vegas raiders"),("kansas city chiefs","denver broncos"),("kansas city chiefs","los angeles chargers"),
@@ -789,7 +790,7 @@ def rank_game(ev, league):
     else:
         prime = 0.3
     if dt and dt.weekday()>=5: prime += 0.3
-    # V219 NEU: Tabellenstand-Bonus aus den echten ESPN-Records (W-L)! Kein Record = kein Bonus (kein Raten)!
+    # Tabellenstand-Bonus aus den echten ESPN-Records (W-L)! Kein Record = kein Bonus (kein Raten)!
     # Beide Teams Winning Record (>= .600) = +1.0, beide um .500 = +0.5 - das Playoff-Rennen zaehlt endlich!
     stand = 0.0
     try:
@@ -800,7 +801,7 @@ def rank_game(ev, league):
             elif pcts[0] >= 0.5 and pcts[1] >= 0.5: stand = 0.5
     except Exception:
         stand = 0.0
-    # V219: Zufalls-Jitter RAUS! Vorher hat ein Zufallswert bei Gleichstand entschieden (Texas = Platz 11 trotz 6,7 = Platz 10)!
+    # Zufalls-Jitter RAUS! Vorher hat ein Zufallswert bei Gleichstand entschieden (Texas = Platz 11 trotz 6,7 = Platz 10)!
     # Jetzt: nur echte Kriterien. Gleichstand loest die Sortierung (Anstosszeit) in top10_league_cmd!
     total = round(min(9.9, max(3.0, tabelle + rival + stars + prime + stand)), 1)
     breakdown = {"tabelle": round(tabelle,1), "rival": round(rival,1), "stars": round(stars,1), "prime": round(prime,1), "stand": round(stand,1), "total": total}
@@ -842,7 +843,7 @@ def live_clock(ev, league):
     return ""
 
 def _v226_scorer_label(dtype, league):
-    # V226: Scorer-Zeile zeigt die ECHTE Score-Art! Nicht mehr "Letzter Touchdown", sondern "Pick Six", "Safety", "Field Goal", "Return TD" usw.!
+    # Scorer-Zeile zeigt die ECHTE Score-Art! Nicht mehr "Letzter Touchdown", sondern "Pick Six", "Safety", "Field Goal", "Return TD" usw.!
     try:
         t = (dtype or "").lower()
         if "pick six" in t: return "Pick Six"
@@ -918,7 +919,7 @@ def _espn_summary_details_uncached(ev, league):
             data = r.json()
         except:
             data = {}
-        # V105: Wenn Summary keine Details hat, PlayByPlay probieren (da stehen die Scoring-Plays auch drin!)
+        # Wenn Summary keine Details hat, PlayByPlay probieren (da stehen die Scoring-Plays auch drin!)
         if not data.get("details") and not data.get("keyEvents"):
             try:
                 _pb_url = url.replace("/summary", "/playbyplay")
@@ -935,7 +936,7 @@ def _espn_summary_details_uncached(ev, league):
         dets = []
         for k in ["details", "keyEvents"]:
             if k in data and isinstance(data[k], list): dets.extend(data[k])
-        # V104: Summary-Details stecken bei NCAAF/NFL oft in header.competitions[0].details!
+        # Summary-Details stecken bei NCAAF/NFL oft in header.competitions[0].details!
         try:
             _hdr = data.get("header", {}) or {}
             for _comp in _hdr.get("competitions", []) or []:
@@ -950,7 +951,7 @@ def _espn_summary_details_uncached(ev, league):
         return []
 
 def espn_summary_details(ev, league):
-    # V247 CACHE: Spiel-Details 60 Sek cachen! Detailansicht beim 2. Oeffnen sofort da, Live bleibt frisch (60 Sek, wie Scoreboard 30 Sek)!
+    # Spiel-Details 60 Sek cachen! Detailansicht beim 2. Oeffnen sofort da, Live bleibt frisch (60 Sek, wie Scoreboard 30 Sek)!
     import time as _time2
     try: _eid = ev.get("id") if isinstance(ev, dict) else None
     except: _eid = None
@@ -1100,7 +1101,7 @@ def game_line(ev, league, show_venue=False, compact_home_first=True, show_broadc
             if per and per>9: label = f"✅ Final/{per} Inn."
             else: label = "✅ Final"
         else: label = "✅ Final"
-        # V189 LIVE-BEDEUTUNG: Nach Abpfiff steht direkt dabei, was der Sieg bedeutet! (CFP ist 15 Min gecacht, also schnell!)
+        # Nach Abpfiff steht direkt dabei, was der Sieg bedeutet! (CFP ist 15 Min gecacht, also schnell!)
         if league=="NCAAF":
             try:
                 _scores=_live_scores_of(ev)
@@ -1121,12 +1122,12 @@ def game_line(ev, league, show_venue=False, compact_home_first=True, show_broadc
     else:
         label = f"⏰ {date_s} Uhr"
     if len(teams)>=2:
-        # V69-FIX: Heim/Gast via homeAway-Feld, nicht via ESPN-Reihenfolge!
+        # Heim/Gast via homeAway-Feld, nicht via ESPN-Reihenfolge!
         home_t = next((x for x in teams if (x[1] or "").lower()=="home"), None)
         away_t = next((x for x in teams if (x[1] or "").lower()=="away"), None)
         if home_t is None or away_t is None:
             away_t, home_t = teams[0], teams[1]
-        # V70-FIX: Bei kommenden Spielen KEIN Score! ESPN liefert vor Anpfiff "0" -> "Penguins 0 @ Senators 0" verwirrt!
+        # Bei kommenden Spielen KEIN Score! ESPN liefert vor Anpfiff "0" -> "Penguins 0 @ Senators 0" verwirrt!
         # Nur bei Live (in) und Final (post) Score zeigen, sonst nur Team-Namen!
         if state in ("in", "post"):
             a = f"{away_t[0]} {away_t[2] or '' }".strip()
@@ -1135,7 +1136,7 @@ def game_line(ev, league, show_venue=False, compact_home_first=True, show_broadc
             a = away_t[0].strip()
             h = home_t[0].strip()
         is_intl, intl_label = is_neutral_or_international(ev, home_t[0])
-        # V115: Kompakt! 1 Zeile pro Spiel, keine 3 Zeilen mehr!
+        # Kompakt! 1 Zeile pro Spiel, keine 3 Zeilen mehr!
         # Kurz-Namen aus ESPN shortDisplayName (Patriots statt New England Patriots)!
         def _short(tm_full, idx_fallback):
             try:
@@ -1163,7 +1164,7 @@ def game_line(ev, league, show_venue=False, compact_home_first=True, show_broadc
     return f"{ev.get('name','Spiel')}  •  {label}"
 
 def _live_ticker_line(ev, league):
-    # V244: Scoreboard-Ticker! "MIA 9 – 20 BUF • 5:58 Q3" - nur Kuerzel + Stand + Spielzeit!
+    # Scoreboard-Ticker! "MIA 9 – 20 BUF • 5:58 Q3" - nur Kuerzel + Stand + Spielzeit!
     try:
         _comps = ev.get("competitions", [{}])[0]
         _cs = _comps.get("competitors", []) or []
@@ -1185,8 +1186,8 @@ def _live_ticker_line(ev, league):
         return ""
 
 def main_kb(with_close=True, uid=None):
-    # V94: Hauptmenue = KEIN Fenster-schliessen (sonst muss man jedes Mal wieder /start tippen)! Ueberall sonst = mit Fenster-schliessen!
-    # V134: 5 Reihen, logisch! Oben Inhalt, unten System! Einstellungen + Hilfe ganz unten!
+    # Hauptmenue = KEIN Fenster-schliessen (sonst muss man jedes Mal wieder /start tippen)! Ueberall sonst = mit Fenster-schliessen!
+    # 5 Reihen, logisch! Oben Inhalt, unten System! Einstellungen + Hilfe ganz unten!
     rows = [
         [InlineKeyboardButton("⭐ Meine Favoriten", callback_data="fav_list")],
         [InlineKeyboardButton("📅 Meine Woche", callback_data="myweek")],
@@ -1199,9 +1200,9 @@ def main_kb(with_close=True, uid=None):
         [InlineKeyboardButton("⚙️ Einstellungen", callback_data="settings"),
          _btn_help()],
     ]
-    # V242: Nerd-Modus - Lexikon: Regeln, Teams & Hall of Famers!
+    # Nerd-Modus - Lexikon: Regeln, Teams & Hall of Famers!
     rows.append([InlineKeyboardButton("🧠 Nerd-Modus", callback_data="nerd")])
-    # V214: NFL Draft-Vorschau - NUR vor dem Draft! Nach dem Draft (01.05.2027) verschwindet der Knopf von allein!
+    # NFL Draft-Vorschau - NUR vor dem Draft! Nach dem Draft (01.05.2027) verschwindet der Knopf von allein!
     try:
         from datetime import date as _date214
         _t214 = _date214.today()
@@ -1213,18 +1214,18 @@ def main_kb(with_close=True, uid=None):
                 _lbl214 = f"🏆 NFL Draft-Vorschau ({_days214} Tage)"
             rows.append([InlineKeyboardButton(_lbl214, callback_data="draft_preview")])
     except: pass
-    # V203: 'Waehrend du weg warst' NUR wenn was auf dem Zettel steht! Zettel leer = kein Knopf = Hauptmenue bleibt sauber!
+    # 'Waehrend du weg warst' NUR wenn was auf dem Zettel steht! Zettel leer = kein Knopf = Hauptmenue bleibt sauber!
     try: _pend203 = get_pending(uid) if uid else []
     except: _pend203 = []
     if _pend203: rows.append([InlineKeyboardButton(f"🌅 Während du weg warst ({len(_pend203)})", callback_data="dnd_summary")])
-    # V167: Grossputz-Button NUR im Hauptmenue! Alle anderen Fenster haben nur Zurueck + Einzeln-Schliessen (V165)!
+    # Grossputz-Button NUR im Hauptmenue! Alle anderen Fenster haben nur Zurueck + Einzeln-Schliessen (V165)!
     rows.append([InlineKeyboardButton("🧹 Alle Fenster schließen", callback_data="close_all")])
     if with_close:
         rows.append([_btn_close()])
     return InlineKeyboardMarkup(rows)
 
 def small_kb():
-    # V167: Start-Menue NUR noch bei /start! Ueberall sonst nur Zurueck + Fenster schliessen!
+    # Start-Menue NUR noch bei /start! Ueberall sonst nur Zurueck + Fenster schliessen!
     # Zurueck = Fenster loeschen, Hauptmenue nach /start bleibt oben (bestehender 'back'-Handler)!
     return InlineKeyboardMarkup([[_btn_back()], [_btn_close()]])
 
@@ -1326,7 +1327,7 @@ async def help_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
 def _is_dev(uid):
     try: return str(uid or "") == str(OWNER_CHAT_ID or "").strip() and str(OWNER_CHAT_ID or "").strip() != ""
     except: return False
-# V296: Developer-Engine Steps: (titel, guide-text, sim-nachricht, sim-kb-callback)
+# Developer-Engine Steps: (titel, guide-text, sim-nachricht, sim-kb-callback)
 DEV_STEPS = {
  "live": [
   ("Live - Touchdown", "Schritt 1: Live-Touchdown!\nGuck dir an: Score richtig? Text gut? 🔇 Stumm-Knopf da?", "🏈 TOUCHDOWN! Steelers! • 🏈 PIT 14:10 DEN • ⏰ 4. Quarter, 08:32 • Jetzt wird's wild! 🔥", "game_mute:999999:NFL"),
@@ -1356,7 +1357,7 @@ DEV_STEPS = {
  ],
 }
 async def version_cmd(update, ctx):
-    # V362: Nur Owner! Andere kriegen fake "kenn ich nicht" (wie Dev-Engine)!
+    # Nur Owner! Andere kriegen fake "kenn ich nicht" (wie Dev-Engine)!
     _uid = update.effective_user.id if update.effective_user else 0
     if not _is_dev(_uid):
         try: await update.message.reply_text("😅 Hmm, den Befehl kenn ich nicht!")
@@ -1366,7 +1367,7 @@ async def version_cmd(update, ctx):
     except: pass
 
 async def fehler_cmd(update, ctx):
-    # V362: Stille Fehler ansehen - nur Owner!
+    # Stille Fehler ansehen - nur Owner!
     _uid = update.effective_user.id if update.effective_user else 0
     if not _is_dev(_uid):
         try: await update.message.reply_text("😅 Hmm, den Befehl kenn ich nicht!")
@@ -1461,7 +1462,7 @@ async def dev_run_cmd(update, ctx, cat, idx):
     except: pass
 
 
-# V301: Professor-Wissen - Frag den Professor! Keyword -> Antwort mit echten Zahlen!
+# Professor-Wissen - Frag den Professor! Keyword -> Antwort mit echten Zahlen!
 PROFESSOR_QA = {
  "super bowl": "🏆 Meiste Super-Bowl-Siege (Spieler): Tom Brady – 7×! (6× Patriots, 1× Buccaneers) – mehr als jedes NFL-Team!\nMeiste Super-Bowl-Siege (Team): Patriots & Steelers – je 6×!",
  "brady": "🤓 Tom Brady – der GOAT:\n📊 NFL: 89.214 Yards, 649 TDs, 251 Siege – alles NFL-Rekorde!\n🏆 7× Super-Bowl-Champion, 5× Super-Bowl-MVP\n📊 College (Michigan): 1998: 2.427 Yards, 14 TDs | 1999: 2.217 Yards, 16 TDs\n💡 Draft 2000: Pick 199!",
@@ -1483,7 +1484,7 @@ PROFESSOR_TEAM_FACTS = {
  "New York Yankees": "🤓 Professor-Wissen:\n🏆 27× World Series – mit Abstand Rekord!\n💡 Babe Ruth, Lou Gehrig, Derek Jeter – die größte Geschichte im Baseball!",
 }
 
-# V302: Stadion-Fakten! Nur gepruefte Werte! Rest kommt ueber Wikipedia-Fallback!
+# Stadion-Fakten! Nur gepruefte Werte! Rest kommt ueber Wikipedia-Fallback!
 STADIUM_FACTS = {
  "Pittsburgh Steelers": {"name": "Acrisure Stadium", "ort": "Pittsburgh, Pennsylvania", "kap": "68.984", "eroeffnet": "2001", "alt": "Rasen: Bermuda Grass | Dach: Open-Air | Früher: Heinz Field (2001–2021) – Sponsorwechsel zu Acrisure 2022!"},
  "Las Vegas Raiders": {"name": "Allegiant Stadium", "ort": "Paradise, Nevada", "kap": "66.000", "eroeffnet": "2020", "alt": "Rasen: Bermuda Grass | Dach: Skylight | Früher: Oakland Coliseum (1966–2019)"},
@@ -1745,7 +1746,7 @@ STADIUM_FACTS = {
  "San Francisco Giants": {"name": "Oracle Park", "ort": "San Francisco, California", "kap": "41.915", "eroeffnet": "2000", "alt": "Spitzname: Oracle Park | McCovey Cove! | Früher: Candlestick Park (1960–1999), Pacific Bell Park (2000–2003), SBC Park (2004–2005), AT&T Park (2006–2018)"},
 }
 
-# V304 NBA-Arenen - Quelle: Wikipedia
+# NBA-Arenen - Quelle: Wikipedia
 STADIUM_FACTS.update({
  "Dallas Mavericks": {"name": "American Airlines Center", "ort": "Dallas, Texas", "kap": "19.200", "eroeffnet": "2001", "alt": "Arena | Geteilt mit den Dallas Stars (NHL)!"},
  "Denver Nuggets": {"name": "Ball Arena", "ort": "Denver, Colorado", "kap": "19.520", "eroeffnet": "1999", "alt": "Arena | Geteilt mit den Colorado Avalanche (NHL)!"},
@@ -1780,7 +1781,7 @@ STADIUM_FACTS.update({
 })
 
 
-# V305 NHL-Arenen - Quelle: ESPN
+# NHL-Arenen - Quelle: ESPN
 STADIUM_FACTS.update({
  "New York Rangers": {"name": "Madison Square Garden", "ort": "New York, New York", "kap": "18.006", "eroeffnet": "1968", "alt": "Arena | Älteste NHL-Arena! Geteilt mit den Knicks!"},
  "Calgary Flames": {"name": "Scotiabank Saddledome", "ort": "Calgary, Alberta", "kap": "19.289", "eroeffnet": "1983", "alt": "Arena"},
@@ -1817,7 +1818,7 @@ STADIUM_FACTS.update({
 })
 
 
-# V306 MLB-Ballparks - Quelle: Wikipedia
+# MLB-Ballparks - Quelle: Wikipedia
 STADIUM_FACTS.update({
  "Milwaukee Brewers": {"name": "American Family Field", "ort": "Milwaukee, Wisconsin", "kap": "41.900", "eroeffnet": "2001", "alt": "Ballpark | Rasen: Grass | Dach: Retractable"},
  "Los Angeles Angels": {"name": "Angel Stadium", "ort": "Anaheim, California", "kap": "45.517", "eroeffnet": "1966", "alt": "Ballpark | Rasen: Grass | Dach: Open"},
@@ -1853,7 +1854,7 @@ STADIUM_FACTS.update({
 })
 
 
-# V307 NCAAF-Stadien
+# NCAAF-Stadien
 STADIUM_FACTS.update({
  "Alabama Crimson Tide": {"name": "Bryant-Denny Stadium", "ort": "Tuscaloosa, Alabama", "kap": "100.077", "eroeffnet": "1929", "alt": "Stadion | Roll Tide!"},
  "Georgia Bulldogs": {"name": "Sanford Stadium", "ort": "Athens, Georgia", "kap": "92.746", "eroeffnet": "1929", "alt": "Stadion | Zwischen den Hecken!"},
@@ -1886,7 +1887,7 @@ STADIUM_FACTS.update({
 })
 
 
-# V308 - SPIELER-STARS Datenbank - für Professor-Modus + Nerd-Modus
+# SPIELER-STARS Datenbank - für Professor-Modus + Nerd-Modus
 NERD_STARS = {
  "NFL": [
   ("Tom Brady", "QB", "7× Super Bowl Champion, 5× Super Bowl MVP, 89.214 Yards - GOAT!"),
@@ -1991,7 +1992,7 @@ NERD_STARS = {
 }
 
 
-# V309 - REKORDE / RIVALITÄTEN / TROPHÄEN
+# REKORDE / RIVALITÄTEN / TROPHÄEN
 NERD_RECORDS = {
  "NFL": [
   "Meiste Super-Bowl-Titel Team: Patriots + Steelers je 6×!",
@@ -2077,7 +2078,7 @@ NERD_DRAFT_FACTS = {
 }
 
 
-# V310 - TRAINER + FUN FACTS + ARENA TRIVIA
+# TRAINER + FUN FACTS + ARENA TRIVIA
 NERD_COACHES = {
  "NFL": [
   ("Bill Belichick", "Patriots", "6× Super Bowl Champion, 8× als Coach/GM! Größter Coach aller Zeiten?"),
@@ -2186,7 +2187,7 @@ NERD_ARENA_TRIVIA = {
 }
 
 
-# V311 - HOF + AWARDS + TIMELINE
+# HOF + AWARDS + TIMELINE
 NERD_AWARDS = {
  "NFL": "🏆 MVP: Wertvollster Spieler! 5× Peyton Manning (Rekord)!\n🏆 Super Bowl MVP: 5× Tom Brady!\n🏆 Offensive Rookie: Bester Neuling!\n🏆 Defensive Player: Bester Verteidiger!\n🏆 Comeback Player: Nach Verletzung zurück!",
  "NBA": "🏆 MVP: Wertvollster Spieler! 6× Kareem (Rekord)!\n🏆 Finals MVP: Bester im Finale! 6× Jordan!\n🏆 Rookie of the Year: Bester Neuling!\n🏆 Defensive Player: Bester Verteidiger!\n🏆 Sixth Man: Bester Bankspieler!",
@@ -2259,7 +2260,7 @@ NERD_POSITIONS = {
 }
 
 
-# V312 - CHAMPIONS + RETIRED NUMBERS
+# CHAMPIONS + RETIRED NUMBERS
 NERD_CHAMPIONS_2000 = {
  "NFL": "2000 Ravens, 2001 Patriots, 2002 Bucs, 2003 Patriots, 2004 Patriots, 2005 Steelers, 2006 Colts, 2007 Giants, 2008 Steelers, 2009 Saints, 2010 Packers, 2011 Giants, 2012 Ravens, 2013 Seahawks, 2014 Patriots, 2015 Broncos, 2016 Patriots, 2017 Eagles, 2018 Patriots, 2019 Chiefs, 2020 Bucs, 2021 Rams, 2022 Chiefs, 2023 Chiefs, 2024 Eagles, 2025 Seahawks (Super Bowl LX: 29-13 vs Patriots)!",
  "NBA": "2000 Lakers, 2001 Lakers, 2002 Lakers, 2003 Spurs, 2004 Pistons, 2005 Spurs, 2006 Heat, 2007 Spurs, 2008 Celtics, 2009 Lakers, 2010 Lakers, 2011 Mavs, 2012 Heat, 2013 Heat, 2014 Spurs, 2015 Warriors, 2016 Cavs, 2017 Warriors, 2018 Warriors, 2019 Raptors, 2020 Lakers, 2021 Bucks, 2022 Warriors, 2023 Nuggets, 2024 Celtics, 2025 Thunder!",
@@ -2284,7 +2285,7 @@ NERD_ALL_TIME = {
 NERD_SUPER_BOWL_LIST = "Super Bowl I (1967): Packers 35-10 Chiefs! Super Bowl III (1969): Jets 16-7 Colts - Namath garantiert! Super Bowl XXV (1991): Giants 20-19 Bills - Wide Right! Super Bowl XXXVI (2002): Patriots 20-17 Rams - Brady wird geboren! Super Bowl XLII (2008): Giants 17-14 Patriots - Helmet Catch! Super Bowl XLIX (2015): Patriots 28-24 Seahawks - Interception an der 1! Super Bowl LI (2017): Patriots 34-28 Falcons - 28:3 Comeback! Super Bowl LVII (2023): Chiefs 38-35 Eagles! Super Bowl LX (2026): Seahawks 29-13 Patriots!"
 
 
-# V313 - INTERNATIONAL + ZITATE + GLOSSAR
+# INTERNATIONAL + ZITATE + GLOSSAR
 NERD_INTERNATIONAL = {
  "Deutschland": "Dirk Nowitzki (NBA, Mavs, 31.560 Punkte)! Leon Draisaitl (NHL, Oilers, 100+ Punkte)! Moritz Wagner (NBA, Magic)! Jakob Johnson (NFL, Raiders)! Amon-Ra St. Brown (NFL, Lions, deutsch-amerikanisch)!",
  "Kanada": "Steve Nash (NBA, 2× MVP)! Connor McDavid (NHL)! Sidney Crosby (NHL)! Vince Carter (NBA, Half Man Half Amazing)!",
@@ -2366,7 +2367,7 @@ def stadium_block_for(team_name):
     _s = STADIUM_FACTS.get(team_name)
     if not _s: return None
     return f"🏟️ STADION-FAKTEN:\n{_s['name']}\n📍 {_s['ort']}\n👥 Kapazität: {_s['kap']}\n📅 Eröffnet: {_s['eroeffnet']}\n💡 {_s['alt']}"
-# V302: Wikipedia Live-Fetch!
+# Wikipedia Live-Fetch!
 import urllib.request, urllib.parse, json as _json302
 def wiki_fetch_sync(query):
     try:
@@ -2405,7 +2406,7 @@ async def professor_answer_cmd(update, ctx, query):
                 _kb = InlineKeyboardMarkup([[InlineKeyboardButton("🤓 Noch eine Frage", callback_data="professor")], [_btn_back("nerd")]])
                 await _nerd_show(update, ctx, _v, _kb)
                 return
-        # V302: Kein Treffer -> live bei Wikipedia nachgucken!
+        # Kein Treffer -> live bei Wikipedia nachgucken!
         _wiki = None
         try:
             import asyncio as _aio302
@@ -2419,7 +2420,7 @@ async def professor_answer_cmd(update, ctx, query):
     except: pass
 
 async def myid_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
-    # V262: Zeigt die eigene Chat-ID - die kommt auf Render als OWNER_CHAT_ID rein! Nur fuer den Owner gedacht!
+    # Zeigt die eigene Chat-ID - die kommt auf Render als OWNER_CHAT_ID rein! Nur fuer den Owner gedacht!
     try:
         _cid = update.effective_chat.id if update.effective_chat else (update.effective_user.id if update.effective_user else None)
         await update.message.reply_text(f"🆔 Deine Chat-ID:\n\n{_cid}\n\nDie trägst du auf Render als Environment Variable ein:\nName: OWNER_CHAT_ID\nWert: {_cid}\n\nDann schickt dir der Bot bei jedem Start eine \"Bin wieder online\"-Nachricht! 🟢")
@@ -2463,7 +2464,7 @@ async def top10_league_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE, leagu
         leagues = list(LEAGUES.keys()) if league=="ALL" else [league]
         from datetime import date as _date
         today = _date.today()
-        # V218: Top 10 = nur Spiele DIESER Woche (heute -> Sonntag)! Vorher: heute + 7 Tage,
+        # Top 10 = nur Spiele DIESER Woche (heute -> Sonntag)! Vorher: heute + 7 Tage,
         # dadurch haben Spiele von NAECHSTER Woche (28.11.) die heutigen Spiele (z.B. Texas) rausgedraengt!
         _days_to_sun = (6 - today.weekday()) % 7  # Montag=0 ... Sonntag=6
         _win_days = _days_to_sun + 1  # heute + bis Sonntag
@@ -2511,7 +2512,7 @@ async def top10_league_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE, leagu
                             except Exception: score, bd = 5.0, {}
                             all_games.append((score, lg, ev, bd))
                         except Exception: continue
-        # V219: Gleichstand = fruehere Anstosszeit zuerst (deterministisch, kein Zufall)!
+        # Gleichstand = fruehere Anstosszeit zuerst (deterministisch, kein Zufall)!
         all_games.sort(key=lambda x: (-x[0], x[2].get("date","")))
         top = all_games[:10]
         ctx.user_data["top10_list"] = [(s, lg, ev, bd) for s, lg, ev, bd in top]; ctx.user_data["await_live_stats_pick"] = False  # V246: Live-Flag aus! Diese Liste gewinnt jetzt!
@@ -2581,7 +2582,7 @@ def _standings_row_for(lg, team_full):
     except Exception:
         return None
 def _playoff_mode(lg):
-    # V75: Playoff-Logik nur SPAET in der Saison! Schaltet sich von alleine an!
+    # Playoff-Logik nur SPAET in der Saison! Schaltet sich von alleine an!
     # NFL ab 12 Spielen (Woche 13+), NCAAF ab 10 Spielen, NHL/NBA ab 60 Spielen, MLB ab 140 Spielen!
     try:
         divs = espn_standings(lg)
@@ -2611,7 +2612,7 @@ async def top10_detail_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE, idx: 
     if _v135_is_finished(ev):
         await target.reply_text("🏁 Spiel vorbei — wird nicht mehr bewertet!\n\nSchau bei ✅ Ergebnisse für Final Stats!", reply_markup=small_kb()); return
     teams,_ = event_teams(ev)
-    # V71: Detail auch Gast @ Heim via homeAway + Liga-Tag!
+    # Detail auch Gast @ Heim via homeAway + Liga-Tag!
     def _short_hw(want):
         try:
             comp = ev.get("competitions", [{}])[0]
@@ -2627,7 +2628,7 @@ async def top10_detail_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE, idx: 
     time_s = dt.strftime("%d.%m. %H:%M") if dt else date_s
     bc = broadcast_line(ev)
     bc_suf = f" • 📺 {bc}" if bc else ""
-    # V75: Fazit NEU! Nicht mehr "Wenn du nur 1 Spiel guckst..." - doof, wenn um 19:00 4 Spiele laufen!
+    # Fazit NEU! Nicht mehr "Wenn du nur 1 Spiel guckst..." - doof, wenn um 19:00 4 Spiele laufen!
     # Jetzt: Nach Rating gestaffelt + Uhrzeit-Hinweis!
     if score>=9.5: fazit_base = "🔥 Absoluter Top-Kracher der Woche! Wenn du ein Spiel guckst, dann das hier!"
     elif score>=9.0: fazit_base = "Richtig starkes Spiel - lohnt sich auf jeden Fall reinzugucken!"
@@ -2643,7 +2644,7 @@ async def top10_detail_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE, idx: 
     fazit = f"{fazit_base} {_time_hint}".strip()
     _ven = venue_line(ev).strip()
     _ven_line = f"\n{_ven}" if _ven else ""
-    # V75: Standings + Slot-Top + Playoff (einfach gedacht, kein Tiebreaker-Kram!)
+    # Standings + Slot-Top + Playoff (einfach gedacht, kein Tiebreaker-Kram!)
     # Standings: Vollnamen aus event_teams (teams[0]/teams[1] sind Vollnamen!)
     _full_away = ""; _full_home = ""
     try:
@@ -2662,7 +2663,7 @@ async def top10_detail_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE, idx: 
         _div_h, _rank_h, _wh, _lh, _th, _rows_h = _row_h
         _rec_a = f"{_wa}-{_la}" + (f"-{_ta}" if _ta else "")
         _rec_h = f"{_wh}-{_lh}" + (f"-{_th}" if _th else "")
-        # V78: "Um nix mehr" NUR wenn's rechnerisch wirklich nicht mehr geht!
+        # "Um nix mehr" NUR wenn's rechnerisch wirklich nicht mehr geht!
         # Nicht einfach "Platz 3+ = um nix mehr"! Wer Letzter ist, kann noch jedes Spiel gewinnen und hoch kommen!
         # Rechnung: Verbleibende Spiele = Gesamt - schon gespielt! Gesamt: NFL 17, NCAAF 12, NHL/NBA 82, MLB 162!
         # Wenn W + verbleibend < Siege von Platz 2 -> selbst mit nur Siegen nicht mehr auf Platz 2 zu holen -> DANN erst "um nix mehr"!
@@ -2734,7 +2735,7 @@ async def top10_detail_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE, idx: 
         lines.extend(_stand_lines)
         lines.extend(_playoff_lines)
         lines.append(_fazit_line)
-    # V53: Keine Zahlen-Buttons mehr, nur Zahl in den Chat schreiben!
+    # Keine Zahlen-Buttons mehr, nur Zahl in den Chat schreiben!
     kb = InlineKeyboardMarkup([
         [InlineKeyboardButton("🏆 Top 10", callback_data="top10")],
         [_btn_back()],
@@ -2753,14 +2754,14 @@ STANDINGS_URL = {
 }
 _STANDINGS_DEBUG = {"last_keys": "", "last_status": 0, "last_url": ""}
 def _season_year(league):
-    # V63-FIX: Saison war fest auf 2025 -> im Nov 2026 zeigte der Bot letzte Saison (Steelers 10-7)!
+    # Saison war fest auf 2025 -> im Nov 2026 zeigte der Bot letzte Saison (Steelers 10-7)!
     # Jetzt dynamisch: NFL/NCAAF ab Sept = aktuelles Jahr, NBA/NHL ab Okt = aktuelles Jahr, MLB = aktuelles Jahr
     from datetime import datetime as _dt
     now=_dt.now(); y=now.year; m=now.month
     if league in ("NFL","NCAAF"):
         return y if m>=8 else y-1
     if league in ("NBA","NHL"):
-        # V64-FIX: NBA/NHL zählen Saison nach END-Jahr! 2026 = Saison 2025-26 (alt)!
+        # NBA/NHL zählen Saison nach END-Jahr! 2026 = Saison 2025-26 (alt)!
         # Aktuelle Saison 2026-27 heisst bei ESPN 2027! Ab Okt = aktuelles Jahr +1, sonst aktuelles Jahr
         return y+1 if m>=10 else y
     if league=="MLB":
@@ -2841,7 +2842,7 @@ def _espn_standings_raw(league):
     return {}
 
 def _ncaaf_records_from_scoreboard():
-    # V144: Datums-Bereiche statt Week-Nummern! Week-Param ist bei NCAAF unzuverlässig (zählte nur 1-2 Spiele)!
+    # Datums-Bereiche statt Week-Nummern! Week-Param ist bei NCAAF unzuverlässig (zählte nur 1-2 Spiele)!
     # Saison 29.08. - 15.11. in 30-Tage-Chunks, Scoreboard mit dates=YYYYMMDD-YYYYMMDD!
     rec={}
     try: sy=_season_year("NCAAF")
@@ -2896,7 +2897,7 @@ def _ncaaf_records_from_scoreboard():
     return rec
 
 def _nhl_standings():
-    # V65: NHL über OFFIZIELLE NHL-API! ESPN spinnt bei NHL (nur Conferences, falsche Stände, doppelte Buttons)!
+    # NHL über OFFIZIELLE NHL-API! ESPN spinnt bei NHL (nur Conferences, falsche Stände, doppelte Buttons)!
     # https://api-web.nhle.com/v1/standings/now -> standings[] mit divisionName, conferenceName, teamCommonName, wins, losses, otLosses, points, streakCode
     try:
         r=requests.get("https://api-web.nhle.com/v1/standings/now", timeout=15, headers={"User-Agent":"Mozilla/5.0"})
@@ -2910,7 +2911,7 @@ def _nhl_standings():
             abbr=s.get("teamAbbrev", {}).get("default","") if isinstance(s.get("teamAbbrev"), dict) else (s.get("teamAbbrev","") or "")
             W=int(s.get("wins",0) or 0); L=int(s.get("losses",0) or 0); OTL=int(s.get("otLosses",0) or 0)
             PTS=int(s.get("points",0) or 0)
-            # V66-FIX: NHL-API trennt streakCode="W" und streakCount=2! Zusammen = "W2"! Vorher stand nur "W" ohne Zahl!
+            # NHL-API trennt streakCode="W" und streakCount=2! Zusammen = "W2"! Vorher stand nur "W" ohne Zahl!
             _code=str(s.get("streakCode","") or "").strip()
             _cnt=s.get("streakCount","")
             try: _cnt=int(_cnt) if _cnt not in ("", None) else 0
@@ -2927,7 +2928,7 @@ def _nhl_standings():
 
 _CFBD_CACHE={"ts":0,"data":None}
 def _cfbd_records():
-    # V141: CollegeFootballData = echte Gesamt-Records für ALLE NCAAF-Teams!
+    # CollegeFootballData = echte Gesamt-Records für ALLE NCAAF-Teams!
     # https://api.collegefootballdata.com/records?year=2026 -> [{team, conference, total:{wins,losses}, conferenceGames:{wins,losses}}]
     # Key: CFBD_API_KEY auf Render (wie BOT_TOKEN). Ohne Key wird es trotzdem probiert!
     import time as _t
@@ -2951,12 +2952,12 @@ def _cfbd_records():
             except: continue
             if not team or W+L==0: continue
             out[team.lower()]=(W,L)
-            # V144: KEIN Wort-Splitting! "Texas" darf NICHT auf "Texas A&M" zeigen!
+            # KEIN Wort-Splitting! "Texas" darf NICHT auf "Texas A&M" zeigen!
         _CFBD_CACHE["data"]=out; _CFBD_CACHE["ts"]=_t.time()
         return out
     except: return {}
 def _cfbd_overall_for(team_full, cfbd=None):
-    # V146: Schulname-Extraktion! ESPN "Texas Longhorns" -> Schule "Texas" -> CFBD "Texas"!
+    # Schulname-Extraktion! ESPN "Texas Longhorns" -> Schule "Texas" -> CFBD "Texas"!
     # "North Carolina Tar Heels" -> "North Carolina", "Georgia Tech Yellow Jackets" -> "Georgia Tech", "Texas A&M Aggies" -> "Texas A&M"!
     try:
         if cfbd is None: cfbd=_cfbd_records()
@@ -2990,8 +2991,8 @@ def _cfbd_overall_for(team_full, cfbd=None):
 
 _ESPN_REC_CACHE={}
 def _espn_record_fallback(league, team_full):
-    # V255: Wenn CFBD ausfaellt (Key/Limit/down), Bilanz aus ESPN-Scoreboard lesen! Competitor-Records stehen in jedem Event (wie in Alle Spiele)! Kein Raten!
-    # V256: 6h-Cache! Sonst laeuft der Fallback bei JEDEM Oeffnen neu (das war die lange Meine-Woche-Ladezeit)!
+    # Wenn CFBD ausfaellt (Key/Limit/down), Bilanz aus ESPN-Scoreboard lesen! Competitor-Records stehen in jedem Event (wie in Alle Spiele)! Kein Raten!
+    # 6h-Cache! Sonst laeuft der Fallback bei JEDEM Oeffnen neu (das war die lange Meine-Woche-Ladezeit)!
     try:
         import time as _t256b
         _key256=(str(league).lower(), (team_full or "").lower().strip())
@@ -3028,22 +3029,22 @@ def _espn_record_fallback(league, team_full):
     return None
 
 def _espn_standings_uncached(league):
-    # V367: Siegquote-Helfer 1x statt 3x! War 3x identisch!
+    # Siegquote-Helfer 1x statt 3x! War 3x identisch!
     def _pct2(x):
         tot=x[3]+x[4]
         return (x[3]/tot if tot else 0, x[3])
-    # V65: NHL zuerst über offizielle NHL-API!
+    # NHL zuerst über offizielle NHL-API!
     if league=="NHL":
         nhl=_nhl_standings()
         if nhl: return nhl
 
-    # V62: TheSportsDB RAUS! War veraltet (Steelers 10-7 = letzte Saison, NCAAF 0-0)!
+    # TheSportsDB RAUS! War veraltet (Steelers 10-7 = letzte Saison, NCAAF 0-0)!
     # NFL/NBA/NHL/MLB = ESPN direkt (aktuell + korrekt)
     # NCAAF = ESPN für Conference-Gruppierung + Record selbst aus Scoreboard gerechnet!
     raw=_espn_standings_raw(league)
     if league!="NCAAF" or not raw:
         return raw
-    # V141: NCAAF = CFBD ZUERST (echte Gesamt-Records für ALLE!), dann Scoreboard, dann raw!
+    # NCAAF = CFBD ZUERST (echte Gesamt-Records für ALLE!), dann Scoreboard, dann raw!
     try:
         cfbd=_cfbd_records()
         if cfbd:
@@ -3055,7 +3056,7 @@ def _espn_standings_uncached(league):
                     if _hit:
                         nrows.append((disp, short, abbr, _hit[0], _hit[1], T, streak))
                     else:
-                        # V146: Kein CFBD-Hit -> NICHT raw (Conference-Müll wie SEC 5-0/0) behalten! Scoreboard-Fallback!
+                        # Kein CFBD-Hit -> NICHT raw (Conference-Müll wie SEC 5-0/0) behalten! Scoreboard-Fallback!
                         try:
                             _rec=_ncaaf_records_from_scoreboard()
                             _sb=None
@@ -3120,7 +3121,7 @@ def _espn_standings_uncached(league):
     return raw
 
 def espn_standings(league):
-    # V247 CACHE: Tabellen aendern sich selten -> 5 Min cachen! Tabellen-Fenster sofort da!
+    # Tabellen aendern sich selten -> 5 Min cachen! Tabellen-Fenster sofort da!
     import time as _time2
     _ck = ("stand", league)
     try:
@@ -3175,7 +3176,7 @@ async def tables_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     ])
     await _cb_edit(update, "📊 Tabellen\n\nWas willst du sehen?\n📊 Alle Ligen = alle Tabellen, auch ohne Favoriten!\n⭐ Nur meine Favoriten = nur deine Teams, über alle Ligen!\n🏆 Playoffs = Wer ist schon sicher in den Playoffs, wer ist raus, wer ist noch im Rennen?", kb)
 def _bowl_name(ev):
-    # V83: Bowl-Name aus ESPN Notes! Z.B. "Pop-Tarts Bowl", "Rose Bowl"!
+    # Bowl-Name aus ESPN Notes! Z.B. "Pop-Tarts Bowl", "Rose Bowl"!
     # Steht in ev["notes"] oder in competitions[0]["notes"] als headline!
     for _src in [ev.get("notes", []) or []]:
         for _n in _src:
@@ -3188,7 +3189,7 @@ def _bowl_name(ev):
     return ""
 async def playoffs_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     target = update.message or update.callback_query.message
-    # V79: Buttons GANZ NORMAL benannt! Kein Schloss, kein "Saison vorbei" auf dem Button!
+    # Buttons GANZ NORMAL benannt! Kein Schloss, kein "Saison vorbei" auf dem Button!
     # Erst wenn man drauf drückt, kommt: "Noch nix fest!" / "Saison vorbei + Champion!" / Playoff-Übersicht!
     kb = InlineKeyboardMarkup([
         [InlineKeyboardButton("🏈 NFL", callback_data="playoffs_league:NFL"),
@@ -3242,7 +3243,7 @@ async def playoffs_bowls_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE, lea
     except: pass
 async def playoffs_league_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE, league: str, force_cfp: bool = False):
     target = update.message or update.callback_query.message
-    # V83: NCAAF -> erst Auswahl! CFP Playoffs vs. Bowl Games! Bowls sind keine Playoffs!
+    # NCAAF -> erst Auswahl! CFP Playoffs vs. Bowl Games! Bowls sind keine Playoffs!
     if league == "NCAAF" and not force_cfp:
         kb = InlineKeyboardMarkup([
             [InlineKeyboardButton("🏆 CFP Playoffs", callback_data="playoffs_cfp:NCAAF")],
@@ -3257,7 +3258,7 @@ async def playoffs_league_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE, le
     today = _date.today()
     # --- Phase 2 Check: Laufen schon Playoffs? Postseason-Spiele in den letzten 30 + nächsten 30 Tagen? ---
     _post = []  # (dt, round_label, ev)
-    # V179: CFP laeuft nur Dez/Jan! Im Nov kein Scoreboard-Check noetig - spart 2 Calls, gleiche Werte!
+    # CFP laeuft nur Dez/Jan! Im Nov kein Scoreboard-Check noetig - spart 2 Calls, gleiche Werte!
     _skip_phase2 = (league=="NCAAF" and force_cfp and today.month not in (12,1))
     for _rng in ([] if _skip_phase2 else [f"{(today - timedelta(days=30)).strftime('%Y%m%d')}-{today.strftime('%Y%m%d')}", f"{today.strftime('%Y%m%d')}-{(today + timedelta(days=30)).strftime('%Y%m%d')}"]):
         for ev in espn_scoreboard(league, dates=_rng):
@@ -3268,7 +3269,7 @@ async def playoffs_league_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE, le
                 _, _dt = fmt_dt(ev.get("date",""))
                 _round = _season.get("name","") or "Playoffs"
                 _post.append((_dt or datetime.now(BERLIN), _round, ev))
-    # V83: NCAAF CFP -> Bowls raus! Nur Spiele, deren Season-Type "playoff" enthält, keine reinen Bowls!
+    # NCAAF CFP -> Bowls raus! Nur Spiele, deren Season-Type "playoff" enthält, keine reinen Bowls!
     if league == "NCAAF" and force_cfp:
         _filtered = []
         for _dt, _round, ev in _post:
@@ -3376,10 +3377,10 @@ async def playoffs_league_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE, le
                 _rennen.append(_label)
     _stand_pl = _cfp_stand_label() if league=="NCAAF" else today.strftime('%d.%m.')  # V365: NCAAF = echter CFP-Stand (Release-Zeit)! Andere Ligen = heute (Tabellen live)!
     lines = [f"🏆 Playoffs - {LEAGUES[league]['emoji']} {league}\n📅 Stand: {_stand_pl}\n"]
-    # V80-FIX: Wenn nix sicher UND nix raus -> NUR "Noch nix fest!", KEINE Rennen-Liste!
+    # Wenn nix sicher UND nix raus -> NUR "Noch nix fest!", KEINE Rennen-Liste!
     # Sonst: NCAAF zeigt "Noch im Rennen: 12 + 126 weitere!" + "Noch nix fest!" gleichzeitig - doppelt + sinnlos!
     # NCAAF hat 134 Teams, da ist "Noch im Rennen" ohne Sicher/Raus einfach nur eine Tabelle, kein Playoff-Bild!
-    # V358: CFP + CFBD NUR 1x abrufen und 3x benutzen! Vorher: 3x CFP + 2x CFBD (Thread-Wechsel + Code-Dopplung)!
+    # CFP + CFBD NUR 1x abrufen und 3x benutzen! Vorher: 3x CFP + 2x CFBD (Thread-Wechsel + Code-Dopplung)!
     # Bonus: Bei CFP-Ausfall -> leere Liste statt Absturz, dann zeigt der Bot die Tabellen-Mathematik (Fallback unten)!
     _cfp_once=[]; _cfbd_once=None
     if league=="NCAAF":
@@ -3392,7 +3393,7 @@ async def playoffs_league_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE, le
         lines.append("\nNoch nix fest! 😅\nNoch kein Team ist sicher in den Playoffs oder raus!\nSchau später nochmal vorbei!")
     else:
         if league == "NCAAF":
-            # V356: NCAAF Sicher = CFP Top 12 (echte Playoff-Auswahl)! Tabellen-Mathematik hat z.B. Liberty (11-1, nicht in Top 12) faelschlich als sicher markiert!
+            # NCAAF Sicher = CFP Top 12 (echte Playoff-Auswahl)! Tabellen-Mathematik hat z.B. Liberty (11-1, nicht in Top 12) faelschlich als sicher markiert!
             _cfp_rows=_cfp_once; _cfp_lbl=""  # V358: schon oben 1x abgerufen!
             if _cfp_rows:
                 _u12 = update.effective_user or (update.callback_query.from_user if update.callback_query else None)
@@ -3430,7 +3431,7 @@ async def playoffs_league_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE, le
                 lines.append("\n🔥 Noch im Rennen:")
                 lines.extend([f"• {_s}" for _s in _rennen[:12]])
                 if len(_rennen) > 12: lines.append(f"... und {len(_rennen)-12} weitere!")
-    # V83: NCAAF CFP -> Bowl-Button dazu!
+    # NCAAF CFP -> Bowl-Button dazu!
     if league == "NCAAF" and force_cfp:
         kb = InlineKeyboardMarkup([[InlineKeyboardButton("🥣 Bowl Games", callback_data="playoffs_bowls:NCAAF")], [InlineKeyboardButton("🏆 Andere Liga", callback_data="playoffs")], [_btn_back()]])
         await _loading_done(ctx, _uid_pl, _load_pl)
@@ -3506,7 +3507,7 @@ async def tables_div_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE, league:
     rows = list(divs.get(div, []))
     if not rows:
         await target.reply_text("Division nicht gefunden.", reply_markup=small_kb()); return
-    # V134: Sortieren! MLB/NFL/NBA nach Wins, NHL nach Punkten - sonst steht Brewers 103-59 auf Platz 15!
+    # Sortieren! MLB/NFL/NBA nach Wins, NHL nach Punkten - sonst steht Brewers 103-59 auf Platz 15!
     if league=="NHL":
         def _pts2(x):
             try:
@@ -3531,7 +3532,7 @@ async def tables_div_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE, league:
     if league=="NHL":
         lines.append("")
         lines.append(NHL_LEGEND_SHORT)
-    # V214: Zahl tippen = Team-Fenster! Liste merken (sortiert, wie angezeigt)!
+    # Zahl tippen = Team-Fenster! Liste merken (sortiert, wie angezeigt)!
     lines.append("")
     lines.append("💡 Zahl tippen = Team-Fenster! (z.B. 1 für Platz 1)")
     try: ctx.user_data["tables_team_list"] = {"league": league, "div": div, "rows": list(rows), "back": f"tables_div:{league}:{div}"}; ctx.user_data["await_live_stats_pick"] = False  # V246: Live-Flag aus! Diese Liste gewinnt jetzt!
@@ -3552,7 +3553,7 @@ async def tables_conf_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE, league
         ctx.user_data["tables_divs_"+league]=divs
     confs = standings_conferences(league, divs)
     rows = list(confs.get(conf, []))
-    # V134: MLB Conference (NL/AL) muss auch sortiert werden!
+    # MLB Conference (NL/AL) muss auch sortiert werden!
     if league=="MLB":
         rows.sort(key=lambda x: (x[3], -x[4]), reverse=True)
     if not rows:
@@ -3564,7 +3565,7 @@ async def tables_conf_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE, league
         rec = f"{W}-{L}" + (f"-{T}" if T else "")
         is_fav = any(fn in disp.lower() or disp.lower() in fn for fn in fav_names)
         star = " ⭐" if is_fav else ""
-        # V66-FIX: Auch in Conference-Ansicht Streak/Punkte zeigen! Vorher fehlten PTS komplett!
+        # Auch in Conference-Ansicht Streak/Punkte zeigen! Vorher fehlten PTS komplett!
         streak_s = f" ({streak})" if streak and streak not in ("-", "0") else ""
         # Playoff-Strich bei NBA/NHL: Top 8 = Playoffs, 9-10 = Play-In (NBA) / Top 8 Playoffs (NHL)
         marker = ""
@@ -3575,7 +3576,7 @@ async def tables_conf_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE, league
     if league=="NHL":
         lines.append("")
         lines.append(NHL_LEGEND_SHORT)
-    # V214: Zahl tippen = Team-Fenster!
+    # Zahl tippen = Team-Fenster!
     lines.append("")
     lines.append("💡 Zahl tippen = Team-Fenster! (z.B. 1 für Platz 1)")
     try: ctx.user_data["tables_team_list"] = {"league": league, "div": conf, "rows": list(rows), "back": f"tables_conf:{league}:{conf}"}; ctx.user_data["await_live_stats_pick"] = False  # V246: Live-Flag aus! Diese Liste gewinnt jetzt!
@@ -3611,7 +3612,7 @@ async def tables_top25_cmd(update, ctx, league: str, divs):
         star = " ⭐" if is_fav else ""
         _show = short or disp
         lines.append(f"{i}. {_show} {rec}{star}")
-    # V214: Zahl tippen = Team-Fenster!
+    # Zahl tippen = Team-Fenster!
     lines.append("")
     lines.append("💡 Zahl tippen = Team-Fenster! (z.B. 1 für Platz 1)")
     try: ctx.user_data["tables_team_list"] = {"league": league, "div": "Top 25", "rows": list(top), "back": "tables_league:NCAAF"}; ctx.user_data["await_live_stats_pick"] = False  # V246: Live-Flag aus! Diese Liste gewinnt jetzt!
@@ -3621,7 +3622,7 @@ async def tables_top25_cmd(update, ctx, league: str, divs):
     try: _chain_add(update.effective_user.id if update.effective_user else 0, _m201.message_id)
     except: pass
 def _ncaaf_team_overall(team_full):
-    # V141: CFBD zuerst (Navy 8-2, nicht 0-1 / 3-6!), dann Scoreboard, nie Schedule!
+    # CFBD zuerst (Navy 8-2, nicht 0-1 / 3-6!), dann Scoreboard, nie Schedule!
     try:
         _c=_cfbd_overall_for(team_full)
         if _c: return _c
@@ -3643,7 +3644,7 @@ async def tables_mine_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     try: _load2 = await target.reply_text("📊 Ich hole deine Tabellen... einen Moment ⏳")
     except Exception: pass
     lines=["📊 Deine Teams - Tabellen\n⭐ = Dein Team\n"]
-    # V144: Wenn CFBD-Key fehlt, zeigt ESPN bei NCAAF nur Conference! Warnung anzeigen!
+    # Wenn CFBD-Key fehlt, zeigt ESPN bei NCAAF nur Conference! Warnung anzeigen!
     try:
         import os as _os
         if not _os.getenv("CFBD_API_KEY") and not _cfbd_records():
@@ -3666,7 +3667,7 @@ async def tables_mine_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         if not found: continue
         div, rows = found
         div_s = div.replace("American Football Conference", "AFC").replace("National Football Conference", "NFC").replace("American Football", "AFC").replace("National Football", "NFC").strip()
-        # V138: NCAAF Meine Favoriten = Gesamt-Record für dein Team! Rest = Conference-Record!
+        # NCAAF Meine Favoriten = Gesamt-Record für dein Team! Rest = Conference-Record!
         _overall_note=""
         if lg=="NCAAF":
             _ov=_ncaaf_team_overall(name)
@@ -3678,7 +3679,7 @@ async def tables_mine_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
                     else: _new_rows.append(_r)
                 rows=_new_rows
                 _overall_note=" (Alle = Gesamt-Record)"
-        # V216: Reihen in "Meine Teams" richtig SORTIEREN! Vorher: ESPN-Reihenfolge (MLB: Brewers 103-59 ganz unten!)!
+        # Reihen in "Meine Teams" richtig SORTIEREN! Vorher: ESPN-Reihenfolge (MLB: Brewers 103-59 ganz unten!)!
         # Sort: NHL nach Punkten (aus Streak "W2 \u2022 32 PTS"), Rest nach Siegquote, dann Wins!
         try:
             if lg == "NHL":
@@ -3725,7 +3726,7 @@ def _sched_sport_key267(league):
     return sport, key
 
 def _sched_score269(v):
-    # V269: Schedule-Score ist ein Dict, Scoreboard-Score ein String -> beides zu "28" normalisieren!
+    # Schedule-Score ist ein Dict, Scoreboard-Score ein String -> beides zu "28" normalisieren!
     try:
         if isinstance(v, dict):
             _d = v.get("displayValue")
@@ -3739,7 +3740,7 @@ def _sched_score269(v):
     except: return None
 
 def _sched_fetch267(league, tid):
-    # V267: Ganzer Saison-Spielplan in 1-2 Calls (Team-Schedule-Endpunkt)! Preseason extra dazu-gemerged + dedup per Event-ID!
+    # Ganzer Saison-Spielplan in 1-2 Calls (Team-Schedule-Endpunkt)! Preseason extra dazu-gemerged + dedup per Event-ID!
     sport, key = _sched_sport_key267(league)
     _sy = _season_year(league)
     _seen = set(); _out = []
@@ -3776,7 +3777,7 @@ def _sched_fetch267(league, tid):
     return _out
 
 def _sched_render267(sched):
-    # V267: Eine Spielplan-Seite bauen (10 Spiele) + Blaetter-Buttons!
+    # Eine Spielplan-Seite bauen (10 Spiele) + Blaetter-Buttons!
     _evs = sched.get("events", []) or []
     _page = sched.get("page", 0)
     _pages = max(1, (len(_evs) + _SCHED_PAGE_SIZE267 - 1) // _SCHED_PAGE_SIZE267) if _evs else 1
@@ -3829,7 +3830,7 @@ def _sched_render267(sched):
     return "\n".join(lines), InlineKeyboardMarkup(_rows)
 
 async def sched_open_cmd(update, ctx, league, team_full):
-    # V267: Spielplan laden + erste Seite zeigen!
+    # Spielplan laden + erste Seite zeigen!
     try:
         target = update.message or update.callback_query.message
         _uid = update.effective_user.id if update.effective_user else 0
@@ -3849,7 +3850,7 @@ async def sched_open_cmd(update, ctx, league, team_full):
         ctx.user_data["sched"] = {"league": league, "team": team_full, "events": _evs, "page": 0}
         _txt, _kb = _sched_render267(ctx.user_data["sched"])
         ctx.user_data["sched_list"] = ctx.user_data["sched"].get("page_list") or []
-        # V271: Vorschlaege aufraeumen! Kandidaten-Liste + "Welches Team?"-Abfrage loeschen (nur Bot-Nachrichten)!
+        # Vorschlaege aufraeumen! Kandidaten-Liste + "Welches Team?"-Abfrage loeschen (nur Bot-Nachrichten)!
         for _k271 in ("sched_prompt_msg_id", "sched_candidates_msg_id"):
             _mid271 = ctx.user_data.get(_k271)
             if _mid271:
@@ -3861,7 +3862,7 @@ async def sched_open_cmd(update, ctx, league, team_full):
         _m = await target.reply_text(_txt, reply_markup=_with_close(_kb))
         try: _chain_add(_uid, _m.message_id)
         except: pass
-        # V273: Auch DEINE getippte Nachricht loeschen (z.B. "Steelers")! + beim Kandidaten-Weg: "Texas" UND die getippte Zahl!
+        # Auch DEINE getippte Nachricht loeschen (z.B. "Steelers")! + beim Kandidaten-Weg: "Texas" UND die getippte Zahl!
         for _mid273 in [ctx.user_data.get("sched_user_msg_id"), (update.message.message_id if (update.callback_query is None and update.message is not None) else None)]:
             if _mid273:
                 try: await ctx.bot.delete_message(chat_id=_uid, message_id=_mid273)
@@ -3874,7 +3875,7 @@ async def sched_open_cmd(update, ctx, league, team_full):
         except: pass
 
 async def sched_search_cmd(update, ctx):
-    # V267: Teamsuche wie bei Favoriten (Vollname -> Spitzname -> Stadt -> Teil-Suche), aber Ziel = Spielplan!
+    # Teamsuche wie bei Favoriten (Vollname -> Spitzname -> Stadt -> Teil-Suche), aber Ziel = Spielplan!
     try:
         ctx.user_data["awaiting_team_search"] = False
         try: ctx.user_data["sched_user_msg_id"] = update.message.message_id if update.message else None
@@ -3924,7 +3925,7 @@ async def sched_search_cmd(update, ctx):
         except: pass
 
 async def sched_page_cmd(update, ctx, direction):
-    # V267: Blaettern! Pfeil links = eine Seite zurueck, Pfeil rechts = eine Seite weiter!
+    # Blaettern! Pfeil links = eine Seite zurueck, Pfeil rechts = eine Seite weiter!
     try:
         _sched = ctx.user_data.get("sched") or {}
         if not _sched.get("events"): return
@@ -3977,11 +3978,11 @@ async def next_mine_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     today=_date.today()
     all_events=[]  # (datum, league, ev, fav_anzeige)
     seen_ids=set()
-    # V143: AUCH GESTERN suchen! SNF 02:20 DE-Zeit = 15.11. USA-Zeit! Bot ab 16.11. DE hätte Bengals sonst verpasst!
+    # AUCH GESTERN suchen! SNF 02:20 DE-Zeit = 15.11. USA-Zeit! Bot ab 16.11. DE hätte Bengals sonst verpasst!
     # Nur Spiele, die wirklich noch nicht angefangen / noch nicht fertig sind (dt >= jetzt - 3h, sonst alte Finals von gestern)!
     from datetime import datetime as _dt_now
     _now_berlin=_dt_now.now(BERLIN)
-    # V360: 1 Range-Abruf pro Liga statt 16 Einzel-Tage - PARALLEL! 80 -> 5 Abrufe! Kalter Cache nach Neustart hat Next Games minutenlang haengen lassen (gar nix passiert)!
+    # 1 Range-Abruf pro Liga statt 16 Einzel-Tage - PARALLEL! 80 -> 5 Abrufe! Kalter Cache nach Neustart hat Next Games minutenlang haengen lassen (gar nix passiert)!
     import asyncio as _aio360
     _rng360=f"{(today+timedelta(days=-1)).strftime('%Y%m%d')}-{(today+timedelta(days=14)).strftime('%Y%m%d')}"
     async def _fetch360(_lg):
@@ -3996,7 +3997,7 @@ async def next_mine_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
             # Nur zukünftige / heutige Spiele, keine fertigen
             state = ev.get("status",{}).get("type",{}).get("state","")
             if state=="post": continue
-            # V143: Gestern-Spiele nur, wenn Anpfiff noch nicht 3h+ her ist (sonst alte Spiele von gestern)!
+            # Gestern-Spiele nur, wenn Anpfiff noch nicht 3h+ her ist (sonst alte Spiele von gestern)!
             try:
                 _, _dt_ev = fmt_dt(ev.get("date",""))
                 if _dt_ev and _dt_ev < _now_berlin - timedelta(hours=3) and state!="in":
@@ -4027,7 +4028,7 @@ async def next_mine_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     for dt, league, ev, disp in all_events:
         if disp in shown: continue
         shown.add(disp)
-        # V69: Kein doppelter Team-Name mehr! Nach Tag gruppieren!
+        # Kein doppelter Team-Name mehr! Nach Tag gruppieren!
         day_key = dt.date() if dt else None
         grouped.setdefault(day_key, []).append((dt, league, ev, disp))
     # --- Off-Season / Preseason: Wenn ein Favorit in 14 Tagen kein Spiel hat, weiter suchen bis 180 Tage ---
@@ -4067,14 +4068,14 @@ async def next_mine_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
                 else: pre_label = "⏭️ Nächstes Spiel"
                 day_key2 = dt.date() if dt else None
                 grouped.setdefault(day_key2, []).append((dt, lg2, ev, disp2))
-    # V69: Gruppierte Anzeige: Nach Tag! ⭐ = Dein Team!
+    # Gruppierte Anzeige: Nach Tag! ⭐ = Dein Team!
     for day_key in sorted([k for k in grouped.keys() if k is not None]):
         items = sorted(grouped[day_key], key=lambda x: x[0] or datetime.now(BERLIN))
         dt0 = items[0][0]
         wd = ["Mo","Di","Mi","Do","Fr","Sa","So"][dt0.weekday()] if dt0 else ""
         lines.append(f"\n{wd} {day_key.strftime('%d.%m.')}")
         for dt, league, ev, disp in items:
-            # V142: ⭐ MUSS vor DEINEM Team stehen, nicht immer vor Auswärtsteam!
+            # ⭐ MUSS vor DEINEM Team stehen, nicht immer vor Auswärtsteam!
             # Blues @ Penguins -> Penguins ist Favorit -> "Blues @ ⭐ Penguins" (vorher falsch: "⭐ Blues @ Penguins")!
             _line=game_line(ev, league, show_broadcast=True)
             try:
@@ -4093,7 +4094,7 @@ async def next_mine_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
                     _line=f"⭐ {_line}"
             except Exception:
                 _line=f"⭐ {_line}"
-            # V290: Countdown!
+            # Countdown!
             try:
                 _now290 = datetime.now(BERLIN)
                 _dt290 = dt if dt and getattr(dt, "tzinfo", None) else (_now290 if not dt else dt.replace(tzinfo=_now290.tzinfo) if hasattr(dt, "replace") else _now290)
@@ -4288,7 +4289,7 @@ async def heute_morgen(update: Update, ctx: ContextTypes.DEFAULT_TYPE, morgen=Fa
     target = update.message or update.callback_query.message
     want = (datetime.now(BERLIN)+timedelta(days=1 if morgen else 0)).date()
     lines=[f"📅 {'Morgen' if morgen else 'Heute'} ({want.strftime('%d.%m.')})" + (f" – {lg_filter}" if lg_filter and lg_filter != "ALL" else "") + f" • Stand: {datetime.now(BERLIN).strftime('%H:%M')} Uhr\n"]  # V228: Stand-Zeit! Liste ist 'ne Momentaufnahme - jetzt sieht man, von wann die Zahlen sind!
-    # V210: Kein 'Alle' mehr! Ohne Liga -> Liga-Auswahl zeigen (College-Wand am Wochenende war zu viel)!
+    # Kein 'Alle' mehr! Ohne Liga -> Liga-Auswahl zeigen (College-Wand am Wochenende war zu viel)!
     if not lg_filter or lg_filter == "ALL":
         _cb210 = "next_tomorrow" if morgen else "next_today"
         _kb210 = InlineKeyboardMarkup([
@@ -4311,7 +4312,7 @@ async def heute_morgen(update: Update, ctx: ContextTypes.DEFAULT_TYPE, morgen=Fa
     live_lines=[]; _up_hm=[]  # V208: (dt, zeile) fuer Zeit-Gruppen! | V227: live_lines = (eid, liga, zeile), _up_hm = (dt, eid, liga, zeile) - fuer die Nummerierung!
     try: _favs_hm = favs_for(update.effective_user.id if update.effective_user else 0)
     except: _favs_hm = []
-    # V204: Explizite Datums-Abfrage! Vorher: espn_scoreboard() OHNE Datum -> ESPN liefert nur den US-Heute-Slate -> Nacht-Spiele 00:00-03:00 DE-Zeit (US-Abend!) fielen raus (Iowa State 00:00, Clemson 01:30 usw. fehlten in Next Games)! Jetzt: -1 bis +2 Tage abfragen + Dedupe!
+    # Explizite Datums-Abfrage! Vorher: espn_scoreboard() OHNE Datum -> ESPN liefert nur den US-Heute-Slate -> Nacht-Spiele 00:00-03:00 DE-Zeit (US-Abend!) fielen raus (Iowa State 00:00, Clemson 01:30 usw. fehlten in Next Games)! Jetzt: -1 bis +2 Tage abfragen + Dedupe!
     _seen_hm=set()
     for league in LEAGUES:
         if lg_filter and lg_filter != "ALL" and league != lg_filter: continue  # V207: Liga-Fach!
@@ -4328,9 +4329,9 @@ async def heute_morgen(update: Update, ctx: ContextTypes.DEFAULT_TYPE, morgen=Fa
                     if not morgen and state=="post":
                         continue
                     _line_hm = game_line(ev, league, show_broadcast=True)  # V210: Kein Liga-Emoji mehr vor dem Spiel -> passt in eine Zeile!
-                    # V208: Kompakt! Datum steht schon oben in der Ueberschrift - nicht 50x wiederholen!
+                    # Kompakt! Datum steht schon oben in der Ueberschrift - nicht 50x wiederholen!
                     _line_hm = _line_hm.replace(f" {want.strftime('%d.%m.')} ", " ").replace("  ", " ")
-                    # V209: ⭐ bei Favoriten-Spielen! Gleiches exaktes Matching wie Ergebnisse/Live!
+                    # ⭐ bei Favoriten-Spielen! Gleiches exaktes Matching wie Ergebnisse/Live!
                     try:
                         _is_fav_hm = False
                         _comp_hm = ev.get("competitions", [{}])[0]
@@ -4340,13 +4341,13 @@ async def heute_morgen(update: Update, ctx: ContextTypes.DEFAULT_TYPE, morgen=Fa
                                 _is_fav_hm = True; break
                         if _is_fav_hm: _line_hm = "⭐ " + _line_hm
                     except: pass
-                    # V231: Kuerzel sauber NEU AUFBAUEN! V230-Bug: ESPN-shortDisplayName ("San Diego St") ist nur ein PRAEFIX von "San Diego State Aztecs" -> Replace liess "ate" uebrig ("SDSUate")! Nie wieder Substring-Replace!
+                    # Kuerzel sauber NEU AUFBAUEN! V230-Bug: ESPN-shortDisplayName ("San Diego St") ist nur ein PRAEFIX von "San Diego State Aztecs" -> Replace liess "ate" uebrig ("SDSUate")! Nie wieder Substring-Replace!
                     try:
                         _comp231 = ev.get("competitions", [{}])[0]
                         _away231 = _home231 = None
                         for _c231 in _comp231.get("competitors", []):
                             _tm231 = _c231.get("team", {}) or {}
-                            # V234: Record aus ESPN (z.B. "7-4") - wie aufm Scoreboard! Kein Record da = leer, nix erfinden!
+                            # Record aus ESPN (z.B. "7-4") - wie aufm Scoreboard! Kein Record da = leer, nix erfinden!
                             _rec234 = ""
                             try:
                                 for _r234 in (_c231.get("records") or []):
@@ -4369,30 +4370,30 @@ async def heute_morgen(update: Update, ctx: ContextTypes.DEFAULT_TYPE, morgen=Fa
                             _segs231 = _work231.split(" • ", 1)
                             _a231, _sa231, _ra231 = _away231
                             _h231, _sh231, _rh231 = _home231
-                            # V233: Score NUR bei Live/Final! ESPN liefert fuer kommende Spiele Score "0" -> sonst steht da "MIA 0 @ BUF 0" obwohl noch gar nicht gespielt wurde!
+                            # Score NUR bei Live/Final! ESPN liefert fuer kommende Spiele Score "0" -> sonst steht da "MIA 0 @ BUF 0" obwohl noch gar nicht gespielt wurde!
                             if state in ("in", "post") and _sa231 is not None and _sh231 is not None:
                                 _match231 = f"{_a231} {_sa231} @ {_h231} {_sh231}"
                             elif _ra231 and _rh231:
-                                # V234: Kommende Spiele mit Record - wie aufm ESPN-Scoreboard! MIA (4-7) @ BUF (7-4)
+                                # Kommende Spiele mit Record - wie aufm ESPN-Scoreboard! MIA (4-7) @ BUF (7-4)
                                 _match231 = f"{_a231} ({_ra231}) @ {_h231} ({_rh231})"
                             else:
                                 _match231 = f"{_a231} @ {_h231}"
                             _line_hm = _star231 + _match231 + (f" • {_segs231[1]}" if len(_segs231) > 1 else "")
                     except: pass
-                    # V232: Sender RAUS aus der Liste! Steht jetzt in den Details - und 📺 + Sender waren die 2 Zeichen, die die Zeile immer noch umbrechen liessen!
+                    # Sender RAUS aus der Liste! Steht jetzt in den Details - und 📺 + Sender waren die 2 Zeichen, die die Zeile immer noch umbrechen liessen!
                     try:
                         if " • 📺 " in _line_hm: _line_hm = _line_hm.split(" • 📺 ")[0]
                     except: pass
                     if state=="in":
-                        # V229: Kein "LIVE" in jeder Zeile! Oben steht schon "🔴 Live:" als Ueberschrift - sonst doppelt gemoppelt!
+                        # Kein "LIVE" in jeder Zeile! Oben steht schon "🔴 Live:" als Ueberschrift - sonst doppelt gemoppelt!
                         _line_hm = _line_hm.replace(" • 🔴 LIVE", "").replace("🔴 LIVE • ", "").replace("🔴 LIVE", "")
                         live_lines.append((_eid_hm, league, _line_hm))  # V227: eid + Liga mitnehmen fuer Zahlen-Pick!
                     else:
-                        # V209: Anstosszeit raus aus der Zeile - sie steht 1x als Gruppen-Ueberschrift!
+                        # Anstosszeit raus aus der Zeile - sie steht 1x als Gruppen-Ueberschrift!
                         if dt: _line_hm = _line_hm.replace(f" • ⏰ {dt.strftime('%H:%M')} Uhr", "")
                         _line_hm = _line_hm.replace("📺 ", "")
                         _up_hm.append((dt, _eid_hm, league, _line_hm))  # V227: eid + Liga mitnehmen fuer Zahlen-Pick!
-    # V227: Spiele NUMMERIERT! Zahl schreiben -> Detail + Benachrichtigungen!
+    # Spiele NUMMERIERT! Zahl schreiben -> Detail + Benachrichtigungen!
     _ng227 = []  # [(liga, eid)] in Anzeige-Reihenfolge!
     _n227 = 0
     if live_lines:
@@ -4401,7 +4402,7 @@ async def heute_morgen(update: Update, ctx: ContextTypes.DEFAULT_TYPE, morgen=Fa
             _n227 += 1; _ng227.append((_lg227, _eid227))
             lines.append(f"{_n227}. {_ln227}")
     if _up_hm:
-        # V209: Nach Anstosszeit gruppiert! Uhrzeit steht nur 1x pro Slot - keine Wiederholung mehr!
+        # Nach Anstosszeit gruppiert! Uhrzeit steht nur 1x pro Slot - keine Wiederholung mehr!
         _groups_hm = [("🌙 Nacht", {}), ("☀️ Tag", {}), ("🌇 Abend", {})]
         for _dt_hm, _eid227b, _lg227b, _ln_hm in sorted(_up_hm, key=lambda x: x[0] or datetime.now(BERLIN)):
             _hh_hm = _dt_hm.hour if _dt_hm else 12
@@ -4413,7 +4414,7 @@ async def heute_morgen(update: Update, ctx: ContextTypes.DEFAULT_TYPE, morgen=Fa
             if _slots_hm:
                 lines.append(f"\n{_gt_hm}:")
                 for _slot_hm, _items_hm in _slots_hm.items():
-                    # V291: Countdown in Slot-Zeile!
+                    # Countdown in Slot-Zeile!
                     _cd291 = ""
                     try:
                         _dt291 = _items_hm[0][0] if _items_hm else None
@@ -4444,7 +4445,7 @@ async def heute_morgen(update: Update, ctx: ContextTypes.DEFAULT_TYPE, morgen=Fa
         else:
             lines.append("Heute kein Spiel mehr - alles schon vorbei! Schau mal bei ✅ Ergebnisse für die Endergebnisse von letzter Nacht.")
             lines.append("Oder bei ⏭️ Next Games für die nächsten Spiele deiner Favoriten.")
-    # V207: Liga-Faecher oben dran + Sicherheits-Cap (Telegram-Limit 4096 Zeichen)!
+    # Liga-Faecher oben dran + Sicherheits-Cap (Telegram-Limit 4096 Zeichen)!
     _cb_hm = "next_tomorrow" if morgen else "next_today"
     def _flbl_hm(_lg):
         return f"{'✅ ' if lg_filter == _lg else ''}{_lg}"  # V210: Kein Emoji im Knopf mehr -> nix abgeschnitten!
@@ -4465,7 +4466,7 @@ async def heute_morgen(update: Update, ctx: ContextTypes.DEFAULT_TYPE, morgen=Fa
             if sum(len(x) + 1 for x in _cut) + len(_ln) > 3900: break
             _cut.append(_ln)
         _cut.append("\n… zu viele Spiele! Tipp oben auf eine Liga, um zu filtern! 👆")
-        # V227: Nur die wirklich angezeigten Spiele in der Zahlen-Liste behalten!
+        # Nur die wirklich angezeigten Spiele in der Zahlen-Liste behalten!
         try:
             _shown227 = sum(1 for _ln in _cut if _ln and _ln.split(". ", 1)[0].isdigit())
             ctx.user_data["next_games_list"] = _ng227[:_shown227]; ctx.user_data["await_live_stats_pick"] = False  # V246: Live-Flag aus! Diese Liste gewinnt jetzt!
@@ -4544,7 +4545,7 @@ def _yt_buttons_for_game(eid, lg, final_text=""):
             return []
 
 async def results_mine_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
-    # V158: Nur Ergebnisse deiner Favoriten - alle Ligen, letzte 7 Tage!
+    # Nur Ergebnisse deiner Favoriten - alle Ligen, letzte 7 Tage!
     target = update.message or update.callback_query.message
     favs = favs_for(update.effective_user.id) if update.effective_user else []
     if not favs:
@@ -4591,7 +4592,7 @@ async def results_mine_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
                     for _c in _comp.get("competitors", []):
                         _tm = _c.get("team", {}) or {}
                         _full = (_tm.get("displayName","") or "").lower()
-                        # V201: Schule EXAKT pruefen, nicht nur Maskottchen! Vorher: 'panthers' in 'Georgia State Panthers' / 'FIU Panthers' -> beide falsch drin, obwohl nur Pittsburgh Panthers gemeint ist! _is_fav_team vergleicht die Schule (Pittsburgh != Georgia State != FIU) + Liga!
+                        # Schule EXAKT pruefen, nicht nur Maskottchen! Vorher: 'panthers' in 'Georgia State Panthers' / 'FIU Panthers' -> beide falsch drin, obwohl nur Pittsburgh Panthers gemeint ist! _is_fav_team vergleicht die Schule (Pittsburgh != Georgia State != FIU) + Liga!
                         if _is_fav_team(_full, favs, league):
                             _is_fav_game = True
                             break
@@ -4631,7 +4632,7 @@ async def results_mine_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
                 _hs = teams[0][2] if len(teams)>0 else ""
                 _as = teams[1][2] if len(teams)>1 else ""
                 _emoji = LEAGUES[lg].get("emoji","")
-                # V252: Scoreboard-Anzeige wie in Alle Spiele: Gast Kuerzel Score @ Heim Kuerzel Score!
+                # Scoreboard-Anzeige wie in Alle Spiele: Gast Kuerzel Score @ Heim Kuerzel Score!
                 lines.append(f"{_num}. {_emoji} {_a} {_as} @ {_h} {_hs}")
     try: ctx.user_data["results_list"] = [(lg, str(_ev.get("id",""))) for _dt, lg, _ev in finals_all]
     except: pass
@@ -4686,7 +4687,7 @@ async def results_league_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE, lea
     finals = finals[:limit]
     _favs_r = favs_for(update.effective_user.id) if update.effective_user else []
     _fav_names_r = [f.split(" (")[0].strip().lower() for f in _favs_r if f.split(" (")[-1].replace(")","").strip()==league or " (" not in f]
-    # V201 FIX 2: CFP-Rangliste EINMAL holen (nicht pro Spiel - sonst 20 Calls)! Für Live-Bedeutung in der Liste!
+    # 2: CFP-Rangliste EINMAL holen (nicht pro Spiel - sonst 20 Calls)! Für Live-Bedeutung in der Liste!
     _cfp_rank_map={}
     if league=="NCAAF":
         try:
@@ -4697,7 +4698,7 @@ async def results_league_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE, lea
     if not finals:
         lines.append("Keine Endergebnisse in den letzten 7 Tagen gefunden.")
     else:
-        # V252: Scoreboard-Anzeige wie in Alle Spiele: Kuerzel statt Kurznamen, Gast @ Heim! Nach Datum gruppiert, 1 Zeile pro Spiel, kein Sender!
+        # Scoreboard-Anzeige wie in Alle Spiele: Kuerzel statt Kurznamen, Gast @ Heim! Nach Datum gruppiert, 1 Zeile pro Spiel, kein Sender!
         # Vorher: "1. Buffalo 28 - 7 Ball State" (Kurznamen, Heim zuerst)
         # Jetzt: "1. BALL 7 @ BUF 28" (Kuerzel, Gast @ Heim, wie im Ticker!)
         from collections import OrderedDict
@@ -4719,7 +4720,7 @@ async def results_league_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE, lea
                     except: return teams[idx][0] if idx < len(teams) else ""
                 # teams[0] = Heim, teams[1] = Gast (ESPN-Reihenfolge) - Anzeige wie im Ticker: Gast @ Heim!
                 h_name = short_name(0); a_name = short_name(1)
-                # V252: Kuerzel aus ESPN (SF, MIN, DAL) - Fallback = Kurzname!
+                # Kuerzel aus ESPN (SF, MIN, DAL) - Fallback = Kurzname!
                 def abbr_name(idx):
                     try:
                         comp = ev.get("competitions", [{}])[0]
@@ -4758,9 +4759,9 @@ async def results_league_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE, lea
                     elif ot_count>1: suffix=f" ({ot_count}OT)"
                 elif league=="NFL":
                     if (per and per>4) or "OT" in det_u: suffix=" (OT)"
-                # V110: Nummer voran, damit du nur die Zahl schicken musst!
+                # Nummer voran, damit du nur die Zahl schicken musst!
                 _num = len([x for x in lines if x.startswith(tuple([str(i)+"." for i in range(1,99)]))]) + 1
-                # V134: Favoriten mit ⭐ markieren - Vollname in gleicher Liga!
+                # Favoriten mit ⭐ markieren - Vollname in gleicher Liga!
                 def _is_fav_r(_nm):
                     try:
                         comp2 = ev.get("competitions", [{}])[0]
@@ -4776,7 +4777,7 @@ async def results_league_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE, lea
                 _star_a = " ⭐" if _is_fav_r(a_name) else ""
                 _star252 = "⭐ " if (_star_h or _star_a) else ""
                 lines.append(f"{_num}. {_star252}{a_abbr} {a_score} @ {h_abbr} {h_score}{suffix}")
-                # V201 FIX 2: Live-Bedeutung DIREKT in der Liste, unter Favoriten-Spielen! Vorher nur in Detail-Ansicht!
+                # 2: Live-Bedeutung DIREKT in der Liste, unter Favoriten-Spielen! Vorher nur in Detail-Ansicht!
                 if league=="NCAAF" and (_star_h or _star_a) and _cfp_rank_map:
                     try:
                         _hs=int(h_score) if str(h_score).strip().lstrip("-").isdigit() else 0
@@ -4792,7 +4793,7 @@ async def results_league_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE, lea
                         elif _wr and _wr<=25: lines.append(f"   • {_ws} noch im Rennen!")
                         elif _lr and _lr<=12: lines.append(f"   • {_ws} schmeißt #{_lr} raus?!")
                     except: pass
-    # V110: Keine Buttons mehr! Nur Zahl schicken wie bei Favoriten!
+    # Keine Buttons mehr! Nur Zahl schicken wie bei Favoriten!
     # Liste speichern, damit on_text die Zahl zuordnen kann!
     try: ctx.user_data["results_list"] = [(league, str(_ev.get("id",""))) for _dt, _ev in finals]
     except: pass
@@ -4813,7 +4814,7 @@ async def results_league_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE, lea
     except: pass
 
 def _live_situation_line(lg, ev, _poss_override=""):
-    # V149: ESPN-Stil! Genau wie auf dem Screenshot: „0:09 - 2nd • 1st & 10, PIT 22"!
+    # ESPN-Stil! Genau wie auf dem Screenshot: „0:09 - 2nd • 1st & 10, PIT 22"!
     # ESPN: status.displayClock + status.period + situation.downDistanceText + situation.possessionText / yardLine!
     try:
         _comps=ev.get("competitions") or [{}]
@@ -4865,7 +4866,7 @@ def _live_situation_line(lg, ev, _poss_override=""):
                     elif _poss_abbr and isinstance(_yl,str) and _yl.strip():
                         _pos=_yl.strip()
                 except Exception: pass
-            # V150-FIX: Feldposition fehlt bei 0:00 / Halbzeit (situation.yardLine = leer)! Fallback: status.detail parsen!
+            # Feldposition fehlt bei 0:00 / Halbzeit (situation.yardLine = leer)! Fallback: status.detail parsen!
             # ESPN-Detail ist oft „1st & 10 at PIT 22" oder „1st & 10, PIT 22" oder „PIT 22"!
             if not _pos:
                 try:
@@ -4878,10 +4879,10 @@ def _live_situation_line(lg, ev, _poss_override=""):
                         _mm2=_re2.search(r"\b([A-Z]{2,4}\s+\d{1,2})\b", _det)
                         if _mm2 and _dd and _mm2.group(1) not in _dd: _pos=_mm2.group(1).strip()
                 except Exception: pass
-            # V151-FIX: Ballbesitz immer anzeigen + Duplikat weg!
+            # Ballbesitz immer anzeigen + Duplikat weg!
             # „1st & 10 at CIN 22" enthält schon die Position -> kein „, CIN 22" nochmal dranhängen!
             # Und: „Ball: PIT" dazu, sonst weiß man nicht wer den Ball hat!
-            # V152: Ballbesitz aus Summary-Drives (Override) hat Vorrang! Scoreboard-possession war falsch (PIT statt CIN)!
+            # Ballbesitz aus Summary-Drives (Override) hat Vorrang! Scoreboard-possession war falsch (PIT statt CIN)!
             _poss_abbr2=str(_poss_override or "").strip()
             if not _poss_abbr2:
                 try:
@@ -4945,7 +4946,7 @@ def _live_situation_line(lg, ev, _poss_override=""):
         return ""
 
 async def live_stats_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
-    # V147: Live-Stats Button aus Live-Ansicht!
+    # Live-Stats Button aus Live-Ansicht!
     target=update.message or update.callback_query.message
     _live=ctx.user_data.get("live_events_v147") or []
     if not _live:
@@ -4961,7 +4962,7 @@ async def live_stats_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     lines.append("\nTippe die Zahl ein (z.B. 1) oder tippe auf das Spiel!")
     ctx.user_data["await_live_stats_pick"]=True
     rows.append([_btn_close()])
-    # V148: Bei Button-Klick bearbeiten, nicht neue Nachricht!
+    # Bei Button-Klick bearbeiten, nicht neue Nachricht!
     _kb_pick=InlineKeyboardMarkup(rows)
     _txt_pick="\n".join(lines)
     if update.callback_query:
@@ -4980,7 +4981,7 @@ async def live_stats_one_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE, idx
     _kb=InlineKeyboardMarkup([[InlineKeyboardButton("🔁 Aktualisieren", callback_data=f"live_stats_one:{idx}")],[_btn_close()]])
     if not _txt:
         _msg=f"📊 Live-Stats - {game_line(ev, lg, show_broadcast=True)}\n\nGrade keine Live-Stats verfügbar - ESPN liefert sie erst nach dem nächsten Drive! Versuch's in 2 Min nochmal! ⏳"
-        # V150: Bei Button-Klick NUR bearbeiten, nie neue Nachricht!
+        # Bei Button-Klick NUR bearbeiten, nie neue Nachricht!
         if update.callback_query:
             try:
                 await update.callback_query.message.edit_text(_msg, reply_markup=_kb)
@@ -4993,12 +4994,12 @@ async def live_stats_one_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE, idx
             _m245 = await target.reply_text(_msg, reply_markup=_kb)
             try: _chain_add(update.effective_user.id if update.effective_user else 0, _m245.message_id)
             except: pass
-            # V245: Getippte Zahl zum Fenster mappen (auch im Keine-Stats-Fall)!
+            # Getippte Zahl zum Fenster mappen (auch im Keine-Stats-Fall)!
             try:
                 if num_mid: _CLOSE_NUM_MAP[(int(update.effective_user.id if update.effective_user else 0), int(_m245.message_id))] = int(num_mid)
             except: pass
         return
-    # V148: Frisches Event für Situation (Down & Distance, Feldposition) - gespeichertes ev ist alt!
+    # Frisches Event für Situation (Down & Distance, Feldposition) - gespeichertes ev ist alt!
     try:
         _fresh=None
         for _ev2 in _scoreboard_dates(lg):
@@ -5006,7 +5007,7 @@ async def live_stats_one_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE, idx
                 _fresh=_ev2; break
         if _fresh is not None: ev=_fresh
     except Exception: pass
-    # V152: Ballbesitz aus Summary-Drives (wer hat wirklich den Ball?)!
+    # Ballbesitz aus Summary-Drives (wer hat wirklich den Ball?)!
     _poss_ov=""
     try:
         _key2=LEAGUES[lg]["espn"]
@@ -5027,7 +5028,7 @@ async def live_stats_one_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE, idx
                 _poss_ov=_tm3.get("abbreviation") or ""
     except Exception:
         _poss_ov=""
-    # V244: Sender in die Detail-Ansicht! (In der Liste steht er nicht mehr!)
+    # Sender in die Detail-Ansicht! (In der Liste steht er nicht mehr!)
     try: _bc244 = broadcast_line(ev)
     except Exception: _bc244 = ""
     if _bc244:
@@ -5040,7 +5041,7 @@ async def live_stats_one_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE, idx
         _parts=_txt.split("\n", 1)
         if len(_parts)==2: _txt=_parts[0] + "\n" + _sit_line + "\n" + _parts[1]
         else: _txt=_txt + "\n" + _sit_line
-    # V150: Bei Button-Klick NUR bearbeiten! Nie neue Nachricht! Wenn Inhalt gleich (Telegram „not modified"), einfach nix tun!
+    # Bei Button-Klick NUR bearbeiten! Nie neue Nachricht! Wenn Inhalt gleich (Telegram „not modified"), einfach nix tun!
     if update.callback_query:
         try:
             await update.callback_query.message.edit_text(_txt, reply_markup=_kb)
@@ -5058,12 +5059,12 @@ async def live_stats_one_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE, idx
         _m201 = await target.reply_text(_txt, reply_markup=_kb)
         try: _chain_add(update.effective_user.id if update.effective_user else 0, _m201.message_id)
         except: pass
-        # V245: Getippte Zahl zum Fenster mappen! Beim Schliessen fliegt die Zahl gleich mit weg (wie bei Final Stats)!
+        # Getippte Zahl zum Fenster mappen! Beim Schliessen fliegt die Zahl gleich mit weg (wie bei Final Stats)!
         try:
             if num_mid: _CLOSE_NUM_MAP[(int(update.effective_user.id if update.effective_user else 0), int(_m201.message_id))] = int(num_mid)
         except: pass
 async def live_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
-    # V206: Live-Hub! Vorher: Live zeigte NUR Favoriten -> "kein Favorit live" obwohl andere Spiele liefen! Jetzt: 2 Faecher!
+    # Live-Hub! Vorher: Live zeigte NUR Favoriten -> "kein Favorit live" obwohl andere Spiele liefen! Jetzt: 2 Faecher!
     kb = InlineKeyboardMarkup([
         [InlineKeyboardButton("🔴 Alle Live-Spiele", callback_data="live_all")],
         [InlineKeyboardButton("⭐ Nur meine Favoriten", callback_data="live_mine")],
@@ -5073,7 +5074,7 @@ async def live_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     await _cb_edit(update, "🔴 Live\n\nWas willst du sehen?\n🔴 Alle Live-Spiele = alles was GERADE läuft, auch ohne Favoriten!\n⭐ Nur meine Favoriten = nur deine Teams live + letzte Endergebnisse!\n🔴 Meine Live-Spiele = deine eingestellten Einzel-Spiele!", kb)
 
 def _next_game_hint282(fav_map=None):
-    # V282: Naechstes kommendes Spiel (gestern/heute/morgen via _scoreboard_dates) + Countdown!
+    # Naechstes kommendes Spiel (gestern/heute/morgen via _scoreboard_dates) + Countdown!
     try:
         _now = datetime.now(BERLIN)
         _best = None
@@ -5113,7 +5114,7 @@ def _next_game_hint282(fav_map=None):
     except Exception:
         return ""
 async def live_all_cmd(update, ctx):
-    # V244: Scoreboard-Ticker! Nur Kuerzel + Stand + Spielzeit! Kein LIVE-Label, kein Sender (Sender -> Detail-Ansicht)!
+    # Scoreboard-Ticker! Nur Kuerzel + Stand + Spielzeit! Kein LIVE-Label, kein Sender (Sender -> Detail-Ansicht)!
     target = update.message or update.callback_query.message
     _load_live = await _loading_start(target, "⏳ Ich hole alle Live-Spiele... einen Moment")
     lines=["🔴 Live - Alle Spiele\n"]
@@ -5136,7 +5137,7 @@ async def live_all_cmd(update, ctx):
                 lines.append(f"{_i}. {game_line(_ev, _lg, show_broadcast=False)}")
         lines.append("\nTippe die Zahl für die Details (Sender + aktuelle Stats)!")
     await _loading_done(ctx, update.effective_user.id if update.effective_user else 0, _load_live)
-    # V244: Zahlen-Weiterleitung! Liste = dieselbe wie bei Live-Stats, Zahl oeffnet die Detail-Ansicht!
+    # Zahlen-Weiterleitung! Liste = dieselbe wie bei Live-Stats, Zahl oeffnet die Detail-Ansicht!
     try:
         ctx.user_data["live_events_v147"] = _all
         ctx.user_data["await_live_stats_pick"] = bool(_all)
@@ -5195,7 +5196,7 @@ async def live_mine_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         _nx282b = _next_game_hint282(fav_map)
         if _nx282b: lines.append(_nx282b)
         if finals:
-            # V154: Finals nummerieren + merken, damit Zahl -> Final Stats geht!
+            # Finals nummerieren + merken, damit Zahl -> Final Stats geht!
             try:
                 _lf = []
                 for _lg2 in LEAGUES:
@@ -5222,7 +5223,7 @@ async def live_mine_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     else:
         try: ctx.user_data["live_finals_list"] = None
         except: pass
-    # V147: KEIN ganzes Menü mehr drunter! Nur [Live-Stats] + [Fenster schließen]!
+    # KEIN ganzes Menü mehr drunter! Nur [Live-Stats] + [Fenster schließen]!
     # Live-Events für Live-Stats merken (Index -> Liga/Event-ID)
     try:
         _live_list=[]
@@ -5260,7 +5261,7 @@ async def settings_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     ])
     await _cb_edit(update, "⚙️ Einstellungen\n\nWas willst du einstellen?", kb)
 async def myweek_cfg_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
-    # V254: Meine Woche anpassen - 4 Schalter! Alles sofort gespeichert, Meine Woche baut danach neu!
+    # Meine Woche anpassen - 4 Schalter! Alles sofort gespeichert, Meine Woche baut danach neu!
     uid = update.effective_user.id if update.effective_user else 0
     cfg = get_myweek_cfg(uid)
     kb = InlineKeyboardMarkup([
@@ -5290,7 +5291,7 @@ async def dnd_pick_cmd(update, ctx, which):
     for _r in range(6):  # V207: 4 pro Reihe statt 6! Vorher war "00:00" abgeschnitten!
         rows.append([InlineKeyboardButton(f"{'✅' if _cur_h == _h or _cur_h == f'{_h:02d}:00' else ''}{_h:02d}:00", callback_data=f"dnd_set_{which}:{_h}") for _h in range(_r*4, _r*4+4)])
     rows.append([_btn_back("dnd")])
-    # V208: Aktuelle Einstellung + Dauer anzeigen - sofort uebersichtlich!
+    # Aktuelle Einstellung + Dauer anzeigen - sofort uebersichtlich!
     try:
         _dd208 = get_dnd(update.effective_user.id if update.effective_user else 0) or {}
         def _norm208(_v):
@@ -5335,9 +5336,9 @@ async def dnd_reveal_all_cmd(update, ctx):
     try: _chain_add(update.effective_user.id if update.effective_user else 0, _m.message_id)
     except: pass
 async def dnd_summary_job(context):
-    # V212: Laeuft alle 5 Min - schickt die Zusammenfassung automatisch, sobald DND AUS ist UND was auf dem Zettel steht!
-    # V212: Kein 10-Min-Fenster mehr! Vorher: Fenster verpasst (Neustart) = Zusammenfassung nie gekommen, /start noetig!
-    # V212: Marker ist jetzt pro Spiele-Batch (nicht pro Tag) - sonst wuerde ein 2. DND-Test am selben Tag blockiert!
+    # Laeuft alle 5 Min - schickt die Zusammenfassung automatisch, sobald DND AUS ist UND was auf dem Zettel steht!
+    # Kein 10-Min-Fenster mehr! Vorher: Fenster verpasst (Neustart) = Zusammenfassung nie gekommen, /start noetig!
+    # Marker ist jetzt pro Spiele-Batch (nicht pro Tag) - sonst wuerde ein 2. DND-Test am selben Tag blockiert!
     try:
         sett = load_settings() or {}
         now = datetime.now(BERLIN)
@@ -5346,11 +5347,11 @@ async def dnd_summary_job(context):
             except: continue
             pend = get_pending(uid)
             if not pend: continue
-            # V212: DND gerade aktiv? -> Noch sammeln, NIX schicken!
+            # DND gerade aktiv? -> Noch sammeln, NIX schicken!
             try:
                 if dnd_active(uid): continue
             except: pass
-            # V212: Gleicher Batch schon geschickt? -> Nicht doppelt! (Neuer Batch = neue Spiele = schicken!)
+            # Gleicher Batch schon geschickt? -> Nicht doppelt! (Neuer Batch = neue Spiele = schicken!)
             try: _batch = ",".join(sorted(str(x.get("eid")) for x in pend))
             except: _batch = ""
             if _batch and _redis_get(f"dnd_sent_{uid}") == _batch: continue
@@ -5384,7 +5385,7 @@ async def nhl_help_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     await target.reply_text(NHL_HELP_TEXT, reply_markup=kb)
 _REMINDER_SENT = set()
 # --- V89: Benachrichtigungen Hub + Live-Scores ---
-# V113: Schließen-Kette: Fenster + deine getippten Nachrichten dazu (1en) + Listen dazwischen!
+# Schließen-Kette: Fenster + deine getippten Nachrichten dazu (1en) + Listen dazwischen!
 _CLOSE_CHAIN = {}
 _CLOSE_NUM_MAP = {}  # V201: (uid, bot_fenster_mid) -> user_zahlen_mid - damit 'Fenster schliessen' die Zahl mitloescht!
 _MYWEEK_SUB={}  # (uid, kind) -> message_id des Unter-Fensters aus Meine Woche (News/Next/Tabellen/CFP)
@@ -5395,15 +5396,15 @@ def _chain_add(uid, mid):
         if not uid or not mid: return
         _CLOSE_CHAIN.setdefault(int(uid), [])
         if int(mid) not in _CLOSE_CHAIN[int(uid)]: _CLOSE_CHAIN[int(uid)].append(int(mid))
-        # V201: Liste bleibt ueber alle Flows bestehen (kein Clear mehr bei neuem Flow)! Cap 100, damit nix rausfaellt!
-                # V201: Cap 20 -> 100! Vorher fielen nach 6-7 Spielen alte Zahlen + Fenster raus -> 'Alle schliessen' brauchte 2x Druecken!
+        # Liste bleibt ueber alle Flows bestehen (kein Clear mehr bei neuem Flow)! Cap 100, damit nix rausfaellt!
+                # Cap 20 -> 100! Vorher fielen nach 6-7 Spielen alte Zahlen + Fenster raus -> 'Alle schliessen' brauchte 2x Druecken!
         _CLOSE_CHAIN[int(uid)] = _CLOSE_CHAIN[int(uid)][-100:]
     except: pass
 def _chain_clear(uid):
     try: _CLOSE_CHAIN[int(uid)] = []
     except: pass
 def _chain_remove(uid, mid):
-    # V167: Nur DIESE eine Nachricht aus der Kette nehmen - Rest bleibt!
+    # Nur DIESE eine Nachricht aus der Kette nehmen - Rest bleibt!
     try:
         if not uid or not mid: return
         _CLOSE_CHAIN[int(uid)] = [m for m in (_CLOSE_CHAIN.get(int(uid), []) or []) if int(m) != int(mid)]
@@ -5412,14 +5413,14 @@ async def _chain_delete_all(ctx, uid, current_mid=None):
     try:
         _ids = list(_CLOSE_CHAIN.get(int(uid), []) or [])
         if current_mid: _ids.append(int(current_mid))
-        # V201: Dedupe + Bremse! Vorher: uralte/ doppelte IDs + 50+ Deletes auf einmal -> Telegram Flood-Limit -> nix ging mehr!
+        # Dedupe + Bremse! Vorher: uralte/ doppelte IDs + 50+ Deletes auf einmal -> Telegram Flood-Limit -> nix ging mehr!
         _seen201 = set(); _ids = [m for m in _ids if not (int(m) in _seen201 or _seen201.add(int(m)))]
         for _mid in _ids:
             try: await ctx.bot.delete_message(chat_id=int(uid), message_id=int(_mid))
             except: pass
             try: await asyncio.sleep(0.05)
             except: pass
-        # V201: Auch alle gemappten Zahlen loeschen (Falls eine Zahl nicht in der Kette steht)!
+        # Auch alle gemappten Zahlen loeschen (Falls eine Zahl nicht in der Kette steht)!
         try:
             _num_ids = [v for (u, b), v in list(_CLOSE_NUM_MAP.items()) if int(u) == int(uid)]
             for _nid in _num_ids:
@@ -5431,11 +5432,11 @@ async def _chain_delete_all(ctx, uid, current_mid=None):
     except: pass
 
 async def _autoclose_prev(ctx, uid, keep_mid=None):
-    # V248: Auto-Schliessen AN? -> Alle bisherigen Fenster zu (wie 'Alle Fenster schliessen'), ausser keep_mid (z.B. Meine Woche bleibt!) + Hauptmenue (steht nie in der Kette)!
+    # Auto-Schliessen AN? -> Alle bisherigen Fenster zu (wie 'Alle Fenster schliessen'), ausser keep_mid (z.B. Meine Woche bleibt!) + Hauptmenue (steht nie in der Kette)!
     try:
         if not get_autoclose(uid): return
         _ids = list(_CLOSE_CHAIN.get(int(uid), []) or [])
-        # V250: Meine Woche ist geschuetzt wie das Hauptmenue - nie auto-schliessen!
+        # Meine Woche ist geschuetzt wie das Hauptmenue - nie auto-schliessen!
         _prot250 = None
         try: _prot250 = _MYWEEK_MSG.get(int(uid))
         except: pass
@@ -5464,7 +5465,7 @@ async def _autoclose_prev(ctx, uid, keep_mid=None):
     except: pass
 
 def _split_text(text, limit=4000):
-    # V354: Lange Nachrichten an Zeilen-Grenzen in Teile schneiden - Telegram-Limit 4096 Zeichen nie sprengen!
+    # Lange Nachrichten an Zeilen-Grenzen in Teile schneiden - Telegram-Limit 4096 Zeichen nie sprengen!
     if len(text)<=limit: return [text]
     parts=[]; cur=""
     for _ln in str(text).split("\n"):
@@ -5475,7 +5476,7 @@ def _split_text(text, limit=4000):
     if cur: parts.append(cur)
     return parts or [text]
 async def _send_long(target, text, kb):
-    # V354: Lange Texte in mehreren Nachrichten schicken (statt "Message is too long")!
+    # Lange Texte in mehreren Nachrichten schicken (statt "Message is too long")!
     for _i,_part in enumerate(_split_text(text)):
         _m=await target.reply_text(_part, reply_markup=kb if _i==len(_split_text(text))-1 else None)
         try:
@@ -5484,20 +5485,20 @@ async def _send_long(target, text, kb):
         except: pass
     return _m
 async def _cb_edit(update, text, kb):
-    # V95: /start-Hauptmenue bleibt IMMER da! Nie bearbeiten!
+    # /start-Hauptmenue bleibt IMMER da! Nie bearbeiten!
     # Wenn der Klick aus dem Hauptmenue kommt, NEUE Nachricht als Fenster schicken, Hauptmenue bleibt oben!
     try:
         if update.callback_query and update.callback_query.message:
             _mt = (update.callback_query.message.text or "") if getattr(update.callback_query.message, "text", None) else ""
             _uid_cb = update.effective_user.id if update.effective_user else 0
             if _mt.startswith("Willkommen beim USA Sport Radar"):
-                # V201: _chain_clear RAUS! Vorher wurde bei jedem neuen Flow aus dem Hauptmenue die ganze Schliessen-Liste geloescht -> 'Alle schliessen' hat nur den letzten Flow erwischt (2 von 3 weg, Rest blieb)! Jetzt bleibt die Liste ueber alle Flows bestehen!
+                # _chain_clear RAUS! Vorher wurde bei jedem neuen Flow aus dem Hauptmenue die ganze Schliessen-Liste geloescht -> 'Alle schliessen' hat nur den letzten Flow erwischt (2 von 3 weg, Rest blieb)! Jetzt bleibt die Liste ueber alle Flows bestehen!
                 await _autoclose_prev(ctx, _uid_cb)
                 _m = await update.callback_query.message.reply_text(text, reply_markup=_with_close(kb))
                 try: _chain_add(_uid_cb, _m.message_id)
                 except: pass
                 return _m  # V210: Fenster zurueckgeben, damit Aufrufer die ID mappen kann!
-            # V201: Klick AUS Meine Woche (News/Next/Tabellen/CFP) -> NEUE Nachricht, Meine Woche bleibt stehen! Vorher wurde Meine Woche ueberschrieben -> weg!
+            # Klick AUS Meine Woche (News/Next/Tabellen/CFP) -> NEUE Nachricht, Meine Woche bleibt stehen! Vorher wurde Meine Woche ueberschrieben -> weg!
             if _mt.startswith("\U0001f4c5 Meine Woche"):
                 try:
                     _data196 = (update.callback_query.data or "") if update.callback_query else ""
@@ -5559,10 +5560,10 @@ def _with_close(kb):
         return InlineKeyboardMarkup(rows)
     except: return kb
 _LIVE_MSG_IDS = {}
-# V222: Letzter Live-Text pro Spiel - damit der XP-Edit die TD-Nachricht findet!
+# Letzter Live-Text pro Spiel - damit der XP-Edit die TD-Nachricht findet!
 _LIVE_LAST_TXT = {}
 async def _live_delete_prev(context, uid, eid):
-    # V222: Rollende Live-Nachrichten! Alte Nachricht(en) dieses Spiels loeschen, damit nur die neueste steht!
+    # Rollende Live-Nachrichten! Alte Nachricht(en) dieses Spiels loeschen, damit nur die neueste steht!
     try:
         _ids = list(_LIVE_MSG_IDS.get((uid, str(eid)), []))
         for _mid in _ids:
@@ -5586,11 +5587,11 @@ def _save_live_msg_ids():
         open(_LIVE_MSG_FILE,'w').write(_json2.dumps(_d))
     except: pass
 async def _live_send(context, uid, eid, text, lg=None, kb=None):
-    # V295: Stumm? -> nix schicken!
+    # Stumm? -> nix schicken!
     try:
         if is_game_muted(uid, eid): return None
     except: pass
-    # V222: Rollend! Vor jeder neuen Live-Nachricht die alte(n) dieses Spiels loeschen - nur die neueste steht im Chat!
+    # Rollend! Vor jeder neuen Live-Nachricht die alte(n) dieses Spiels loeschen - nur die neueste steht im Chat!
     # (Nur TD->XP wird NICHT hier geloescht, sondern per Edit geaendert - siehe Poller + Scorer-Job!)
     try:
         try: await _live_delete_prev(context, uid, eid)
@@ -5619,10 +5620,10 @@ async def _live_send(context, uid, eid, text, lg=None, kb=None):
 # ===== V134: News + Liga-Breaking + Spiel-Breaking in einem Rutsch! =====
 _ESPN_NEWS_SPORT = {"NFL": ("football","nfl"), "NCAAF": ("football","college-football"), "NBA": ("basketball","nba"), "NHL": ("hockey","nhl"), "MLB": ("baseball","mlb")}
 _LIGA_BREAKING_KEYS = ["international series","london","munich","munchen","madrid","berlin","schedule","super bowl","playoffs","trade deadline","expansion","rule change","new stadium","franchise"]
-# V167: Spielplan / Flex / Verschiebung! Schefter-Flex (Raiders @ Browns -> SNF) hatte KEINEN Trigger (kein "schedule" im Text) -> nie gemeldet!
+# Spielplan / Flex / Verschiebung! Schefter-Flex (Raiders @ Browns -> SNF) hatte KEINEN Trigger (kein "schedule" im Text) -> nie gemeldet!
 # WICHTIG: "sunday night football" allein triggert NICHT (sonst jede SNF-Vorschau = Breaking)! Nur mit flex/move/rescheduled/postponed!
 _SCHEDULE_CHANGE_KEYS = ["flex","flexed","flex scheduling","flex game","will move","moves to","move to sunday","game will move","game moved","rescheduled","schedule change","kickoff change","kickoff moved","postponed","time change","doubleheader","makeup game","game postponed","game rescheduled"]
-# V134: Pro Liga eigene Begriffe! Super Bowl nur NFL, NBA Finals nur NBA, usw!
+# Pro Liga eigene Begriffe! Super Bowl nur NFL, NBA Finals nur NBA, usw!
 _LIGA_BREAKING_PER_LEAGUE = {
  "NFL": ["super bowl","draft","trade deadline","international series","london","munich","munchen","madrid","berlin","schedule","playoffs","franchise tag","rule change","expansion","new stadium","flex","flexed","flex scheduling","flex game","will move","moves to","move to sunday","game will move","game moved","rescheduled","schedule change","kickoff change","kickoff moved","postponed","time change","game postponed","game rescheduled"],
  "NBA": ["nba finals","draft","trade deadline","all-star","playoffs","play-in","schedule","expansion","rule change","postponed","rescheduled","game moved","schedule change","time change","game postponed","game rescheduled"],
@@ -5653,7 +5654,7 @@ def set_news_league_open(uid, val):
     try:
         s=load_settings(); s.setdefault(str(uid),{})["news_league_open"]=bool(val); save_settings(s)
     except: pass
-# V134: RedZone / X-Sprache! "Travis Kelce is OUT!" muss treffen! Aber nur als ganzes Wort: " is out", nicht "shout out"!
+# RedZone / X-Sprache! "Travis Kelce is OUT!" muss treffen! Aber nur als ganzes Wort: " is out", nicht "shout out"!
 _BREAKING_KEYS = ["ruled out","out for","out indefinitely","out for season","season-ending","torn acl","torn achilles","ejected","ejection","suspended","carted off","carted","on a cart"," is out"," is out with"," declared out"," listed as out"," out for the game"," out for the rest"," will not return"," done for"," will miss"," sidelined"," is done"," out for tonight"," out for today","air cast","stretcher","helped off","locker room","not putting weight","not putting any weight","taken to the locker room","headed to the locker room","carted to locker room"]
 
 # ===== V135 HELPERS =====
@@ -5703,7 +5704,7 @@ def _espn_ap_top25():
         if not chosen: return []
         out=[]
         for e in (chosen.get("ranks") or [])[:25]:
-            # V136: Team steckt in ESPN mal unter team.displayName, mal unter team.name, mal nur abbreviation!
+            # Team steckt in ESPN mal unter team.displayName, mal unter team.name, mal nur abbreviation!
             tm=e.get("team") or {}
             if isinstance(tm, str): tm={"displayName": tm}
             disp=str(tm.get("displayName","") or tm.get("shortDisplayName","") or tm.get("name","") or tm.get("nickname","") or "").strip()
@@ -5727,7 +5728,7 @@ def _espn_ap_top25():
         return out
     except: return []
 
-# V179: Favoriten-Match NUR auf Schul-Name, NIE aufs Maskottchen! Pitt Panthers darf NICHT Georgia State Panthers matchen!
+# Favoriten-Match NUR auf Schul-Name, NIE aufs Maskottchen! Pitt Panthers darf NICHT Georgia State Panthers matchen!
 def _fav_school_tokens(fav_name):
     try:
         _n=(fav_name or "").split(" (")[0].strip().lower()
@@ -5739,7 +5740,7 @@ def _fav_school_tokens(fav_name):
         return _school
     except: return []
 def _is_fav_team(disp, favs, league=None):
-    # V180: Schule muss EXAKT gleich sein! Texas (Longhorns) != Texas A&M (Aggies)!
+    # Schule muss EXAKT gleich sein! Texas (Longhorns) != Texas A&M (Aggies)!
     try:
         _clean=(disp or "").split(" (")[0].strip().lower()
         if not _clean: return False
@@ -5761,10 +5762,10 @@ def _is_fav_team(disp, favs, league=None):
     except: return False
 _LOAD_TASKS={}
 async def _loading_start(target, text="⏳ Ich hole die Daten... einen Moment"):
-    # V179: Kurze Lade-Nachricht, wird nachher wieder geloescht!
+    # Kurze Lade-Nachricht, wird nachher wieder geloescht!
     try: msg=await target.reply_text(text)
     except: return None
-    # V256/V257: Lade-Ticker! Nach 10s erscheint ein beruhigender Satz ("Dauert nur noch einen kurzen Moment..."), alle 15s rotiert er weiter! Max 5 Min, dann stoppt der Ticker von allein!
+    # /V257: Lade-Ticker! Nach 10s erscheint ein beruhigender Satz ("Dauert nur noch einen kurzen Moment..."), alle 15s rotiert er weiter! Max 5 Min, dann stoppt der Ticker von allein!
     try:
         import asyncio as _aio256, time as _t256
         _start256=_t256.time()
@@ -5774,7 +5775,7 @@ async def _loading_start(target, text="⏳ Ich hole die Daten... einen Moment"):
                 while True:
                     _el=int(_t256.time()-_start256)
                     if _el>300: break
-                    # V257: KEINE Stoppuhr! Beruhigende Saetze statt verstrichener Zeit (Restzeit kennt der Bot nicht -> nix erfinden)!
+                    # KEINE Stoppuhr! Beruhigende Saetze statt verstrichener Zeit (Restzeit kennt der Bot nicht -> nix erfinden)!
                     _phrases257=["⏳ Dauert nur noch einen kurzen Moment…", "⏳ Gleich da — die Daten werden noch zusammengestellt…", "⏳ Noch einen Moment, fast geschafft…", "⏳ Dauert heute etwas länger als sonst — bleib dran…"]
                     _ph=_phrases257[min(_el//15, len(_phrases257)-1)]
                     try: await msg.edit_text(f"{text}\n{_ph}")
@@ -5787,7 +5788,7 @@ async def _loading_start(target, text="⏳ Ich hole die Daten... einen Moment"):
 async def _loading_done(ctx, user_id, msg):
     try:
         if msg:
-            # V256: Ticker stoppen, BEVOR die Lade-Nachricht geloescht wird!
+            # Ticker stoppen, BEVOR die Lade-Nachricht geloescht wird!
             for _k in [(user_id, msg.message_id), (msg.chat_id, msg.message_id)]:
                 _t=_LOAD_TASKS.pop(_k, None)
                 if _t:
@@ -5803,7 +5804,7 @@ _CFP_FALLBACK_TS = ""
 _CFP_FAIL_UNTIL = 0
 _CFP_TEAMCAT={"t":0,"map":{}}
 def _cfp_teamcat():
-    # V348: ESPN-ID -> (Anzeige-Name, Ort, Spitzname) - 1 Call, 1h gecacht! Braucht der Core-Abruf fuer Team-Namen!
+    # ESPN-ID -> (Anzeige-Name, Ort, Spitzname) - 1 Call, 1h gecacht! Braucht der Core-Abruf fuer Team-Namen!
     try:
         import time as _t
         if _t.time()-_CFP_TEAMCAT.get("t",0)<3600 and _CFP_TEAMCAT.get("map"): return _CFP_TEAMCAT["map"]
@@ -5820,7 +5821,7 @@ def _cfp_teamcat():
         return _m
     except: return {}
 def _cfp_rec_str(v):
-    # V355: Core-API liefert record als DICT {'summary':'10-1','stats':[...]} - entpacken statt str(Dict)!
+    # Core-API liefert record als DICT {'summary':'10-1','stats':[...]} - entpacken statt str(Dict)!
     try:
         if isinstance(v, dict):
             _s=v.get("summary") or v.get("displayValue") or ""
@@ -5835,7 +5836,7 @@ def _cfp_rec_str(v):
         return str(v or "")
     except: return ""
 def _cfp_core_fetch():
-    # V349 SCHNELL: 1) CFP-Ranking DIREKT per ID 21 (2 Calls!) - 2) Nur falls das leer ist: begrenzter Wochen-Scan (Wochen 15-13, nur CFP-Kandidaten) - 3) Max. 20s Budget, dann Abbruch!
+    # SCHNELL: 1) CFP-Ranking DIREKT per ID 21 (2 Calls!) - 2) Nur falls das leer ist: begrenzter Wochen-Scan (Wochen 15-13, nur CFP-Kandidaten) - 3) Max. 20s Budget, dann Abbruch!
     import time as _tc
     _deadline=_tc.time()+20
     def _left(): return _tc.time() < _deadline
@@ -5925,7 +5926,7 @@ def _cfp_core_fetch():
     return [], ""
 
 def _espn_cfp_top25_inner():
-    # V347 ROBUST: 3 ESPN-URLs + mehr Namens-Varianten + Fallback auf letztes gespeichertes Ranking + Fehler nicht mehr verschluckt!
+    # ROBUST: 3 ESPN-URLs + mehr Namens-Varianten + Fallback auf letztes gespeichertes Ranking + Fehler nicht mehr verschluckt!
     global _CFP_LAST_ERR, _CFP_FALLBACK, _CFP_FALLBACK_TS, _CFP_FAIL_UNTIL
     try:
         import time as _time
@@ -5980,7 +5981,7 @@ def _espn_cfp_top25_inner():
             return out, _label
         except Exception as _ex:
             _errs.append(f"Abruf fehlgeschlagen ({type(_ex).__name__})"); continue
-    # V349: Negativ-Cache + Zeitbudget! Wenn Core eben erst fehlschlug, nicht nochmal haengen - direkt zum Redis-Fallback!
+    # Negativ-Cache + Zeitbudget! Wenn Core eben erst fehlschlug, nicht nochmal haengen - direkt zum Redis-Fallback!
     import time as _t349
     _core_rows, _core_label = [], ""
     if _t349.time() < _CFP_FAIL_UNTIL:
@@ -6003,7 +6004,7 @@ def _espn_cfp_top25_inner():
         _CFP_LAST_ERR=""; _CFP_FALLBACK=False
         return _core_rows, _core_label
     _errs.append("Core-API: kein CFP-Poll gefunden")
-    # V350 NOTFALL: Wenn ESPN gar nicht will -> letztes bekanntes Ranking aus cfp_cur (nie wieder leere CFP-Seite)!
+    # NOTFALL: Wenn ESPN gar nicht will -> letztes bekanntes Ranking aus cfp_cur (nie wieder leere CFP-Seite)!
     try:
         _cc=_redis_get("cfp_cur")
         if isinstance(_cc, dict) and _cc:
@@ -6036,7 +6037,7 @@ def _espn_cfp_top25_inner():
 
 
 def _espn_cfp_top25():
-    # V351: Kugelsicher! Der CFP-Abruf kann nie mehr den Handler mitreissen - im Zweifel leere Liste + Fehlertext!
+    # Kugelsicher! Der CFP-Abruf kann nie mehr den Handler mitreissen - im Zweifel leere Liste + Fehlertext!
     try:
         return _espn_cfp_top25_inner()
     except Exception as _e351:
@@ -6044,13 +6045,13 @@ def _espn_cfp_top25():
         except: pass
         return [], ""
 
-# V183: ECHTER Startwert! Ranking vom 10.11.2026 (NCAA.com) - damit Pfeile sofort stimmen, auch beim allerersten Öffnen!
+# ECHTER Startwert! Ranking vom 10.11.2026 (NCAA.com) - damit Pfeile sofort stimmen, auch beim allerersten Öffnen!
 _CFP_PREV_SEED={"georgia bulldogs":1,"utah utes":2,"alabama crimson tide":3,"ucla bruins":4,"notre dame fighting irish":5,"texas longhorns":6,"miami hurricanes":7,"tennessee volunteers":8,"indiana hoosiers":9,"byu cougars":10,"kentucky wildcats":11,"texas tech red raiders":12,"wake forest demon deacons":13,"houston cougars":14,"iowa hawkeyes":15,"oregon ducks":16,"south carolina gamecocks":17,"usc trojans":18,"ole miss rebels":19,"ohio state buckeyes":20,"lsu tigers":21,"missouri tigers":22,"arizona wildcats":23,"boise state broncos":24,"oklahoma state cowboys":25,
 # Aliase: Kurzformen, falls ESPN nur Kurzname liefert!
 "georgia":1,"utah":2,"alabama":3,"ucla":4,"notre dame":5,"texas":6,"miami":7,"tennessee":8,"indiana":9,"byu":10,"kentucky":11,"texas tech":12,"wake forest":13,"houston":14,"iowa":15,"oregon":16,"south carolina":17,"usc":18,"southern cal":18,"ole miss":19,"ohio state":20,"lsu":21,"missouri":22,"arizona":23,"boise state":24,"oklahoma state":25}
 _CFP_DATES=[(3,11,"Di, 03.11."),(10,11,"Di, 10.11."),(17,11,"Di, 17.11."),(24,11,"Di, 24.11. 19:30 ET = Mi, 25.11. 01:30 bei uns"),(1,12,"Di, 01.12. 19:00 ET = Mi, 02.12. 01:00 bei uns"),(6,12,"So, 06.12. Selection Day 18:00 bei uns - FINALES Ranking!")]
 def _cfp_next_text():
-    # V363: Release-Zeit mitrechnen! Ranking vom Dienstag kommt erst Mittwoch 01:00 bei uns raus (19:00 ET)! Vorher zaehlt es noch NICHT!
+    # Release-Zeit mitrechnen! Ranking vom Dienstag kommt erst Mittwoch 01:00 bei uns raus (19:00 ET)! Vorher zaehlt es noch NICHT!
     try:
         _now = datetime.now(BERLIN)
         for _day,_mon,_label in _CFP_DATES:
@@ -6060,7 +6061,7 @@ def _cfp_next_text():
         return "\n📅 Nächstes Ranking: Nächste Season (ab Anfang Nov)!"
     except: return ""
 def _cfp_stand_label():
-    # V363: Stand = letztes Ranking, das WIRKLICH schon raus ist (Release-Zeit vorbei)! Nicht nur Kalenderdatum! Sonst steht am Ranking-Tag frueh schon das neue Datum, obwohl die Daten noch alt sind!
+    # Stand = letztes Ranking, das WIRKLICH schon raus ist (Release-Zeit vorbei)! Nicht nur Kalenderdatum! Sonst steht am Ranking-Tag frueh schon das neue Datum, obwohl die Daten noch alt sind!
     try:
         _now = datetime.now(BERLIN)
         _best=None
@@ -6074,7 +6075,7 @@ def _cfp_stand_label():
             return f"{_wd}, {_best.day:02d}.{_best.month:02d}."
         return ""
     except: return ""
-# V184: Kurz-Namen! Texas=Longhorns, Texas A&M=Aggies - KEINE Verwechslung! Nur Miami (FL) braucht Zusatz!
+# Kurz-Namen! Texas=Longhorns, Texas A&M=Aggies - KEINE Verwechslung! Nur Miami (FL) braucht Zusatz!
 _CFP_SHORT={"georgia bulldogs":"Georgia","utah utes":"Utah","alabama crimson tide":"Alabama","ucla bruins":"UCLA","texas longhorns":"Texas","notre dame fighting irish":"Notre Dame","miami hurricanes":"Miami (FL)","indiana hoosiers":"Indiana","tennessee volunteers":"Tennessee","byu cougars":"BYU","wake forest demon deacons":"Wake Forest","texas tech red raiders":"Texas Tech","oregon ducks":"Oregon","ohio state buckeyes":"Ohio State","iowa hawkeyes":"Iowa","kentucky wildcats":"Kentucky","boise state broncos":"Boise State","usc trojans":"USC","arizona wildcats":"Arizona","houston cougars":"Houston","south carolina gamecocks":"South Carolina","oklahoma sooners":"Oklahoma","louisville cardinals":"Louisville","florida gators":"Florida","ole miss rebels":"Ole Miss","texas a&m aggies":"Texas A&M","lsu tigers":"LSU","missouri tigers":"Missouri","oklahoma state cowboys":"Oklahoma State","florida state seminoles":"Florida State","georgia tech yellow jackets":"Georgia Tech","miami (oh) redhawks":"Miami (OH)","arizona state sun devils":"Arizona State","mississippi state bulldogs":"Mississippi State","north carolina tar heels":"North Carolina","penn state nittany lions":"Penn State","michigan wolverines":"Michigan","wisconsin badgers":"Wisconsin","nebraska cornhuskers":"Nebraska","clemson tigers":"Clemson","smu mustangs":"SMU","vanderbilt commodores":"Vanderbilt","auburn tigers":"Auburn","northwestern wildcats":"Northwestern","duke blue devils":"Duke","pittsburgh panthers":"Pitt","navy midshipmen":"Navy","illinois fighting illini":"Illinois","tcu horned frogs":"TCU","kansas state wildcats":"Kansas State","kansas jayhawks":"Kansas","west virginia mountaineers":"West Virginia","colorado buffaloes":"Colorado","utah state aggies":"Utah State"}
 def _cfp_short(disp, short=""):
     _k=(disp or "").lower().strip()
@@ -6090,8 +6091,8 @@ async def cfp_top25_cmd(update, ctx):
     import asyncio as _aio352
     rows, _label = await _aio352.to_thread(_espn_cfp_top25)  # V352: Sync-HTTP blockiert den Event-Loop nicht mehr!
     await _loading_done(ctx, user.id if user else 0, _load)
-    # V182: Pfeile vs. letzte Woche! Prev-Ranking in Redis (ueberlebt Neustarts)!
-    # V185 FIX: Mover blieben nur beim 1. Öffnen! Fehler: Bot hat bei JEDEM Öffnen aktuelles Ranking als Prev gespeichert -> Diff 0!
+    # Pfeile vs. letzte Woche! Prev-Ranking in Redis (ueberlebt Neustarts)!
+    # Mover blieben nur beim 1. Öffnen! Fehler: Bot hat bei JEDEM Öffnen aktuelles Ranking als Prev gespeichert -> Diff 0!
     # NEU: cfp_cur = zuletzt gesehenes Ranking, cfp_prev = Ranking DAVOR! Nur shiften wenn sich Ranking WIRKLICH geändert hat!
     _prev={}; _cur_saved={}
     try:
@@ -6116,7 +6117,7 @@ async def cfp_top25_cmd(update, ctx):
         try: _redis_set("cfp_prev", _prev); _redis_set("cfp_cur", _cur_saved)
         except: pass
     elif not _cur_saved and _prev:
-        # V186 MIGRATION: cfp_cur gab es vor V185 noch nicht! Wenn cfp_prev existiert, ist das NICHT letzte Woche,
+        # MIGRATION: cfp_cur gab es vor V185 noch nicht! Wenn cfp_prev existiert, ist das NICHT letzte Woche,
         # sondern das AKTUELLE Ranking (V183/V184 haben es bei jedem Öffnen überschrieben)! -> Seed vom 10.11. wiederherstellen!
         try:
             _first_disp3=(rows[0][0] if rows else "").lower()
@@ -6127,7 +6128,7 @@ async def cfp_top25_cmd(update, ctx):
     elif not _cur_saved:
         try: _redis_set("cfp_cur", _new_prev)
         except: pass
-    # V185 EINMALIG: Wenn Prev == Cur ist, ist das der V183/V184-Bug (History überschrieben)! -> Seed vom 10.11. wiederherstellen!
+    # EINMALIG: Wenn Prev == Cur ist, ist das der V183/V184-Bug (History überschrieben)! -> Seed vom 10.11. wiederherstellen!
     if _prev and _cur_saved and _prev==_cur_saved:
         try:
             _first_disp2=(rows[0][0] if rows else "").lower()
@@ -6135,18 +6136,18 @@ async def cfp_top25_cmd(update, ctx):
                 _prev=dict(_CFP_PREV_SEED)
                 _redis_set("cfp_prev", _prev)
         except: pass
-    # V185: _new_prev wird oben schon korrekt als Cur/Prev gespeichert!
+    # _new_prev wird oben schon korrekt als Cur/Prev gespeichert!
     if not rows:
         await _cb_edit(update, "🏆 CFP Top 25\n\n😅 Grad kein Ranking abrufbar!\n" + (_CFP_LAST_ERR or "ESPN liefert grad kein CFP-Ranking.") + "\nCheck später nochmal!", InlineKeyboardMarkup([[_btn_back("playoffs_league:NCAAF")]])); return
     _nxt347=_cfp_next_text().replace("\n","").replace("📅 ","")
-    # V356: Stand-Datum dazu - welches Ranking ist das ueberhaupt? (bei Fallback der gespeicherte Stand!)
+    # Stand-Datum dazu - welches Ranking ist das ueberhaupt? (bei Fallback der gespeicherte Stand!)
     _stand356=_CFP_FALLBACK_TS if (_CFP_FALLBACK and _CFP_FALLBACK_TS) else _cfp_stand_label()
     _hdr356="🏆 CFP Top 25"
     if _stand356: _hdr356+=f" | Stand: {_stand356}"
     _hdr356+=f" • {_nxt347}"
     lines=[f"{_hdr356}\n⭐ = Favorit\n"]
     if _CFP_FALLBACK: lines.append(f"⚠️ Live-Abruf grad nicht möglich – letztes gespeichertes Ranking (Stand: {_CFP_FALLBACK_TS})!")
-    # V184: KEINE Pfeile pro Zeile mehr! Stattdessen unten 3 kompakte Zeilen: Mover / Neu / Raus!
+    # KEINE Pfeile pro Zeile mehr! Stattdessen unten 3 kompakte Zeilen: Mover / Neu / Raus!
     _movers=[]; _news=[]; _outs=[]
     _cur_keys=set()
     for i,(disp, short, rec) in enumerate(rows,1):
@@ -6163,17 +6164,17 @@ async def cfp_top25_cmd(update, ctx):
         if _old is None: _news.append(_show)
         elif abs(_old-i)>=2: _movers.append((_old-i, f"{_show} {'↑'+str(_old-i) if _old>i else '↓'+str(i-_old)}"))
     # Raus: war letzte Woche drin, jetzt nicht mehr!
-    # V188 FIX: Nur echte volle Namen! Seed-Aliase wie "southern cal" (= USC!), "lsu", "texas" sind KEINE eigenen Teams!
+    # Nur echte volle Namen! Seed-Aliase wie "southern cal" (= USC!), "lsu", "texas" sind KEINE eigenen Teams!
     # _CFP_SHORT enthält nur echte volle Namen - alles andere wird übersprungen!
     for _k,_v in _prev.items():
         if _k not in _CFP_SHORT: continue
         if _k not in _cur_keys and not any(_k.startswith(_c) or _c.startswith(_k) for _c in _cur_keys):
             _outs.append(_cfp_short(_k, ""))
     _movers.sort(key=lambda x: -abs(x[0]))
-    # V187: Mover nur Top 6 (größte Sprünge), sonst wird die Zeile 4 Zeilen lang!
+    # Mover nur Top 6 (größte Sprünge), sonst wird die Zeile 4 Zeilen lang!
     if _movers: lines.append("\n📈 Mover: "+", ".join(_m[1] for _m in _movers[:6]))
     if _news: lines.append("🆕 Neu: "+", ".join(_news[:6]))  # V354: Deckel!
-    # V187 FIX: [:6] stand hinter dem join -> hat den STRING auf 6 Zeichen gekürzt ("LSU, M")! Jetzt: erst Liste kürzen, dann joinen!
+    # [:6] stand hinter dem join -> hat den STRING auf 6 Zeichen gekürzt ("LSU, M")! Jetzt: erst Liste kürzen, dann joinen!
     # + Duplikate ohne Groß/Klein-Unterschied entfernen (LSU vs. lsu aus Seed-Aliasen)!
     if _outs:
         _seen=set(); _outs_clean=[]
@@ -6188,7 +6189,7 @@ async def cfp_top25_cmd(update, ctx):
 
 _TEAMS_MAP_CACHE={}
 def _espn_teams_map(league):
-    # V139: Alle Teams + IDs in einem Call! Navy findet man auch in der Bye Week!
+    # Alle Teams + IDs in einem Call! Navy findet man auch in der Bye Week!
     try:
         if league in _TEAMS_MAP_CACHE: return _TEAMS_MAP_CACHE[league]
         sp,lg=_ESPN_NEWS_SPORT.get(league,("football","nfl"))
@@ -6216,7 +6217,7 @@ def _espn_teams_map(league):
 def _espn_team_id_for(league, team_full):
     try:
         low=(team_full or "").lower().strip()
-        # V139: 1) Teams-Map (findet auch Bye-Week-Teams wie Navy!)
+        # 1) Teams-Map (findet auch Bye-Week-Teams wie Navy!)
         mp=_espn_teams_map(league)
         if low in mp: return mp[low]
         for k,v in mp.items():
@@ -6243,7 +6244,7 @@ def _espn_team_news(league, team_full, limit=8):
         sp,lg=_ESPN_NEWS_SPORT.get(league,("football","nfl"))
         tid=_espn_team_id_for(league,team_full)
         if not tid:
-            # V169: Auch ohne Team-ID noch RSS versuchen (statt sofort leer)!
+            # Auch ohne Team-ID noch RSS versuchen (statt sofort leer)!
             return _espn_rss_league_news(league, team_full, limit=limit)
         r=requests.get(f"https://site.api.espn.com/apis/site/v2/sports/{sp}/{lg}/teams/{tid}/news",params={"limit":limit},timeout=8)
         d=r.json() or {}
@@ -6260,7 +6261,7 @@ def _espn_team_news(league, team_full, limit=8):
                 except: pass
             if hl and not _v136_is_scam_news(hl, link) and not _news_is_filler(hl): out.append({"headline":hl,"link":link,"published":a.get("published","")})
         if out: return out
-        # V169 Versuch 2: Liga-News-API mit team-Param
+        # Versuch 2: Liga-News-API mit team-Param
         try:
             r2=requests.get(f"https://site.api.espn.com/apis/site/v2/sports/{sp}/{lg}/news",params={"limit":limit*2,"team":tid},timeout=8)
             d2=r2.json() or {}
@@ -6275,14 +6276,14 @@ def _espn_team_news(league, team_full, limit=8):
                 if len(out2)>=limit: break
             if out2: return out2
         except: pass
-        # V169 Versuch 3: ESPN RSS Liga-Feed gefiltert
+        # Versuch 3: ESPN RSS Liga-Feed gefiltert
         return _espn_rss_league_news(league, team_full, limit=limit)
     except: return []
 
 def _v136_is_scam_news(title, link=""):
     import re as _re2
     re=_re2
-    # V136: Offensichtliche Scam / Illegal-Stream Artikel rausfiltern!
+    # Offensichtliche Scam / Illegal-Stream Artikel rausfiltern!
     try:
         t=(title or "").strip()
         tl=t.lower()
@@ -6323,31 +6324,31 @@ _NEWS_FILLER_KEYS = ["standings","team schedule","schedule, stats","stats and ro
 def _news_is_filler(title):
     try:
         tl=(title or "").lower().strip().replace("\u2019","'").replace("\u2018","'").replace("\u201c",'"').replace("\u201d",'"')
-        # V175: Practice Squad ist Kleinkram - IMMER raus, auch wenn "signed" drin steht!
+        # Practice Squad ist Kleinkram - IMMER raus, auch wenn "signed" drin steht!
         if "practice squad" in tl: return True
-        # V201: 'Why ...' am Anfang = fast immer Meinung/Analyse! Keine echte News!
+        # 'Why ...' am Anfang = fast immer Meinung/Analyse! Keine echte News!
         if tl.startswith("why "): return True
-        # V201 HARTE BLOCKS - schlagen ALLE Ausnahmen (auch CFP/Free Agency)! Grund: "College Football Playoff odd..." ist Betting, obwohl CFP drin steht!
+        # HARTE BLOCKS - schlagen ALLE Ausnahmen (auch CFP/Free Agency)! Grund: "College Football Playoff odd..." ist Betting, obwohl CFP drin steht!
         # Echte Signings ("signs with", "agrees to") sind NICHT in dieser Liste - die bleiben erlaubt!
-        # V201: Neue Luecken aus Screenshots! Prognose/Analyse/Insider/Preview-Woerter, die V192 noch durchgelassen hat!
+        # Neue Luecken aus Screenshots! Prognose/Analyse/Insider/Preview-Woerter, die V192 noch durchgelassen hat!
         # "visit" (ohne s!) faengt auch "visits"! "face " mit Leerzeichen, damit "surface" nicht trifft! "stay for" faengt "Will Core Stay for..."!
-        # V216: Crime/Gossip + Prediction + Blog-Reports raus! (Screenshots: "Arrest warrants / robbery",
+        # Crime/Gossip + Prediction + Blog-Reports raus! (Screenshots: "Arrest warrants / robbery",
         # "Land New Prediction", "Three Rivers Report: ... problem")
         for _hb in ("odds","oddsmakers","sportsbook","betting","trade target","trade rumors","trade rumor","to host","will host","preview","pregame","pre-game","what to watch","how to watch","be the answer","mock draft","projected","projection","predicted","prediction","predict","breakdown","opponent breakdown","insider","will stay","stay for","going into","biggest test","visit","face ","matchup","facing","lineup","lineup notes","game notes","girlfriend","boyfriend","dating","fiancee","great match for","jeff capel","jeff cap","ncaab","march madness","final four","arrest","warrant","robbery","robbed","charged with","arrested","lawsuit","sued","three rivers","report:","opinion:","column:",
-        # V216: Meinungs-Stuecke aus Screenshots! "Should Carry More" = Meinung, "They're In Trouble" / "Bad News for" = Gossip/Meinung!
+        # Meinungs-Stuecke aus Screenshots! "Should Carry More" = Meinung, "They're In Trouble" / "Bad News for" = Gossip/Meinung!
         # "should " mit Leerzeichen danach, damit "shoulder" (Verletzung!) NICHT trifft! "shouldn" faengt "shouldn't"!
         "should ","shouldn","in trouble","bad news for","some bad news","has some bad news",
-        # V217: "Suggestion" = Meinung! ("Makes Surprising ... Suggestion") "suggest" faengt suggestion/suggests/suggested!
-        # V219: "Criticism" = Meinung! ("Faces Harsh Criticism For...") "criticism" faengt criticism/criticisms!
-        # V220: "Ahead Of ... Showdown" = Preview! ("Given Major Advantage Ahead Of Eagles Showdown")
+        # "Suggestion" = Meinung! ("Makes Surprising ... Suggestion") "suggest" faengt suggestion/suggests/suggested!
+        # "Criticism" = Meinung! ("Faces Harsh Criticism For...") "criticism" faengt criticism/criticisms!
+        # "Ahead Of ... Showdown" = Preview! ("Given Major Advantage Ahead Of Eagles Showdown")
         # "Why Won't / Why Doesn't / Why Don't" = Meinung mitten im Titel! ("Why Won't Steelers Call It More?")
         "suggest","criticism","ahead of","why won't","why doesn't","why don't"):
             if _hb in tl: return True
-        # V175: Free Agency NIE blocken! Qualifying Offer / Signing ist echte News!
+        # Free Agency NIE blocken! Qualifying Offer / Signing ist echte News!
         if any(k in tl for k in ("free agency","qualifying offer","signs with","agrees to","free-agent","free agent")): return False
-        # V179: CFP NIE blocken! Playoff-Ranking / Bracket ist echte News!
+        # CFP NIE blocken! Playoff-Ranking / Bracket ist echte News!
         if any(k in tl for k in ("cfp","college football playoff","playoff ranking","playoff bracket","selection show")): return False
-        # V172: Echte Signings NIEMALS blocken! Nur leere "Roster Transactions | Team"-Listen fliegen raus!
+        # Echte Signings NIEMALS blocken! Nur leere "Roster Transactions | Team"-Listen fliegen raus!
         if "signed" in tl and ("roster move" in tl or "active roster" in tl):
             return False
         for k in _NEWS_FILLER_KEYS:
@@ -6377,7 +6378,7 @@ def _news_matches_team(title, team_full):
         return any(tok in tl for tok in toks)
     except: return True
 def _news_is_fresh(pub_raw, max_days=7):
-    # V169: Google liefert alte Artikel (September!) - nur <=7 Tage alt!
+    # Google liefert alte Artikel (September!) - nur <=7 Tage alt!
     try:
         if not pub_raw: return True  # ESPN ohne Datum nicht wegwerfen
         from email.utils import parsedate_to_datetime as _pdt
@@ -6389,7 +6390,7 @@ def _news_is_fresh(pub_raw, max_days=7):
         return age<=max_days
     except: return True
 def _dedupe_news(arts):
-    # V173: Gleiche Story nicht zweimal! z.B. 2x Gaudreau-Statue mit anderer Formulierung.
+    # Gleiche Story nicht zweimal! z.B. 2x Gaudreau-Statue mit anderer Formulierung.
     # Wenn 60% der wichtigen Woerter gleich sind -> zweite raus!
     try:
         _stop={"the","and","for","with","from","that","this","with","after","into","while","when","says","say","are","has","have","had","will","would","could","should"}
@@ -6408,7 +6409,7 @@ def _dedupe_news(arts):
     except: return arts
 
 def _espn_rss_league_news(league, team_full="", limit=8):
-    # V169 Versuch 3: ESPN RSS Liga-Feed, gefiltert auf Team (wenn team_full gegeben)
+    # Versuch 3: ESPN RSS Liga-Feed, gefiltert auf Team (wenn team_full gegeben)
     try:
         import xml.etree.ElementTree as _ET
         sp,lg=_ESPN_NEWS_SPORT.get(league,("football","nfl"))
@@ -6490,7 +6491,7 @@ def _google_news_rss(team_full, league, limit=8):
     except: return []
 _V215_OPP_NICKS = ["eagles","cowboys","giants","commanders","packers","bears","lions","vikings","falcons","panthers","saints","buccaneers","cardinals","rams","49ers","seahawks","chiefs","bills","dolphins","jets","patriots","ravens","bengals","browns","texans","colts","jaguars","titans","broncos","raiders","chargers","lakers","celtics","knicks","nets","warriors","clippers","suns","mavericks","nuggets","bucks","heat","sixers","hawks","bulls","cavaliers","pistons","raptors","wizards","hornets","magic","pacers","grizzlies","pelicans","thunder","jazz","kings","blazers","spurs","rockets","timberwolves","bruins","rangers","islanders","devils","flyers","hurricanes","lightning","maple leafs","senators","canadiens","red wings","blue jackets","wild","avalanche","stars","blues","predators","jets","flames","oilers","canucks","kraken","ducks","golden knights","kings","sharks","yankees","red sox","dodgers","giants","cubs","cardinals","mets","phillies","braves","astros","orioles","rays","blue jays","mariners","guardians","tigers","royals","twins","white sox","angels","athletics","marlins","nationals","pirates","reds","brewers","rockies","diamondbacks","padres","aggies","tigers","bulldogs","buckeyes","wolverines","crimson tide","volunteers","gators","seminoles","hurricanes","sooners","ducks","bruins","trojans","irish","badgers","hawkeyes"]
 def _v215_is_opponent_news(headline, team_full):
-    # V215: Headline faengt mit ANDEREM Team an ("Eagles Get Back Star WR vs. Steelers",
+    # Headline faengt mit ANDEREM Team an ("Eagles Get Back Star WR vs. Steelers",
     # "Philadelphia Eagles Finally Get Good News Before Steelers Game") -> Gegner-News, raus!
     try:
         hl = (headline or "").lower()
@@ -6514,16 +6515,16 @@ def _v215_is_opponent_news(headline, team_full):
     except: return False
 
 def _team_news_all_uncached(league, team_full, limit=8):
-    # V137: 2. Filter-Layer! Auch wenn RSS/ESPN mal Scam liefert, fliegt er hier raus!
+    # 2. Filter-Layer! Auch wenn RSS/ESPN mal Scam liefert, fliegt er hier raus!
     arts=_espn_team_news(league,team_full,limit=limit)
     arts=[a for a in arts if not _v136_is_scam_news(a.get("headline",""), a.get("link","")) and not _news_is_filler(a.get("headline","")) and not _v215_is_opponent_news(a.get("headline",""), team_full)]
-    # V175 Pitt-Fix: Carolina Panthers (NFL) raus! "Chuba Hubbard / NFC South" ist NICHT Pitt (NCAAF)!
+    # Pitt-Fix: Carolina Panthers (NFL) raus! "Chuba Hubbard / NFC South" ist NICHT Pitt (NCAAF)!
     try:
         _low=(team_full or "").lower()
         if "pitt" in _low or "pittsburgh panthers" in _low:
             arts=[a for a in arts if not any(k in (a.get("headline","") or "").lower() for k in ("nfl","nfc","carolina panthers","chuba","hubbard","nfc south"))]
     except: pass
-    # V175: Auffuellen - wenn ESPN <8 liefert (z.B. Pirates nur 1), Google dazu bis 8! Vorher nur <3!
+    # Auffuellen - wenn ESPN <8 liefert (z.B. Pirates nur 1), Google dazu bis 8! Vorher nur <3!
     if len(arts)<limit:
         try:
             _g=_google_news_rss(team_full,league,limit=limit)
@@ -6533,7 +6534,7 @@ def _team_news_all_uncached(league, team_full, limit=8):
                 if _h and _h not in _seen and not _v136_is_scam_news(_a.get("headline",""), _a.get("link","")) and not _news_is_filler(_a.get("headline","")) and not _v215_is_opponent_news(_a.get("headline",""), team_full):
                     arts.append(_a); _seen.add(_h)
                 if len(arts)>=limit: break
-            # V175: Pitt-Fix auch fuer Google-Auffuellung!
+            # Pitt-Fix auch fuer Google-Auffuellung!
             try:
                 _low2=(team_full or "").lower()
                 if "pitt" in _low2 or "pittsburgh panthers" in _low2:
@@ -6550,7 +6551,7 @@ def _team_news_all_uncached(league, team_full, limit=8):
     return [], "ESPN"
 
 def _team_news_all(league, team_full, limit=8):
-    # V247 CACHE: Team-News 5 Min cachen! News braucht bis zu 4 Abrufe (ESPN + Google) -> Team-Fenster oeffnen sich sofort!
+    # Team-News 5 Min cachen! News braucht bis zu 4 Abrufe (ESPN + Google) -> Team-Fenster oeffnen sich sofort!
     import time as _time2
     _ck = ("news", league, team_full, limit)
     try:
@@ -6603,7 +6604,7 @@ def set_league_breaking(uid, val):
     except: pass
 
 async def news_league_menu_cmd(update, ctx):
-    # V169: Liga-News Auswahl - nur Reingucken, kein Push!
+    # Liga-News Auswahl - nur Reingucken, kein Push!
     rows=[]
     _em={"NFL":"🏈","NBA":"🏀","NHL":"🏒","MLB":"⚾","NCAAF":"🎓"}
     for _lg in ["NFL","NBA","NHL","MLB","NCAAF"]:
@@ -6611,7 +6612,7 @@ async def news_league_menu_cmd(update, ctx):
     rows.append([InlineKeyboardButton("⬅️ Zurück zu News", callback_data="news")])
     await _cb_edit(update, "📰 Liga-News\n\nTippe eine Liga an - nur zum Reingucken, kein Push!\nNur Headline + Link, Artikel auf Englisch.", InlineKeyboardMarkup(rows))
 async def news_league_cmd(update, ctx, league):
-    # V169: Liga-News on-demand, gleiche Filter wie Team-News!
+    # Liga-News on-demand, gleiche Filter wie Team-News!
     try:
         arts=espn_news(league, limit=8) or []
         arts=[a for a in arts if not _v136_is_scam_news(a.get("headline",""), a.get("link","")) and not _news_is_filler(a.get("headline",""))]
@@ -6635,7 +6636,7 @@ async def news_league_cmd(update, ctx, league):
                     arts.append({"headline":tt,"link":lk,"published":_pd})
                     if len(arts)>=12: break
             except: pass
-            # V170: ESPN-Artikel behalten + Google dazu, ohne Dubletten!
+            # ESPN-Artikel behalten + Google dazu, ohne Dubletten!
             _seen2={(a.get("headline","") or "").lower().strip() for a in _keep}
             _merged=list(_keep)
             for _a in arts:
@@ -6692,7 +6693,7 @@ async def news_team_cmd(update, ctx, idx):
     f=favs[idx]; lg=f.split(" (")[-1].replace(")","").strip() if " (" in f else "NFL"
     _full = f.split(" (")[0].strip()
     arts, _src = _team_news_all(lg, _full, limit=8)
-    # V137: 3. Layer - Scam auch beim Anzeigen raus, falls Liste schon alt/cached war!
+    # 3. Layer - Scam auch beim Anzeigen raus, falls Liste schon alt/cached war!
     arts=[a for a in arts if not _v136_is_scam_news(a.get("headline",""), a.get("link",""))]
     arts=_dedupe_news(arts)
     if not arts:
@@ -6738,7 +6739,7 @@ async def notif_teams_cmd(update, ctx):
         cfg = get_live_team(uid, f)
         on = any(cfg.values())
         rows.append([InlineKeyboardButton(f"{'✅' if on else '❌'} {f}", callback_data=f"notif_team:{i}")])
-    # V112: Meine Live-Spiele - alle einzelnen Spiele, die du bei Nächste Spiele angemacht hast!
+    # Meine Live-Spiele - alle einzelnen Spiele, die du bei Nächste Spiele angemacht hast!
     rows.append([InlineKeyboardButton("🔴 Meine Live-Spiele", callback_data="my_live_games")])
     rows.append([InlineKeyboardButton("⬅️ Zurück zu Benachrichtigungen", callback_data="notif")])
     await _cb_edit(update, "🔴 Live-Scores pro Team\n\nTippe ein Team an, dann kannst du pro Team einstellen: Score / Start + Quarter / Endstand!\n\n🔴 Meine Live-Spiele = deine einzelnen Spiele (z.B. München), die du bei Nächste Spiele angemacht hast!", InlineKeyboardMarkup(rows))
@@ -6762,7 +6763,7 @@ async def my_live_games_cmd(update, ctx):
         if d.get("final"): _on.append("Endstand")
         if d.get("crunch"): _on.append("Crunch-Time")
         if d.get("breaking"): _on.append("Breaking")
-        # V209: Frischen Stand holen statt eingefrorenem Foto! (Patriots-Spiel zeigte 6 Tage lang "LIVE"!)
+        # Frischen Stand holen statt eingefrorenem Foto! (Patriots-Spiel zeigte 6 Tage lang "LIVE"!)
         _fresh209 = None
         try:
             from datetime import date as _date209
@@ -6783,11 +6784,11 @@ async def my_live_games_cmd(update, ctx):
                 try:
                     _, _dt209 = fmt_dt(_fresh209.get("date",""))
                     if _dt209 and (datetime.now(BERLIN) - _dt209).total_seconds() > 5*3600:
-                        # V213: Fertig + Anpfiff >5h her -> Altlast! Raus aus der Liste! (Vorher: 30h - viel zu lang!)
+                        # Fertig + Anpfiff >5h her -> Altlast! Raus aus der Liste! (Vorher: 30h - viel zu lang!)
                         _to_delete209.append(eid); _skip209 = True
                 except: pass
             if not _skip209:
-                # V258: Ticker-Stil! Live + fertig = Kuerzel + Stand + Spielzeit! Anstehend = game_line (da steht die Anpfiff-Zeit drin)!
+                # Ticker-Stil! Live + fertig = Kuerzel + Stand + Spielzeit! Anstehend = game_line (da steht die Anpfiff-Zeit drin)!
                 _st258 = _fresh209.get("status",{}).get("type",{}).get("state","") if _fresh209 is not None else ""
                 if _st258 in ("in","post"):
                     _tl258m = _live_ticker_line(_fresh209, lg)
@@ -6802,7 +6803,7 @@ async def my_live_games_cmd(update, ctx):
                 # API-Ausfall? Nichts loeschen, alten Namen zeigen!
                 _nm_clean = nm or ""
         if _skip209: continue
-        # V117: Kompakt! Stadion-Name kürzen: "FC Bayern Munich Stadium, Munich" -> "München", Zeilenumbrüche weg!
+        # Kompakt! Stadion-Name kürzen: "FC Bayern Munich Stadium, Munich" -> "München", Zeilenumbrüche weg!
         _nm_clean = (_nm_clean or "").replace("\n"," ").replace("FC Bayern Munich Stadium, Munich","München").replace("FC Bayern Munich Stadium","München")
         # Kurz-Namen: "New England Patriots" -> "Patriots" in der Liste (nur Anzeige, nicht speichern!)
         for _full,_short in [("New England Patriots","Patriots"),("Detroit Lions","Lions")]:
@@ -6810,7 +6811,7 @@ async def my_live_games_cmd(update, ctx):
         _num209 += 1
         _shown209.append((eid, lg))
         lines.append(f"{_num209}. {_nm_clean} • {' + '.join(_on) if _on else 'an'}")
-    # V209: Altlasten wirklich loeschen!
+    # Altlasten wirklich loeschen!
     if _to_delete209:
         try:
             _s209 = load_settings(); _u209 = str(uid)
@@ -6874,13 +6875,13 @@ def _live_scores_of(ev):
         return out
     except: return {}
 async def _scorer_update_job(context):
-    # V101-FIX: Scorer steht NICHT im Scoreboard, nur in der Summary! Deswegen Summary holen!
-    # V225: ROLLENDER SCORER! TD-Nachricht kommt SOFORT (ohne Warten!), Scorer rollt per Edit rein (30/60/120-Staffel)! XP rollt vorher schon per Edit rein (V222)!
+    # Scorer steht NICHT im Scoreboard, nur in der Summary! Deswegen Summary holen!
+    # ROLLENDER SCORER! TD-Nachricht kommt SOFORT (ohne Warten!), Scorer rollt per Edit rein (30/60/120-Staffel)! XP rollt vorher schon per Edit rein (V222)!
     try:
         d = context.job.data or {}
         uid = int(d.get("uid", 0)); eid = str(d.get("eid", "")); lg = d.get("lg", ""); mid = int(d.get("mid", 0)); orig = d.get("orig", "")
         if not uid or not eid or not mid or not orig: return
-        # V228: XP-Edit OHNE Scorer! Wenn der Scorer nicht gefunden wird, bleibt die Nachricht sonst ewig beim TD-Stand (13 statt 14)!
+        # XP-Edit OHNE Scorer! Wenn der Scorer nicht gefunden wird, bleibt die Nachricht sonst ewig beim TD-Stand (13 statt 14)!
         async def _xp_only_edit228():
             try:
                 import re as _re228
@@ -6932,14 +6933,14 @@ async def _scorer_update_job(context):
                 try: await context.bot.edit_message_text(chat_id=uid, message_id=mid, text=orig + "\n" + _sc.strip())
                 except: pass
             else:
-                # V228: Auch ohne Scorer den XP reinholen! (TCU-Fall: 13 statt 14!)
+                # Auch ohne Scorer den XP reinholen! (TCU-Fall: 13 statt 14!)
                 await _xp_only_edit228()
-                # V105: Auch hier Retry, wenn Scoreboard auch keinen Scorer hatte!
+                # Auch hier Retry, wenn Scoreboard auch keinen Scorer hatte!
                 try:
                     _try2 = int((context.job.data or {}).get("try", 1) or 1)
                     if _try2 < 3 and context.job_queue:
                         _nd2 = dict(context.job.data or {}); _nd2["try"] = _try2 + 1
-                        # V225: Retry-Staffel! 2. Versuch nach 60, 3. nach 120 Sek (vorher immer 120)!
+                        # Retry-Staffel! 2. Versuch nach 60, 3. nach 120 Sek (vorher immer 120)!
                         context.job_queue.run_once(_scorer_update_job, 60 if _try2 == 1 else 120, data=_nd2, name=f"scorer_retry2_{eid}_{mid}_{_try2+1}")
                 except: pass
             return
@@ -6956,7 +6957,7 @@ async def _scorer_update_job(context):
                 if not _dtype:
                     _dtype = _d.get("playType", "") or _d.get("text", "") or ""
                 if not any(k.lower() in _dtype.lower() for k in ["Goal", "Touchdown", "Field Goal", "Home Run", "Three Point", "Two Point", "Dunk", "Layup", "Single", "Double", "Triple", "Extra Point", "Safety", "Return Touchdown", "Return TD", "Pick Six"]): continue  # V226: Safety + Return-TDs sind auch Scoring-Plays!
-                # V104: Extra Point / PAT ist kein TD - ueberspringen, wir wollen den TD selbst!
+                # Extra Point / PAT ist kein TD - ueberspringen, wir wollen den TD selbst!
                 if "extra point" in _dtype.lower() and "touchdown" not in _dtype.lower(): continue
                 _scorer = ""
                 for _p in _d.get("participants", []) or _d.get("athletesInvolved", []) or []:
@@ -6981,22 +6982,22 @@ async def _scorer_update_job(context):
                     break
             except: continue
         if not _sc.strip():
-            # V228: Auch ohne Scorer den XP reinholen! Nachricht darf nicht ewig beim TD-Stand haengen!
+            # Auch ohne Scorer den XP reinholen! Nachricht darf nicht ewig beim TD-Stand haengen!
             await _xp_only_edit228()
-            # V105: Retry! Wenn nach 2 Min noch kein Scorer da ist, nochmal in 2 Min probieren (max 3x)!
+            # Retry! Wenn nach 2 Min noch kein Scorer da ist, nochmal in 2 Min probieren (max 3x)!
             try:
                 _try = int((context.job.data or {}).get("try", 1) or 1)
                 if _try < 3 and context.job_queue:
                     _nd = dict(context.job.data or {}); _nd["try"] = _try + 1
-                    # V225: Retry-Staffel! 2. Versuch nach 60, 3. nach 120 Sek (vorher immer 120)!
+                    # Retry-Staffel! 2. Versuch nach 60, 3. nach 120 Sek (vorher immer 120)!
                     context.job_queue.run_once(_scorer_update_job, 60 if _try == 1 else 120, data=_nd, name=f"scorer_retry_{eid}_{mid}_{_try+1}")
             except: pass
             return
         if _sc.strip() in orig: return
-        # V102: Wenn bis zum Scorer-Edit schon der XP / 2PC drin ist (+1 / +2), dann TD-Nachricht auf Endstand bringen!
-        # V222: One-Liner-Format! orig ist jetzt "🔴 Touchdown... Tigers • Tigers 33 : 24 Midshipmen • 12:38 Q4"
+        # Wenn bis zum Scorer-Edit schon der XP / 2PC drin ist (+1 / +2), dann TD-Nachricht auf Endstand bringen!
+        # One-Liner-Format! orig ist jetzt "🔴 Touchdown... Tigers • Tigers 33 : 24 Midshipmen • 12:38 Q4"
         # Alter Parser suchte "Team X @ Team Y" (V102-Format) -> fand im neuen Format NIX -> XP-Merge nie passiert! Jetzt: "AWAY <n> : <m> HOME"!
-        # V222: Merge NUR bei TD-Nachrichten! Sonst wuerde ein FG-Text den Score eines spaeteren Safety uebernehmen!
+        # Merge NUR bei TD-Nachrichten! Sonst wuerde ein FG-Text den Score eines spaeteren Safety uebernehmen!
         _final_txt = orig + "\n" + _sc.strip()
         try:
             # Aktuellen Score holen (Scoreboard)
@@ -7007,7 +7008,7 @@ async def _scorer_update_job(context):
                         _cur_scores = _live_scores_of(_ev3); break
             except: _cur_scores = {}
             import re as _re2
-            # V222: Score aus One-Liner parsen: "33 : 24" (mit Leerzeichen um den Doppelpunkt - Uhr "12:38" hat keine und matcht nicht!)
+            # Score aus One-Liner parsen: "33 : 24" (mit Leerzeichen um den Doppelpunkt - Uhr "12:38" hat keine und matcht nicht!)
             _m = _re2.search(r"(\d+)\s:\s(\d+)", orig) if ("TOUCHDOWN" in orig or "Touchdown" in orig) else None
             if _m and _cur_scores:
                 _away_sc, _home_sc = int(_m.group(1)), int(_m.group(2))
@@ -7053,7 +7054,7 @@ async def _scorer_update_job(context):
 async def live_score_job(context):
     try:
         favs_all = load_favs()
-        # V109: One-Off Live-Spiele (Nicht-Favoriten) als Pseudo-Favs dazu!
+        # One-Off Live-Spiele (Nicht-Favoriten) als Pseudo-Favs dazu!
         try:
             _sett = load_settings() or {}
             for _uid2, _sd in _sett.items():
@@ -7075,7 +7076,7 @@ async def live_score_job(context):
             except: continue
             if not get_live_master(uid): continue
             for fav in favs:
-                # V109: One-Off oder Favorit?
+                # One-Off oder Favorit?
                 _is_oneoff = fav.startswith("ONEOFF:")
                 if _is_oneoff:
                     _eid_one = fav.split(":")[1].split(" ")[0]
@@ -7101,7 +7102,7 @@ async def live_score_job(context):
                     _fav_disp = game_line(ev, lg) if _is_oneoff else fav
                     state = (ev.get("status", {}) or {}).get("type", {}).get("state", "")
                     scores = _live_scores_of(ev); period = (ev.get("status", {}) or {}).get("period")
-                    # V118: PRE-Spiele merken, wenn Spielstart an! Sonst sehen wir den Kickoff-Übergang nie!
+                    # PRE-Spiele merken, wenn Spielstart an! Sonst sehen wir den Kickoff-Übergang nie!
                     if state not in ("in", "post"):
                         if cfg.get("period") or cfg.get("start"):
                             _k2 = (uid, str(ev.get("id","")), fav)
@@ -7112,10 +7113,10 @@ async def live_score_job(context):
                     key = (uid, eid, fav)
                     prev = _LIVE_SEEN.get(key)
                     if prev is None:
-                        # V211: Spiel schon fertig beim ersten Sehen? -> Als 'pre' merken, damit der Endstand trotzdem feuert! Vorher: Neustart + fertiges Spiel = Endstand still verloren!
+                        # Spiel schon fertig beim ersten Sehen? -> Als 'pre' merken, damit der Endstand trotzdem feuert! Vorher: Neustart + fertiges Spiel = Endstand still verloren!
                         _LIVE_SEEN[key] = {"scores": scores, "period": period, "state": ("pre" if state == "post" else state), "last_td": {}, "awaiting_resume": None, "halftime_sent": False, "crunch_sent": False, "start_sent": False, "ints_sent": []}
                         if state != "post": continue
-                    # V119: SPIELSTART gehört zu PERIOD! Wer Quarter-Ende + Beginn will, will auch Spielstart!
+                    # SPIELSTART gehört zu PERIOD! Wer Quarter-Ende + Beginn will, will auch Spielstart!
                     # (cfg.start noch drin für alle, die V118 schon an hatten - sonst geht nix verloren!)
                     if (cfg.get("period") or cfg.get("start")) and state == "in" and prev.get("state") == "pre" and not prev.get("start_sent"):
                         try: await _live_send_dnd(context, uid, eid, lg, _fav_disp, f"🚨 Es geht los! {game_start_label(lg)} • {LEAGUES[lg]['emoji']} {_score_line_short(ev, lg) if _score_line_short(ev, lg) else game_line(ev, lg)} • Viel Spaß! 🔥")
@@ -7124,7 +7125,7 @@ async def live_score_job(context):
                     # Score geaendert?
                     if cfg.get("score") and state == "in" and scores != prev["scores"]:
                         diffs = {k: scores.get(k, 0) - prev["scores"].get(k, 0) for k in scores}
-                        # V96: TOR ABERKANNT! Score ist KLEINER geworden (z.B. NHL-Tor zurueckgenommen, NFL-TD overturned)!
+                        # TOR ABERKANNT! Score ist KLEINER geworden (z.B. NHL-Tor zurueckgenommen, NFL-TD overturned)!
                         _neg = {k: v for k, v in diffs.items() if v < 0}
                         if _neg:
                             _team_neg = min(_neg, key=lambda k: _neg[k]); _d_neg = _neg[_team_neg]
@@ -7138,7 +7139,7 @@ async def live_score_job(context):
                         scorer = max(diffs, key=lambda k: diffs[k]) if diffs else ""
                         d = diffs.get(scorer, 0)
                         if d > 0:
-                            # V98: XP / 2PC! TD+XP in einem Rutsch = 7, TD+2PC = 8. XP allein kurz nach TD = 1, 2PC allein = 2!
+                            # XP / 2PC! TD+XP in einem Rutsch = 7, TD+2PC = 8. XP allein kurz nach TD = 1, 2PC allein = 2!
                             import time as _time_mod
                             _now_ts = _time_mod.time()
                             _last_td = (prev.get("last_td") or {}).get(scorer, 0) if isinstance(prev.get("last_td"), dict) else 0
@@ -7160,7 +7161,7 @@ async def live_score_job(context):
                             elif lg == "NHL": label = "TOR"
                             elif lg == "MLB": label = "RUN"
                             else: label = "KORB"
-                            # V222: XP / 2PC kurz nach TD = KEIN eigener Push! TD-Nachricht aendert sich per Edit (Scorer-Job)!
+                            # XP / 2PC kurz nach TD = KEIN eigener Push! TD-Nachricht aendert sich per Edit (Scorer-Job)!
                             # Vorher: TD-Push + extra XP-Push untereinander = Stapel! Jetzt: TD-Nachricht wird zu "TD + XP" editiert!
                             _skip_xp222 = (lg in ("NFL", "NCAAF") and label in ("EXTRA POINT", "2-POINT CONVERSION") and _recent_td)
                             if _skip_xp222:
@@ -7174,13 +7175,13 @@ async def live_score_job(context):
                                         _home222 = next((x[0] for x in _teams222 if (x[1] or "").lower()=="home"), "")
                                         context.job_queue.run_once(_scorer_update_job, 30, data={"uid": uid, "eid": eid, "lg": lg, "mid": int(_last_ids222[-1]), "orig": _last_txt222, "away": _away222, "home": _home222}, name=f"scorer_xp_{eid}_{_last_ids222[-1]}")
                                 except: pass
-                            # V89-FIX2: Scorer dazu, wenn ESPN ihn schon hat! Sonst Nachricht trotzdem ohne Scorer schicken!
+                            # FIX2: Scorer dazu, wenn ESPN ihn schon hat! Sonst Nachricht trotzdem ohne Scorer schicken!
                             _scorer_line = ""
                             try:
                                 _ls = last_scorer(ev, lg) or ""
                                 if _ls.strip(): _scorer_line = "\n" + _ls.strip()
                             except: _scorer_line = ""
-                            # V124: Scores nur Info, kein Satz! Fav = GROSS, Gegner = klein mit ...
+                            # Scores nur Info, kein Satz! Fav = GROSS, Gegner = klein mit ...
                             _is_fav_scorer = (not _is_oneoff and name and name.lower() in scorer.lower()) if scorer else False
                             _short_scorer = _short_team(scorer) if scorer else ""
                             if lg in ("NFL","NCAAF"):
@@ -7194,18 +7195,18 @@ async def live_score_job(context):
                             elif lg=="MLB": _lbl2 = "RUN!" if _is_fav_scorer else "Run..."; _emoji2="⚾"
                             elif lg=="NBA": _lbl2 = "Korb!" if _is_fav_scorer else "Korb..."; _emoji2="🏀"
                             else: _lbl2 = label; _emoji2=LEAGUES[lg]['emoji']
-                            # V124: Zeit dazu! Sonst weiß man nicht, wann der Score war!
+                            # Zeit dazu! Sonst weiß man nicht, wann der Score war!
                             _clk = ""
                             try: _clk = live_clock(ev, lg) or ""
                             except: _clk = ""
-                            # V222: Einzeiler! Vorher 3 Zeilen (Label + Score + Uhr) = Stapel im Chat!
+                            # Einzeiler! Vorher 3 Zeilen (Label + Score + Uhr) = Stapel im Chat!
                             _time_line = f" • ⏰ {_clk}" if _clk else ""
                             _live_txt = f"{_emoji2} {_lbl2} {_short_scorer} • {LEAGUES[lg]['emoji']} {_score_line_short(ev, lg)}{_time_line}{_scorer_line}"
-                            # V222: XP nach TD = kein eigener Push (siehe _skip_xp222 oben - TD-Nachricht wird per Edit aktualisiert)!
+                            # XP nach TD = kein eigener Push (siehe _skip_xp222 oben - TD-Nachricht wird per Edit aktualisiert)!
                             if not _skip_xp222:
                                 try:
                                     _lm = await _live_send_dnd(context, uid, eid, lg, _fav_disp, _live_txt)
-                                    # V98-A: In 2 Min Scorer nachladen und reineditieren (wenn ESPN ihn dann hat)!
+                                    # A: In 2 Min Scorer nachladen und reineditieren (wenn ESPN ihn dann hat)!
                                     try:
                                         if _lm and getattr(_lm, "message_id", None) and context.job_queue:
                                             _et222b = event_teams(ev)
@@ -7215,13 +7216,13 @@ async def live_score_job(context):
                                             context.job_queue.run_once(_scorer_update_job, 30, data={"uid": uid, "eid": eid, "lg": lg, "mid": int(_lm.message_id), "orig": _live_txt, "away": _away222b, "home": _home222b}, name=f"scorer_{eid}_{_lm.message_id}")  # V225: 1. Scorer-Versuch schon nach 30 Sek (vorher 120)! Scorer rollt frueher rein!
                                     except: pass
                                 except: pass
-                    # V103: Halbzeit / Intermission extra! ESPN bleibt bei NCAAF in der Halbzeit bei Q2 + Detail Halftime, Period springt erst bei Q3!
+                    # Halbzeit / Intermission extra! ESPN bleibt bei NCAAF in der Halbzeit bei Q2 + Detail Halftime, Period springt erst bei Q3!
                     try:
                         _detail = ((ev.get("status", {}) or {}).get("type", {}) or {}).get("detail", "") or ((ev.get("status", {}) or {}).get("type", {}) or {}).get("shortDetail", "") or ""
                         _dl = _detail.lower()
                         _is_ht = ("halftime" in _dl or "half time" in _dl or "intermission" in _dl or "end of 2nd" in _dl or "end of 2nd quarter" in _dl)
                         if cfg.get("period") and state == "in" and _is_ht and not prev.get("halftime_sent"):
-                            # V124: Halbzeit warm, aber kurz! München wenn International!
+                            # Halbzeit warm, aber kurz! München wenn International!
                             _is_muc = False
                             try:
                                 _is_muc,_ = is_neutral_or_international(ev, "")
@@ -7246,26 +7247,26 @@ async def live_score_job(context):
                             pass
                     except: pass
                     # Perioden-Ende? Period hat sich erhoeht, Spiel noch live
-                    # V100-FIX: NICHT game_line(ev) nehmen (zeigt schon neue Uhr 14:28 Q2)! Nur Score + Stand nach altem Abschnitt!
-                    # V103: Wenn Halbzeit schon geschickt (2->3), kein doppeltes Perioden-Ende mehr! Weiter kommt unten!
+                    # NICHT game_line(ev) nehmen (zeigt schon neue Uhr 14:28 Q2)! Nur Score + Stand nach altem Abschnitt!
+                    # Wenn Halbzeit schon geschickt (2->3), kein doppeltes Perioden-Ende mehr! Weiter kommt unten!
                     _skip_pe = bool(prev.get("halftime_sent") and prev["period"] is not None and int(prev["period"]) == 2 and period is not None and int(period) == 3)
                     if cfg.get("period") and state == "in" and prev["period"] is not None and period is not None and int(period) > int(prev["period"]) and int(prev["period"]) >= 1 and not _skip_pe:  # V223: 0.-Quarter-Fix! Vorherige Periode 0 = Spiel hat noch nicht angefangen -> KEIN "0. Quarter vorbei!" mehr!
                         try: await _live_send_dnd(context, uid, eid, lg, _fav_disp, f"⏸️ {live_period_label(lg, prev['period'])} vorbei! • {LEAGUES[lg]['emoji']} {_score_line_short(ev, lg)}")  # V211: DND!
                         except: pass
                         try: prev["awaiting_resume"] = int(period)
                         except: pass
-                    # V100: Weiter gehts! Uhr im neuen Abschnitt laeuft (mind. 5 Sek unter Max) -> Spiel geht weiter!
+                    # Weiter gehts! Uhr im neuen Abschnitt laeuft (mind. 5 Sek unter Max) -> Spiel geht weiter!
                     if cfg.get("period") and state == "in" and prev.get("awaiting_resume") is not None and period is not None and int(period) == int(prev.get("awaiting_resume")):
                         try:
                             _cs = _clock_secs(ev)
                             _max = 1200 if lg == "NHL" else 900 if lg in ("NFL", "NCAAF") else 720 if lg == "NBA" else None
                             if _cs is not None and _max is not None and _cs < _max - 5:
-                                # V127: Nur Zeit dazu! Kurz bleibt kurz! 14:17 zeigt: schon 43 Sek gespielt, weil ESPN 50 Sek braucht!
+                                # Nur Zeit dazu! Kurz bleibt kurz! 14:17 zeigt: schon 43 Sek gespielt, weil ESPN 50 Sek braucht!
                                 try: await _live_send_dnd(context, uid, eid, lg, _fav_disp, f"▶️ {live_period_label(lg, period)} läuft! • {LEAGUES[lg]['emoji']} {_score_line_short(ev, lg)} • ⏰ {live_clock(ev, lg) or ''}")  # V211: DND!
                                 except: pass
                                 prev["awaiting_resume"] = None
                         except: pass
-                    # V108: Crunch-Time! 1x pro Spiel, wenn knapp + 8:00 auf ESPN-Uhr (=5-6 Min echt)!
+                    # Crunch-Time! 1x pro Spiel, wenn knapp + 8:00 auf ESPN-Uhr (=5-6 Min echt)!
                     try:
                         if cfg.get("crunch") and state == "in" and not prev.get("crunch_sent"):
                             _diff = abs(list(scores.values())[0] - list(scores.values())[1]) if len(scores) >= 2 else 999
@@ -7298,7 +7299,7 @@ async def live_score_job(context):
                                 except: pass
                                 prev["crunch_sent"] = True
                     except: pass
-                    # V223: CRUNCH-TIME INTERCEPTION! Nur NFL/NCAAF, nur wenn Crunch-Schalter an + Spiel gerade in der Crunch-Phase (Q4, <=8:00, Diff <=7)!
+                    # CRUNCH-TIME INTERCEPTION! Nur NFL/NCAAF, nur wenn Crunch-Schalter an + Spiel gerade in der Crunch-Phase (Q4, <=8:00, Diff <=7)!
                     # ESPN Summary-Details enthalten den Play-Typ "Interception" - 1x pro Play (Dedupe via Play-Key in prev["ints_sent"])!
                     # Kein Team-Name im Text: ESPN ordnet den INT-Play nicht immer eindeutig dem fangenden Team zu - lieber kein Name als ein falscher!
                     try:
@@ -7328,7 +7329,7 @@ async def live_score_job(context):
                                         except: pass
                                     except: continue
                     except: pass
-                    # V124: 2-Minute Warning! Nur NFL/NCAAF, nur 4. Quarter, nur wenn eng (Diff <=8)!
+                    # 2-Minute Warning! Nur NFL/NCAAF, nur 4. Quarter, nur wenn eng (Diff <=8)!
                     try:
                         if cfg.get("period") and state=="in" and lg in ("NFL","NCAAF") and period is not None and int(period)==4 and not prev.get("2min_sent"):
                             _cs2=_clock_secs(ev)
@@ -7338,7 +7339,7 @@ async def live_score_job(context):
                                 except: pass
                                 prev["2min_sent"]=True
                     except: pass
-                    # V124: Spiel-Breaking! RULED OUT / OUT - nur wenn an, 1x pro Spieler!
+                    # Spiel-Breaking! RULED OUT / OUT - nur wenn an, 1x pro Spieler!
                     # ESPN Injuries-API: wir gucken die Verletzungsliste für das Liga-Team (nur NFL/NCAAF, sonst zu viel)!
                     # Hier: Platzhalter-Logik über Summary-Details (Ejection / Injury im Detail-Text)!
                     try:
@@ -7346,18 +7347,18 @@ async def live_score_job(context):
                             prev["breaking_sent_ids"]=[]
                     except: pass
                     # Endstand?
-                    # V211: DND an? -> Endstand nur sammeln, NIX schicken! Vorher ging der Endstand direkt raus - nie auf dem Zettel!
+                    # DND an? -> Endstand nur sammeln, NIX schicken! Vorher ging der Endstand direkt raus - nie auf dem Zettel!
                     if dnd_active(uid) and cfg.get("final") and state == "post" and prev["state"] != "post":
                         try: add_pending(uid, eid, lg, _fav_disp)
                         except: pass
                     elif cfg.get("final") and state == "post" and prev["state"] != "post" and is_game_muted(uid, eid):
-                        # V295: Stumm -> kein Endstand, Stumm-Eintrag loeschen (Spiel vorbei)!
+                        # Stumm -> kein Endstand, Stumm-Eintrag loeschen (Spiel vorbei)!
                         try: unmute_game(uid, eid)
                         except: pass
                     elif cfg.get("final") and state == "post" and prev["state"] != "post":
                         try:
                             _fs_kb = InlineKeyboardMarkup([[InlineKeyboardButton("📊 Final Stats", callback_data=f"finalstats:{eid}:{lg}")]])
-                            # V124: Endstand custom! Fav gewonnen/verloren? Bye Week?
+                            # Endstand custom! Fav gewonnen/verloren? Bye Week?
                             _final_txt = f"🏁 Endstand! • {LEAGUES[lg]['emoji']} {_score_line_short(ev, lg)}"
                             try:
                                 if not _is_oneoff and fav and lg:
@@ -7386,7 +7387,7 @@ async def live_score_job(context):
                                             else:
                                                 _final_txt = f"🏁 {_short_fav} verlieren 😔 • {LEAGUES[lg]['emoji']} {_score_line_short(ev, lg)} • Jetzt erstmal Bye Week! 💪"
                             except: pass
-                            # V222: Rollend! Endstand ersetzt die letzte Live-Nachricht - nur der Endstand steht da!
+                            # Rollend! Endstand ersetzt die letzte Live-Nachricht - nur der Endstand steht da!
                             try: await _live_delete_prev(context, uid, eid)
                             except: pass
                             _em = await context.bot.send_message(chat_id=uid, text=_final_txt, reply_markup=_fs_kb)
@@ -7405,7 +7406,7 @@ async def live_score_job(context):
         logger.warning(f"live_score_job: {e}")
 _REMEMBER = None
 async def reminder_job(context):
-    # V67: Alle 15 Min laufen! Gruppiert Spiele mit gleichem Start in 1 Nachricht + Sender dazu!
+    # Alle 15 Min laufen! Gruppiert Spiele mit gleichem Start in 1 Nachricht + Sender dazu!
     try:
         favs_all = load_favs()
         if not favs_all: return
@@ -7438,7 +7439,7 @@ async def reminder_job(context):
                                 if key in _REMINDER_SENT: break
                                 upcoming.append((dt, league, ev, name))
                                 break
-            # V204: Reminder auch fuer einzelne Live-Spiele (One-Off)! Gleicher Reminder wie Favoriten!
+            # Reminder auch fuer einzelne Live-Spiele (One-Off)! Gleicher Reminder wie Favoriten!
             try:
                 _oo204 = (load_settings().get(str(uid), {}) or {}).get("oneoff_live", {}) or {}
                 for _eid204, _od204 in _oo204.items():
@@ -7466,7 +7467,7 @@ async def reminder_job(context):
                 groups.setdefault(k, []).append((dt, league, ev, name))
             for k, items in groups.items():
                 if dnd_active(uid): continue  # V203: DND an = kein Reminder - Handy bleibt ruhig! Spiel wird per Live gesammelt!
-                # V222: Echte Restzeit zum Sendezeitpunkt! Vorher: starrer Text aus der Einstellung ("1h") - aber wenn DND den Reminder verzoegert, waren es nur noch 37 Min!
+                # Echte Restzeit zum Sendezeitpunkt! Vorher: starrer Text aus der Einstellung ("1h") - aber wenn DND den Reminder verzoegert, waren es nur noch 37 Min!
                 _diff_min = max(0, (items[0][0] - now).total_seconds() / 60)
                 if _diff_min >= 60:
                     _h222 = int(_diff_min // 60); _m222 = int(round(_diff_min % 60))
@@ -7488,61 +7489,61 @@ async def remind_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     await settings_reminder_cmd(update, ctx)
 
 async def _typing(update, ctx):
-    # V114: Bot tippt... anzeigen, fühlt sich flüssiger an!
+    # Bot tippt... anzeigen, fühlt sich flüssiger an!
     try: await ctx.bot.send_chat_action(chat_id=update.effective_chat.id, action="typing")
     except: pass
 
 async def on_text(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
-    # V147: Zahl für Live-Stats-Auswahl (z.B. „1" nach „Tippe die Zahl ein")!
+    # Zahl für Live-Stats-Auswahl (z.B. „1" nach „Tippe die Zahl ein")!
     try:
         _txt0=(update.message.text or "").strip() if update.message else ""
         if _txt0.isdigit() and ctx.user_data.get("await_live_stats_pick"):
             _live2=ctx.user_data.get("live_events_v147") or []
             _n=int(_txt0)
             if 1 <= _n <= len(_live2):
-                # V246: Flag BLEIBT an! Sonst ging nach dem Schliessen eines Spiels die naechste Zahl nicht mehr!
+                # Flag BLEIBT an! Sonst ging nach dem Schliessen eines Spiels die naechste Zahl nicht mehr!
                 await live_stats_one_cmd(update, ctx, _n-1, num_mid=update.message.message_id); return
     except Exception:
         pass
     await _typing(update, ctx)
     txt = (update.message.text or "").strip()
-    # V113: Deine getippte Zahl in die Schließen-Kette!
+    # Deine getippte Zahl in die Schließen-Kette!
     try:
         if txt.isdigit():
             _uid_o = update.effective_user.id if update.effective_user else 0
             _chain_add(_uid_o, update.message.message_id)
     except: pass
-    # V112: Zahl für Meine Live-Spiele!
+    # Zahl für Meine Live-Spiele!
     if txt.isdigit() and ctx.user_data.get("my_live_list") and not ctx.user_data.get("awaiting_fav"):
         _ml = ctx.user_data.get("my_live_list") or []
         _nm = int(txt)
         if 1 <= _nm <= len(_ml):
             _eid_m, _lg_m = _ml[_nm-1]
-            # V240: Liste BEHALTEN! Vorher = None -> nach Schliessen passierte bei der naechsten Zahl nix mehr!
+            # Liste BEHALTEN! Vorher = None -> nach Schliessen passierte bei der naechsten Zahl nix mehr!
             await next_live_pick_cmd(update, ctx, _lg_m, _eid_m, num_mid=update.message.message_id); return
-    # V110: Zahl für Nächste Spiele Live (wie bei Favoriten!)
+    # Zahl für Nächste Spiele Live (wie bei Favoriten!)
     if txt.isdigit() and ctx.user_data.get("next_live_list") and not ctx.user_data.get("awaiting_fav"):
         _nl = ctx.user_data.get("next_live_list") or []
         _n = int(txt)
         if 1 <= _n <= len(_nl):
             _lg, _eid = _nl[_n-1]
-            # V240: Liste BEHALTEN! Vorher = None -> nach Schliessen passierte bei der naechsten Zahl nix mehr!
+            # Liste BEHALTEN! Vorher = None -> nach Schliessen passierte bei der naechsten Zahl nix mehr!
             await next_live_pick_cmd(update, ctx, _lg, _eid, num_mid=update.message.message_id); return
-    # V227: Zahl für Next Games Heute/Morgen -> Detail + Benachrichtigungen!
+    # Zahl für Next Games Heute/Morgen -> Detail + Benachrichtigungen!
     if txt.isdigit() and ctx.user_data.get("next_games_list") and not ctx.user_data.get("awaiting_fav"):
         _ng227 = ctx.user_data.get("next_games_list") or []
         _n227 = int(txt)
         if 1 <= _n227 <= len(_ng227):
             _lg227, _eid227 = _ng227[_n227-1]
-            # V240: Liste BEHALTEN! Vorher = None -> nach Schliessen passierte bei der naechsten Zahl nix mehr! (Heute-Liste!)
+            # Liste BEHALTEN! Vorher = None -> nach Schliessen passierte bei der naechsten Zahl nix mehr! (Heute-Liste!)
             await next_live_pick_cmd(update, ctx, _lg227, _eid227, num_mid=update.message.message_id); return
-    # V110: Zahl für Ergebnisse Final Stats!
+    # Zahl für Ergebnisse Final Stats!
     if txt.isdigit() and ctx.user_data.get("results_list") and not ctx.user_data.get("awaiting_fav"):
         _rl = ctx.user_data.get("results_list") or []
         _n2 = int(txt)
         if 1 <= _n2 <= len(_rl):
             _lg2, _eid2 = _rl[_n2-1]
-            # V240: Liste BEHALTEN! Vorher = None -> nach Schliessen passierte bei der naechsten Zahl nix mehr!
+            # Liste BEHALTEN! Vorher = None -> nach Schliessen passierte bei der naechsten Zahl nix mehr!
             _uid2 = update.effective_user.id if update.effective_user else 0
             _load = await update.message.reply_text("⏳ Spiel wird zusammengefasst...\nEinen Moment, ich hol die Stats von ESPN!")
             _txt2 = get_final_stats_text(_eid2, _lg2) if _lg2 in LEAGUES else ""
@@ -7552,12 +7553,12 @@ async def on_text(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
                 _del_rows = []
                 if _lg2 in LEAGUES:
                     _del_rows.append([InlineKeyboardButton("🧠 Experten-Stats", callback_data=f"expert_stats:{_eid2}:{_lg2}")])
-                # V158: YouTube Highlights + Pressekonferenz - du entscheidest selbst!
+                # YouTube Highlights + Pressekonferenz - du entscheidest selbst!
                 _del_rows.extend(_yt_buttons_for_game(_eid2, _lg2, _txt2))
                 _del_rows.append([_btn_close()])
                 _del_kb = InlineKeyboardMarkup(_del_rows)
                 _m2 = await update.message.reply_text(_txt2, reply_markup=_del_kb)
-                # V201: Fenster in Kette + Zahl mappen (sonst blieb Fenster bei 'Alle schliessen' uebrig)!
+                # Fenster in Kette + Zahl mappen (sonst blieb Fenster bei 'Alle schliessen' uebrig)!
                 try: _chain_add(_uid2, _m2.message_id); _CLOSE_NUM_MAP[(int(_uid2), int(_m2.message_id))] = int(update.message.message_id)
                 except: pass
             else:
@@ -7565,7 +7566,7 @@ async def on_text(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
                 try: await ctx.bot.edit_message_text(chat_id=_uid2, message_id=_load.message_id, text="😅 Grad noch keine Stats vorhanden!\nESPN ist noch langsam!\nSoll ich in 5 Min nochmal schauen?", reply_markup=_kb2)
                 except: pass
             return
-    # V271: Zahl für Spielplan -> kommend = Infos (wie Heute/Morgen), fertig = Final Stats (wie Ergebnisse)!
+    # Zahl für Spielplan -> kommend = Infos (wie Heute/Morgen), fertig = Final Stats (wie Ergebnisse)!
     if txt.isdigit() and ctx.user_data.get("sched_list") and not ctx.user_data.get("awaiting_fav"):
         _sl271 = ctx.user_data.get("sched_list") or []
         _n271 = int(txt)
@@ -7593,13 +7594,13 @@ async def on_text(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
                 return
             else:
                 await next_live_pick_cmd(update, ctx, _lg271, _eid271, num_mid=update.message.message_id); return
-    # V154: Zahl für Live-Finals -> Final Stats (nur wenn kein results_list aktiv)!
+    # Zahl für Live-Finals -> Final Stats (nur wenn kein results_list aktiv)!
     if txt.isdigit() and ctx.user_data.get("live_finals_list") and not ctx.user_data.get("results_list") and not ctx.user_data.get("awaiting_fav"):
         _lf2 = ctx.user_data.get("live_finals_list") or []
         _nlf = int(txt)
         if 1 <= _nlf <= len(_lf2):
             _lg3, _eid3 = _lf2[_nlf-1]
-            # V240: Liste BEHALTEN! Vorher = None -> nach Schliessen passierte bei der naechsten Zahl nix mehr!
+            # Liste BEHALTEN! Vorher = None -> nach Schliessen passierte bei der naechsten Zahl nix mehr!
             _uid3 = update.effective_user.id if update.effective_user else 0
             _load3 = await update.message.reply_text("⏳ Spiel wird zusammengefasst...\nEinen Moment, ich hol die Stats von ESPN!")
             _txt3 = get_final_stats_text(_eid3, _lg3) if _lg3 in LEAGUES else ""
@@ -7612,7 +7613,7 @@ async def on_text(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
                 _rows3.extend(_yt_buttons_for_game(_eid3, _lg3, _txt3))
                 _rows3.append([_btn_close()])
                 _m3 = await update.message.reply_text(_txt3, reply_markup=InlineKeyboardMarkup(_rows3))
-                # V201: Fenster in Kette + Zahl mappen!
+                # Fenster in Kette + Zahl mappen!
                 try: _chain_add(_uid3, _m3.message_id); _CLOSE_NUM_MAP[(int(_uid3), int(_m3.message_id))] = int(update.message.message_id)
                 except: pass
             else:
@@ -7622,20 +7623,20 @@ async def on_text(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
             return
     if txt.isdigit() and 1 <= int(txt) <= 10 and ctx.user_data.get("top10_list") and not ctx.user_data.get("awaiting_fav"):
         await top10_detail_cmd(update, ctx, int(txt)); return
-    # V214: Zahl für Tabellen -> Team-Fenster!
+    # Zahl für Tabellen -> Team-Fenster!
     if txt.isdigit() and ctx.user_data.get("tables_team_list") and not ctx.user_data.get("awaiting_fav"):
         _tl214 = ctx.user_data.get("tables_team_list") or {}
         _trows214 = _tl214.get("rows") or []
         _tn214 = int(txt)
         if 1 <= _tn214 <= len(_trows214):
-            # V240: Liste BEHALTEN! Vorher = None -> nach Schliessen passierte bei der naechsten Zahl nix mehr! (Tabellen!)
+            # Liste BEHALTEN! Vorher = None -> nach Schliessen passierte bei der naechsten Zahl nix mehr! (Tabellen!)
             await team_window_cmd(update, ctx, _tl214.get("league", ""), _trows214[_tn214-1], _tn214, _tl214.get("div", ""), _tl214.get("back", ""), num_mid=update.message.message_id)
             return
 
-    # V301: Frag den Professor!
+    # Frag den Professor!
     if ctx.user_data.get("awaiting_professor") and not txt.isdigit() and len(txt) >= 2:
         await professor_answer_cmd(update, ctx, txt); return
-    # V292: Nerd-Suche! Zahl = Kandidat, Text = Suchwort!
+    # Nerd-Suche! Zahl = Kandidat, Text = Suchwort!
     if ctx.user_data.get("awaiting_nerd_search"):
         if txt.isdigit() and ctx.user_data.get("nerd_search_candidates"):
             _sc292 = ctx.user_data.get("nerd_search_candidates") or []
@@ -7653,32 +7654,32 @@ async def on_text(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
                 return
         elif not txt.isdigit() and len(txt) >= 2:
             await nerd_search_do_cmd(update, ctx, txt); return
-    # V242: Zahl für Nerd-Modus Teams (1-32)!
+    # Zahl für Nerd-Modus Teams (1-32)!
     if txt.isdigit() and ctx.user_data.get("nerd_teams_list") and not ctx.user_data.get("awaiting_fav"):
         _nt242 = ctx.user_data.get("nerd_teams_list") or []
-        # V259: Neue Ligen = Dict {league, keys}! NFL = alte Liste!
+        # Neue Ligen = Dict {league, keys}! NFL = alte Liste!
         if isinstance(_nt242, dict):
             _keys259 = _nt242.get("keys") or []
             _nn259 = int(txt)
             if 1 <= _nn259 <= len(_keys259):
-                # V240: Liste BEHALTEN!
+                # Liste BEHALTEN!
                 await nerd_league_team_cmd(update, ctx, _nt242.get("league", ""), _keys259[_nn259-1]); return
         else:
             _nn242 = int(txt)
             if 1 <= _nn242 <= len(_nt242):
-                # V240: Liste BEHALTEN!
+                # Liste BEHALTEN!
                 await nerd_team_cmd(update, ctx, _nt242[_nn242-1]); return
-    # V242: Zahl für Nerd-Modus Hall of Famers!
+    # Zahl für Nerd-Modus Hall of Famers!
     if txt.isdigit() and ctx.user_data.get("nerd_hof_list") and not ctx.user_data.get("awaiting_fav"):
         _nh242 = ctx.user_data.get("nerd_hof_list") or {}
         _names242 = _nh242.get("names") or []
         _nhn242 = int(txt)
         if 1 <= _nhn242 <= len(_names242):
-            # V240: Liste BEHALTEN! V259: Mit Liga = neue Ligen!
+            # Liste BEHALTEN! V259: Mit Liga = neue Ligen!
             if _nh242.get("league"):
                 await nerd_league_hof_detail_cmd(update, ctx, _nh242.get("league", ""), _nh242.get("team", ""), _nhn242-1); return
             await nerd_hof_detail_cmd(update, ctx, _nh242.get("team", ""), _nhn242-1); return
-    # V267: Teamsuche fuer Spielplan! Zahl = Kandidat aus der Liste, Text = Teamname!
+    # Teamsuche fuer Spielplan! Zahl = Kandidat aus der Liste, Text = Teamname!
     if ctx.user_data.get("awaiting_team_search") and txt.isdigit() and ctx.user_data.get("sched_candidates"):
         _sc267 = ctx.user_data.get("sched_candidates") or []
         _n267 = int(txt)
@@ -7764,9 +7765,9 @@ async def on_text(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     await update.message.reply_text(f"✅ {chosen} zu deinen Favoriten hinzugefügt!", reply_markup=small_kb())
 
 
-# V94: Hilfe passend zur Funktion, wo man grade ist! Nur beim Start / Hauptmenue die ganze Hilfe!
+# Hilfe passend zur Funktion, wo man grade ist! Nur beim Start / Hauptmenue die ganze Hilfe!
 
-# V134: Hilfe in Kategorien - nicht mehr ein Batzen Text!
+# Hilfe in Kategorien - nicht mehr ein Batzen Text!
 HELP_CATS = {
  "grund": "❓ Hilfe - Grundlagen\n\nGast @ Heim\nErstes Team = Auswärts, zweites = Heim!\nZ.B. Vikings @ Packers = Vikings spielt bei den Packers!\n\n⭐ = Dein Team\nDas ist einer deiner Favoriten!\n\n📺 = US-Sender\nSender in den USA (CBS / FOX / ESPN...). Deutsche Sender zeigen wir nicht, Rechte ändern sich ständig!\n\n📍 / 🏟️ = Stadion / Ort\nWo das Spiel stattfindet!\n\nKürzel in Listen\nSF = 49ers, MIN = Vikings, DAL = Cowboys - kurz + schnell! Volle Namen stehen im Detail!",
  "spiele": "❓ Hilfe - Spiele / Live / Next Games\n\n🔴 Live\nLäuft gerade! Scoreboard: Kürzel + Punktestand + Zeit! Scorer rollt rein, wenn einer punktet! Nach Spielende: Fenster schließen reicht!\n\n⏭️ Next Games\nHeute / Morgen = alle Spiele! Nur Favoriten = nur deine Teams! Zahl vom Spiel schreiben = Details + Benachrichtigungen!\n\n✅ Ergebnisse\nWie die letzten Spiele ausgingen, mit Final Stats!\n\n🏥 Verletzungen im Spiel: ❌ = Out, 🟡 = Doubtful, ❓ = Questionable - Details in 📰 News / Verletzungen / Breaking!\n\nℹ️ Mehr Infos zum Spiel\nSpiel-Informationen: Kickoff (US-Zeit zuerst, dann DE-Zeit), Wetter, Ort + Sender als eigene Zeilen! Zahl = Benachrichtigungen für das Spiel!",
@@ -7791,7 +7792,7 @@ HELP_SHORT = {
 }
 
 def _help_cats_kb():
-    # V251: EIN Kategorien-Menue fuer ueberall - Hauptmenue, /help, Einstellungen, Kontext-Hilfe!
+    # EIN Kategorien-Menue fuer ueberall - Hauptmenue, /help, Einstellungen, Kontext-Hilfe!
     return InlineKeyboardMarkup([
         [InlineKeyboardButton("📖 Grundlagen (Gast @ Heim, ⭐, 📺)", callback_data="help_cat:grund")],
         [InlineKeyboardButton("🏈 Spiele / Live / Next Games", callback_data="help_cat:spiele")],
@@ -7806,7 +7807,7 @@ def _help_cats_kb():
 
 
 def get_expert_stats_text(eid, lg):
-    # V201: SofaScore-Style! NFL/NCAAF: Offense / Passen / Laufspiel. NHL/NBA/MLB: eigene Gruppen (siehe _expert_generic).
+    # SofaScore-Style! NFL/NCAAF: Offense / Passen / Laufspiel. NHL/NBA/MLB: eigene Gruppen (siehe _expert_generic).
     # Final Stats bleiben wie sie sind! Nur Experten-Stats wird SofaScore-Style!
     # Alles aus ESPN Boxscore + Drives. Kein EPA/CPOE. Kein neuer Key!
     # Unsere 5 alten Experten-Werte (Points per Drive, 3-and-Out, Explosive, Sack Rate) bleiben drin, in Offense!
@@ -7847,8 +7848,8 @@ def get_expert_stats_text(eid, lg):
                     except: return 0
             return 0
         def _pick(sd, keys):
-            # V160-HYBRID: Erst exakt, dann Teilstring NUR wenn Suchbegriff IN Kandidat steckt (nicht umgekehrt!)
-            # V159-Fehler war: 'passing' in 'passing td' -> 120 als TD. Jetzt: 'passing' darf 'passing touchdowns' NICHT treffen, weil Kandidat kuerzer ist!
+            # HYBRID: Erst exakt, dann Teilstring NUR wenn Suchbegriff IN Kandidat steckt (nicht umgekehrt!)
+            # Fehler war: 'passing' in 'passing td' -> 120 als TD. Jetzt: 'passing' darf 'passing touchdowns' NICHT treffen, weil Kandidat kuerzer ist!
             def _norm(s):
                 return str(s).lower().replace(' ', '').replace('_', '').replace('-', '').replace('/', '')
             flat = {_norm(k): v for k, v in (sd or {}).items()}
@@ -7904,8 +7905,8 @@ def get_expert_stats_text(eid, lg):
             if not _plays: continue
             _info[_dnm]["drives"] += 1
             _res = str(_d.get("result", "") or _d.get("shortDisplayResult", "") or _d.get("displayResult", "") or "").lower()
-            # V163-FIX 3-and-Out: Definition = kein First Down im Drive + endet mit Punt oder Turnover on Downs!
-            # V162-Bugs: (1) len<=3 war zu eng - 4th-Down-Drive hat 4 Plays, Punt-Drive hat oft noch Punt-Return als extra Play -> alles fiel raus -> 0%!
+            # 3-and-Out: Definition = kein First Down im Drive + endet mit Punt oder Turnover on Downs!
+            # Bugs: (1) len<=3 war zu eng - 4th-Down-Drive hat 4 Plays, Punt-Drive hat oft noch Punt-Return als extra Play -> alles fiel raus -> 0%!
             # (2) 'down' in result traf auch 'touchdown' - schneller TD waere faelschlich 3-and-Out gewesen!
             _OFF_TYPES = ("pass", "pass completion", "pass reception", "passing", "rush", "rushing", "run", "rushing attempt", "sack", "qb sack", "scramble", "pass attempt")
             def _ptype(_pp):
@@ -7938,7 +7939,7 @@ def get_expert_stats_text(eid, lg):
                         break
                 if _y is not None and _y >= 20: _info[_dnm]["expl"] += 1
         sca, scb = _score_for(a), _score_for(b)
-        # V167: TDs aus Scoring-Plays! ESPN Team-Stats haben KEINE Passing/Rushing-TDs (darum fehlten sie in V159!)
+        # TDs aus Scoring-Plays! ESPN Team-Stats haben KEINE Passing/Rushing-TDs (darum fehlten sie in V159!)
         # Verifiziert: PIT 2 Pass-TDs (Rodgers), CIN 4 Pass-TDs (Burrow) + je 1 Rush-TD? Aus Scoring-Plays zaehlen!
         _td_counts = {a: {'pass': 0, 'rush': 0, 'total': 0}, b: {'pass': 0, 'rush': 0, 'total': 0}}
         try:
@@ -7981,7 +7982,7 @@ def get_expert_stats_text(eid, lg):
             pt = _int(_pick(sd, ['passing touchdowns', 'passingTouchdowns']))
             rt = _int(_pick(sd, ['rushing touchdowns', 'rushingTouchdowns']))
             if pt is not None or rt is not None: return str((pt or 0) + (rt or 0))
-            # V160-Fallback: Scoring-Plays! ESPN Team-Stats haben keine TDs!
+            # Fallback: Scoring-Plays! ESPN Team-Stats haben keine TDs!
             _nm = a if sd is sa else b
             _c = _td_counts.get(_nm, {})
             if _c.get('total'): return str(_c['total'])
@@ -8069,8 +8070,8 @@ def get_expert_stats_text(eid, lg):
             v = _pick(sd, ['sacks', 'sack'])
             x, _ = _split_pair(v) if v else (None, None)
             return x or 0
-        # V160-KORREKTUR: ESPN 'Sacks' = KASSIERTE Sacks (eigene O-Line)! Covers: PIT 3-25, CIN 1-3 -> Gross = Net + EIGENE Sack-Yards!
-        # V159 hatte versehentlich Gegner-Sacks genommen -> Gross 125-426 war FALSCH, richtig ist 145-409!
+        # KORREKTUR: ESPN 'Sacks' = KASSIERTE Sacks (eigene O-Line)! Covers: PIT 3-25, CIN 1-3 -> Gross = Net + EIGENE Sack-Yards!
+        # hatte versehentlich Gegner-Sacks genommen -> Gross 125-426 war FALSCH, richtig ist 145-409!
         va_n, vb_n = _both(_net)
         try:
             _na = _num(va_n); _nb = _num(vb_n)
@@ -8169,7 +8170,7 @@ def get_expert_stats_text(eid, lg):
         # ============ ANDERE ============
         lines.append("")
         lines.append("--- Andere ---")
-        # V159: Strafen: '4-46' -> Count 4 / Yards 46. Wenn nur Count da, Yards aus penaltyYards holen! So passt es zu Final Stats!
+        # Strafen: '4-46' -> Count 4 / Yards 46. Wenn nur Count da, Yards aus penaltyYards holen! So passt es zu Final Stats!
         def _pen_n(sd):
             v = _pick(sd, ['penalties', 'penalty'])
             x, _ = _split_pair(v) if v else (None, None)
@@ -8199,7 +8200,7 @@ def get_expert_stats_text(eid, lg):
     except Exception:
         return ""
 def get_live_stats_text(eid, lg):
-    # V147: Live-Stats = gleiche ESPN Summary wie Final Stats, aber mit Live-Header + Quarter/Clock!
+    # Live-Stats = gleiche ESPN Summary wie Final Stats, aber mit Live-Header + Quarter/Clock!
     # ESPN liefert Boxscore auch während dem Spiel (nach Drive, 1-3 Min Delay) - wenn leer, "" zurück!
     try:
         _txt=get_final_stats_text(eid, lg)
@@ -8212,7 +8213,7 @@ def get_live_stats_text(eid, lg):
 
 
 def _pick_norm_global(sd, keys):
-    # V201: Normalisierte Suche - ESPN-Feldnamen variieren (shotsOnGoal vs shots)!
+    # Normalisierte Suche - ESPN-Feldnamen variieren (shotsOnGoal vs shots)!
     def _n2(s): return str(s).lower().replace(' ', '').replace('_', '').replace('-', '').replace('/', '')
     flat = {_n2(kk): vv for kk, vv in (sd or {}).items()}
     for _k in keys:
@@ -8225,7 +8226,7 @@ def _pick_norm_global(sd, keys):
     return ''
 
 def _expert_generic(eid, lg):
-    # V201: Experten-Stats fuer NHL / NBA / MLB - gleiche Struktur wie NFL, Gruppen pro Liga, alles aus ESPN Boxscore!
+    # Experten-Stats fuer NHL / NBA / MLB - gleiche Struktur wie NFL, Gruppen pro Liga, alles aus ESPN Boxscore!
     try:
         key = LEAGUES[lg]["espn"]
         sport = 'hockey' if lg=='NHL' else 'basketball' if lg=='NBA' else 'baseball'
@@ -8274,7 +8275,7 @@ def _expert_generic(eid, lg):
             _group("Überzahl / Disziplin", [(["powerplaygoals","power play goals"],"PP Tore"), (["powerplayopportunities","power play opportunities"],"PP Chancen"), (["penaltyminutes","penalty minutes"],"Strafminuten"), (["penalties","penalty"],"Strafen")])
             _group("Zweikampf", [(["faceoffwinpct","faceoffs won","faceoffswon","faceoffs"],"Faceoffs"), (["giveaways"],"Giveaways"), (["takeaways"],"Takeaways")])
         elif lg == "NBA":
-            # V201: Punkte-Zeile RAUS! ESPN liefert da falsche Werte (35-19 statt 98-126)! Endstand steht schon im Titel!
+            # Punkte-Zeile RAUS! ESPN liefert da falsche Werte (35-19 statt 98-126)! Endstand steht schon im Titel!
             _group("Wurf", [(["fieldgoalpct","field goal pct"],"FG%"), (["threepointfieldgoalpct","three point pct"],"3PT%"), (["freethrowpct","free throw pct"],"FT%")])
             _group("Rebounds / Ball", [(["rebounds"],"Rebounds"), (["offensiverebounds","offensive rebounds"],"Off. Rebounds"), (["defensiverebounds","defensive rebounds"],"Def. Rebounds"), (["assists"],"Assists"), (["turnovers"],"Turnovers")])
             _group("Defense", [(["steals"],"Steals"), (["blocks"],"Blocks"), (["fouls","personal fouls"],"Fouls")])
@@ -8338,13 +8339,13 @@ def get_final_stats_text(eid, lg):
         _ab_b = abbrs.get(b,"") or b
         lines = [f"📊 Final Stats: {a} {sca} @ {b} {scb}" if sca!="" else f"📊 Final Stats: {a} @ {b}", f"{_ab_a} - {_ab_b}"]
         def _pick(sd, keys):
-            # V367: _combine_pen 1x statt 3x! War 3x byte-identisch (NBA/NHL/MLB-Zweig)!
+            # _combine_pen 1x statt 3x! War 3x byte-identisch (NBA/NHL/MLB-Zweig)!
             def _combine_pen(_v, _sd):
                 try:
                     _s = str(_v or '').strip()
                     if not _s: return _s
                     if '/' in _s or '-' in _s: return _v135_slash(_s)
-                    # V167: penaltyYards per EXAKTEM Match suchen (loose _pick findet 'penaltyYards' sonst nicht, wenn Key 'penaltyyards' ist!)
+                    # penaltyYards per EXAKTEM Match suchen (loose _pick findet 'penaltyYards' sonst nicht, wenn Key 'penaltyyards' ist!)
                     _flat = {str(k).lower().replace(' ', '').replace('_', ''): v for k, v in (_sd or {}).items()}
                     _y = _flat.get('penaltyyards', '') or _flat.get('penaltyyard', '') or ''
                     if not _y: _y = _pick(_sd, ['penaltyYards', 'penalty yards'])
@@ -8359,7 +8360,7 @@ def get_final_stats_text(eid, lg):
                 if sd.get(_k.lower()): return sd.get(_k.lower())
             return ""
         if lg in ("NFL","NCAAF"):
-            # V134: Maximum + deine Version! Sacks nur Anzahl, Rest so lassen!
+            # Maximum + deine Version! Sacks nur Anzahl, Rest so lassen!
             _raw_picks = [(["firstDowns","first downs","1st downs"],"First Downs"),(["totalYards","total yards","totyards"],"Yards"),(["passingYards","passing","pass"],"Pass"),(["rushingYards","rushing","rush"],"Rush"),(["turnovers","turnover"],"Turnovers"),(["sacks","sack"],"Sacks"),(["thirdDown","3rd down","third down"],"3rd Down"),(["fourthDown","4th down","fourth down"],"4th Down"),(["penalties","penalty"],"Strafen"),(["possessionTime","possession","time of possession","ballbesitz"],"Ballbesitz")]
             _sacks_missing=False
             for _keys,_lbl in _raw_picks:
@@ -8375,7 +8376,7 @@ def get_final_stats_text(eid, lg):
                     if not va and not vb: _sacks_missing=True
                     va=_only_count(va) if va else va; vb=_only_count(vb) if vb else vb
                 if _lbl=="Strafen":
-                    # V167: EXAKT wie Experte! Loose _pick kann falsche Penalties finden (z.B. penaltyYards zuerst) -> Final 3-1 vs Experte 4-8!
+                    # EXAKT wie Experte! Loose _pick kann falsche Penalties finden (z.B. penaltyYards zuerst) -> Final 3-1 vs Experte 4-8!
                     # Darum: Hybrid-Exact wie in get_expert_stats_text, Count + Yards aus "penalties" (z.B. "4-46"), sonst aus penaltyYards!
                     def _hybrid_pen(_sd):
                         _flat = {str(k).lower().replace(" ", "").replace("_", "").replace("-", ""): v for k, v in (_sd or {}).items()}
@@ -8443,7 +8444,7 @@ def get_final_stats_text(eid, lg):
                 va = sa.get(_k.lower(),"") or sa.get(_lbl.lower(),"")
                 vb = sb.get(_k.lower(),"") or sb.get(_lbl.lower(),"")
                 if _lbl=="Strafen":
-                    # V159: Strafen als Count/Yards (4/46) - wenn nur Count da, Yards aus penaltyYards holen, damit Final Stats = Experten-Stats!
+                    # Strafen als Count/Yards (4/46) - wenn nur Count da, Yards aus penaltyYards holen, damit Final Stats = Experten-Stats!
                     va = _combine_pen(va, sa); vb = _combine_pen(vb, sb)
                 elif _lbl in ("3rd Down","4th Down"):
                     va=_v135_slash(va) if va else va; vb=_v135_slash(vb) if vb else vb
@@ -8451,12 +8452,12 @@ def get_final_stats_text(eid, lg):
                 elif _lbl=="Sacks":
                     lines.append("Sacks: - - -")
         elif lg == "NHL":
-            # V201: Robuste Picks (ESPN-Feldnamen variieren!) + mehr Werte! Vorher kamen nur Hits + PP an!
+            # Robuste Picks (ESPN-Feldnamen variieren!) + mehr Werte! Vorher kamen nur Hits + PP an!
             for _keys,_lbl in [(["shotsongoal","shots","shots on goal"],"Schüsse"),(["hits"],"Hits"),(["faceoffwinpct","faceoffs won","faceoffswon","faceoffs"],"Faceoffs"),(["powerplaygoals","power play goals"],"PP Tore"),(["powerplayopportunities","power play opportunities"],"PP Chancen"),(["penaltyminutes","penalty minutes"],"Strafminuten"),(["blockedshots","blocked shots"],"Blocked Shots"),(["giveaways"],"Giveaways"),(["takeaways"],"Takeaways")]:
                 va = _pick_norm_global(sa, _keys)
                 vb = _pick_norm_global(sb, _keys)
                 if _lbl=="Strafen":
-                    # V159: Strafen als Count/Yards (4/46) - wenn nur Count da, Yards aus penaltyYards holen, damit Final Stats = Experten-Stats!
+                    # Strafen als Count/Yards (4/46) - wenn nur Count da, Yards aus penaltyYards holen, damit Final Stats = Experten-Stats!
                     va = _combine_pen(va, sa); vb = _combine_pen(vb, sb)
                 elif _lbl in ("3rd Down","4th Down"):
                     va=_v135_slash(va) if va else va; vb=_v135_slash(vb) if vb else vb
@@ -8468,7 +8469,7 @@ def get_final_stats_text(eid, lg):
                 va = sa.get(_k.lower(),"") or sa.get(_lbl.lower(),"")
                 vb = sb.get(_k.lower(),"") or sb.get(_lbl.lower(),"")
                 if _lbl=="Strafen":
-                    # V159: Strafen als Count/Yards (4/46) - wenn nur Count da, Yards aus penaltyYards holen, damit Final Stats = Experten-Stats!
+                    # Strafen als Count/Yards (4/46) - wenn nur Count da, Yards aus penaltyYards holen, damit Final Stats = Experten-Stats!
                     va = _combine_pen(va, sa); vb = _combine_pen(vb, sb)
                 elif _lbl in ("3rd Down","4th Down"):
                     va=_v135_slash(va) if va else va; vb=_v135_slash(vb) if vb else vb
@@ -8481,7 +8482,7 @@ def get_final_stats_text(eid, lg):
     except Exception as e:
         return ""
 async def finalstats_retry_job(context):
-    # V106: Nach 5 Min nochmal Stats holen!
+    # Nach 5 Min nochmal Stats holen!
     try:
         d = context.job.data or {}
         uid = int(d.get("uid",0)); eid = str(d.get("eid","")); lg = d.get("lg",""); mid = int(d.get("mid",0))
@@ -8503,7 +8504,7 @@ async def finalstats_retry_job(context):
     except: pass
 
 
-# V109: One-Off Live für Nicht-Favoriten-Spiele (z.B. München Spiel)!
+# One-Off Live für Nicht-Favoriten-Spiele (z.B. München Spiel)!
 def _oneoff_cfg(uid):
     try:
         s = load_settings(); return s.get(str(uid), {}).get("oneoff_live", {}) or {}
@@ -8520,7 +8521,7 @@ def set_oneoff_live_toggle(uid, eid, kind):
 
 
 
-# V235: Wetter via Open-Meteo (gratis, ohne Key)! ESPN liefert kein Wetter - also ueber den Stadion-Ort! Gibt (wetter_zeile, stadion_tz) zurueck!
+# Wetter via Open-Meteo (gratis, ohne Key)! ESPN liefert kein Wetter - also ueber den Stadion-Ort! Gibt (wetter_zeile, stadion_tz) zurueck!
 _WETTER235 = {0:"Klar", 1:"Überwiegend klar", 2:"Wechselhaft", 3:"Bedeckt", 45:"Nebel", 48:"Nebel mit Reif", 51:"Leichter Nieselregen", 53:"Nieselregen", 55:"Starker Nieselregen", 56:"Gefrierender Nieselregen", 57:"Gefrierender Nieselregen", 61:"Leichter Regen", 63:"Regen", 65:"Starker Regen", 66:"Gefrierender Regen", 67:"Gefrierender Regen", 71:"Leichter Schnee", 73:"Schnee", 75:"Starker Schnee", 77:"Schneekörner", 80:"Leichte Regenschauer", 81:"Regenschauer", 82:"Starke Regenschauer", 85:"Schneeschauer", 86:"Schneeschauer", 95:"Gewitter", 96:"Gewitter mit Hagel", 99:"Gewitter mit starkem Hagel"}
 _WETTER_DEBUG238 = ""  # V238: Debug-Grund, warum Wetter nicht klappt (nur bis der Bug gefunden ist, dann fliegt die Zeile wieder raus)!
 _WTTR239 = {"clear": "Klar", "sunny": "Sonnig", "partly cloudy": "Wechselhaft", "cloudy": "Bedeckt", "overcast": "Bedeckt", "mist": "Nebel", "fog": "Nebel", "light rain": "Leichter Regen", "moderate rain": "Regen", "heavy rain": "Starker Regen", "light snow": "Leichter Schnee", "moderate snow": "Schnee", "heavy snow": "Starker Schnee", "thunderstorm": "Gewitter", "thundery outbreaks possible": "Gewitter möglich", "patchy rain possible": "Regen möglich", "patchy snow possible": "Schnee möglich", "light drizzle": "Leichter Nieselregen", "drizzle": "Nieselregen", "freezing fog": "Nebel mit Reif", "blizzard": "Schneesturm", "blowing snow": "Schneetreiben"}  # V239: wttr.in sagt Wetter auf Englisch -> hier auf Deutsch!
@@ -8537,7 +8538,7 @@ def _wetter_emoji281(cond):
     except Exception:
         return "🌦️"
 def _game_weather235(city, dt_kickoff, state):
-    # V239: ZWEITE Quelle als Fallback (wttr.in)! Open-Meteo liefert "Forecast leer" (Geo geht, Forecast kommt ohne Daten zurueck) - statt weiter zu raten, einfach zweite Quelle nehmen! + Explizite Stadion-Zeitzone statt auto!
+    # ZWEITE Quelle als Fallback (wttr.in)! Open-Meteo liefert "Forecast leer" (Geo geht, Forecast kommt ohne Daten zurueck) - statt weiter zu raten, einfach zweite Quelle nehmen! + Explizite Stadion-Zeitzone statt auto!
     global _WETTER_DEBUG238
     _WETTER_DEBUG238 = ""
     _HDR238 = {"User-Agent": "Mozilla/5.0"}
@@ -8641,12 +8642,12 @@ async def next_live_pick_cmd(update, ctx, league, eid, num_mid=None, expanded235
                     _name = game_line(ev, league)
                     try: _post213 = (ev.get("status",{}).get("type",{}).get("state","") == "post")
                     except: pass
-                    # V235: Doppelte Kickoff-Zeit raus! game_line hat schon "• ⏰ 22.11. 19:00 Uhr" - und unten steht Kickoff nochmal!
+                    # Doppelte Kickoff-Zeit raus! game_line hat schon "• ⏰ 22.11. 19:00 Uhr" - und unten steht Kickoff nochmal!
                     try:
                         if (ev.get("status",{}) or {}).get("type",{}).get("state","") == "pre":
                             _name = _name.split(" • ⏰ ")[0]
                     except: pass
-                    # V230: Echte Details! Sonst luegt "Details + Benachrichtigungen" - da kamen ja nur Schalter!
+                    # Echte Details! Sonst luegt "Details + Benachrichtigungen" - da kamen ja nur Schalter!
                     try:
                         _comp230 = ev.get("competitions", [{}])[0]
                         _ven230 = _comp230.get("venue", {}) or {}
@@ -8656,7 +8657,7 @@ async def next_live_pick_cmd(update, ctx, league, eid, num_mid=None, expanded235
                         _, _dt230 = fmt_dt(ev.get("date", ""))
                         _parts230 = []
                         _st230 = (ev.get("status", {}) or {}).get("type", {}).get("state", "")
-                        # V235: Wetter holen (NFL/NCAAF only) - liefert auch die Stadion-Zeitzone fuer die Ami-Kickoff-Zeit!
+                        # Wetter holen (NFL/NCAAF only) - liefert auch die Stadion-Zeitzone fuer die Ami-Kickoff-Zeit!
                         if league in ("NFL", "NCAAF") and _st230 in ("pre", "in") and _city230 and _dt230:
                             try: _wet235, _tz235 = _game_weather235(_city230, _dt230, _st230)
                             except: _wet235, _tz235 = "", None
@@ -8664,7 +8665,7 @@ async def next_live_pick_cmd(update, ctx, league, eid, num_mid=None, expanded235
                         if _st230 == "pre" and _dt230:
                             _today230 = datetime.now(BERLIN).date()
                             _day230 = "heute" if _dt230.date() == _today230 else "morgen" if _dt230.date() == (_today230 + timedelta(days=1)) else _dt230.strftime("%d.%m.")
-                            # V235: Kickoff mit Ami-Zeit zuerst! "🏈 Kickoff 13:00 ET (19:00 Uhr)" - Stadion-Zeit oder ET als Fallback!
+                            # Kickoff mit Ami-Zeit zuerst! "🏈 Kickoff 13:00 ET (19:00 Uhr)" - Stadion-Zeit oder ET als Fallback!
                             try:
                                 from zoneinfo import ZoneInfo as _ZI235
                                 try: _tz235b = _tz235 or _ZI235("America/New_York")
@@ -8680,10 +8681,10 @@ async def next_live_pick_cmd(update, ctx, league, eid, num_mid=None, expanded235
                                 _parts230.append(f"⏰ Kickoff {_day230} {_dt230.strftime('%H:%M')} Uhr")
                         if _ven230_s: _parts230.append(f"🏟️ {_ven230_s}" + (f", {_city230}" if _city230 else ""))
                         if _bc230: _parts230.append(f"📺 {_bc230}")
-                        # V236: Jede Info eigene Zeile! Kickoff / Ort / Sender je eigene Zeile - 2 Zeilen mehr, aber endlich uebersichtlich!
+                        # Jede Info eigene Zeile! Kickoff / Ort / Sender je eigene Zeile - 2 Zeilen mehr, aber endlich uebersichtlich!
                         _det230 = "\n".join(_parts230)
                     except: _det230 = ""
-                    # V275: Injury-Report SCHOEN! Ein Spieler pro Zeile, Status nur als Emoji, Team als Kopfzeile mit Kurznamen! Sortiert: Out zuerst!
+                    # Injury-Report SCHOEN! Ein Spieler pro Zeile, Status nur als Emoji, Team als Kopfzeile mit Kurznamen! Sortiert: Out zuerst!
                     try:
                         if _st230 == "pre" and league != "NCAAF" and _teams:
                             _inj_lines274 = []
@@ -8712,14 +8713,14 @@ async def next_live_pick_cmd(update, ctx, league, eid, num_mid=None, expanded235
                     except: _inj274 = ""
                     break
     except: pass
-    # V213: Spiel schon vorbei? -> Keine Schalter mehr! Nur "Spiel vorbei" + Entfernen!
+    # Spiel schon vorbei? -> Keine Schalter mehr! Nur "Spiel vorbei" + Entfernen!
     if _post213:
         _rm_kb = InlineKeyboardMarkup([
             [InlineKeyboardButton("🗑️ Aus Liste entfernen", callback_data=f"next_live_remove:{league}:{eid}")],
             [_btn_back()],
         ])
         _win213 = await _cb_edit(update, f"📋 Spiel-Informationen\n\n{_name}" + (f"\n{_det230}" if _det230 else "") + "\n\n🏁 Spiel schon vorbei! Da gibt's nix mehr einzustellen! 😁", _rm_kb)
-        # V213: Fenster -> Zahl mappen (wie V210), damit die getippte Zahl mitgeloescht wird!
+        # Fenster -> Zahl mappen (wie V210), damit die getippte Zahl mitgeloescht wird!
         try:
             if num_mid and _win213 is not None and getattr(_win213, "message_id", None):
                 _uid213 = update.effective_user.id if update.effective_user else 0
@@ -8734,7 +8735,7 @@ async def next_live_pick_cmd(update, ctx, league, eid, num_mid=None, expanded235
         save_settings(s)
     except: pass
     cfg = get_oneoff_live(update.effective_user.id, eid)
-    # V235: Buttons zum AUFKLAPPEN! Erst nur 1 Button - drauf tippen -> alle Schalter!
+    # Buttons zum AUFKLAPPEN! Erst nur 1 Button - drauf tippen -> alle Schalter!
     if expanded235:
         kb = InlineKeyboardMarkup([
             [InlineKeyboardButton(f"{'✅' if cfg['score'] else '❌'} Jeder Score", callback_data=f"next_live_toggle:{league}:{eid}:score")],
@@ -8754,7 +8755,7 @@ async def next_live_pick_cmd(update, ctx, league, eid, num_mid=None, expanded235
         ])
         _hint235 = "🔔 Tippe auf 'Benachrichtigungen einstellen', um zu wählen, was ich dir schicke!\nNach dem Spiel wird es automatisch wieder aus!"
     _win210 = await _cb_edit(update, f"📋 Spiel-Informationen\n\n{_name}" + (f"\n{_det230}" if _det230 else "") + (f"\n{_wet235}" if _wet235 else "") + (f"\n🌦️ Wetter: konnte nicht laden (Debug: {_wetdbg238})" if _wetdbg238 else "") + (f"\n\n{_inj274}" if _inj274 else "") + f"\n\n{_hint235}", kb)
-    # V210: Fenster -> Zahl mappen! Damit 'Fenster schliessen' die getippte Zahl mitloescht!
+    # Fenster -> Zahl mappen! Damit 'Fenster schliessen' die getippte Zahl mitloescht!
     try:
         if num_mid and _win210 is not None and getattr(_win210, "message_id", None):
             _uid210 = update.effective_user.id if update.effective_user else 0
@@ -8778,7 +8779,7 @@ def _myweek_kb(_has_ncaaf):
     return InlineKeyboardMarkup(_rows)
 
 async def myweek_cmd(update, ctx, force=False):
-    # V201 CACHE: Innerhalb von 5 Min sofort aus Cache, ohne neu zu laden! Stand-Zeit steht in Zeile 1! force=True via Aktualisieren-Knopf!
+    # Innerhalb von 5 Min sofort aus Cache, ohne neu zu laden! Stand-Zeit steht in Zeile 1! force=True via Aktualisieren-Knopf!
     try:
         _uid_c = update.effective_user.id if update.effective_user else 0
         if not force and _uid_c in _MYWEEK_CACHE:
@@ -8793,7 +8794,7 @@ async def myweek_cmd(update, ctx, force=False):
                 except: pass
                 return
     except: pass
-    # V201 MEINE WOCHE: Pro Liga das, was da zählt! Nur Ligen, die man als Favorit hat! + News pro Team! + Dynamische Knöpfe!
+    # MEINE WOCHE: Pro Liga das, was da zählt! Nur Ligen, die man als Favorit hat! + News pro Team! + Dynamische Knöpfe!
     try: _load=await _loading_start(update.callback_query.message if update.callback_query else update.message, "⏳ Ich hole deine Woche... einen Moment")
     except: _load=None
     user=update.effective_user or (update.callback_query.from_user if update.callback_query else None)
@@ -8833,13 +8834,13 @@ async def myweek_cmd(update, ctx, force=False):
             elif _ov: lines.append(f"{_em} {_short}{_rec} - noch im Rennen!")
             else: lines.append(f"{_em} {_short} - Stand gerade nicht verfügbar")  # V255: KEIN Raten! Ohne Bilanz + ohne CFP-Rang kein Status!
         else:
-            # V201: Pro Liga Ranking aus Tabelle! _standings_row_for = (Division, Platz in Division, W, L, T, Rows)!
+            # Pro Liga Ranking aus Tabelle! _standings_row_for = (Division, Platz in Division, W, L, T, Rows)!
             _row=None
             try: _row=_standings_row_for(_flg, _name)
             except: _row=None
             if _row:
                 _div,_rk,_w,_l,_tt,_rows2=_row
-                # V201 FIX 3: MLB gibt ESPN nur Liga-Gruppen (National League #7)! Division + Divisions-Rang selbst rechnen!
+                # 3: MLB gibt ESPN nur Liga-Gruppen (National League #7)! Division + Divisions-Rang selbst rechnen!
                 if _flg=="MLB":
                     try:
                         _d2=_mlb_div_for(_name)
@@ -8874,9 +8875,9 @@ async def myweek_cmd(update, ctx, force=False):
                     lines.append(f"{_em} {_name}{_rec} - {_div} #{_rk}{_extra}{_kurs}")
             else:
                 lines.append(f"{_em} {_name} ({_flg})")
-        # V254: News-Zeile nur wenn in Einstellungen an!
+        # News-Zeile nur wenn in Einstellungen an!
         if _cfg254.get("news", True):
-            # V201: KEINE Schlagzeile mehr im Teaser! Nur Zaehler + 24h-Verweis! Grund: Google-Blog-Schlagzeilen haben Meine Woche zugemuellt! Details gibt es erst bei News!
+            # KEINE Schlagzeile mehr im Teaser! Nur Zaehler + 24h-Verweis! Grund: Google-Blog-Schlagzeilen haben Meine Woche zugemuellt! Details gibt es erst bei News!
             # Neu = wirklich letzte 24 Std.! _news_is_fresh(pub, 1)! Ohne Datum = als neu zaehlen (ESPN liefert oft kein Datum)!
             try:
                 _news_all,_src2=_team_news_all(_flg, _name, limit=8) or ([], "")
@@ -8891,7 +8892,7 @@ async def myweek_cmd(update, ctx, force=False):
                     lines.append("   📰 Keine neuen News (24 Std.)")
             except:
                 lines.append("   📰 Keine neuen News (24 Std.)")
-        # V254: Letztes Ergebnis (opt-in, Standard AUS)! Scoreboard-Stil: Gast Score @ Heim Score!
+        # Letztes Ergebnis (opt-in, Standard AUS)! Scoreboard-Stil: Gast Score @ Heim Score!
         if _cfg254.get("last", False):
             try:
                 _last254 = _v214_team_last_results(_flg, _name, n=1)
@@ -8908,9 +8909,9 @@ async def myweek_cmd(update, ctx, force=False):
                     if _a_ab254 and _h_ab254:
                         lines.append(f"   📊 Letztes: {_a_ab254} {_a_sc254} @ {_h_ab254} {_h_sc254}")
             except: pass
-        # V254: Naechstes-Spiel-Zeile nur wenn in Einstellungen an!
+        # Naechstes-Spiel-Zeile nur wenn in Einstellungen an!
         if _cfg254.get("next", True):
-            # V253: Naechstes Spiel des Favoriten dazu! Nur wenn es eins in den naechsten 14 Tagen gibt - sonst keine Zeile, kein Zuemllen!
+            # Naechstes Spiel des Favoriten dazu! Nur wenn es eins in den naechsten 14 Tagen gibt - sonst keine Zeile, kein Zuemllen!
             try:
                 _nx253 = _v214_team_next_games(_flg, _name, n=1)
                 if _nx253:
@@ -8944,7 +8945,7 @@ async def myweek_cmd(update, ctx, force=False):
                             lines.append(f"   ➡️ Nächstes: {_vs253} {_opp253}, {_day_us253} {_ko253.strftime('%H:%M')} {_abbr253} ({_day_de253}{_dt253.strftime('%H:%M')} bei uns)")
             except: pass
         lines.append("")
-    # V201: Verweis, was 'neu' heisst! Nur 1 Zeile, kein Knopf-Wahnsinn!
+    # Verweis, was 'neu' heisst! Nur 1 Zeile, kein Knopf-Wahnsinn!
     if _cfg254.get("news", True):
         lines.append("📰 Neu = letzte 24 Std. Details bei 📰 News!")
     # CFP-Zeile NUR wenn NCAAF-Favorit da ist!
@@ -8953,9 +8954,9 @@ async def myweek_cmd(update, ctx, force=False):
     try:
         if _load: await _loading_done(ctx, user.id if user else 0, _load)
     except: pass
-    # V201: KB aus Helper (mit Aktualisieren-Knopf)!
+    # KB aus Helper (mit Aktualisieren-Knopf)!
     kb=_myweek_kb(_has_ncaaf)
-    # V201: Frisch gebaut -> cachen!
+    # Frisch gebaut -> cachen!
     try:
         import time as _time_s
         _uid_s = update.effective_user.id if update.effective_user else 0
@@ -9017,7 +9018,7 @@ def _v214_team_standings_detail(league, team_full):
                     return None
                 _v215_all_matches = []
                 walk(j)
-                # V215: ESPN liefert pro Team MEHRERE Bloecke (Overall / vs Division / Heim / Auswaerts)!
+                # ESPN liefert pro Team MEHRERE Bloecke (Overall / vs Division / Heim / Auswaerts)!
                 # Vorher: erster Treffer = oft falscher Block (z.B. Division-Record, "5.0 Punkte" bei NBA)!
                 # Jetzt: Block mit overallwins/overalllosses bevorzugen, sonst erster Treffer!
                 found = {}
@@ -9098,7 +9099,7 @@ def _v223_parse_leaders_cats(cats, _map):
     except: return []
 
 def _v214_team_leaders(league, team_full):
-    # V223: Key Spieler via DEDIZIERTEM Endpunkt /teams/{id}/leaders! Der liefert oft Daten, wo die
+    # Key Spieler via DEDIZIERTEM Endpunkt /teams/{id}/leaders! Der liefert oft Daten, wo die
     # eingebetteten leaders im Team-Endpunkt leer sind (genau das war Sache 2: "ESPN liefert iwie nicht")!
     # Fallback: eingebettete leaders aus Team-Endpunkt. Cache pro Tag + Team (1 Abruf pro Fenster)!
     # Keine Daten -> [] -> Zeile wird weggelassen (V215-Regel)! NIX erfunden!
@@ -9167,13 +9168,13 @@ def _v214_team_window_text(league, row, place, div_name, uid):
         if str(_det.get(_k, "") or "").strip():
             _l10 = str(_det.get(_k, "") or "").strip(); break
     _bil = f"📊 Bilanz: {_rec}"
-    # V215: "Punkte" gibt es NUR in der NHL! NBA/MLB/NFL/NCAAF haben keine Punkte -
+    # "Punkte" gibt es NUR in der NHL! NBA/MLB/NFL/NCAAF haben keine Punkte -
     # ESPN-"points" dort ist was anderes (z.B. "5.0 Punkte" bei 76ers war falsch)!
     if league == "NHL" and _pts and _pts not in ("0", "-", ""):
         _bil += f" • {_pts} Punkte"
     lines.append(_bil)
     if _gb and _gb not in ("0", "0.0", "-", "", "—"):
-        # V215: NHL-Rueckstand ist in PUNKTEN (gamesBehind = Punkte hinter Leader, z.B. Penguins 19 Punkte)!
+        # NHL-Rueckstand ist in PUNKTEN (gamesBehind = Punkte hinter Leader, z.B. Penguins 19 Punkte)!
         # Rest: Rueckstand in Spielen! Singular: "1 Spiel" statt "1 Spiele"!
         if league == "NHL":
             lines.append(f"↔️ Rückstand: {_gb} Punkte")
@@ -9247,7 +9248,7 @@ def _v214_team_window_text(league, row, place, div_name, uid):
         lines.append("⭐ Key Spieler:")
         for _lbl, _ath, _val in _leaders:
             lines.append(f"  • {_ath} – {_val} {_lbl}")
-    # V215: Keine Daten -> Zeile GANZ weglassen (statt "Keine Daten (ESPN)")! Nix erfunden!
+    # Keine Daten -> Zeile GANZ weglassen (statt "Keine Daten (ESPN)")! Nix erfunden!
     else:
         pass
     # Buttons!
@@ -9269,7 +9270,7 @@ def _v214_team_window_text(league, row, place, div_name, uid):
     return "\n".join(lines), InlineKeyboardMarkup(_rows)
 
 async def team_window_cmd(update, ctx, league, row, place, div_name, back_cb="", num_mid=None):
-    # V214: Team-Fenster als NEUE Nachricht (wie Tabellen)! Zahl wird gemappt (Schliessen loescht Zahl mit)!
+    # Team-Fenster als NEUE Nachricht (wie Tabellen)! Zahl wird gemappt (Schliessen loescht Zahl mit)!
     try:
         target = update.message or update.callback_query.message
         uid = update.effective_user.id if update.effective_user else 0
@@ -9299,7 +9300,7 @@ async def team_window_cmd(update, ctx, league, row, place, div_name, back_cb="",
         return None
 
 async def team_next_cmd(update, ctx, league, team_full):
-    # V214: Alle naechsten Spiele EINES Teams (naechste 30 Tage, max 8)!
+    # Alle naechsten Spiele EINES Teams (naechste 30 Tage, max 8)!
     _load = None
     try:
         target = update.message or update.callback_query.message
@@ -9348,7 +9349,7 @@ async def team_next_cmd(update, ctx, league, team_full):
         except: pass
 
 async def team_news_cmd(update, ctx, league, team_full):
-    # V214: News fuer EIN Team (auch wenn kein Favorit)! Headline + Link, gefiltert wie ueberall!
+    # News fuer EIN Team (auch wenn kein Favorit)! Headline + Link, gefiltert wie ueberall!
     _load = None
     try:
         target = update.message or update.callback_query.message
@@ -9389,7 +9390,7 @@ async def team_news_cmd(update, ctx, league, team_full):
         except: pass
 
 def _v215_nfl_overall_records():
-    # V215: NFL Overall-Records aus EINEM Standings-Fetch (ohne level=4-Division-Bloecke)!
+    # NFL Overall-Records aus EINEM Standings-Fetch (ohne level=4-Division-Bloecke)!
     # Sammelt pro Team den Block mit overallwins -> sonst wuerde der Division-Block falsche Bilanzen liefern!
     try:
         sy = _season_year("NFL")
@@ -9439,7 +9440,7 @@ def _v215_nfl_overall_records():
 
 # ===== V242: NERD-MODUS (Phase 1: NFL) - alle Fakten kuratiert & geprueft! =====
 
-# V259: Nerd-Modus Phase 2 (Teil 1: NBA + NHL)! Generische Liga-Daten: Regeln, Teams, Hall of Famers, Detail-Seiten!
+# Nerd-Modus Phase 2 (Teil 1: NBA + NHL)! Generische Liga-Daten: Regeln, Teams, Hall of Famers, Detail-Seiten!
 NERD_LEAGUES = {
     "NFL": {"emoji": "🏈", "label": "NFL", "teams": "NFL Teams", "hof": "Hall of Famers"},
     "NBA": {"emoji": "🏀", "label": "NBA", "teams": "NBA Teams", "hof": "Hall of Fame"},
@@ -10923,7 +10924,7 @@ NFL_RULES_TEXT = """📖 NFL – Die Regeln (kurz & knackig)
 ⏱️ Overtime: Regular Season 10 Min – danach kann's Unentschieden geben. Playoffs: Bis zur Entscheidung, beide Teams bekommen den Ball!
 🏆 Playoffs: 7 Teams pro Conference → Wild Card → Divisional → Conference Championship → Super Bowl!"""
 
-# V242: Alle 32 NFL-Teams - Reihenfolge = Anzeige-Reihenfolge (AFC East/North/South/West, NFC East/North/South/West)!
+# Alle 32 NFL-Teams - Reihenfolge = Anzeige-Reihenfolge (AFC East/North/South/West, NFC East/North/South/West)!
 NFL_TEAMS_NERD = {
     "bills": {"name": "Buffalo Bills", "city": "Buffalo", "stadion": "Highmark Stadium", "gegr": "1960", "div": "AFC East", "farben": "Blau-Rot-Weiß", "titel": "0× Super-Bowl-Champion", "geschichte": "1960 in der AFL gegründet. Anfang der 90er 4× in Folge im Super Bowl – alle 4 verloren. Seit 2020 wieder ein Top-Team um Josh Allen."},
     "dolphins": {"name": "Miami Dolphins", "city": "Miami Gardens", "stadion": "Hard Rock Stadium", "gegr": "1966", "div": "AFC East", "farben": "Türkis-Orange-Weiß", "titel": "2× Super-Bowl-Champion (VII, VIII)", "geschichte": "Die einzige perfekte Saison der NFL: 1972 mit 17-0! Unter Don Shula das Team der 70er. Seit Jan 2000 ohne Playoff-Sieg – längste Durststrecke der NFL!"},
@@ -10960,7 +10961,7 @@ NFL_TEAMS_NERD = {
 }
 
 
-# V242: Hall of Famers pro Team - NUR Top-Legenden (kuratiert, nicht alle 30-40 Namen)! Format: (Name, Position)!
+# Hall of Famers pro Team - NUR Top-Legenden (kuratiert, nicht alle 30-40 Namen)! Format: (Name, Position)!
 NFL_HOF = {
     "cardinals": [("Kurt Warner", "QB"), ("Roger Wehrli", "CB"), ("Aeneas Williams", "CB"), ("Dan Dierdorf", "OT"), ("Larry Wilson", "S"), ("Charles Trippi", "HB"), ("Ollie Matson", "HB"), ("Ernie Nevers", "FB"), ("Jimmy Conzelman", "Trainer"), ("Jackie Smith", "TE"), ("Dick Lane", "CB")],
     "falcons": [("Deion Sanders", "CB"), ("Claude Humphrey", "DE"), ("Tommy Nobis", "LB"), ("Tony Gonzalez", "TE"), ("Morten Andersen", "K")],
@@ -10995,7 +10996,7 @@ NFL_HOF = {
     "titans": [("Earl Campbell", "RB"), ("Bruce Matthews", "OL"), ("Warren Moon", "QB"), ("George Blanda", "QB"), ("Elvin Bethea", "DE"), ("Ken Houston", "S"), ("Curley Culp", "DT"), ("Robert Brazile", "LB")],
     "commanders": [("Sammy Baugh", "QB"), ("John Riggins", "RB"), ("Darrell Green", "CB"), ("Art Monk", "WR"), ("Sonny Jurgensen", "QB"), ("Bobby Mitchell", "HB"), ("Charley Taylor", "WR"), ("Russ Grimm", "G"), ("Chris Hanburger", "LB"), ("Ken Houston", "S"), ("Joe Gibbs", "Trainer"), ("George Allen", "Trainer"), ("George Preston Marshall", "Besitzer")]
 },
-# V242: HOF-Detailseiten - Phase 1: Steelers (alle 12) + groesste Legenden der Liga! Rest folgt in Phase 2!
+# HOF-Detailseiten - Phase 1: Steelers (alle 12) + groesste Legenden der Liga! Rest folgt in Phase 2!
 NFL_HOF_DETAILS = {
     "Tom Brady": "📊 STATS: 89.214 Passing-Yards – NFL-REKORD! 649 TD-Pässe, 15× Pro Bowl!\n\n📖 7× Super-Bowl-Champion – mehr als jedes TEAM! 5× Super-Bowl-MVP! 3× MVP! Pick 199 in der 6. Runde – der GOAT!\n\n🏆 7× Super-Bowl-Champion | 5× Super-Bowl-MVP | 📅 HOF: ab 2028 wählbar | 🎓 Michigan",
     "Joe Greene": "📊 STATS: 10× Pro Bowl, 2× Defensive Player of the Year!\n\n📖 'Mean Joe'! Anker der Steel Curtain! North-Texas-Legende!\n\n🏆 4× Super-Bowl-Champion | 📅 HOF: 1987 | 🎓 North Texas",
@@ -11869,7 +11870,7 @@ NFL_HOF_DETAILS = {
     "Wade Boggs": "📊 STATS: 3.010 Hits, 5× Batting-Champion, 12× All-Star!\n\n📖 5× Batting-Champion! 3.010 Hits! Red-Sox- und Yankees-Legende! Aß vor jedem Spiel ein Hühnchen!\n\n🏆 Champion 1996 | 📅 HOF: 2005",
 }
 
-# V241: Top Prospects 2027 - Konsens aus Kiper (ESPN), Brugler, Athlon & DraftCountdown (Stand Nov 2026)!
+# Top Prospects 2027 - Konsens aus Kiper (ESPN), Brugler, Athlon & DraftCountdown (Stand Nov 2026)!
 # Keine Live-API dafuer: ESPNs Draft-Endpunkt liefert nur Picks vom letzten Draft, keine Prospects! Darum kuratierter Snapshot - bei neuen Boards einfach hier updaten!
 _TOP_PROSPECTS_2027 = [
     ("Jeremiah Smith", "WR", "Ohio State"),
@@ -11884,7 +11885,7 @@ _TOP_PROSPECTS_2027 = [
     ("Xavier Gilliam", "DT", "Tennessee"),
 ]
 async def draft_preview_cmd(update, ctx):
-    # V214: NFL Draft-Vorschau! Reihenfolge nach AKTUELLEM Tabellenstand (schlechtestes Team zuerst)!
+    # NFL Draft-Vorschau! Reihenfolge nach AKTUELLEM Tabellenstand (schlechtestes Team zuerst)!
     # NFL Draft 2027: 29.04.-01.05.2027, Washington D.C. (National Mall)!
     try:
         target = update.message or update.callback_query.message
@@ -11909,7 +11910,7 @@ async def draft_preview_cmd(update, ctx):
             lines.append("(Playoff-Teams picken hinten, Super-Bowl-Sieger zuletzt)!")
             lines.append("")
         # Draft-Reihenfolge: alle NFL-Teams, schlechtestes zuerst!
-        # V215: NICHT mehr aus espn_standings (Division-Bloecke! -> Eagles "2-7", Chargers "1-8" waren falsch)!
+        # NICHT mehr aus espn_standings (Division-Bloecke! -> Eagles "2-7", Chargers "1-8" waren falsch)!
         # Jetzt: EIN Fetch der reinen Standings, nur Overall-Block (overallwins/overalllosses)!
         _order = []
         try:
@@ -11950,7 +11951,7 @@ async def draft_preview_cmd(update, ctx):
             except: pass
         else:
             lines.append("😅 Draft-Reihenfolge grad nicht verfügbar (ESPN)!")
-        # V241: Top Prospects 2027! Wer sind die heissen Namen fuer den Draft?
+        # Top Prospects 2027! Wer sind die heissen Namen fuer den Draft?
         lines.append("🌟 Top Prospects 2027 (Top 10):")
         for _i241, (_nm241, _pos241, _sch241) in enumerate(_TOP_PROSPECTS_2027, 1):
             lines.append(f"{_i241}. {_nm241} – {_pos241}, {_sch241}")
@@ -11970,13 +11971,13 @@ async def draft_preview_cmd(update, ctx):
 
 # ===== V243: NERD-MODUS Handler - Option 1: EIN Fenster, das sich umbaut! =====
 def _nerd_clear_lists(ctx):
-    # V242: Nerd-Zahlenlisten sind exklusiv! Sonst klaut eine alte Liste (Next Games etc.) die getippte Zahl!
+    # Nerd-Zahlenlisten sind exklusiv! Sonst klaut eine alte Liste (Next Games etc.) die getippte Zahl!
     for _k in ("my_live_list", "next_live_list", "next_games_list", "results_list", "live_finals_list", "top10_list", "tables_team_list", "await_live_stats_pick", "nerd_teams_list", "nerd_hof_list"):
         try: ctx.user_data[_k] = None
         except: pass
 
 async def _nerd_show(update, ctx, text, kb):
-    # V243: Option 1 - EIN Nerd-Fenster, das sich umbaut!
+    # Option 1 - EIN Nerd-Fenster, das sich umbaut!
     # Button-Tap -> _cb_edit (Hauptmenue = neues Fenster, sonst gleiches Fenster umbauen - wie bei allen anderen Flows)!
     # Getippte Zahl -> letztes Nerd-Fenster umbauen + Zahl loeschen (Chat bleibt sauber)!
     try:
@@ -12050,18 +12051,18 @@ async def nerd_rules_cmd(update, ctx):
         except: pass
 
 async def nerd_teams_cmd(update, ctx):
-    # V315: Alter Weg -> auch Baum! Kein Zahlen-Listen-Fallback mehr!
+    # Alter Weg -> auch Baum! Kein Zahlen-Listen-Fallback mehr!
     await nerd_league_teams_cmd(update, ctx, "NFL")
 
 def _nerd_is_fav(name, league, uid):
-    # V265: Favorit-Check im Nerd-Modus (exakter School-Match wie im Rest vom Bot)!
+    # Favorit-Check im Nerd-Modus (exakter School-Match wie im Rest vom Bot)!
     try:
         return _is_fav_team(name, favs_for(uid), league)
     except:
         return False
 
 async def nerd_fav_toggle_cmd(update, ctx, league, key):
-    # V265: Favorit im Nerd-Modus umschalten + Team-Seite frisch aufbauen!
+    # Favorit im Nerd-Modus umschalten + Team-Seite frisch aufbauen!
     try:
         if league == "NFL":
             _t265 = NFL_TEAMS_NERD.get(key) or {}
@@ -12200,7 +12201,7 @@ async def nerd_search_do_cmd(update, ctx, query):
         _q = (query or "").strip().lower()
         _league_filter = ctx.user_data.get("nerd_search_league") or ""
         _cands = []  # (kind, league, key, idx, label)
-        # V300: Alias für Spitznamen! Pats -> Patriots, Boys -> Cowboys usw!
+        # Alias für Spitznamen! Pats -> Patriots, Boys -> Cowboys usw!
         _alias300 = {"pats": "patriots", "boys": "cowboys", "pack": "packers", "bolts": "chargers", "fins": "dolphins", "birds": "eagles", "bucs": "buccaneers", "niners": "49ers", "hawks": "seahawks"}
         _q300 = _alias300.get(_q, _q)
         # Teams (neue Ligen + NFL alte Liste!)
@@ -12224,7 +12225,7 @@ async def nerd_search_do_cmd(update, ctx, query):
                     if _q and _q in _nm2.lower():
                         _t2 = ((NERD_TEAMS.get(_lg) or {}).get(_k) or (NFL_TEAMS_NERD.get(_k) if _lg=="NFL" else None) or {})
                         _cands.append(("hof", _lg, _k, _idx, f"{_nm2} — {_t2.get('name', _k)} ({_lg}) — Legende"))
-        # V342: Team-Modus! Wenn Teams passen, NUR Teams zeigen (keine Legenden-Mischung)!
+        # Team-Modus! Wenn Teams passen, NUR Teams zeigen (keine Legenden-Mischung)!
         _team_cands342 = [c for c in _cands if c[0] == "team"]
         if _team_cands342: _cands = _team_cands342
         if not _cands:
@@ -12243,7 +12244,7 @@ async def nerd_search_do_cmd(update, ctx, query):
                 if _lg == "NFL": await nerd_hof_detail_cmd(update, ctx, _k, _idx)
                 else: await nerd_league_hof_detail_cmd(update, ctx, _lg, _k, _idx)
             return
-        # V342: Mehrere -> VORSCHLÄGE als Knöpfe! Draufdrücken statt Zahl tippen!
+        # Mehrere -> VORSCHLÄGE als Knöpfe! Draufdrücken statt Zahl tippen!
         ctx.user_data["nerd_search_candidates"] = _cands
         _show342 = _cands[:10]
         _lines = [f"🔍 Suche: \"{query}\" — {len(_cands)} Treffer!", "Einfach draufdrücken! 👇"]
@@ -12269,7 +12270,7 @@ async def nerd_search_do_cmd(update, ctx, query):
 
 
 
-# V345: Kader-Daten! Format pro Team: "Name|Pos|Nr;Name|Pos|Nr" - Nr darf leer sein. Stand: Nov 2026.
+# Kader-Daten! Format pro Team: "Name|Pos|Nr;Name|Pos|Nr" - Nr darf leer sein. Stand: Nov 2026.
 ROSTER345 = {"NFL": {}, "NBA": {}, "MLB": {}, "NHL": {}, "NCAAF": {}}
 ROSTER345["NFL"] = {
  "steelers": "Mason Rudolph|QB|2;DK Metcalf|WR|4;Jaylen Warren|RB|31;Kaleb Johnson|RB|21;Pat Freiermuth|TE|88;Jonnu Smith|TE|81;Calvin Austin III|WR|19;Roman Wilson|WR|10;T.J. Watt|LB|90;Cam Heyward|DT|97;Alex Highsmith|LB|56;Nick Herbig|LB|51;Jalen Ramsey|CB|5;Joey Porter Jr.|CB|24;Darius Slay|CB|;DeShon Elliott|S|25;Chris Boswell|K|9;Kenneth Gainwell|RB|14",
@@ -12556,7 +12557,7 @@ async def nerd_player_cmd(update, ctx, league, teamkey, idx=0):
             target = update.message or update.callback_query.message
             await target.reply_text("😅 Spieler-Karte konnte grad nicht geladen werden!", reply_markup=small_kb())
         except: pass
-# V348: Kader-Gruppen! NFL/NCAAF: Offense/Defense/Special Teams - NBA: Guards/Forwards/Centers - NHL: Torhueter/Verteidiger/Stuermer - MLB: Pitcher/Catcher/Infield/Outfield!
+# Kader-Gruppen! NFL/NCAAF: Offense/Defense/Special Teams - NBA: Guards/Forwards/Centers - NHL: Torhueter/Verteidiger/Stuermer - MLB: Pitcher/Catcher/Infield/Outfield!
 _ROSTER_GROUPS={
  "NFL":[("off","⚔️ Offense"),("def","🛡️ Defense"),("st","🎯 Special Teams")],
  "NCAAF":[("off","⚔️ Offense"),("def","🛡️ Defense"),("st","🎯 Special Teams")],
@@ -12582,7 +12583,7 @@ def _roster_group_label(league, gk):
         if _k==gk: return _lbl
     return "❓ Sonstige"
 async def nerd_roster_cmd(update, ctx, league, teamkey, group=None, page=0):
-    # V348: Erst Gruppen-Auswahl, dann 5 Spieler pro Seite mit Pfeilen! Spieler-Buttons tragen weiter den ORIGINAL-Index!
+    # Erst Gruppen-Auswahl, dann 5 Spieler pro Seite mit Pfeilen! Spieler-Buttons tragen weiter den ORIGINAL-Index!
     try:
         _players = _roster345(league, teamkey)
         _t = ((NERD_TEAMS.get(league) or {}).get(teamkey) or (NFL_TEAMS_NERD.get(teamkey) if league == "NFL" else None) or {})
@@ -12629,7 +12630,7 @@ async def nerd_roster_cmd(update, ctx, league, teamkey, group=None, page=0):
 
 
 async def inline_search_cmd(update, ctx):
-    # V345: Globale Suche + Liga-Filter (nfl/nba/nhl/mlb/ncaaf als erstes Wort) + Mehrwort-Suche + Spieler!
+    # Globale Suche + Liga-Filter (nfl/nba/nhl/mlb/ncaaf als erstes Wort) + Mehrwort-Suche + Spieler!
     try:
         from telegram import InlineQueryResultArticle, InputTextMessageContent
         _raw = (update.inline_query.query or "").strip().lower()
@@ -12719,10 +12720,10 @@ async def inline_search_cmd(update, ctx):
         except Exception: pass
 
 async def nerd_league_cmd(update, ctx, league):
-    # V259: Liga-Hub! Regeln + Teams + zurück zum Nerd-Modus!
+    # Liga-Hub! Regeln + Teams + zurück zum Nerd-Modus!
     try:
         if league == "NFL":
-            # V260: NFL hat jetzt auch einen eigenen Liga-Hub (wie NBA/NHL) - Hub ist einheitlich!
+            # NFL hat jetzt auch einen eigenen Liga-Hub (wie NBA/NHL) - Hub ist einheitlich!
             _kb_nfl = InlineKeyboardMarkup([
                 [InlineKeyboardButton("📖 NFL Regeln", callback_data="nerd_rules")],
                 [InlineKeyboardButton("🏈 NFL Teams", callback_data="nerd_teams:NFL")],
@@ -12750,7 +12751,7 @@ async def nerd_league_cmd(update, ctx, league):
         except: pass
 
 async def nerd_league_rules_cmd(update, ctx, league):
-    # V259: Regeln pro Liga!
+    # Regeln pro Liga!
     try:
         _m = NERD_LEAGUES.get(league)
         if not _m:
@@ -12769,7 +12770,7 @@ async def nerd_league_rules_cmd(update, ctx, league):
 
 
 def _nerd_conf_div(div):
-    # V320: Bekannte Conferences zuerst! "Big Ten" bleibt "Big Ten", nicht "Big"!
+    # Bekannte Conferences zuerst! "Big Ten" bleibt "Big Ten", nicht "Big"!
     d=(div or "").replace("–","-").replace("—","-").strip()
     for _conf in ["Big Ten","Mountain West","Sun Belt","Pac-12","C-USA","SEC","ACC","Big 12","AAC","MAC","Independent"]:
         if d==_conf: return _conf, ""
@@ -12782,7 +12783,7 @@ def _nerd_conf_div(div):
 def _nerd_team_conf_div(team):
     return _nerd_conf_div(team.get("div",""))
 async def nerd_conf_cmd(update, ctx, league, conf):
-    # V314: Division-Auswahl in einer Conference!
+    # Division-Auswahl in einer Conference!
     try:
         _m = NERD_LEAGUES.get(league); _teams = NERD_TEAMS.get(league) or {}
         if not _m or not _teams: return
@@ -12804,7 +12805,7 @@ async def nerd_conf_cmd(update, ctx, league, conf):
             await target.reply_text("😅 Konnte grad nicht laden!", reply_markup=small_kb())
         except: pass
 async def nerd_div_cmd(update, ctx, league, conf, div, page=0):
-    # V318: Blättern! 5 Teams pro Seite + Pfeile!
+    # Blättern! 5 Teams pro Seite + Pfeile!
     try:
         _m = NERD_LEAGUES.get(league); _teams = NERD_TEAMS.get(league) or {}
         if not _m or not _teams: return
@@ -12841,7 +12842,7 @@ async def nerd_div_cmd(update, ctx, league, conf, div, page=0):
             await target.reply_text("😅 Konnte grad nicht laden!", reply_markup=small_kb())
         except: pass
 async def nerd_league_teams_cmd(update, ctx, league, page=0):
-    # V318: Blättern! 5 Conferences pro Seite + Pfeile!
+    # Blättern! 5 Conferences pro Seite + Pfeile!
     try:
         _nerd_clear_lists(ctx)
         _m = NERD_LEAGUES.get(league); _teams = NERD_TEAMS.get(league) or {}
@@ -13123,7 +13124,7 @@ EROEFFNUNGSNAME = {
 
 
 
-# V341: Stadion-Historie! Vorgänger-Stadien pro Team: (Name, Jahre, Notiz) – NICHT das aktuelle Stadion!
+# Stadion-Historie! Vorgänger-Stadien pro Team: (Name, Jahre, Notiz) – NICHT das aktuelle Stadion!
 STADION_HISTORIE = {
  "Pittsburgh Steelers": [("Forbes Field", "1933–1963", "abgerissen 1971"), ("Pitt Stadium", "1964–1969", "abgerissen 1999"), ("Three Rivers Stadium", "1970–2000", "abgerissen 2001, ersetzt durch Heinz Field")],
  "Dallas Cowboys": [("Cotton Bowl", "1960–1971", ""), ("Texas Stadium", "1971–2008", "abgerissen 2010")],
@@ -13172,7 +13173,7 @@ STADION_HISTORIE = {
 }
 
 async def nerd_stadium_cmd(update, ctx, league, key):
-    # V340: Eigene Stadion-Seite! Alle Stadion-Fakten + extra ausgerechnete Fakten (Rang, Schnitt, Teiler, Team-vs-Stadion-Alter)!
+    # Eigene Stadion-Seite! Alle Stadion-Fakten + extra ausgerechnete Fakten (Rang, Schnitt, Teiler, Team-vs-Stadion-Alter)!
     try:
         import re as _re340
         _m = NERD_LEAGUES.get(league); _t = (NERD_TEAMS.get(league) or {}).get(key)
@@ -13182,7 +13183,7 @@ async def nerd_stadium_cmd(update, ctx, league, key):
         _sb = stadium_block_for(_t['name'])
         if _sb: _lines += ["", _sb]
         else: _lines += ["", "😅 Für dieses Stadion stehen noch keine Fakten im Lexikon – folgt mit einem späteren Update!"]
-        # V341: Frühere Stadien (Vorgänger)!
+        # Frühere Stadien (Vorgänger)!
         _hist341 = STADION_HISTORIE.get(_t['name']) or []
         if _hist341:
             _lines += ["", "🏛️ FRÜHERE STADIEN:"]
@@ -13240,13 +13241,13 @@ async def nerd_stadium_cmd(update, ctx, league, key):
         pass
 
 async def nerd_facts_cmd(update, ctx, league, key):
-    # V325: Mehr-Fakten NEU! Stadion-Details (NUR hier!) + Zahlen & Rekorde (ausgerechnet!) + Meilensteine-Zeitleiste + Rivalität! KEINE Geschichte mehr (steht auf Team-Seite)!
+    # Mehr-Fakten NEU! Stadion-Details (NUR hier!) + Zahlen & Rekorde (ausgerechnet!) + Meilensteine-Zeitleiste + Rivalität! KEINE Geschichte mehr (steht auf Team-Seite)!
     try:
         import re as _re325
         _m = NERD_LEAGUES.get(league); _t = (NERD_TEAMS.get(league) or {}).get(key)
         if not _m or not _t: return
         _lines=[f"📊 {_t['name']} – Mehr Fakten"]
-        # V340: Stadion hat jetzt eine EIGENE Seite! Hier ist mehr Platz für Zahlen, Meilensteine & Rivalität!
+        # Stadion hat jetzt eine EIGENE Seite! Hier ist mehr Platz für Zahlen, Meilensteine & Rivalität!
         _lines+=["", "🏟️ Stadion hat jetzt eine eigene Seite → Knopf 🏟️ Stadion auf der Team-Seite!"]
         # --- Zahlen & Rekorde (ausgerechnet aus den Daten!) ---
         _zahlen=[]
@@ -13287,7 +13288,7 @@ async def nerd_facts_cmd(update, ctx, league, key):
             _my2 = _re325.search(r"\d{4}", _ms)
             if _my2: _tl.append((int(_my2.group(0)), _ms))
         if _ey and _sf.get('name'):
-            # V327: Eröffnungsname! Nicht der heutige Name (2001 war Heinz Field, nicht Acrisure)!
+            # Eröffnungsname! Nicht der heutige Name (2001 war Heinz Field, nicht Acrisure)!
             _open_name = EROEFFNUNGSNAME.get(_t['name']) or _sf['name']
             if _t['name'] not in EROEFFNUNGSNAME and 'Früher:' in str(_sf.get('alt','')):
                 for _nm327, _yr327 in _re325.findall(r"([^,|]+?)\s*\((\d{4})", str(_sf.get('alt','')).split('Früher:')[1]):
@@ -13305,7 +13306,7 @@ async def nerd_facts_cmd(update, ctx, league, key):
         pass
 
 async def nerd_league_team_cmd(update, ctx, league, key):
-    # V259: Team-Seite pro Liga!
+    # Team-Seite pro Liga!
     try:
         _m = NERD_LEAGUES.get(league)
         _t = (NERD_TEAMS.get(league) or {}).get(key)
@@ -13333,7 +13334,7 @@ async def nerd_league_team_cmd(update, ctx, league, key):
         except: pass
 
 async def nerd_league_hof_cmd(update, ctx, league, key, page=0):
-    # V259: Hall-of-Fame-Liste pro Liga + Team! Leere Liste = ehrlicher Text (z.B. Blue Jackets, Wild – noch kein HOFer)!
+    # Hall-of-Fame-Liste pro Liga + Team! Leere Liste = ehrlicher Text (z.B. Blue Jackets, Wild – noch kein HOFer)!
     try:
         _nerd_clear_lists(ctx)
         _m = NERD_LEAGUES.get(league)
@@ -13376,7 +13377,7 @@ async def nerd_league_hof_cmd(update, ctx, league, key, page=0):
         except: pass
 
 async def nerd_league_hof_detail_cmd(update, ctx, league, key, idx, page=0):
-    # V259: Detail-Seite pro Legende!
+    # Detail-Seite pro Legende!
     try:
         _m = NERD_LEAGUES.get(league)
         _t = (NERD_TEAMS.get(league) or {}).get(key)
@@ -13408,7 +13409,7 @@ async def on_cb_inner(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     try: await q.answer()
     except Exception as _e352b: _log_silent("q.answer", _e352b)  # V352: Abgelaufene Anfrage darf den Handler nie killen! V362: aber loggen!
     data=q.data
-    # V249: Auto-Schliessen FIX - zentral hier, weil die meisten Listen per reply_text direkt schicken und den _cb_edit-Hook aus V248 nie sehen! Klick aus Hauptmenue -> alte Fenster zu! Klick aus Meine Woche (News/Next/Tabellen/CFP) -> alte Fenster zu, Meine Woche bleibt! Detail-Fenster per Zahl + Back bleiben unberuehrt (kein Callback aus Hauptmenue)!
+    # Auto-Schliessen FIX - zentral hier, weil die meisten Listen per reply_text direkt schicken und den _cb_edit-Hook aus V248 nie sehen! Klick aus Hauptmenue -> alte Fenster zu! Klick aus Meine Woche (News/Next/Tabellen/CFP) -> alte Fenster zu, Meine Woche bleibt! Detail-Fenster per Zahl + Back bleiben unberuehrt (kein Callback aus Hauptmenue)!
     try:
         if data not in ("close", "close_all", "back"):
             _qm249 = q.message if q else None
@@ -13423,7 +13424,7 @@ async def on_cb_inner(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         await myweek_cmd(update, ctx); return
     if data=="myweek_refresh":
         await myweek_cmd(update, ctx, force=True); return
-    # V94: Merken, in welcher Funktion man grade ist - damit Hilfe passend dazu kommt!
+    # Merken, in welcher Funktion man grade ist - damit Hilfe passend dazu kommt!
     try:
         _sec_map = {"top10": "top10", "tables": "tables", "next": "next", "live": "live", "results": "results", "settings": "settings", "notif": "notif", "fav": "fav", "injur": "injuries", "game_info": "game_info"}
         for _k, _v in _sec_map.items():
@@ -13431,7 +13432,7 @@ async def on_cb_inner(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         if data == "back": ctx.user_data["last_section"] = "main"
     except: pass
     if data=="close_all":
-        # V167: BEWUSST alles zu! Nur aus Hauptmenue erreichbar! Hauptmenue selbst bleibt IMMER da!
+        # BEWUSST alles zu! Nur aus Hauptmenue erreichbar! Hauptmenue selbst bleibt IMMER da!
         try:
             _uid_c = update.effective_user.id if update.effective_user else 0
             await _chain_delete_all(ctx, _uid_c, None)
@@ -13440,18 +13441,18 @@ async def on_cb_inner(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         except: pass
         return
     if data=="close":
-        # V95: Hauptmenue nach /start bleibt IMMER da - nie loeschen!
+        # Hauptmenue nach /start bleibt IMMER da - nie loeschen!
         try:
             if _is_main_msg(q.message): return
         except: pass
-        # V167: NUR dieses Fenster zu! Nicht die ganze Kette!
+        # NUR dieses Fenster zu! Nicht die ganze Kette!
         # Vorher: _chain_delete_all hat Next Games + Top 10 + alles dazwischen mit geloescht!
         # Jetzt: nur geklickte Nachricht loeschen, Rest bleibt offen!
         try:
             _uid_c = update.effective_user.id if update.effective_user else 0
             _chain_remove(_uid_c, q.message.message_id if q.message else None)
         except: pass
-        # V243: Nerd-Fenster-ID loeschen, damit eine spaeter getippte Zahl nicht ins tote Fenster editiert!
+        # Nerd-Fenster-ID loeschen, damit eine spaeter getippte Zahl nicht ins tote Fenster editiert!
         try:
             if ctx.user_data.get("nerd_window_id") == (q.message.message_id if q.message else None):
                 ctx.user_data["nerd_window_id"] = None
@@ -13460,7 +13461,7 @@ async def on_cb_inner(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         except:
             try: await q.message.edit_text("✖️ Fenster geschlossen!\n\nDein Hauptmenü nach /start ist noch da! 👆", reply_markup=None)
             except: pass
-        # V201: Zahl zum Fenster mitloeschen! Wenn das Fenster per Zahl geoeffnet wurde (z.B. '1' -> Final Stats), fliegt die Zahl gleich mit weg!
+        # Zahl zum Fenster mitloeschen! Wenn das Fenster per Zahl geoeffnet wurde (z.B. '1' -> Final Stats), fliegt die Zahl gleich mit weg!
         try:
             _mid_c = q.message.message_id if q.message else None
             _num_mid = _CLOSE_NUM_MAP.pop((_uid_c, int(_mid_c)), None) if _mid_c else None
@@ -13469,7 +13470,7 @@ async def on_cb_inner(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
                 except: pass
         except: pass
     elif data.startswith("finalstats:"):
-        # V106: Final Stats Button!
+        # Final Stats Button!
         try:
             _parts = data.split(":"); _eid = _parts[1]; _lg = _parts[2] if len(_parts)>2 else ""
             _uid = update.effective_user.id if update.effective_user else 0
@@ -13492,21 +13493,21 @@ async def on_cb_inner(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
                 except: pass
         except: pass
     elif data.startswith("expert_stats:"):
-        # V201: Experten-Stats fuer alle Ligen!
+        # Experten-Stats fuer alle Ligen!
         try:
             _parts = data.split(":"); _eid = _parts[1]; _lg = _parts[2] if len(_parts)>2 else ""
             _uid = update.effective_user.id if update.effective_user else 0
-            # V201: Experten-Stats jetzt fuer alle Ligen!
+            # Experten-Stats jetzt fuer alle Ligen!
             _load = await ctx.bot.send_message(chat_id=_uid, text="🧠 Experten-Stats werden berechnet...\nEinen Moment, ich hol die Stats von ESPN!")
             _txt = get_expert_stats_text(_eid, _lg)
             if _txt:
-                # V162-FIX: _ekb war in V161 versehentlich mitgeloescht worden (Nachrichten-loeschen-Zeile) -> NameError -> Lade-Nachricht weg, nix kam! Jetzt wieder definiert, nur Fenster schliessen!
+                # _ekb war in V161 versehentlich mitgeloescht worden (Nachrichten-loeschen-Zeile) -> NameError -> Lade-Nachricht weg, nix kam! Jetzt wieder definiert, nur Fenster schliessen!
                 _ekb = InlineKeyboardMarkup([[_btn_close()]])
                 try: await ctx.bot.delete_message(chat_id=_uid, message_id=_load.message_id)
                 except: pass
                 try:
                     _me = await ctx.bot.send_message(chat_id=_uid, text=_txt, reply_markup=_ekb)
-                    # V201: Experten-Fenster in Kette, sonst bleibt es bei 'Alle schliessen' stehen!
+                    # Experten-Fenster in Kette, sonst bleibt es bei 'Alle schliessen' stehen!
                     try: _chain_add(_uid, _me.message_id)
                     except: pass
                 except Exception as _e:
@@ -13561,7 +13562,7 @@ async def on_cb_inner(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
                 try: await ctx.bot.edit_message_text(chat_id=_uid2, message_id=_load.message_id, text="😅 Grad noch keine Stats vorhanden!\nESPN ist noch langsam!\nSoll ich in 5 Min nochmal schauen?", reply_markup=_kb2)
                 except: pass
         except: pass
-    # V227: next_live_league / next_live_list RAUS - geht jetzt über Next Games Heute/Morgen + Zahl!
+    # next_live_league / next_live_list RAUS - geht jetzt über Next Games Heute/Morgen + Zahl!
     elif data.startswith("next_live_pick:"):
         _pp = data.split(":"); await next_live_pick_cmd(update, ctx, _pp[1], _pp[2])
     elif data.startswith("next_live_toggle:"):
@@ -13569,20 +13570,20 @@ async def on_cb_inner(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         set_oneoff_live_toggle(update.effective_user.id, _eid3, _kind3)
         await next_live_pick_cmd(update, ctx, _lg3, _eid3, expanded235=True)  # V235: Nach Toggle aufgeklappt bleiben!
     elif data.startswith("next_live_expand:"):
-        # V235: Buttons aufklappen!
+        # Buttons aufklappen!
         _pp = data.split(":"); await next_live_pick_cmd(update, ctx, _pp[1], _pp[2], expanded235=True)
     elif data.startswith("next_live_collapse:"):
-        # V235: Buttons wieder einklappen!
+        # Buttons wieder einklappen!
         _pp = data.split(":"); await next_live_pick_cmd(update, ctx, _pp[1], _pp[2], expanded235=False)
     elif data.startswith("next_live_remove:"):
-        # V213: Fertiges Spiel aus "Meine Live-Spiele" werfen!
+        # Fertiges Spiel aus "Meine Live-Spiele" werfen!
         _pp = data.split(":"); _eid3 = _pp[2]
         try:
             _s213 = load_settings(); _s213.get(str(update.effective_user.id), {}).get("oneoff_live", {}).pop(str(_eid3), None); save_settings(_s213)
         except: pass
         try: await q.message.edit_text("✅ Raus aus der Liste! 🗑️\n\nTippe /start für ein neues Fenster!")
         except: pass
-        # V237: Zahl zum Fenster mitloeschen - wie bei 'close'/'back'!
+        # Zahl zum Fenster mitloeschen - wie bei 'close'/'back'!
         try:
             _uid237r = update.effective_user.id if update.effective_user else 0
             _mid237r = q.message.message_id if q.message else None
@@ -13653,16 +13654,16 @@ async def on_cb_inner(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         try: await q.message.edit_text("❌ Ok, bleibt alles da!\n\nTippe /start für ein neues Fenster!")
         except: pass
     elif data=="back":
-        # V95: Zurück im Fenster = Fenster loeschen, Hauptmenue nach /start bleibt oben! Nicht Hauptmenue doppelt machen!
+        # Zurück im Fenster = Fenster loeschen, Hauptmenue nach /start bleibt oben! Nicht Hauptmenue doppelt machen!
         try:
             if _is_main_msg(q.message): return
         except: pass
-        # V237: Zahl zum Fenster mitloeschen - wie bei 'close'! Vorher blieb die getippte Zahl (z.B. '6') bei Zurueck fuer immer stehen!
+        # Zahl zum Fenster mitloeschen - wie bei 'close'! Vorher blieb die getippte Zahl (z.B. '6') bei Zurueck fuer immer stehen!
         try:
             _uid237 = update.effective_user.id if update.effective_user else 0
             _chain_remove(_uid237, q.message.message_id if q.message else None)
         except: pass
-        # V243: Nerd-Fenster-ID loeschen, damit eine spaeter getippte Zahl nicht ins tote Fenster editiert!
+        # Nerd-Fenster-ID loeschen, damit eine spaeter getippte Zahl nicht ins tote Fenster editiert!
         try:
             if ctx.user_data.get("nerd_window_id") == (q.message.message_id if q.message else None):
                 ctx.user_data["nerd_window_id"] = None
@@ -13682,12 +13683,12 @@ async def on_cb_inner(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         _sec = ""
         try: _sec = ctx.user_data.get("last_section", "main") or "main"
         except: _sec = "main"
-        # V97: Hilfe im HAUPTMENUE = IMMER grosse Hilfe (HELP_TEXT)! Kleine Kontext-Hilfe NUR wenn man wirklich IN einem Fenster ist!
+        # Hilfe im HAUPTMENUE = IMMER grosse Hilfe (HELP_TEXT)! Kleine Kontext-Hilfe NUR wenn man wirklich IN einem Fenster ist!
         _from_main = False
         try: _from_main = _is_main_msg(q.message)
         except: _from_main = False
         if _from_main:
-            # V134: Hilfe = Kategorien, nicht mehr Batzen! Wähl nur, was du wissen willst!
+            # Hilfe = Kategorien, nicht mehr Batzen! Wähl nur, was du wissen willst!
             _hkb = _help_cats_kb()
             await q.message.reply_text("❓ Hilfe - Was willst du wissen?\n\nTippe eine Kategorie an - nur das Thema, kein Batzen Text!", reply_markup=_hkb)
         elif _sec in HELP_SHORT:
@@ -13701,7 +13702,7 @@ async def on_cb_inner(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         try: await q.message.edit_text(_txt, reply_markup=_hkb2)
         except: await q.message.reply_text(_txt, reply_markup=_hkb2)
     elif data in ("help_all", "help_cats"):
-        # V251: Riesen-Fenster ist weg! Ganze Hilfe = Kategorien-Menue!
+        # Riesen-Fenster ist weg! Ganze Hilfe = Kategorien-Menue!
         try: await q.message.edit_text("❓ Hilfe - Was willst du wissen?\n\nTippe eine Kategorie an - nur das Thema, kein Batzen Text!", reply_markup=_help_cats_kb())
         except:
             try: await q.message.reply_text("❓ Hilfe - Was willst du wissen?\n\nTippe eine Kategorie an - nur das Thema, kein Batzen Text!", reply_markup=_help_cats_kb())
@@ -13732,7 +13733,7 @@ async def on_cb_inner(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     elif data.startswith("nerd_teams:"):
         _p318=data.split(":"); await nerd_league_teams_cmd(update, ctx, _p318[1], int(_p318[2]) if len(_p318)>2 and _p318[2].isdigit() else 0)
     elif data == "online_del":
-        # V266: Online-Nachricht loeschen (nur Owner kriegt sie je)!
+        # Online-Nachricht loeschen (nur Owner kriegt sie je)!
         try: await q.message.delete()
         except: pass
         try: await q.answer("🗑️ Gelöscht!")
@@ -13780,7 +13781,7 @@ async def on_cb_inner(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     elif data.startswith("teamnews:"):
         _pp214 = data.split(":", 2); await team_news_cmd(update, ctx, _pp214[1], _pp214[2])
     elif data.startswith("teamfav:"):
-        # V214: Team zu Favoriten + Knopf rausnehmen (sonst doppelt tippen)!
+        # Team zu Favoriten + Knopf rausnehmen (sonst doppelt tippen)!
         try:
             _pp214 = data.split(":", 2); _lgf214 = _pp214[1]; _tmf214 = _pp214[2]
             _favs214 = load_favs(); _uidf214 = str(update.effective_user.id)
@@ -13914,7 +13915,7 @@ async def on_cb_inner(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         _kb=InlineKeyboardMarkup([[InlineKeyboardButton("➕ Favorit hinzufügen", callback_data="fav_add")],[InlineKeyboardButton("🗑️ Favorit entfernen", callback_data="fav_remove")],[InlineKeyboardButton("🗑️ Alle Favoriten löschen", callback_data="fav_clear")],[_btn_back()]])
         await q.message.reply_text("⭐ Deine Favoriten:\n" + ("\n".join([f"• {f}" for f in favs]) if favs else "Noch keine."), reply_markup=_kb)
     elif data=="fav_clear":
-        # V167: KEINE Liste mehr! Nur fragen + SELBES Fenster editieren, keine neue Nachricht!
+        # KEINE Liste mehr! Nur fragen + SELBES Fenster editieren, keine neue Nachricht!
         _favs_c = favs_for(update.effective_user.id) if update.effective_user else []
         if not _favs_c:
             await _cb_edit(update, "Noch keine Favoriten zum Loeschen.", small_kb())
@@ -13923,13 +13924,13 @@ async def on_cb_inner(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
             await _cb_edit(update, "⚠️ Wirklich alle Favoriten löschen?", _kb_c)
     elif data=="fav_clear_yes":
         favs=load_favs(); favs[str(update.effective_user.id)]=[]; save_favs(favs)
-        # V167: Selbes Fenster editieren, keine neue Nachricht!
+        # Selbes Fenster editieren, keine neue Nachricht!
         await _cb_edit(update, "🗑️ Alle Favoriten gelöscht.", small_kb())
     elif data=="fav_clear_no":
-        # V167: Selbes Fenster editieren, keine neue Nachricht, keine Liste!
+        # Selbes Fenster editieren, keine neue Nachricht, keine Liste!
         await _cb_edit(update, "✅ Puh, Glück gehabt! Alle Favoriten behalten!", small_kb())
     elif data == "next_search":
-        # V267: Teamsuche starten! Andere Zahlen-Listen aus (sonst frisst eine alte Liste die getippte Zahl)!
+        # Teamsuche starten! Andere Zahlen-Listen aus (sonst frisst eine alte Liste die getippte Zahl)!
         for _k267 in ("nerd_teams_list", "nerd_hof_list", "tables_team_list", "next_games_list", "results_list", "top10_list", "live_finals_list", "my_live_list", "next_live_list", "fav_candidates"):
             try: ctx.user_data[_k267] = None
             except: pass
@@ -13939,7 +13940,7 @@ async def on_cb_inner(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         except: pass
         await _cb_edit(update, "🔍 Team suchen\n\nWelches Team?\nSchreib den Namen – z.B. Broncos, Yankees oder Texas!", InlineKeyboardMarkup([[_btn_back("next")]]))
     elif data.startswith("sched_pick:"):
-        # V267: Team aus der Kandidaten-Liste gewaehlt -> Spielplan auf!
+        # Team aus der Kandidaten-Liste gewaehlt -> Spielplan auf!
         try:
             _idx267 = int(data.split(":")[1]); _cands267 = ctx.user_data.get("sched_candidates", []) or []
             if _idx267 < len(_cands267):
@@ -13963,7 +13964,7 @@ async def on_cb_inner(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
 
 
 async def on_cb(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
-    # V351: NIE WIEDER STILLE! Wenn ein Handler abstuerzt, kriegt der User trotzdem eine Antwort - statt Lade-Nachricht-weg-und-nix!
+    # NIE WIEDER STILLE! Wenn ein Handler abstuerzt, kriegt der User trotzdem eine Antwort - statt Lade-Nachricht-weg-und-nix!
     try:
         await on_cb_inner(update, ctx)
     except Exception as _e351:
@@ -13988,8 +13989,8 @@ def _run_health_server():
         print("Health server:", e)
 
 async def _startup_notify(app):
-    # V262: Start-Nachricht NUR an den Owner (OWNER_CHAT_ID)! Kein anderer kriegt sie - garantiert!
-    # V362: SELBSTTEST! Bot baut alle Haupt-Buttons/Menues einmal durch - kaputte Helper (wie V359!) fallen SOFORT auf, statt erst beim ersten Klick!
+    # Start-Nachricht NUR an den Owner (OWNER_CHAT_ID)! Kein anderer kriegt sie - garantiert!
+    # SELBSTTEST! Bot baut alle Haupt-Buttons/Menues einmal durch - kaputte Helper (wie V359!) fallen SOFORT auf, statt erst beim ersten Klick!
     global _SELFTEST362
     _fails362 = []
     for _name362, _fn362 in [("_btn_help", _btn_help), ("_btn_close", _btn_close), ("_btn_back", _btn_back), ("small_kb", small_kb)]:
@@ -14018,7 +14019,7 @@ def main():
         return
     # Health-Server im Hintergrund starten (fuer Render Free)
     threading.Thread(target=_run_health_server, daemon=True).start()
-    # V88-FIX2: Loop MUSS gesetzt sein! PTB ruft intern get_event_loop() auf.
+    # FIX2: Loop MUSS gesetzt sein! PTB ruft intern get_event_loop() auf.
     # Python 3.14 macht KEINEN Default-Loop mehr -> sonst RuntimeError in MainThread.
     try:
         asyncio.set_event_loop(asyncio.new_event_loop())
