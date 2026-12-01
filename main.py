@@ -1,4 +1,5 @@
-# USA Sport Radar - V361 FINAL
+# USA Sport Radar - V362 FINAL
+# V362: SELBSTTEST + STILLE-FEHLER SICHTBAR! Startup-Selbsttest (Buttons/Menues durchbauen) + _SILENT_ERRORS-Ring (max 30) + /version + /fehler (nur Owner)! Kritische except:pass -> _log_silent (Rest folgt Schritt fuer Schritt)!
 # V361: RECURSION-FIX! _btn_help + _btn_close haben sich selbst aufgerufen (V359 Suchen&Ersetzen-Bug -> Start tot)! Jetzt echte Buttons zurueck! + Selbst-Aufruf-Scan im Test!
 # V360: NEXT GAMES FIX! 5 Range-Abrufe PARALLEL statt 80 Einzel-Tage nacheinander (kalter Cache nach Neustart = minutenlang gar nix)! + Limit 1000 fuer Range-Abrufe (sonst fehlen Spiele bei NCAAF-Samstagen)!
 # V359: DOPPELTER CODE RAUS! 3 Button-Helfer (_btn_back/_btn_close/_btn_help) - 114 Buttons benutzen die jetzt statt einzeln gebaut zu werden! Text-Aenderung = 1 Zeile statt 107!
@@ -49,7 +50,16 @@ for _n in ["apscheduler", "apscheduler.executors.default", "apscheduler.schedule
 # TOKEN: Auf Render kommt der Token aus der geheimen Variable BOT_TOKEN (auf der Render-Website eintragen).
 # In dieser Datei steht KEIN echter Token - so ist sie sicher fuer GitHub.
 TOKEN = os.getenv("BOT_TOKEN") or "DEIN_TOKEN_HIER_EINTRAGEN"
-BOT_VERSION = "V361"
+BOT_VERSION = "V362"
+# V362: STILLE-FEHLER-SPEICHER! Statt except: pass -> Fehler landen hier (max 30, Ring)! Owner sieht sie per /fehler!
+_SILENT_ERRORS = []  # [(zeit, wo, fehler)]
+_SELFTEST362 = "noch nicht gelaufen"
+def _log_silent(where, e):
+    try:
+        import datetime as _dtm362
+        _SILENT_ERRORS.append((_dtm362.datetime.now().strftime("%d.%m. %H:%M"), str(where)[:40], f"{type(e).__name__}: {str(e)[:120]}"))
+        del _SILENT_ERRORS[:-30]
+    except: pass
 OWNER_CHAT_ID = os.getenv("OWNER_CHAT_ID", "").strip()  # V262: NUR diese ID kriegt die Start-Nachricht - sonst niemand!
 BERLIN = ZoneInfo("Europe/Berlin")
 FAV_FILE = "favorites.json"
@@ -500,7 +510,7 @@ def espn_scoreboard(league, days=7, dates=None, limit=100):
             _ts, _data = _SCORE_CACHE[_ck]
             if (_time2.time() - _ts) < 30:
                 return _data
-    except: pass
+    except Exception as _e362c: _log_silent("espn_scoreboard:cache", _e362c)
     key = LEAGUES[league]["espn"]
     url = f"https://site.api.espn.com/apis/site/v2/sports/{'football' if league in ('NFL','NCAAF') else 'baseball' if league=='MLB' else 'hockey' if league=='NHL' else 'basketball'}/{key}/scoreboard"
     try:
@@ -509,9 +519,10 @@ def espn_scoreboard(league, days=7, dates=None, limit=100):
         r = requests.get(url, params=params, timeout=12)
         _evs = r.json().get("events", [])
         try: _SCORE_CACHE[_ck] = (_time2.time(), _evs)
-        except: pass
+        except Exception as _e362c: _log_silent("espn_scoreboard:cache", _e362c)
         return _evs
     except Exception as e:
+        _log_silent(f"espn_scoreboard:{league}", e)  # V362: ESPN-Fehler sichtbar per /fehler!
         logger.warning(f"ESPN langsam / Fehler bei {league}: {e}"); return _SCORE_CACHE.get(_ck, (0, []))[1] if _ck in _SCORE_CACHE else []
 
 def _espn_injuries_uncached(league):
@@ -1369,6 +1380,33 @@ DEV_STEPS = {
   ("Fehler-Fall", "Schritt 2: Fehler-Fall - ESPN langsam!", "😅 Grad noch keine Stats vorhanden!\nESPN ist noch langsam!\nSoll ich in 5 Min nochmal schauen?", "dev_noop_error"),
  ],
 }
+async def version_cmd(update, ctx):
+    # V362: Nur Owner! Andere kriegen fake "kenn ich nicht" (wie Dev-Engine)!
+    _uid = update.effective_user.id if update.effective_user else 0
+    if not _is_dev(_uid):
+        try: await update.message.reply_text("😅 Hmm, den Befehl kenn ich nicht!")
+        except: pass
+        return
+    try: await update.message.reply_text(f"🤖 Läuft gerade: {BOT_VERSION}\n✅ Selbsttest: {_SELFTEST362}\n⚠️ Stille Fehler seit Start: {len(_SILENT_ERRORS)} (per /fehler ansehen)")
+    except: pass
+
+async def fehler_cmd(update, ctx):
+    # V362: Stille Fehler ansehen - nur Owner!
+    _uid = update.effective_user.id if update.effective_user else 0
+    if not _is_dev(_uid):
+        try: await update.message.reply_text("😅 Hmm, den Befehl kenn ich nicht!")
+        except: pass
+        return
+    if not _SILENT_ERRORS:
+        try: await update.message.reply_text("✅ Keine stillen Fehler seit Start!\nAlles sauber!")
+        except: pass
+        return
+    _lines = [f"⚠️ Stille Fehler seit Start ({len(_SILENT_ERRORS)}):"]
+    for _ts, _wo, _err in _SILENT_ERRORS[-20:]:
+        _lines.append(f"• {_ts} | {_wo} | {_err}")
+    try: await update.message.reply_text("\n".join(_lines))
+    except: pass
+
 async def dev_cmd(update, ctx):
     _uid = update.effective_user.id if update.effective_user else 0
     if not _is_dev(_uid):
@@ -4053,7 +4091,7 @@ async def next_mine_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     _rng360=f"{(today+timedelta(days=-1)).strftime('%Y%m%d')}-{(today+timedelta(days=14)).strftime('%Y%m%d')}"
     async def _fetch360(_lg):
         try: return await _aio360.to_thread(espn_scoreboard, _lg, dates=_rng360, limit=1000)
-        except: return []
+        except Exception as _e360b: _log_silent(f"next_mine:fetch:{_lg}", _e360b); return []  # V362: Next-Fetch-Fehler sichtbar!
     _all360=await _aio360.gather(*[_fetch360(_lg) for _lg in LEAGUES])
     for _lg, _evs360 in zip(LEAGUES, _all360):
         for ev in _evs360:
@@ -13579,7 +13617,7 @@ async def nerd_league_hof_detail_cmd(update, ctx, league, key, idx, page=0):
 async def on_cb_inner(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     q = update.callback_query
     try: await q.answer()
-    except: pass  # V352: Abgelaufene Anfrage darf den Handler nie killen!
+    except Exception as _e352b: _log_silent("q.answer", _e352b)  # V352: Abgelaufene Anfrage darf den Handler nie killen! V362: aber loggen!
     data=q.data
     # V249: Auto-Schliessen FIX - zentral hier, weil die meisten Listen per reply_text direkt schicken und den _cb_edit-Hook aus V248 nie sehen! Klick aus Hauptmenue -> alte Fenster zu! Klick aus Meine Woche (News/Next/Tabellen/CFP) -> alte Fenster zu, Meine Woche bleibt! Detail-Fenster per Zahl + Back bleiben unberuehrt (kein Callback aus Hauptmenue)!
     try:
@@ -14144,7 +14182,7 @@ async def on_cb(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
             _t351 = update.callback_query.message if update.callback_query else (update.message or None)
             if _t351 is not None:
                 await _t351.reply_text("😅 Da ist grad was schiefgelaufen - sag Bescheid, dann fix ich's! (Fehler: "+type(_e351).__name__+": "+str(_e351)[:150]+" | Bot "+BOT_VERSION+")", reply_markup=small_kb())
-        except: pass
+        except Exception as _e351b: _log_silent("on_cb_fallback", _e351b)  # V362: Auch der Fallback darf nicht still sterben!
 
 # --- Health Server fuer Render Free Web Service ---
 # Winziger eingebauter Webserver, kein Flask - klaut dem Bot keinen Event-Loop.
@@ -14162,12 +14200,27 @@ def _run_health_server():
 
 async def _startup_notify(app):
     # V262: Start-Nachricht NUR an den Owner (OWNER_CHAT_ID)! Kein anderer kriegt sie - garantiert!
+    # V362: SELBSTTEST! Bot baut alle Haupt-Buttons/Menues einmal durch - kaputte Helper (wie V359!) fallen SOFORT auf, statt erst beim ersten Klick!
+    global _SELFTEST362
+    _fails362 = []
+    for _name362, _fn362 in [("_btn_help", _btn_help), ("_btn_close", _btn_close), ("_btn_back", _btn_back), ("small_kb", small_kb)]:
+        try: _fn362()
+        except Exception as _e362:
+            _fails362.append(f"{_name362}: {type(_e362).__name__}: {str(_e362)[:80]}")
+            _log_silent(f"selftest:{_name362}", _e362)
+    _SELFTEST362 = ("FEHLER ❌: " + "; ".join(_fails362)) if _fails362 else "OK ✅"
     try:
         _oid = (OWNER_CHAT_ID or "").strip()
         if not _oid: return  # Keine ID eingetragen -> einfach normal starten, kein Fehler, kein Spam!
         _now = datetime.now(BERLIN).strftime("%d.%m. %H:%M")
-        await app.bot.send_message(chat_id=int(_oid), text=f"🟢 Bot ist wieder online!\nVersion {BOT_VERSION} • {_now}\n\nBereit! Tippe /start fürs Hauptmenü.", reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton("🗑️ Nachricht löschen", callback_data="online_del")]]))
+        if _fails362:
+            _txt362 = f"🔴 Bot ist online - ABER Selbsttest FEHLER!\nVersion {BOT_VERSION} • {_now}\n\n❌ " + "\n❌ ".join(_fails362) + "\n\n⚠️ Start/Hilfe/Schließen könnten nicht gehen!"
+        else:
+            _nerr362 = len(_SILENT_ERRORS)
+            _txt362 = f"🟢 Bot ist wieder online!\nVersion {BOT_VERSION} • {_now}\n\n✅ Selbsttest OK!\n" + (f"⚠️ Stille Fehler seit Start: {_nerr362} (per /fehler ansehen)\n" if _nerr362 else "") + "\nBereit! Tippe /start fürs Hauptmenü."
+        await app.bot.send_message(chat_id=int(_oid), text=_txt362, reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton("🗑️ Nachricht löschen", callback_data="online_del")]]))
     except Exception as e:
+        _log_silent("startup_notify", e)
         print("Startup-Notify:", e)
 
 def main():
@@ -14185,6 +14238,8 @@ def main():
     app = Application.builder().token(TOKEN).post_init(_startup_notify).build()
     app.add_handler(CommandHandler("start", start))
     app.add_handler(CommandHandler("myid", myid_cmd))
+    app.add_handler(CommandHandler("version", version_cmd))  # V362: Nur Owner!
+    app.add_handler(CommandHandler("fehler", fehler_cmd))  # V362: Nur Owner!
     app.add_handler(CommandHandler("dev", dev_cmd))
     app.add_handler(CommandHandler("professor", professor_cmd))
     app.add_handler(CommandHandler("simulate", dev_cmd))
