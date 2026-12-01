@@ -1,4 +1,5 @@
-# USA Sport Radar - V364 FINAL
+# USA Sport Radar - V365 FINAL
+# V365: Playoffs NCAAF ehrlich! Stand = echter CFP-Stand (V363-Logik) statt "heute" + Header "CFP Top 12" statt "Sicher" + 1 Zeile Warnung (5 Champs auto drin)! Andere Ligen unveraendert!
 # V364: Playoffs CLEANUP! Raus-Zeile + Favoriten-Block unten raus (Sterne in den Listen sagen schon alles!) + toter Fav-Raus-Code geloescht! CFP Top 25 Mover-Raus bleibt!
 # V363: CFP-HEADER RICHTIG! Stand/Nächstes Ranking rechnen jetzt die Release-Zeit mit (Ranking vom Dienstag erst Mittwoch 01:00 bei uns raus)! + Labels mit deutschem Tag (Mi, 02.12. 01:00) statt nur "(01:00 bei uns)"!
 # V362: SELBSTTEST + STILLE-FEHLER SICHTBAR! Startup-Selbsttest (Buttons/Menues durchbauen) + _SILENT_ERRORS-Ring (max 30) + /version + /fehler (nur Owner)! Kritische except:pass -> _log_silent (Rest folgt Schritt fuer Schritt)!
@@ -52,7 +53,7 @@ for _n in ["apscheduler", "apscheduler.executors.default", "apscheduler.schedule
 # TOKEN: Auf Render kommt der Token aus der geheimen Variable BOT_TOKEN (auf der Render-Website eintragen).
 # In dieser Datei steht KEIN echter Token - so ist sie sicher fuer GitHub.
 TOKEN = os.getenv("BOT_TOKEN") or "DEIN_TOKEN_HIER_EINTRAGEN"
-BOT_VERSION = "V364"
+BOT_VERSION = "V365"
 # V362: STILLE-FEHLER-SPEICHER! Statt except: pass -> Fehler landen hier (max 30, Ring)! Owner sieht sie per /fehler!
 _SILENT_ERRORS = []  # [(zeit, wo, fehler)]
 _SELFTEST362 = "noch nicht gelaufen"
@@ -3406,7 +3407,8 @@ async def playoffs_league_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE, le
                 _raus.append(_label)
             else:
                 _rennen.append(_label)
-    lines = [f"🏆 Playoffs - {LEAGUES[league]['emoji']} {league}\n📅 Stand: {today.strftime('%d.%m.')}\n"]
+    _stand_pl = _cfp_stand_label() if league=="NCAAF" else today.strftime('%d.%m.')  # V365: NCAAF = echter CFP-Stand (Release-Zeit)! Andere Ligen = heute (Tabellen live)!
+    lines = [f"🏆 Playoffs - {LEAGUES[league]['emoji']} {league}\n📅 Stand: {_stand_pl}\n"]
     # V80-FIX: Wenn nix sicher UND nix raus -> NUR "Noch nix fest!", KEINE Rennen-Liste!
     # Sonst: NCAAF zeigt "Noch im Rennen: 12 + 126 weitere!" + "Noch nix fest!" gleichzeitig - doppelt + sinnlos!
     # NCAAF hat 134 Teams, da ist "Noch im Rennen" ohne Sicher/Raus einfach nur eine Tabelle, kein Playoff-Bild!
@@ -3428,7 +3430,7 @@ async def playoffs_league_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE, le
             if _cfp_rows:
                 _u12 = update.effective_user or (update.callback_query.from_user if update.callback_query else None)
                 _favs12 = favs_for(_u12.id) if _u12 else []
-                lines.append("\n✅ Sicher in den Playoffs (CFP Top 12):")
+                lines.append("\n✅ CFP Top 12:")  # V365: "Sicher" waere gelogen! Oregon #12 kann durch einen Champ rausfliegen!
                 for _i, (_disp, _short, _rec) in enumerate(_cfp_rows[:12], 1):
                     _show = _cfp_short(_disp, _short)  # V185: Kurz-Name wie in CFP Top 25! Texas=Longhorns!
                     _rec_txt = f" {_rec}" if _rec else ""
@@ -3441,6 +3443,7 @@ async def playoffs_league_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE, le
                         _rec_txt = f" {_rec}" if _rec else ""
                         _star12b = " ⭐" if _is_fav_team(_disp, _favs12, "NCAAF") else ""
                         lines.append(f"{_i}. {_show}{_rec_txt}{_star12b}")
+                lines.append("\n⚠️ 5 Conference-Champions sind auto drin — Top 12 ≠ Feld!")  # V365: 1 Zeile, kein Roman!
             else:
                 # Fallback: nur wenn CFP-API down ist - Tabellen-Mathematik!
                 if _sicher:
