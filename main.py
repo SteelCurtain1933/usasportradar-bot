@@ -1,4 +1,4 @@
-# USA Sport Radar - V391 FINAL
+# USA Sport Radar - V392 FINAL
 # V369: SPEED! 19 Tages-Schleifen -> Range-Abrufe (bis zu 330 Abrufe -> 32)! Playoffs 39->2, Favoriten-Spiele 75->5, Top10, Form, Ergebnisse u.v.m.! Gleiches Ergebnis, viel schneller!
 # V368: V-Nummern aus den Code-Kommentaren raus! 464 Kommentar-Zeilen entschlackt (V-Prefix weg), Erklaerungen bleiben! Code 1:1 gleich!
 # V367: DEDUP! _combine_pen 3x -> 1x + Siegquote-Helfer 3x -> 1x (Kopien waren byte-identisch)! ~32 Zeilen weniger, Logik 1:1 gleich!
@@ -57,7 +57,7 @@ for _n in ["apscheduler", "apscheduler.executors.default", "apscheduler.schedule
 # TOKEN: Auf Render kommt der Token aus der geheimen Variable BOT_TOKEN (auf der Render-Website eintragen).
 # In dieser Datei steht KEIN echter Token - so ist sie sicher fuer GitHub.
 TOKEN = os.getenv("BOT_TOKEN") or "DEIN_TOKEN_HIER_EINTRAGEN"
-BOT_VERSION = "V391"
+BOT_VERSION = "V392"
 # STILLE-FEHLER-SPEICHER! Statt except: pass -> Fehler landen hier (max 30, Ring)! Owner sieht sie per /fehler!
 _SILENT_ERRORS = []  # [(zeit, wo, fehler)]
 _SELFTEST362 = "noch nicht gelaufen"
@@ -12885,26 +12885,28 @@ def _roster_is_live(league, teamkey):
     return _cache_get(_ROSTER_LIVE_CACHE, (league, teamkey), 43200) is not _CACHE_MISS
 _ROSTER_DC_CACHE = {}
 def _parse_dc_st(d):
-    # V391: Depth-Chart-JSON -> {Name: Rolle} fuer KR/PR/H! Nur Starter (1. pro Rolle), doppelte Namen 1x!
-    _out391 = {}
-    try:
-        _items = ((d or {}).get("items") or (d or {}).get("depthchart") or [])
-        for _it in _items:
-            if not isinstance(_it, dict): continue
-            _posd = _it.get("position") or {}
-            _abbr = ((_posd.get("abbreviation") if isinstance(_posd, dict) else _posd) or _it.get("positionAbbreviation") or "")
-            _abbr = str(_abbr).upper()
-            if _abbr not in ("KR", "PR", "H"): continue
-            for _a in (_it.get("athletes") or []):
-                _ath = _a.get("athlete") if isinstance(_a, dict) else None
-                _nm = ""
-                if isinstance(_ath, dict): _nm = (_ath.get("displayName") or _ath.get("fullName") or "").strip()
-                elif isinstance(_a, dict): _nm = (_a.get("displayName") or _a.get("fullName") or "").strip()
-                if _nm and _nm not in _out391:
-                    _out391[_nm] = _abbr
-                    break  # V391: Nur der Starter (1. pro Rolle)! Backup-Rollen (KR2) zaehlen nicht!
+    # V392: Depth-Chart-JSON REKURSIV durchsuchen! ESPN schachtelt: depthchart -> Formation -> positions -> Position + athletes!
+    _out392 = {}
+    def _walk392(_node):
+        if isinstance(_node, dict):
+            _posd392 = _node.get("position") or {}
+            _abbr392 = ((_posd392.get("abbreviation") if isinstance(_posd392, dict) else _posd392) or _node.get("positionAbbreviation") or "")
+            _abbr392 = str(_abbr392).upper()
+            if _abbr392 in ("KR", "PR", "H"):
+                for _a392 in (_node.get("athletes") or []):
+                    _ath392 = _a392.get("athlete") if isinstance(_a392, dict) else None
+                    _nm392 = ""
+                    if isinstance(_ath392, dict): _nm392 = (_ath392.get("displayName") or _ath392.get("fullName") or "").strip()
+                    elif isinstance(_a392, dict): _nm392 = (_a392.get("displayName") or _a392.get("fullName") or "").strip()
+                    if _nm392 and _nm392 not in _out392:
+                        _out392[_nm392] = _abbr392
+                        break  # V391: Nur der Starter (1. pro Rolle)!
+            for _v392 in _node.values(): _walk392(_v392)
+        elif isinstance(_node, list):
+            for _v392 in _node: _walk392(_v392)
+    try: _walk392(d)
     except: pass
-    return _out391
+    return _out392
 def _roster_dc_st(league, teamkey):
     # V391: ST-Rollen (KR/PR/H) aus dem ESPN Depth Chart! Nur NFL/NCAAF! 12h gecacht, leer = nicht cachen (Fehler heilt sich)!
     if league not in ("NFL", "NCAAF"): return {}
@@ -12916,7 +12918,7 @@ def _roster_dc_st(league, teamkey):
         _t391 = ((NERD_TEAMS.get(league) or {}).get(teamkey) or (NFL_TEAMS_NERD.get(teamkey) if league == "NFL" else None) or {})
         _tid391 = _espn_team_id_for(league, _t391.get("name", teamkey))
         if _tid391:
-            _r391 = requests.get(f"https://site.api.espn.com/apis/site/v2/sports/{_sp391}/{_lg391}/teams/{_tid391}/depthchart", timeout=8)
+            _r391 = requests.get(f"https://site.api.espn.com/apis/site/v2/sports/{_sp391}/{_lg391}/teams/{_tid391}/depthcharts", timeout=8)
             _out391 = _parse_dc_st(_r391.json() or {})
     except: _out391 = {}
     if _out391: _cache_set(_ROSTER_DC_CACHE, (league, teamkey), _out391)
