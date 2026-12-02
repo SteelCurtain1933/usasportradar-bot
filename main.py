@@ -1,4 +1,4 @@
-# USA Sport Radar - V388 FINAL
+# USA Sport Radar - V389 FINAL
 # V369: SPEED! 19 Tages-Schleifen -> Range-Abrufe (bis zu 330 Abrufe -> 32)! Playoffs 39->2, Favoriten-Spiele 75->5, Top10, Form, Ergebnisse u.v.m.! Gleiches Ergebnis, viel schneller!
 # V368: V-Nummern aus den Code-Kommentaren raus! 464 Kommentar-Zeilen entschlackt (V-Prefix weg), Erklaerungen bleiben! Code 1:1 gleich!
 # V367: DEDUP! _combine_pen 3x -> 1x + Siegquote-Helfer 3x -> 1x (Kopien waren byte-identisch)! ~32 Zeilen weniger, Logik 1:1 gleich!
@@ -57,7 +57,7 @@ for _n in ["apscheduler", "apscheduler.executors.default", "apscheduler.schedule
 # TOKEN: Auf Render kommt der Token aus der geheimen Variable BOT_TOKEN (auf der Render-Website eintragen).
 # In dieser Datei steht KEIN echter Token - so ist sie sicher fuer GitHub.
 TOKEN = os.getenv("BOT_TOKEN") or "DEIN_TOKEN_HIER_EINTRAGEN"
-BOT_VERSION = "V388"
+BOT_VERSION = "V389"
 # STILLE-FEHLER-SPEICHER! Statt except: pass -> Fehler landen hier (max 30, Ring)! Owner sieht sie per /fehler!
 _SILENT_ERRORS = []  # [(zeit, wo, fehler)]
 _SELFTEST362 = "noch nicht gelaufen"
@@ -12835,7 +12835,11 @@ STAR345 = {
  "Connor McDavid": ("13. Jan. 1997", "185 cm", "Kanada", "Bester Spieler der Welt"),
  "Sidney Crosby": ("7. Aug. 1987", "180 cm", "Kanada", "3x Stanley-Cup-Champion"),
 }
+_ROSTER_LIVE_CACHE = {}
 def _roster345(league, teamkey):
+    # V389: Live-Kader aus dem Cache zuerst (wenn schon geladen)! Sonst statischer Mini-Kader!
+    _hit389 = _cache_get(_ROSTER_LIVE_CACHE, (league, teamkey), 43200)
+    if _hit389 is not _CACHE_MISS and _hit389: return _hit389
     _raw = (ROSTER345.get(league) or {}).get(teamkey) or ""
     _out = []
     for _part in _raw.split(";"):
@@ -12844,6 +12848,41 @@ def _roster345(league, teamkey):
         _f = _part.split("|")
         _out.append((_f[0].strip(), _f[1].strip() if len(_f) > 1 else "", _f[2].strip() if len(_f) > 2 else ""))
     return _out
+def _parse_roster_json(d):
+    # V389: ESPN-Roster-JSON -> [(Name, Pos, Nr.)]! Gruppen- und Flach-Format!
+    _out389 = []
+    try:
+        for _grp in ((d or {}).get("athletes") or []):
+            _items = _grp.get("items") if isinstance(_grp, dict) else None
+            if _items is None: _items = [_grp]
+            for _a in (_items or []):
+                if not isinstance(_a, dict): continue
+                _nm = (_a.get("displayName") or _a.get("fullName") or "").strip()
+                _posd = _a.get("position") or {}
+                _pos = ((_posd.get("abbreviation") if isinstance(_posd, dict) else _posd) or _a.get("positionAbbreviation") or "").strip()
+                _num = str(_a.get("jersey") or _a.get("uniform") or "").strip()
+                if _nm: _out389.append((_nm, _pos, _num))
+    except: pass
+    return _out389
+def _roster_live_fetch(league, teamkey):
+    # V389: Vollen Kader LIVE von ESPN holen (53 Mann NFL)! None = Fehler -> statischer Kader bleibt!
+    try:
+        _sp389, _lg389 = _ESPN_NEWS_SPORT.get(league, ("football", "nfl"))
+        _t389 = ((NERD_TEAMS.get(league) or {}).get(teamkey) or (NFL_TEAMS_NERD.get(teamkey) if league == "NFL" else None) or {})
+        _tid389 = _espn_team_id_for(league, _t389.get("name", teamkey))
+        if not _tid389: return None
+        _r389 = requests.get(f"https://site.api.espn.com/apis/site/v2/sports/{_sp389}/{_lg389}/teams/{_tid389}/roster", params={"limit": 100}, timeout=8)
+        _live389 = _parse_roster_json(_r389.json() or {})
+        return _live389 or None
+    except: return None
+def _roster_ensure_live(league, teamkey):
+    # V389: Live-Kader laden + 12h cachen (nur bei Cache-Miss)! Wird nur beim Oeffnen eines Kaders aufgerufen!
+    if _cache_get(_ROSTER_LIVE_CACHE, (league, teamkey), 43200) is not _CACHE_MISS: return
+    _live389 = _roster_live_fetch(league, teamkey)
+    if _live389: _cache_set(_ROSTER_LIVE_CACHE, (league, teamkey), _live389)
+def _roster_is_live(league, teamkey):
+    # V389: Zeigt die Spieler-Karte "Live (ESPN)" oder "Nov 2026"?
+    return _cache_get(_ROSTER_LIVE_CACHE, (league, teamkey), 43200) is not _CACHE_MISS
 def _player_card345(league, teamkey, idx):
     _players = _roster345(league, teamkey)
     if idx < 0 or idx >= len(_players): return None
@@ -12853,7 +12892,7 @@ def _player_card345(league, teamkey, idx):
     if _pos: _lines.append(f"📍 Position: {_pos}" + (f" | 👕 Nr. {_num}" if _num else ""))
     _st = STAR345.get(_nm)
     if _st: _lines += [f"🎂 {_st[0]} | 📏 {_st[1]} | {_st[2]}", f"📊 {_st[3]}"]
-    _lines += ["", f"📅 Kader-Stand: Nov 2026"]
+    _lines += ["", f"📅 Kader-Stand: {'Live (ESPN)' if _roster_is_live(league, teamkey) else 'Nov 2026'}"]
     return "\n".join(_lines)
 async def nerd_player_cmd(update, ctx, league, teamkey, idx=0):
     try:
@@ -12900,6 +12939,7 @@ def _roster_group_label(league, gk):
 async def nerd_roster_cmd(update, ctx, league, teamkey, group=None, page=0):
     # Erst Gruppen-Auswahl, dann 5 Spieler pro Seite mit Pfeilen! Spieler-Buttons tragen weiter den ORIGINAL-Index!
     try:
+        _roster_ensure_live(league, teamkey)  # V389: Vollen Live-Kader holen!
         _players = _roster345(league, teamkey)
         _t = ((NERD_TEAMS.get(league) or {}).get(teamkey) or (NFL_TEAMS_NERD.get(teamkey) if league == "NFL" else None) or {})
         if not _players:
