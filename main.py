@@ -1,4 +1,4 @@
-# USA Sport Radar - V383 FINAL
+# USA Sport Radar - V384 FINAL
 # V369: SPEED! 19 Tages-Schleifen -> Range-Abrufe (bis zu 330 Abrufe -> 32)! Playoffs 39->2, Favoriten-Spiele 75->5, Top10, Form, Ergebnisse u.v.m.! Gleiches Ergebnis, viel schneller!
 # V368: V-Nummern aus den Code-Kommentaren raus! 464 Kommentar-Zeilen entschlackt (V-Prefix weg), Erklaerungen bleiben! Code 1:1 gleich!
 # V367: DEDUP! _combine_pen 3x -> 1x + Siegquote-Helfer 3x -> 1x (Kopien waren byte-identisch)! ~32 Zeilen weniger, Logik 1:1 gleich!
@@ -57,7 +57,7 @@ for _n in ["apscheduler", "apscheduler.executors.default", "apscheduler.schedule
 # TOKEN: Auf Render kommt der Token aus der geheimen Variable BOT_TOKEN (auf der Render-Website eintragen).
 # In dieser Datei steht KEIN echter Token - so ist sie sicher fuer GitHub.
 TOKEN = os.getenv("BOT_TOKEN") or "DEIN_TOKEN_HIER_EINTRAGEN"
-BOT_VERSION = "V383"
+BOT_VERSION = "V384"
 # STILLE-FEHLER-SPEICHER! Statt except: pass -> Fehler landen hier (max 30, Ring)! Owner sieht sie per /fehler!
 _SILENT_ERRORS = []  # [(zeit, wo, fehler)]
 _SELFTEST362 = "noch nicht gelaufen"
@@ -3916,10 +3916,10 @@ def _sched_score269(v):
         return str(v)
     except: return None
 
-def _sched_fetch267(league, tid):
+def _sched_fetch267(league, tid, season=None):  # V384: season=None = altes Verhalten!
     # Ganzer Saison-Spielplan in 1-2 Calls (Team-Schedule-Endpunkt)! Preseason extra dazu-gemerged + dedup per Event-ID!
     sport, key = _sched_sport_key267(league)
-    _sy = _season_year(league)
+    _sy = season if season is not None else _season_year(league)
     _seen = set(); _out = []
     for _params in ({"season": _sy}, {"season": _sy, "seasonType": 1}, {"season": _sy, "seasontype": 1}):
         try:
@@ -4245,12 +4245,74 @@ async def next_mine_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
                         _f382[disp] = (dt, lg, ev, disp, is_pre, season_name)
                         break
             return _f382
-        _found379 = await _fallback_pass382(False)
-        _still382 = [disp for disp, _ in missing if disp not in _found379]
-        if _still382:
-            _found382b = await _fallback_pass382(True, set(_still382))
-            for _k382, _v382 in _found382b.items():
-                _found379.setdefault(_k382, _v382)
+        # V384: Fallback zuerst per TEAM-SPIELPLAN (1 Call pro Team) statt 6 Chunks + Verifizierung!
+        # Schedule gibt das Datum des naechsten Spiels -> 1 Tages-Abruf fuer das echte Event zum Anzeigen!
+        # Nur Teams ohne Spiel im Schedule fallen auf den Chunk-Fallback zurueck. Teams, bei denen Schedule
+        # UND Pass 1 beide sagen "kein Spiel", bekommen KEINEN teuren Pass 2 mehr (2 unabhaengige Quellen)!
+        _fullname384 = {disp: fullname for disp, lg, terms, fullname in fav_list}
+        async def _sched_next384(disp, terms):
+            # -> (found_tuple_oder_None, kein_spiel_sicher: bool)
+            try:
+                lg = disp.split(" (")[-1].replace(")", "").strip() if " (" in disp else None
+                if lg not in LEAGUES: return (None, False)
+                _team384 = _fullname384.get(disp) or disp.split(" (")[0].strip()
+                _tid384 = await _aio360.to_thread(_espn_team_id_for, lg, _team384)
+                if not _tid384: return (None, False)
+                _now384 = datetime.now(BERLIN)
+                _max384 = _now384 + timedelta(days=194)  # Gleicher Horizont wie die 6 Chunks!
+                _missed384 = False  # Kandidat gesehen, aber Tages-Abruf hat ihn nicht gefunden?
+                for _sy384 in (_season_year(lg), _season_year(lg) + 1):
+                    _sched384 = await _aio360.to_thread(_sched_fetch267, lg, _tid384, _sy384)
+                    if not _sched384: continue
+                    _tries384 = 0
+                    for _e384 in _sched384:
+                        try:
+                            _dt384 = datetime.fromisoformat(str(_e384.get("iso", "") or "").replace("Z", "+00:00"))
+                            if _dt384.tzinfo is None: _dt384 = _dt384.replace(tzinfo=BERLIN)
+                        except: continue
+                        if _e384.get("state") == "post": continue
+                        if _dt384 < _now384 - timedelta(hours=2): continue
+                        if _dt384 > _max384:
+                            # Schedule ist sortiert -> alles danach ist noch weiter weg!
+                            return (None, False) if _missed384 else (None, True)
+                        _tries384 += 1
+                        if _tries384 > 3: break  # Max 3 Tages-Abrufe pro Saison, sonst Chunk-Fallback!
+                        _missed384 = True
+                        # UTC -> US Eastern (Scoreboard-Datum!): -4h Sommer, -5h Winter (Monats-Naeherung, +/-1h-Fehler faengt der Chunk-Fallback)!
+                        _off384 = -4 if 3 <= _dt384.month <= 11 else -5
+                        _day384 = (_dt384 + timedelta(hours=_off384)).strftime("%Y%m%d")
+                        _dayevs384 = await _aio360.to_thread(espn_scoreboard, lg, dates=_day384, limit=1000)
+                        for ev in _dayevs384:
+                            state = ev.get("status",{}).get("type",{}).get("state","")
+                            if state=="post": continue
+                            teams,_ = event_teams(ev)
+                            team_text = " ".join([x[0] for x in teams]).lower()
+                            if any(tm in team_text for tm in terms):
+                                _, dt = fmt_dt(ev.get("date",""))
+                                season_name = _season_name(ev)
+                                is_pre = bool(_e384.get("pre")) or any(k in season_name.lower() for k in ["pre", "spring", "exhibition"])
+                                return ((dt, lg, ev, disp, is_pre, season_name), False)
+                        # Tages-Abruf leer (Schedule sagt Spiel, Scoreboard nicht) -> naechsten Kandidaten probieren!
+                return (None, False)
+            except Exception as _e384x: _log_silent("next_mine:sched", _e384x); return (None, False)
+        _found379 = {}
+        _no_game384 = set()
+        _sched_res384 = await _aio360.gather(*[_sched_next384(disp, terms) for disp, terms in missing])
+        for (disp, _t384), (_f384, _ng384) in zip(missing, _sched_res384):
+            if _f384: _found379[disp] = _f384
+            if _ng384: _no_game384.add(disp)
+        # Chunk-Fallback nur fuer Teams, die der Schedule-Pfad nicht gefunden hat!
+        _still_sched384 = [disp for disp, _ in missing if disp not in _found379]
+        if _still_sched384:
+            _found_p1_384 = await _fallback_pass382(False, set(_still_sched384))
+            for _k384, _v384 in _found_p1_384.items():
+                _found379.setdefault(_k384, _v384)
+            # Pass 2 (teure Verifizierung) NUR fuer Teams, bei denen Schedule NICHT sicher "kein Spiel" sagt!
+            _still382 = [disp for disp in _still_sched384 if disp not in _found379 and disp not in _no_game384]
+            if _still382:
+                _found382b = await _fallback_pass382(True, set(_still382))
+                for _k382, _v382 in _found382b.items():
+                    _found379.setdefault(_k382, _v382)
         for disp, _ in missing:
             found_pre = _found379.get(disp)
             if found_pre:
