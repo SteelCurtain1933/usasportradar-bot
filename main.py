@@ -1,4 +1,4 @@
-# USA Sport Radar - V386 FINAL
+# USA Sport Radar - V387 FINAL
 # V369: SPEED! 19 Tages-Schleifen -> Range-Abrufe (bis zu 330 Abrufe -> 32)! Playoffs 39->2, Favoriten-Spiele 75->5, Top10, Form, Ergebnisse u.v.m.! Gleiches Ergebnis, viel schneller!
 # V368: V-Nummern aus den Code-Kommentaren raus! 464 Kommentar-Zeilen entschlackt (V-Prefix weg), Erklaerungen bleiben! Code 1:1 gleich!
 # V367: DEDUP! _combine_pen 3x -> 1x + Siegquote-Helfer 3x -> 1x (Kopien waren byte-identisch)! ~32 Zeilen weniger, Logik 1:1 gleich!
@@ -57,7 +57,7 @@ for _n in ["apscheduler", "apscheduler.executors.default", "apscheduler.schedule
 # TOKEN: Auf Render kommt der Token aus der geheimen Variable BOT_TOKEN (auf der Render-Website eintragen).
 # In dieser Datei steht KEIN echter Token - so ist sie sicher fuer GitHub.
 TOKEN = os.getenv("BOT_TOKEN") or "DEIN_TOKEN_HIER_EINTRAGEN"
-BOT_VERSION = "V386"
+BOT_VERSION = "V387"
 # STILLE-FEHLER-SPEICHER! Statt except: pass -> Fehler landen hier (max 30, Ring)! Owner sieht sie per /fehler!
 _SILENT_ERRORS = []  # [(zeit, wo, fehler)]
 _SELFTEST362 = "noch nicht gelaufen"
@@ -4200,11 +4200,11 @@ async def next_hub_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         [InlineKeyboardButton("📅 Heute", callback_data="next_today")],  # V210: Liga wird danach gewaehlt!
         [InlineKeyboardButton("📅 Morgen", callback_data="next_tomorrow")],
         [InlineKeyboardButton("⭐ Nur meine Favoriten", callback_data="next_mine")],
-        [InlineKeyboardButton("🔍 Team suchen", callback_data="next_search")],
+        [InlineKeyboardButton("📅 Spielplan", callback_data="next_search")],
         [_btn_help()],  # V227: "Live für ein Spiel"-Button RAUS! Geht jetzt über Heute/Morgen + Zahl!
         [_btn_back()],
     ])
-    await _cb_edit(update, "⏭️ Next Games\n\nWas willst du sehen?\n📅 Heute / Morgen = alle Spiele, auch ohne Favoriten!\n⭐ Nur meine Favoriten = wann spielen DEINE Teams als Nächstes?\n🔍 Team suchen = Spielplan für ein Team: vergangene Spiele mit Ergebnis + W/L, kommende Spiele, mit ⬅️ ➡️ blättern!\n✍️ In Heute/Morgen: Zahl vom Spiel schreiben = Details + Benachrichtigungen!", kb)  # V227: Zahlen-Weg!
+    await _cb_edit(update, "⏭️ Next Games\n\nWas willst du sehen?\n📅 Heute / Morgen = alle Spiele, auch ohne Favoriten!\n⭐ Nur meine Favoriten = wann spielen DEINE Teams als Nächstes?\n📅 Spielplan = Team suchen + Spielplan: vergangene Spiele mit Ergebnis + W/L, kommende Spiele, mit ⬅️ ➡️ blättern!\n✍️ In Heute/Morgen: Zahl vom Spiel schreiben = Details + Benachrichtigungen!", kb)  # V227: Zahlen-Weg!
 async def next_mine_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     target = update.message or update.callback_query.message
     user = update.effective_user or (update.callback_query.from_user if update.callback_query else None)
@@ -8095,7 +8095,7 @@ HELP_CATS = {
 HELP_SHORT = {
     "top10": "❓ Hilfe - Top 10\n\nTippe eine Zahl 1-10 in den Chat für Rating + Warum!\nRating steht nur im Detail, nicht in der Übersicht!\n\n📅 Top 10 zeigt nur Spiele dieser Woche (heute bis Sonntag)! Spiele von nächster Woche sind NICHT dabei!",
     "tables": "❓ Hilfe - Tabellen\n\nW-L-OTL = Siege - Niederlagen - Overtime-Niederlagen.\nBei NHL: Sieg = 2 Punkte, Overtime-Niederlage = 1 Punkt!\n\n💡 Zahl tippen = Team-Fenster! (z.B. 1 für Platz 1)",
-    "next": "❓ Hilfe - Next Games\n\nHeute / Morgen = alle Spiele!\nNur Favoriten = nur deine Teams!\n🔍 Team suchen = Spielplan für ein Team: vergangene Spiele mit Ergebnis + W/L, kommende Spiele, mit ⬅️ ➡️ blättern!\n✍️ In Heute/Morgen: Zahl vom Spiel schreiben = Details + Benachrichtigungen!",
+    "next": "❓ Hilfe - Next Games\n\nHeute / Morgen = alle Spiele!\nNur Favoriten = nur deine Teams!\n📅 Spielplan = Team suchen + Spielplan: vergangene Spiele mit Ergebnis + W/L, kommende Spiele, mit ⬅️ ➡️ blättern!\n✍️ In Heute/Morgen: Zahl vom Spiel schreiben = Details + Benachrichtigungen!",
     "live": "❓ Hilfe - Live\n\nLäuft gerade! Scorer rollt rein, wenn einer punktet!\nNach Spielende: Fenster schließen reicht!",
     "results": "❓ Hilfe - Ergebnisse\n\nWelche Liga? Dann siehst du, wie die letzten Spiele ausgingen!",
     "settings": "❓ Hilfe - Einstellungen\n\nHier: Favoriten + Benachrichtigungen + Fenster!\nReminder + Live-Scores sind unter Benachrichtigungen!\nAuto-Schließen ist unter Fenster!",
@@ -14258,7 +14258,27 @@ async def on_cb_inner(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         ctx.user_data["awaiting_team_search"] = True
         try: ctx.user_data["sched_prompt_msg_id"] = update.callback_query.message.message_id if update.callback_query and update.callback_query.message else None
         except: pass
-        await _cb_edit(update, "🔍 Team suchen\n\nWelches Team?\nSchreib den Namen – z.B. Broncos, Yankees oder Texas!", InlineKeyboardMarkup([[_btn_back("next")]]))
+        # V387: Favoriten als Vorschlaege! Direkt tippbar -> Spielplan auf! Tippen geht weiter wie bisher (Kandidaten-Buttons)!
+        _fav387 = []
+        try:
+            _uid387 = update.effective_user.id if update.effective_user else 0
+            _fav387 = favs_for(_uid387) or []
+        except: _fav387 = []
+        _rows387 = []
+        for _f387 in _fav387[:12]:
+            _nm387 = _f387.split(" (")[0].strip()
+            _lg387 = _f387.split(" (")[-1].replace(")", "").strip() if " (" in _f387 else ""
+            if _nm387 and _lg387: _rows387.append([InlineKeyboardButton(f"⭐ {_nm387}", callback_data=f"sched_fav:{_lg387}:{_nm387}")])
+        _txt387 = "📅 Spielplan\n\nWelches Team?\nSchreib den Namen – z.B. Broncos, Yankees oder Texas!"
+        if _rows387: _txt387 += "\n\n⭐ Oder tipp direkt auf eins deiner Teams:"
+        _rows387.append([_btn_back("next")])
+        await _cb_edit(update, _txt387, InlineKeyboardMarkup(_rows387))
+    elif data.startswith("sched_fav:"):
+        # V387: Favorit aus den Spielplan-Vorschlaegen getippt -> Spielplan direkt auf!
+        _pp387 = data.split(":", 2)
+        if len(_pp387) == 3:
+            ctx.user_data["awaiting_team_search"] = False
+            await sched_open_cmd(update, ctx, _pp387[1], _pp387[2])
     elif data.startswith("sched_pick:"):
         # Team aus der Kandidaten-Liste gewaehlt -> Spielplan auf!
         try:
