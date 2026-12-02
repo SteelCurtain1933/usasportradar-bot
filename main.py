@@ -1,4 +1,4 @@
-# USA Sport Radar - V379 FINAL
+# USA Sport Radar - V380 FINAL
 # V369: SPEED! 19 Tages-Schleifen -> Range-Abrufe (bis zu 330 Abrufe -> 32)! Playoffs 39->2, Favoriten-Spiele 75->5, Top10, Form, Ergebnisse u.v.m.! Gleiches Ergebnis, viel schneller!
 # V368: V-Nummern aus den Code-Kommentaren raus! 464 Kommentar-Zeilen entschlackt (V-Prefix weg), Erklaerungen bleiben! Code 1:1 gleich!
 # V367: DEDUP! _combine_pen 3x -> 1x + Siegquote-Helfer 3x -> 1x (Kopien waren byte-identisch)! ~32 Zeilen weniger, Logik 1:1 gleich!
@@ -57,7 +57,7 @@ for _n in ["apscheduler", "apscheduler.executors.default", "apscheduler.schedule
 # TOKEN: Auf Render kommt der Token aus der geheimen Variable BOT_TOKEN (auf der Render-Website eintragen).
 # In dieser Datei steht KEIN echter Token - so ist sie sicher fuer GitHub.
 TOKEN = os.getenv("BOT_TOKEN") or "DEIN_TOKEN_HIER_EINTRAGEN"
-BOT_VERSION = "V379"
+BOT_VERSION = "V380"
 # STILLE-FEHLER-SPEICHER! Statt except: pass -> Fehler landen hier (max 30, Ring)! Owner sieht sie per /fehler!
 _SILENT_ERRORS = []  # [(zeit, wo, fehler)]
 _SELFTEST362 = "noch nicht gelaufen"
@@ -507,6 +507,11 @@ def _scoreboard_dates(league):
     try: return espn_scoreboard(league)
     except Exception: return []
 
+# V380: Geteilter Pool fuer die Tages-Verifizierung (V370) - max 10 Worker!
+# Off-Season-Ranges (MLB im Dez) sind LEER -> vorher 30x sequentielle Calls pro Range!
+from concurrent.futures import ThreadPoolExecutor as _TPE380
+_VERIFY_POOL = _TPE380(max_workers=10, thread_name_prefix="verify")
+
 def espn_scoreboard(league, days=7, dates=None, limit=100):
     import time as _time2
     _ck = (league, dates, limit)  # V360: Limit gehoert zum Key! Range-Abrufe (1000) duerfen Tages-Abrufe (100) nicht ueberschreiben!
@@ -535,11 +540,16 @@ def espn_scoreboard(league, days=7, dates=None, limit=100):
             _a370, _b370 = str(dates).split("-", 1)
             _d1 = _dt370.strptime(_a370, "%Y%m%d").date(); _d2 = _dt370.strptime(_b370, "%Y%m%d").date()
             if 0 <= (_d2 - _d1).days <= 45:
-                _all370 = []
+                # V380: Tages-Verifizierung PARALLEL (geteilter Pool) statt 30x nacheinander!
+                # Gleiches Ergebnis, nur ~10x schneller - Off-Season-Ranges haben den Bot minutenlang haengen lassen!
+                _days380 = []
                 _d370 = _d1
                 while _d370 <= _d2:
-                    _all370.extend(espn_scoreboard(league, dates=_d370.strftime("%Y%m%d")))  # Einzeltag = kein Range -> kein weiterer Fallback, keine Rekursion!
+                    _days380.append(_d370.strftime("%Y%m%d"))
                     _d370 += _td370(days=1)
+                _all370 = []
+                for _r380 in _VERIFY_POOL.map(lambda _d: espn_scoreboard(league, dates=_d), _days380):
+                    _all370.extend(_r380)
                 _evs = _all370
         except Exception as _e370: _log_silent("espn_scoreboard:range-fallback", _e370)
     try: _SCORE_CACHE[_ck] = (_time2.time(), _evs)
@@ -4111,6 +4121,8 @@ async def next_mine_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     if not favs:
         lines.append("Du hast noch keine Favoriten. Füge erst ein Team hinzu, dann zeige ich dir hier das nächste Spiel pro Team.")
         await target.reply_text("\n".join(lines), reply_markup=small_kb()); return
+    # V380: Lade-Nachricht SOFORT, damit man sieht dass was passiert! Ticker beruhigt nach 10s!
+    _load380 = await _loading_start(target, "⏳ Hole deine Favoriten-Spiele... einen Moment! 😊")
     # Favoriten-Namen ohne "(NFL)" hinten dran + Liga dazu!
     # WICHTIG: Nur Vollname in der richtigen Liga matchen! "Pirates" allein würde sonst auch
     # East Carolina Pirates (NCAAF) als Pittsburgh Pirates (MLB) verkaufen! Spitzname nur als Fallback mit Vollname-Check.
@@ -4270,6 +4282,7 @@ async def next_mine_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
             if any(lg in f for f in favs):
                 lines.append(f"{LEAGUES[lg]['emoji']} {lg}: {ch['team']} ({ch['year']}) - {ch['result']}")
     _kb = InlineKeyboardMarkup([[InlineKeyboardButton("🏥 Verletzungen meiner Teams", callback_data="injuries_mine")], [InlineKeyboardButton("ℹ️ Mehr Infos zu den Spielen", callback_data="game_info_leagues")], [_btn_back()]])
+    await _loading_done(ctx, user.id if user else 0, _load380)
     _m201 = await target.reply_text("\n".join(lines), reply_markup=_kb)
     try: _chain_add(update.effective_user.id if update.effective_user else 0, _m201.message_id)
     except: pass
