@@ -1,4 +1,4 @@
-# USA Sport Radar - V377 FINAL
+# USA Sport Radar - V378 FINAL
 # V369: SPEED! 19 Tages-Schleifen -> Range-Abrufe (bis zu 330 Abrufe -> 32)! Playoffs 39->2, Favoriten-Spiele 75->5, Top10, Form, Ergebnisse u.v.m.! Gleiches Ergebnis, viel schneller!
 # V368: V-Nummern aus den Code-Kommentaren raus! 464 Kommentar-Zeilen entschlackt (V-Prefix weg), Erklaerungen bleiben! Code 1:1 gleich!
 # V367: DEDUP! _combine_pen 3x -> 1x + Siegquote-Helfer 3x -> 1x (Kopien waren byte-identisch)! ~32 Zeilen weniger, Logik 1:1 gleich!
@@ -57,7 +57,7 @@ for _n in ["apscheduler", "apscheduler.executors.default", "apscheduler.schedule
 # TOKEN: Auf Render kommt der Token aus der geheimen Variable BOT_TOKEN (auf der Render-Website eintragen).
 # In dieser Datei steht KEIN echter Token - so ist sie sicher fuer GitHub.
 TOKEN = os.getenv("BOT_TOKEN") or "DEIN_TOKEN_HIER_EINTRAGEN"
-BOT_VERSION = "V377"
+BOT_VERSION = "V378"
 # STILLE-FEHLER-SPEICHER! Statt except: pass -> Fehler landen hier (max 30, Ring)! Owner sieht sie per /fehler!
 _SILENT_ERRORS = []  # [(zeit, wo, fehler)]
 _SELFTEST362 = "noch nicht gelaufen"
@@ -2607,6 +2607,14 @@ async def top10_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         [_btn_back()],
     ])
     await _cb_edit(update, "🏆 Top 10 Spiele der Woche\n\nWelche Liga?", kb)
+_DEDUP_DUP = object()
+def _dedup_ev(ev, seen):
+    # V378: Event-Dedup (eid + seen + state) war 5x identisch -> 1x!
+    eid = ev.get("id")
+    if eid in seen: return _DEDUP_DUP
+    seen.add(eid)
+    return ev.get("status",{}).get("type",{}).get("state","")
+
 async def top10_league_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE, league: str):
     target = update.message or update.callback_query.message
     _title_league = "Alle Ligen" if league=="ALL" else league
@@ -2631,10 +2639,8 @@ async def top10_league_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE, leagu
             except Exception: _evs = []
             for ev in _evs:
                 try:
-                    eid = ev.get("id")
-                    if eid in seen: continue
-                    seen.add(eid)
-                    state = ev.get("status",{}).get("type",{}).get("state","")
+                    state = _dedup_ev(ev, seen)
+                    if state is _DEDUP_DUP: continue
                     if state=="post": continue
                     if _v135_is_finished(ev): continue
                     try:
@@ -2652,10 +2658,8 @@ async def top10_league_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE, leagu
                 except Exception: _evs = []
                 for ev in _evs:
                     try:
-                        eid = ev.get("id")
-                        if eid in seen: continue
-                        seen.add(eid)
-                        state = ev.get("status",{}).get("type",{}).get("state","")
+                        state = _dedup_ev(ev, seen)
+                        if state is _DEDUP_DUP: continue
                         if state!="post": continue
                         try: score, bd = rank_game(ev, lg)
                         except Exception: score, bd = 5.0, {}
@@ -4134,11 +4138,9 @@ async def next_mine_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     _all360=await _aio360.gather(*[_fetch360(_lg) for _lg in LEAGUES])
     for _lg, _evs360 in zip(LEAGUES, _all360):
         for ev in _evs360:
-            eid = ev.get("id")
-            if eid in seen_ids: continue
-            seen_ids.add(eid)
+            state = _dedup_ev(ev, seen_ids)
+            if state is _DEDUP_DUP: continue
             # Nur zukünftige / heutige Spiele, keine fertigen
-            state = ev.get("status",{}).get("type",{}).get("state","")
             if state=="post": continue
             # Gestern-Spiele nur, wenn Anpfiff noch nicht 3h+ her ist (sonst alte Spiele von gestern)!
             try:
@@ -4722,10 +4724,8 @@ async def results_mine_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         # V369 SPEED: 1 Range-Abruf statt 8 Tages-Abrufe (Favoriten-Ergebnisse)! Neueste zuerst (stable sort)!
         _evs4575 = sorted(espn_scoreboard(league, dates=f"{(today-timedelta(days=7)).strftime('%Y%m%d')}-{today.strftime('%Y%m%d')}", limit=1000) or [], key=lambda e: e.get("date",""), reverse=True)
         for ev in _evs4575:
-            eid = ev.get("id")
-            if eid in seen: continue
-            seen.add(eid)
-            state = ev.get("status",{}).get("type",{}).get("state","")
+            state = _dedup_ev(ev, seen)
+            if state is _DEDUP_DUP: continue
             if state != "post": continue
             # Ist ein Favorit dabei? Vollname oder Kurzname muss matchen!
             try:
@@ -4817,10 +4817,8 @@ async def results_league_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE, lea
     # V369 SPEED: 1 Range-Abruf statt 8 Tages-Abrufe (Ergebnisse)! Neueste zuerst (stable sort)!
     _evs4671 = sorted(espn_scoreboard(league, dates=f"{(today-timedelta(days=7)).strftime('%Y%m%d')}-{today.strftime('%Y%m%d')}", limit=1000) or [], key=lambda e: e.get("date",""), reverse=True)
     for ev in _evs4671:
-        eid = ev.get("id")
-        if eid in seen: continue
-        seen.add(eid)
-        state = ev.get("status",{}).get("type",{}).get("state","")
+        state = _dedup_ev(ev, seen)
+        if state is _DEDUP_DUP: continue
         if state!="post": continue
         _, dt = fmt_dt(ev.get("date",""))
         finals.append((dt or datetime.now(BERLIN), ev))
