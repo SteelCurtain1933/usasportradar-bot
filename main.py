@@ -1,4 +1,4 @@
-# USA Sport Radar - V382 FINAL
+# USA Sport Radar - V383 FINAL
 # V369: SPEED! 19 Tages-Schleifen -> Range-Abrufe (bis zu 330 Abrufe -> 32)! Playoffs 39->2, Favoriten-Spiele 75->5, Top10, Form, Ergebnisse u.v.m.! Gleiches Ergebnis, viel schneller!
 # V368: V-Nummern aus den Code-Kommentaren raus! 464 Kommentar-Zeilen entschlackt (V-Prefix weg), Erklaerungen bleiben! Code 1:1 gleich!
 # V367: DEDUP! _combine_pen 3x -> 1x + Siegquote-Helfer 3x -> 1x (Kopien waren byte-identisch)! ~32 Zeilen weniger, Logik 1:1 gleich!
@@ -57,7 +57,7 @@ for _n in ["apscheduler", "apscheduler.executors.default", "apscheduler.schedule
 # TOKEN: Auf Render kommt der Token aus der geheimen Variable BOT_TOKEN (auf der Render-Website eintragen).
 # In dieser Datei steht KEIN echter Token - so ist sie sicher fuer GitHub.
 TOKEN = os.getenv("BOT_TOKEN") or "DEIN_TOKEN_HIER_EINTRAGEN"
-BOT_VERSION = "V382"
+BOT_VERSION = "V383"
 # STILLE-FEHLER-SPEICHER! Statt except: pass -> Fehler landen hier (max 30, Ring)! Owner sieht sie per /fehler!
 _SILENT_ERRORS = []  # [(zeit, wo, fehler)]
 _SELFTEST362 = "noch nicht gelaufen"
@@ -568,7 +568,11 @@ def espn_scoreboard(league, days=7, dates=None, limit=100, verify=True):
                     _evs = _all381
                 # sonst: Range wirklich leer -> _evs bleibt []
         except Exception as _e370: _log_silent("espn_scoreboard:range-fallback", _e370)
-    try: _SCORE_CACHE[_ck] = (_time2.time(), _evs)
+    # V383: Unverifizierte LEERE Ergebnisse NICHT cachen! Pass 1 (verify=False) hat sein leeres Ergebnis
+    # gespeichert -> Pass 2 (verify=True) bekam das Leere aus dem Cache und hat NIE verifiziert (Pirates-Bug)!
+    # Verifizierte Ergebnisse + nicht-leere Ergebnisse werden normal gecacht.
+    try:
+        if verify or _evs: _SCORE_CACHE[_ck] = (_time2.time(), _evs)
     except Exception as _e362c: _log_silent("espn_scoreboard:cache", _e362c)
     return _evs
 
