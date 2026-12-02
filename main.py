@@ -1,4 +1,4 @@
-# USA Sport Radar - V392 FINAL
+# USA Sport Radar - V393 FINAL
 # V369: SPEED! 19 Tages-Schleifen -> Range-Abrufe (bis zu 330 Abrufe -> 32)! Playoffs 39->2, Favoriten-Spiele 75->5, Top10, Form, Ergebnisse u.v.m.! Gleiches Ergebnis, viel schneller!
 # V368: V-Nummern aus den Code-Kommentaren raus! 464 Kommentar-Zeilen entschlackt (V-Prefix weg), Erklaerungen bleiben! Code 1:1 gleich!
 # V367: DEDUP! _combine_pen 3x -> 1x + Siegquote-Helfer 3x -> 1x (Kopien waren byte-identisch)! ~32 Zeilen weniger, Logik 1:1 gleich!
@@ -57,7 +57,7 @@ for _n in ["apscheduler", "apscheduler.executors.default", "apscheduler.schedule
 # TOKEN: Auf Render kommt der Token aus der geheimen Variable BOT_TOKEN (auf der Render-Website eintragen).
 # In dieser Datei steht KEIN echter Token - so ist sie sicher fuer GitHub.
 TOKEN = os.getenv("BOT_TOKEN") or "DEIN_TOKEN_HIER_EINTRAGEN"
-BOT_VERSION = "V392"
+BOT_VERSION = "V393"
 # STILLE-FEHLER-SPEICHER! Statt except: pass -> Fehler landen hier (max 30, Ring)! Owner sieht sie per /fehler!
 _SILENT_ERRORS = []  # [(zeit, wo, fehler)]
 _SELFTEST362 = "noch nicht gelaufen"
@@ -13074,12 +13074,13 @@ async def inline_search_cmd(update, ctx):
         for _score, _lg, _k, _t in _hits[:15]:
             try:
                 _name = _t.get("name", ""); _stad = _t.get("stadion", "")
-                _text = f"{_name}\n📍 {_t.get('city','')} | 🏟️ {_stad}\n📅 Gegründet: {_t.get('gegr','')}\n🏆 {_t.get('titel','')}\n🎨 Farben: {_t.get('farben','')}\n📂 {_t.get('div','')}\n\n👇 Knöpfe unten: Hall of Famers, Stadion, Mehr Fakten!"
+                _text = f"{_name}\n📍 {_t.get('city','')} | 🏟️ {_stad}\n📅 Gegründet: {_t.get('gegr','')}\n🏆 {_t.get('titel','')}\n🎨 Farben: {_t.get('farben','')}\n📂 {_t.get('div','')}\n\n👇 Knöpfe unten: Hall of Famers, Stadion, Mehr Fakten, Kader!"
                 _team_cb = f"nerd_team:{_k}" if _lg == "NFL" else f"nerd_team:{_lg}:{_k}"
                 _hof_cb = f"nerd_hof:{_k}" if _lg == "NFL" else f"nerd_hof:{_lg}:{_k}"
                 _kb345 = InlineKeyboardMarkup([
                     [InlineKeyboardButton("⭐ Hall of Famers", callback_data=_hof_cb), InlineKeyboardButton("🏟️ Stadion", callback_data=f"nerd_stadium:{_lg}:{_k}")],
                     [InlineKeyboardButton("📊 Mehr Fakten", callback_data=f"nerd_facts:{_lg}:{_k}"), InlineKeyboardButton("🏈 Team-Seite", callback_data=_team_cb)],
+                    [InlineKeyboardButton("👥 Kader", callback_data=f"nerd_roster:{_lg}:{_k}")],  # V393: Kader fehlte in der Inline-Karte!
                 ])
                 _results.append(InlineQueryResultArticle(id=f"T:{_lg}:{_k}", title=_name, description=f"{_lg} • {_t.get('city','')} • {_stad}", input_message_content=InputTextMessageContent(_text), reply_markup=_kb345))
             except Exception: continue
@@ -13591,7 +13592,9 @@ async def nerd_stadium_cmd(update, ctx, league, key):
     try:
         import re as _re340
         _m = NERD_LEAGUES.get(league); _t = (NERD_TEAMS.get(league) or {}).get(key)
-        if not _m or not _t: return
+        if not _m or not _t:
+            target = update.message or update.callback_query.message
+            await target.reply_text("😅 Team nicht gefunden!", reply_markup=small_kb()); return  # V393: Kein stiller Tod mehr!
         _sf = STADIUM_FACTS.get(_t['name']) or {}
         _lines = [f"🏟️ {_sf.get('name') or _t.get('stadion','Stadion')} – {_t['name']}"]
         _sb = stadium_block_for(_t['name'])
@@ -13652,14 +13655,19 @@ async def nerd_stadium_cmd(update, ctx, league, key):
         ])
         await _nerd_show(update, ctx, "\n".join(_lines), _kb)
     except Exception:
-        pass
+        try:
+            target = update.message or update.callback_query.message
+            await target.reply_text("😅 Stadion-Seite konnte grad nicht geladen werden!", reply_markup=small_kb())  # V393: Kein stiller Tod mehr!
+        except: pass
 
 async def nerd_facts_cmd(update, ctx, league, key):
     # Mehr-Fakten NEU! Stadion-Details (NUR hier!) + Zahlen & Rekorde (ausgerechnet!) + Meilensteine-Zeitleiste + Rivalität! KEINE Geschichte mehr (steht auf Team-Seite)!
     try:
         import re as _re325
         _m = NERD_LEAGUES.get(league); _t = (NERD_TEAMS.get(league) or {}).get(key)
-        if not _m or not _t: return
+        if not _m or not _t:
+            target = update.message or update.callback_query.message
+            await target.reply_text("😅 Team nicht gefunden!", reply_markup=small_kb()); return  # V393: Kein stiller Tod mehr!
         _lines=[f"📊 {_t['name']} – Mehr Fakten"]
         # Stadion hat jetzt eine EIGENE Seite! Hier ist mehr Platz für Zahlen, Meilensteine & Rivalität!
         _lines+=["", "🏟️ Stadion hat jetzt eine eigene Seite → Knopf 🏟️ Stadion auf der Team-Seite!"]
@@ -13717,7 +13725,10 @@ async def nerd_facts_cmd(update, ctx, league, key):
         _kb = InlineKeyboardMarkup([[InlineKeyboardButton(f"{_m['emoji']} Team-Seite", callback_data=f"nerd_team:{league}:{key}")],[InlineKeyboardButton(f"⭐ {_m['hof']}", callback_data=f"nerd_hof:{league}:{key}")],[InlineKeyboardButton("🏟️ Stadion", callback_data=f"nerd_stadium:{league}:{key}")],[_btn_back(f"nerd_team:{league}:{key}")]])
         await _nerd_show(update, ctx, "\n".join(_lines), _kb)
     except Exception:
-        pass
+        try:
+            target = update.message or update.callback_query.message
+            await target.reply_text("😅 Mehr Fakten konnten grad nicht geladen werden!", reply_markup=small_kb())  # V393: Kein stiller Tod mehr!
+        except: pass
 
 async def nerd_league_team_cmd(update, ctx, league, key):
     # Team-Seite pro Liga!
