@@ -1,4 +1,4 @@
-# USA Sport Radar - V378 FINAL
+# USA Sport Radar - V379 FINAL
 # V369: SPEED! 19 Tages-Schleifen -> Range-Abrufe (bis zu 330 Abrufe -> 32)! Playoffs 39->2, Favoriten-Spiele 75->5, Top10, Form, Ergebnisse u.v.m.! Gleiches Ergebnis, viel schneller!
 # V368: V-Nummern aus den Code-Kommentaren raus! 464 Kommentar-Zeilen entschlackt (V-Prefix weg), Erklaerungen bleiben! Code 1:1 gleich!
 # V367: DEDUP! _combine_pen 3x -> 1x + Siegquote-Helfer 3x -> 1x (Kopien waren byte-identisch)! ~32 Zeilen weniger, Logik 1:1 gleich!
@@ -57,7 +57,7 @@ for _n in ["apscheduler", "apscheduler.executors.default", "apscheduler.schedule
 # TOKEN: Auf Render kommt der Token aus der geheimen Variable BOT_TOKEN (auf der Render-Website eintragen).
 # In dieser Datei steht KEIN echter Token - so ist sie sicher fuer GitHub.
 TOKEN = os.getenv("BOT_TOKEN") or "DEIN_TOKEN_HIER_EINTRAGEN"
-BOT_VERSION = "V378"
+BOT_VERSION = "V379"
 # STILLE-FEHLER-SPEICHER! Statt except: pass -> Fehler landen hier (max 30, Ring)! Owner sieht sie per /fehler!
 _SILENT_ERRORS = []  # [(zeit, wo, fehler)]
 _SELFTEST362 = "noch nicht gelaufen"
@@ -4180,29 +4180,38 @@ async def next_mine_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     # z.B. Pirates: Spring Training im Feb schon bekannt -> direkt anzeigen statt nur Meister!
     missing = [(disp, terms) for disp, lg, terms, fullname in fav_list if disp not in shown]
     if missing:
-        # Pro Liga einmalig in 30-Tage-Blöcken bis 180 Tage suchen (ESPN Range: YYYYMMDD-YYYYMMDD)
+        # V379 FIX: Fallback war SYNCHRON (bis zu 24 ESPN-Abrufe nacheinander!) -> hat den ganzen Bot eingefroren!
+        # Jetzt: alle 30-Tage-Bloecke aller fehlenden Favoriten PARALLEL via to_thread! Pro Favorit gewinnt der frueheste Block mit Treffer!
+        _tasks379 = []
         for disp, terms in missing:
             # Liga aus "Team (LIGA)" holen
             lg = disp.split(" (")[-1].replace(")", "").strip() if " (" in disp else None
             if lg not in LEAGUES: continue
-            found_pre=None
             for chunk_start in [14, 44, 74, 104, 134, 164]:
                 s = today + timedelta(days=chunk_start)
                 e = today + timedelta(days=chunk_start+29)
-                rng = f"{s.strftime('%Y%m%d')}-{e.strftime('%Y%m%d')}"
-                for ev in espn_scoreboard(lg, dates=rng, limit=1000):  # V360: Range braucht 1000!
-                    state = ev.get("status",{}).get("type",{}).get("state","")
-                    if state=="post": continue
-                    teams,_ = event_teams(ev)
-                    team_text = " ".join([x[0] for x in teams]).lower()
-                    if any(tm in team_text for tm in terms):
-                        _, dt = fmt_dt(ev.get("date",""))
-                        # Preseason-Label aus ESPN season type, z.B. "Pre-Season" / "Spring Training"
-                        season_name = _season_name(ev)  # V371: season.type INT-sicher!
-                        is_pre = any(k in season_name.lower() for k in ["pre", "spring", "exhibition"]) or chunk_start>=14 and dt and (dt - datetime.now(BERLIN)).days>21 and lg=="MLB"
-                        found_pre=(dt, lg, ev, disp, is_pre, season_name)
-                        break
-                if found_pre: break
+                _tasks379.append((disp, terms, lg, chunk_start, f"{s.strftime('%Y%m%d')}-{e.strftime('%Y%m%d')}"))
+        async def _fetch379(_lg, _rng):
+            try: return await _aio360.to_thread(espn_scoreboard, _lg, dates=_rng, limit=1000)
+            except Exception as _e379: _log_silent(f"next_mine:fallback:{_lg}", _e379); return []
+        _res379 = await _aio360.gather(*[_fetch379(_lg, _rng) for _, _, _lg, _, _rng in _tasks379])
+        _found379 = {}
+        for (disp, terms, lg, chunk_start, _rng), _evs379 in zip(_tasks379, _res379):
+            if disp in _found379: continue
+            for ev in _evs379:
+                state = ev.get("status",{}).get("type",{}).get("state","")
+                if state=="post": continue
+                teams,_ = event_teams(ev)
+                team_text = " ".join([x[0] for x in teams]).lower()
+                if any(tm in team_text for tm in terms):
+                    _, dt = fmt_dt(ev.get("date",""))
+                    # Preseason-Label aus ESPN season type, z.B. "Pre-Season" / "Spring Training"
+                    season_name = _season_name(ev)  # V371: season.type INT-sicher!
+                    is_pre = any(k in season_name.lower() for k in ["pre", "spring", "exhibition"]) or chunk_start>=14 and dt and (dt - datetime.now(BERLIN)).days>21 and lg=="MLB"
+                    _found379[disp] = (dt, lg, ev, disp, is_pre, season_name)
+                    break
+        for disp, _ in missing:
+            found_pre = _found379.get(disp)
             if found_pre:
                 dt, lg2, ev, disp2, is_pre, season_name = found_pre
                 shown.add(disp2)
