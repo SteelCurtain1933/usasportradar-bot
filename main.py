@@ -1,4 +1,4 @@
-# USA Sport Radar - V389 FINAL
+# USA Sport Radar - V391 FINAL
 # V369: SPEED! 19 Tages-Schleifen -> Range-Abrufe (bis zu 330 Abrufe -> 32)! Playoffs 39->2, Favoriten-Spiele 75->5, Top10, Form, Ergebnisse u.v.m.! Gleiches Ergebnis, viel schneller!
 # V368: V-Nummern aus den Code-Kommentaren raus! 464 Kommentar-Zeilen entschlackt (V-Prefix weg), Erklaerungen bleiben! Code 1:1 gleich!
 # V367: DEDUP! _combine_pen 3x -> 1x + Siegquote-Helfer 3x -> 1x (Kopien waren byte-identisch)! ~32 Zeilen weniger, Logik 1:1 gleich!
@@ -57,7 +57,7 @@ for _n in ["apscheduler", "apscheduler.executors.default", "apscheduler.schedule
 # TOKEN: Auf Render kommt der Token aus der geheimen Variable BOT_TOKEN (auf der Render-Website eintragen).
 # In dieser Datei steht KEIN echter Token - so ist sie sicher fuer GitHub.
 TOKEN = os.getenv("BOT_TOKEN") or "DEIN_TOKEN_HIER_EINTRAGEN"
-BOT_VERSION = "V389"
+BOT_VERSION = "V391"
 # STILLE-FEHLER-SPEICHER! Statt except: pass -> Fehler landen hier (max 30, Ring)! Owner sieht sie per /fehler!
 _SILENT_ERRORS = []  # [(zeit, wo, fehler)]
 _SELFTEST362 = "noch nicht gelaufen"
@@ -12883,6 +12883,44 @@ def _roster_ensure_live(league, teamkey):
 def _roster_is_live(league, teamkey):
     # V389: Zeigt die Spieler-Karte "Live (ESPN)" oder "Nov 2026"?
     return _cache_get(_ROSTER_LIVE_CACHE, (league, teamkey), 43200) is not _CACHE_MISS
+_ROSTER_DC_CACHE = {}
+def _parse_dc_st(d):
+    # V391: Depth-Chart-JSON -> {Name: Rolle} fuer KR/PR/H! Nur Starter (1. pro Rolle), doppelte Namen 1x!
+    _out391 = {}
+    try:
+        _items = ((d or {}).get("items") or (d or {}).get("depthchart") or [])
+        for _it in _items:
+            if not isinstance(_it, dict): continue
+            _posd = _it.get("position") or {}
+            _abbr = ((_posd.get("abbreviation") if isinstance(_posd, dict) else _posd) or _it.get("positionAbbreviation") or "")
+            _abbr = str(_abbr).upper()
+            if _abbr not in ("KR", "PR", "H"): continue
+            for _a in (_it.get("athletes") or []):
+                _ath = _a.get("athlete") if isinstance(_a, dict) else None
+                _nm = ""
+                if isinstance(_ath, dict): _nm = (_ath.get("displayName") or _ath.get("fullName") or "").strip()
+                elif isinstance(_a, dict): _nm = (_a.get("displayName") or _a.get("fullName") or "").strip()
+                if _nm and _nm not in _out391:
+                    _out391[_nm] = _abbr
+                    break  # V391: Nur der Starter (1. pro Rolle)! Backup-Rollen (KR2) zaehlen nicht!
+    except: pass
+    return _out391
+def _roster_dc_st(league, teamkey):
+    # V391: ST-Rollen (KR/PR/H) aus dem ESPN Depth Chart! Nur NFL/NCAAF! 12h gecacht, leer = nicht cachen (Fehler heilt sich)!
+    if league not in ("NFL", "NCAAF"): return {}
+    _hit391 = _cache_get(_ROSTER_DC_CACHE, (league, teamkey), 43200)
+    if _hit391 is not _CACHE_MISS: return _hit391 or {}
+    _out391 = {}
+    try:
+        _sp391, _lg391 = _ESPN_NEWS_SPORT.get(league, ("football", "nfl"))
+        _t391 = ((NERD_TEAMS.get(league) or {}).get(teamkey) or (NFL_TEAMS_NERD.get(teamkey) if league == "NFL" else None) or {})
+        _tid391 = _espn_team_id_for(league, _t391.get("name", teamkey))
+        if _tid391:
+            _r391 = requests.get(f"https://site.api.espn.com/apis/site/v2/sports/{_sp391}/{_lg391}/teams/{_tid391}/depthchart", timeout=8)
+            _out391 = _parse_dc_st(_r391.json() or {})
+    except: _out391 = {}
+    if _out391: _cache_set(_ROSTER_DC_CACHE, (league, teamkey), _out391)
+    return _out391
 def _player_card345(league, teamkey, idx):
     _players = _roster345(league, teamkey)
     if idx < 0 or idx >= len(_players): return None
@@ -12922,8 +12960,8 @@ _ROSTER_GROUPS={
 def _roster_group(league, pos):
     _p=(pos or "").upper().strip()
     _map={
-      "NFL":{"off":{"QB","RB","FB","WR","TE","OL","OT","OG","C","G","T","LT","RT","LG","RG"},"def":{"DL","DE","DT","NT","LB","ILB","OLB","MLB","CB","S","DB","FS","SS"},"st":{"K","P","LS","KR","PR"}},
-      "NCAAF":{"off":{"QB","RB","FB","WR","TE","OL","OT","OG","C","G","T","LT","RT","LG","RG"},"def":{"DL","DE","DT","NT","LB","ILB","OLB","MLB","CB","S","DB","FS","SS"},"st":{"K","P","LS","KR","PR"}},
+      "NFL":{"off":{"QB","RB","FB","WR","TE","OL","OT","OG","C","G","T","LT","RT","LG","RG"},"def":{"DL","DE","DT","NT","LB","ILB","OLB","MLB","CB","S","DB","FS","SS"},"st":{"K","PK","P","LS","KR","PR"}},
+      "NCAAF":{"off":{"QB","RB","FB","WR","TE","OL","OT","OG","C","G","T","LT","RT","LG","RG"},"def":{"DL","DE","DT","NT","LB","ILB","OLB","MLB","CB","S","DB","FS","SS"},"st":{"K","PK","P","LS","KR","PR"}},
       "NBA":{"g":{"PG","SG","G"},"f":{"SF","PF","F"},"c":{"C"}},
       "NHL":{"g":{"G"},"d":{"D"},"f":{"C","LW","RW","F"}},
       "MLB":{"p":{"P","SP","RP","CL"},"c":{"C"},"i":{"1B","2B","3B","SS","IF","DH"},"o":{"LF","CF","RF","OF"}},
@@ -12940,6 +12978,7 @@ async def nerd_roster_cmd(update, ctx, league, teamkey, group=None, page=0):
     # Erst Gruppen-Auswahl, dann 5 Spieler pro Seite mit Pfeilen! Spieler-Buttons tragen weiter den ORIGINAL-Index!
     try:
         _roster_ensure_live(league, teamkey)  # V389: Vollen Live-Kader holen!
+        _st391 = _roster_dc_st(league, teamkey)  # V391: Returner + Holder aus dem Depth Chart!
         _players = _roster345(league, teamkey)
         _t = ((NERD_TEAMS.get(league) or {}).get(teamkey) or (NFL_TEAMS_NERD.get(teamkey) if league == "NFL" else None) or {})
         if not _players:
@@ -12951,6 +12990,7 @@ async def nerd_roster_cmd(update, ctx, league, teamkey, group=None, page=0):
             _cnt={}
             for _nm,_pos,_num in _players:
                 _gk=_roster_group(league,_pos); _cnt[_gk]=_cnt.get(_gk,0)+1
+                if _nm in _st391 and _gk != "st": _cnt["st"]=_cnt.get("st",0)+1  # V391: Returner/Holder spielen auch ST!
             _lines=[f"👥 Kader – {_t.get('name', teamkey)} ({league})", f"{len(_players)} Spieler – wähl eine Gruppe! 👇", ""]
             _rows=[]
             for _gk,_lbl in _ROSTER_GROUPS.get(league) or _ROSTER_GROUPS.get("NFL"):
@@ -12958,7 +12998,7 @@ async def nerd_roster_cmd(update, ctx, league, teamkey, group=None, page=0):
             if _cnt.get("other"): _rows.append([InlineKeyboardButton(f"❓ Sonstige ({_cnt['other']})", callback_data=f"{_base}:other:0")])
             _rows.append([InlineKeyboardButton("🏈 Team-Seite", callback_data=_team_cb)])
             await _nerd_show(update, ctx, "\n".join(_lines), InlineKeyboardMarkup(_rows)); return
-        _gplayers=[(_i,_nm,_pos,_num) for _i,(_nm,_pos,_num) in enumerate(_players) if _roster_group(league,_pos)==group]
+        _gplayers=[(_i,_nm,_pos,_num) for _i,(_nm,_pos,_num) in enumerate(_players) if _roster_group(league,_pos)==group or (group=="st" and _nm in _st391)]  # V391: Returner/Holder auch in ST!
         if not _gplayers:
             await _nerd_show(update, ctx, "😅 In dieser Gruppe ist noch keiner!", InlineKeyboardMarkup([[InlineKeyboardButton("⬅️ Gruppen", callback_data=_base)]])); return
         _per=5; _pages=max(1,(len(_gplayers)+_per-1)//_per)
@@ -12967,7 +13007,8 @@ async def nerd_roster_cmd(update, ctx, league, teamkey, group=None, page=0):
         _lines=[f"👥 Kader – {_t.get('name', teamkey)} ({league})", f"{_lbl} • {len(_gplayers)} Spieler • Seite {page+1}/{_pages} – tippe auf einen Namen! 👇", ""]
         _rows=[]
         for _i,_nm,_pos,_num in _gplayers[page*_per:(page+1)*_per]:
-            _l=f"{_nm} ({_pos})" if _pos else _nm
+            _show391 = _st391.get(_nm) if (group == "st" and _nm in _st391) else _pos  # V391: In ST = ST-Rolle zeigen!
+            _l=f"{_nm} ({_show391})" if _show391 else _nm
             if len(_l)>30: _l=_nm
             _rows.append([InlineKeyboardButton(_l, callback_data=f"nerd_player:{league}:{teamkey}:{_i}")])
         _nav=[]
