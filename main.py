@@ -1,4 +1,4 @@
-# USA Sport Radar - V396 FINAL
+# USA Sport Radar - V397 FINAL
 # V369: SPEED! 19 Tages-Schleifen -> Range-Abrufe (bis zu 330 Abrufe -> 32)! Playoffs 39->2, Favoriten-Spiele 75->5, Top10, Form, Ergebnisse u.v.m.! Gleiches Ergebnis, viel schneller!
 # V368: V-Nummern aus den Code-Kommentaren raus! 464 Kommentar-Zeilen entschlackt (V-Prefix weg), Erklaerungen bleiben! Code 1:1 gleich!
 # V367: DEDUP! _combine_pen 3x -> 1x + Siegquote-Helfer 3x -> 1x (Kopien waren byte-identisch)! ~32 Zeilen weniger, Logik 1:1 gleich!
@@ -57,7 +57,7 @@ for _n in ["apscheduler", "apscheduler.executors.default", "apscheduler.schedule
 # TOKEN: Auf Render kommt der Token aus der geheimen Variable BOT_TOKEN (auf der Render-Website eintragen).
 # In dieser Datei steht KEIN echter Token - so ist sie sicher fuer GitHub.
 TOKEN = os.getenv("BOT_TOKEN") or "DEIN_TOKEN_HIER_EINTRAGEN"
-BOT_VERSION = "V396"
+BOT_VERSION = "V397"
 # STILLE-FEHLER-SPEICHER! Statt except: pass -> Fehler landen hier (max 30, Ring)! Owner sieht sie per /fehler!
 _SILENT_ERRORS = []  # [(zeit, wo, fehler)]
 _SELFTEST362 = "noch nicht gelaufen"
@@ -12996,20 +12996,22 @@ _ROSTER_GROUPS={
 def _roster_group(league, pos):
     _p=(pos or "").upper().strip()
     _map={
-      "NFL":{"off":{"QB","RB","FB","WR","TE","OL","OT","OG","C","G","T","LT","RT","LG","RG"},"def":{"DL","DE","DT","NT","LB","ILB","OLB","MLB","CB","S","DB","FS","SS"},"st":{"K","PK","P","LS","KR","PR"}},
-      "NCAAF":{"off":{"QB","RB","FB","WR","TE","OL","OT","OG","C","G","T","LT","RT","LG","RG"},"def":{"DL","DE","DT","NT","LB","ILB","OLB","MLB","CB","S","DB","FS","SS"},"st":{"K","PK","P","LS","KR","PR"}},
-      "NBA":{"g":{"PG","SG","G"},"f":{"SF","PF","F"},"c":{"C"}},
-      "NHL":{"g":{"G"},"d":{"D"},"f":{"C","LW","RW","F"}},
-      "MLB":{"p":{"P","SP","RP","CL"},"c":{"C"},"i":{"1B","2B","3B","SS","IF","DH"},"o":{"LF","CF","RF","OF"}},
+      "NFL":{"off":{"QB","RB","FB","HB","SB","WR","TE","OL","OT","OG","C","G","T","LT","RT","LG","RG","ATH"},"def":{"DL","DE","DT","NT","LB","ILB","OLB","MLB","CB","S","DB","FS","SS","EDGE","JACK","LEO","BANDIT","STAR","NICKEL","NB","SAM","WILL","MIKE","RUSH","E"},"st":{"K","PK","P","LS","KR","PR","H","KO"}},
+      "NCAAF":{"off":{"QB","RB","FB","HB","SB","WR","TE","OL","OT","OG","C","G","T","LT","RT","LG","RG","ATH"},"def":{"DL","DE","DT","NT","LB","ILB","OLB","MLB","CB","S","DB","FS","SS","EDGE","JACK","LEO","BANDIT","STAR","NICKEL","NB","SAM","WILL","MIKE","RUSH","E"},"st":{"K","PK","P","LS","KR","PR","H","KO"}},
+      "NBA":{"g":{"PG","SG","G","G-F"},"f":{"SF","PF","F","F-G","F-C"},"c":{"C","C-F"}},
+      "NHL":{"g":{"G"},"d":{"D","LD","RD"},"f":{"C","LW","RW","F","LC","RC"}},
+      "MLB":{"p":{"P","SP","RP","CL"},"c":{"C"},"i":{"1B","2B","3B","SS","IF","DH","UT"},"o":{"LF","CF","RF","OF"}},
     }
     _lg=_map.get(league) or _map.get("NFL")
     for _gk,_ps in _lg.items():
         if _p in _ps: return _gk
-    return "other"
+    # V397: Kein Auffangbecken mehr! Unbekannte Exoten landen in der sinnvollsten Gruppe (Hybrid-Positionen sind fast immer defensiv)!
+    return {"NFL":"def","NCAAF":"def","NBA":"f","NHL":"f","MLB":"o"}.get(league,"def")
 def _roster_group_label(league, gk):
-    for _k,_lbl in _ROSTER_GROUPS.get(league) or _ROSTER_GROUPS.get("NFL"):
+    _groups = _ROSTER_GROUPS.get(league) or _ROSTER_GROUPS.get("NFL")
+    for _k,_lbl in _groups:
         if _k==gk: return _lbl
-    return "❓ Sonstige"
+    return _groups[0][1]  # V397: Kein Auffang-Label mehr!
 async def nerd_roster_cmd(update, ctx, league, teamkey, group=None, page=0):
     # Erst Gruppen-Auswahl, dann 5 Spieler pro Seite mit Pfeilen! Spieler-Buttons tragen weiter den ORIGINAL-Index!
     try:
@@ -13031,7 +13033,6 @@ async def nerd_roster_cmd(update, ctx, league, teamkey, group=None, page=0):
             _rows=[]
             for _gk,_lbl in _ROSTER_GROUPS.get(league) or _ROSTER_GROUPS.get("NFL"):
                 if _cnt.get(_gk): _rows.append([InlineKeyboardButton(f"{_lbl} ({_cnt[_gk]})", callback_data=f"{_base}:{_gk}:0")])
-            if _cnt.get("other"): _rows.append([InlineKeyboardButton(f"❓ Sonstige ({_cnt['other']})", callback_data=f"{_base}:other:0")])
             _rows.append([InlineKeyboardButton("🏈 Team-Seite", callback_data=_team_cb)])
             await _nerd_show(update, ctx, "\n".join(_lines), InlineKeyboardMarkup(_rows)); return
         _gplayers=[(_i,_nm,_pos,_num) for _i,(_nm,_pos,_num) in enumerate(_players) if _roster_group(league,_pos)==group or (group=="st" and _nm in _st391)]  # V391: Returner/Holder auch in ST!
