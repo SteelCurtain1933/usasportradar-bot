@@ -1,4 +1,4 @@
-# USA Sport Radar - V397 FINAL
+# USA Sport Radar - V398 FINAL
 # V369: SPEED! 19 Tages-Schleifen -> Range-Abrufe (bis zu 330 Abrufe -> 32)! Playoffs 39->2, Favoriten-Spiele 75->5, Top10, Form, Ergebnisse u.v.m.! Gleiches Ergebnis, viel schneller!
 # V368: V-Nummern aus den Code-Kommentaren raus! 464 Kommentar-Zeilen entschlackt (V-Prefix weg), Erklaerungen bleiben! Code 1:1 gleich!
 # V367: DEDUP! _combine_pen 3x -> 1x + Siegquote-Helfer 3x -> 1x (Kopien waren byte-identisch)! ~32 Zeilen weniger, Logik 1:1 gleich!
@@ -57,7 +57,7 @@ for _n in ["apscheduler", "apscheduler.executors.default", "apscheduler.schedule
 # TOKEN: Auf Render kommt der Token aus der geheimen Variable BOT_TOKEN (auf der Render-Website eintragen).
 # In dieser Datei steht KEIN echter Token - so ist sie sicher fuer GitHub.
 TOKEN = os.getenv("BOT_TOKEN") or "DEIN_TOKEN_HIER_EINTRAGEN"
-BOT_VERSION = "V397"
+BOT_VERSION = "V398"
 # STILLE-FEHLER-SPEICHER! Statt except: pass -> Fehler landen hier (max 30, Ring)! Owner sieht sie per /fehler!
 _SILENT_ERRORS = []  # [(zeit, wo, fehler)]
 _SELFTEST362 = "noch nicht gelaufen"
@@ -12870,6 +12870,8 @@ STAR345 = {
  "Sidney Crosby": ("7. Aug. 1987", "180 cm", "Kanada", "3x Stanley-Cup-Champion"),
 }
 _ROSTER_LIVE_CACHE = {}
+_ROSTER_IDS_CACHE = {}
+_PLAYER_STATS_CACHE = {}
 def _roster345(league, teamkey):
     # V389: Live-Kader aus dem Cache zuerst (wenn schon geladen)! Sonst statischer Mini-Kader!
     _hit389 = _cache_get(_ROSTER_LIVE_CACHE, (league, teamkey), 43200)
@@ -12898,6 +12900,19 @@ def _parse_roster_json(d):
                 if _nm: _out389.append((_nm, _pos, _num))
     except: pass
     return _out389
+def _parse_roster_ids(d):
+    # V398: ESPN-Roster-JSON -> [Athleten-ID] in DERSELBEN Reihenfolge wie _parse_roster_json!
+    _ids398 = []
+    try:
+        for _grp in ((d or {}).get("athletes") or []):
+            _items = _grp.get("items") if isinstance(_grp, dict) else None
+            if _items is None: _items = [_grp]
+            for _a in (_items or []):
+                if not isinstance(_a, dict): continue
+                _aid398 = _a.get("id") or ((_a.get("athlete") or {}).get("id") if isinstance(_a.get("athlete"), dict) else None)
+                _ids398.append(str(_aid398) if _aid398 else "")
+    except: pass
+    return _ids398
 def _roster_live_fetch(league, teamkey):
     # V389: Vollen Kader LIVE von ESPN holen (53 Mann NFL)! None = Fehler -> statischer Kader bleibt!
     try:
@@ -12906,7 +12921,9 @@ def _roster_live_fetch(league, teamkey):
         _tid389 = _espn_team_id_for(league, _t389.get("name", teamkey))
         if not _tid389: return None
         _r389 = requests.get(f"https://site.api.espn.com/apis/site/v2/sports/{_sp389}/{_lg389}/teams/{_tid389}/roster", params={"limit": 100}, timeout=8)
-        _live389 = _parse_roster_json(_r389.json() or {})
+        _j389 = _r389.json() or {}
+        _live389 = _parse_roster_json(_j389)
+        if _live389: _cache_set(_ROSTER_IDS_CACHE, (league, teamkey), _parse_roster_ids(_j389))  # V398: Athleten-IDs fuer Stats mitspeichern!
         return _live389 or None
     except: return None
 def _roster_ensure_live(league, teamkey):
@@ -12957,6 +12974,112 @@ def _roster_dc_st(league, teamkey):
     except: _out391 = {}
     if _out391: _cache_set(_ROSTER_DC_CACHE, (league, teamkey), _out391)
     return _out391
+_KNOWN_STATS398 = {"passingyards", "passingtouchdowns", "interceptions", "passingcompletions", "passingattempts", "rushingyards", "rushingtouchdowns", "rushingattempts", "receptions", "receivingyards", "receivingtouchdowns", "targets", "totaltackles", "tackles", "sacks", "forcedfumbles", "passesdefended", "tacklesforloss", "fieldgoalsmade", "fieldgoalsattempted", "extrapointsmade", "extrapointsattempted", "longestfieldgoalmade", "puntaverage", "punts", "puntyards", "longestpunt", "kickreturnyards", "puntreturnyards", "kickreturntouchdowns", "puntreturntouchdowns", "gamesplayed", "gamesstarted"}
+def _walk_stats398(_node, _cat, _out):
+    # V398: ESPN-Athleten-Stats haben KEIN festes Format -> rekursiv einsammeln, Kategorie mitschleppen!
+    _cats = {"passing", "rushing", "receiving", "defensive", "defense", "kicking", "punting", "returning", "return", "general", "scoring"}
+    if isinstance(_node, dict):
+        _c = _cat
+        for _ck in ("category", "statCategory", "type", "statType"):
+            _cv = _node.get(_ck)
+            if isinstance(_cv, dict): _cv = _cv.get("name") or _cv.get("displayName") or ""
+            if isinstance(_cv, str) and _cv.strip().lower() in _cats:
+                _c = _cv.strip().lower()
+                if _c == "defense": _c = "defensive"
+                if _c == "return": _c = "returning"
+        _nm = _node.get("name") or _node.get("label") or ""
+        _val = _node.get("displayValue", _node.get("value", _node.get("display_value")))
+        if isinstance(_nm, str) and _nm and _val is not None:
+            _out.append((_c, _nm, str(_val)))
+        # V398: Flache Dict-Form {"fieldGoalsMade": "18", ...} -> jeder Key ist ein Stat-Name!
+        if _node and all(isinstance(_v, (str, int, float, bool)) for _v in _node.values()) and any(_norm_stat398(_k) in _KNOWN_STATS398 for _k in _node.keys()):
+            for _k, _v in _node.items():
+                if _norm_stat398(_k) in _KNOWN_STATS398: _out.append((_c, str(_k), str(_v)))
+            return
+        for _k, _v in _node.items():
+            _walk_stats398(_v, _k.strip().lower() if isinstance(_k, str) and _k.strip().lower() in _cats else _c, _out)
+    elif isinstance(_node, list):
+        for _it in _node: _walk_stats398(_it, _cat, _out)
+def _norm_stat398(_s):
+    return "".join(_ch for _ch in str(_s).lower() if _ch.isalnum())
+def _format_player_stats398(pos, s):
+    # V398: Stats-Zeilen je nach Position! Nur was da ist -> nie leere Zeilen!
+    _p = (pos or "").upper().strip()
+    _lines = []
+    if _p == "QB":
+        if "passYds" in s: _lines.append(f"🎯 Passing: {s['passYds']} Yds" + (f" • {s['passTD']} TD" if "passTD" in s else "") + (f" • {s['passINT']} INT" if "passINT" in s else ""))
+        if "rushYds" in s: _lines.append(f"🏃 Rushing: {s['rushYds']} Yds" + (f" • {s['rushTD']} TD" if "rushTD" in s else ""))
+    elif _p in ("RB", "FB", "HB", "SB"):
+        if "rushYds" in s: _lines.append(f"🏃 Rushing: {s['rushYds']} Yds" + (f" • {s['rushTD']} TD" if "rushTD" in s else ""))
+        if "recYds" in s: _lines.append(f"🙌 Receiving: {s.get('rec', '?')} Catches • {s['recYds']} Yds" + (f" • {s['recTD']} TD" if "recTD" in s else ""))
+    elif _p in ("WR", "TE"):
+        if "recYds" in s: _lines.append(f"🙌 Receiving: {s.get('rec', '?')} Catches • {s['recYds']} Yds" + (f" • {s['recTD']} TD" if "recTD" in s else ""))
+        if "rushYds" in s: _lines.append(f"🏃 Rushing: {s['rushYds']} Yds" + (f" • {s['rushTD']} TD" if "rushTD" in s else ""))
+    elif _p == "ATH":
+        if "rushYds" in s: _lines.append(f"🏃 Rushing: {s['rushYds']} Yds" + (f" • {s['rushTD']} TD" if "rushTD" in s else ""))
+        if "recYds" in s: _lines.append(f"🙌 Receiving: {s.get('rec', '?')} Catches • {s['recYds']} Yds" + (f" • {s['recTD']} TD" if "recTD" in s else ""))
+    elif _p in ("K", "PK"):
+        if "fgMade" in s or "xpMade" in s: _lines.append(f"🎯 FG: {s.get('fgMade', '?')}/{s.get('fgAtt', '?')}" + (f" • XP: {s['xpMade']}/{s.get('xpAtt', '?')}" if "xpMade" in s else ""))
+    elif _p == "P":
+        if "puntAvg" in s or "punts" in s: _lines.append(f"🦶 Punting: {s.get('puntAvg', '?')} Avg" + (f" • {s['punts']} Punts" if "punts" in s else ""))
+    if _p in ("ATH",) or _roster_group("NFL", _p) == "def":
+        _parts = []
+        if "tackles" in s: _parts.append(f"{s['tackles']} Tackles")
+        if "sacks" in s: _parts.append(f"{s['sacks']} Sacks")
+        if "defINT" in s: _parts.append(f"{s['defINT']} INT")
+        if "ff" in s: _parts.append(f"{s['ff']} FF")
+        if _parts: _lines.append("🛡️ " + " • ".join(_parts))
+    if "krYds" in s or "prYds" in s:
+        _rparts = []
+        if "krYds" in s: _rparts.append(f"KR: {s['krYds']} Yds" + (f" • {s['krTD']} TD" if "krTD" in s else ""))
+        if "prYds" in s: _rparts.append(f"PR: {s['prYds']} Yds" + (f" • {s['prTD']} TD" if "prTD" in s else ""))
+        if _rparts: _lines.append("↩️ Returns: " + " • ".join(_rparts))
+    if not _lines and "games" in s: _lines.append(f"📅 {s['games']} Spiele in dieser Saison")
+    if not _lines: return ""
+    return "📊 Saison-Stats:\n" + "\n".join(_lines)
+def _player_stats398(league, teamkey, idx):
+    # V398: Echte Saison-Stats vom ESPN-Athleten-Endpunkt! Nur NFL/NCAAF, 1h gecacht! "" = keine Stats -> Karte bleibt wie bisher!
+    try:
+        if league not in ("NFL", "NCAAF"): return ""
+        _roster_ensure_live(league, teamkey)
+        if not _roster_is_live(league, teamkey): return ""  # V398: Nur bei Live-Kader (sonst stimmen IDs + Reihenfolge nicht)!
+        _ids = _cache_get(_ROSTER_IDS_CACHE, (league, teamkey), 43200)
+        if _ids is _CACHE_MISS:  # V398: IDs fehlen (z.B. Kader-Cache noch aus V397) -> einmal frisch holen!
+            _live398 = _roster_live_fetch(league, teamkey)
+            if _live398: _cache_set(_ROSTER_LIVE_CACHE, (league, teamkey), _live398)
+            _ids = _cache_get(_ROSTER_IDS_CACHE, (league, teamkey), 43200)
+            if _ids is _CACHE_MISS: return ""
+        _players398 = _roster345(league, teamkey)
+        if idx < 0 or idx >= len(_ids) or idx >= len(_players398): return ""
+        _aid = _ids[idx]
+        if not _aid: return ""
+        _cached = _cache_get(_PLAYER_STATS_CACHE, _aid, 3600)
+        if _cached is not _CACHE_MISS: return _cached
+        _sp398, _lg398 = _ESPN_NEWS_SPORT.get(league, ("football", "nfl"))
+        _r398 = requests.get(f"https://site.api.espn.com/apis/site/v2/sports/{_sp398}/{_lg398}/athletes/{_aid}", timeout=6)
+        _found = []
+        _walk_stats398(_r398.json() or {}, None, _found)
+        _alias = {
+          "passing": {"passingyards": "passYds", "passingtouchdowns": "passTD", "interceptions": "passINT", "passingcompletions": "passComp", "passingattempts": "passAtt"},
+          "rushing": {"rushingyards": "rushYds", "rushingtouchdowns": "rushTD", "rushingattempts": "rushAtt"},
+          "receiving": {"receptions": "rec", "receivingyards": "recYds", "receivingtouchdowns": "recTD", "targets": "targets"},
+          "defensive": {"totaltackles": "tackles", "tackles": "tackles", "sacks": "sacks", "interceptions": "defINT", "forcedfumbles": "ff", "passesdefended": "pd", "tacklesforloss": "tfl"},
+          "kicking": {"fieldgoalsmade": "fgMade", "fieldgoalsattempted": "fgAtt", "extrapointsmade": "xpMade", "extrapointsattempted": "xpAtt", "longestfieldgoalmade": "fgLong"},
+          "punting": {"puntaverage": "puntAvg", "punts": "punts", "puntyards": "puntYds", "longestpunt": "puntLong"},
+          "returning": {"kickreturnyards": "krYds", "puntreturnyards": "prYds", "kickreturntouchdowns": "krTD", "puntreturntouchdowns": "prTD"},
+          "general": {"gamesplayed": "games", "gamesstarted": "starts"},
+        }
+        _by = {}
+        for _cat, _nm, _val in _found:
+            _n = _norm_stat398(_nm)
+            _cat2 = _cat or ("passing" if _n.startswith("passing") else "rushing" if _n.startswith("rushing") else "receiving" if _n.startswith("receiving") else "kicking" if _n.startswith(("fieldgoals", "extrapoints")) else "returning" if _n.startswith(("kickreturn", "puntreturn")) else "punting" if _n.startswith("punt") else "defensive" if _n.startswith(("totaltackles", "tackles", "sacks", "forcedfumbles", "passesdefended", "tacklesforloss")) else "general" if _n.startswith("gamesplayed") else None)
+            if not _cat2: continue
+            _key = (_alias.get(_cat2) or {}).get(_n)
+            if _key and _key not in _by: _by[_key] = _val
+        _out398 = _format_player_stats398(_players398[idx][1], _by)
+        _cache_set(_PLAYER_STATS_CACHE, _aid, _out398)
+        return _out398
+    except: return ""
 def _player_card345(league, teamkey, idx):
     _players = _roster345(league, teamkey)
     if idx < 0 or idx >= len(_players): return None
@@ -12966,6 +13089,8 @@ def _player_card345(league, teamkey, idx):
     if _pos: _lines.append(f"📍 Position: {_pos}" + (f" | 👕 Nr. {_num}" if _num else ""))
     _st = STAR345.get(_nm)
     if _st: _lines += [f"🎂 {_st[0]} | 📏 {_st[1]} | {_st[2]}", f"📊 {_st[3]}"]
+    _stats398 = _player_stats398(league, teamkey, idx)  # V398: Echte Saison-Stats! Leer = keine Stats -> Karte wie bisher!
+    if _stats398: _lines.append(_stats398)
     _lines += ["", f"📅 Kader-Stand: {'Live (ESPN)' if _roster_is_live(league, teamkey) else 'Nov 2026'}"]
     return "\n".join(_lines)
 async def nerd_player_cmd(update, ctx, league, teamkey, idx=0):
