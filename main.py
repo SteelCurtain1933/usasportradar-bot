@@ -1,4 +1,4 @@
-# USA Sport Radar - V393 FINAL
+# USA Sport Radar - V394 FINAL
 # V369: SPEED! 19 Tages-Schleifen -> Range-Abrufe (bis zu 330 Abrufe -> 32)! Playoffs 39->2, Favoriten-Spiele 75->5, Top10, Form, Ergebnisse u.v.m.! Gleiches Ergebnis, viel schneller!
 # V368: V-Nummern aus den Code-Kommentaren raus! 464 Kommentar-Zeilen entschlackt (V-Prefix weg), Erklaerungen bleiben! Code 1:1 gleich!
 # V367: DEDUP! _combine_pen 3x -> 1x + Siegquote-Helfer 3x -> 1x (Kopien waren byte-identisch)! ~32 Zeilen weniger, Logik 1:1 gleich!
@@ -57,7 +57,7 @@ for _n in ["apscheduler", "apscheduler.executors.default", "apscheduler.schedule
 # TOKEN: Auf Render kommt der Token aus der geheimen Variable BOT_TOKEN (auf der Render-Website eintragen).
 # In dieser Datei steht KEIN echter Token - so ist sie sicher fuer GitHub.
 TOKEN = os.getenv("BOT_TOKEN") or "DEIN_TOKEN_HIER_EINTRAGEN"
-BOT_VERSION = "V393"
+BOT_VERSION = "V394"
 # STILLE-FEHLER-SPEICHER! Statt except: pass -> Fehler landen hier (max 30, Ring)! Owner sieht sie per /fehler!
 _SILENT_ERRORS = []  # [(zeit, wo, fehler)]
 _SELFTEST362 = "noch nicht gelaufen"
@@ -5864,6 +5864,31 @@ async def _cb_edit(update, text, kb):
                 raise
     except Exception:
         pass
+    # V394: Inline-Nachricht (via @bot)! Der Tap kommt OHNE message-Objekt - nur mit inline_message_id!
+    # Vorher: erster Block uebersprungen (kein message), Fallback-Target None -> _cb_edit gab None zurueck -> TOTALE STILLE!
+    try:
+        _q394 = update.callback_query if update.callback_query else None
+        _im394 = getattr(_q394, "inline_message_id", None) if _q394 else None
+        if _q394 is not None and _im394 and not getattr(_q394, "message", None):
+            _parts394 = _split_text(text)
+            try:
+                await _q394.bot.edit_message_text(inline_message_id=_im394, text=_parts394[0], reply_markup=_with_close(kb) if len(_parts394) == 1 else None)
+                for _extra394 in _parts394[1:]:
+                    try: await _q394.bot.send_message(chat_id=update.effective_user.id, text=_extra394)
+                    except: pass
+                return _q394  # Kein Message-Objekt - Aufrufer darf keine message_id erwarten!
+            except Exception:
+                # Edit auf Inline-Nachricht ging nicht -> frische Nachricht an den User!
+                try:
+                    _uid394 = update.effective_user.id if update.effective_user else 0
+                    if _uid394:
+                        _m394 = await _q394.bot.send_message(chat_id=_uid394, text=_parts394[0], reply_markup=_with_close(kb) if len(_parts394) == 1 else None)
+                        for _extra394 in _parts394[1:]:
+                            try: await _q394.bot.send_message(chat_id=_uid394, text=_extra394)
+                            except: pass
+                        return _m394
+                except: pass
+    except Exception: pass
     try:
         target = update.message or (update.callback_query.message if update.callback_query else None)
         if target is not None:
@@ -13867,6 +13892,12 @@ async def on_cb_inner(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         except: pass
         return
     if data=="close":
+        # V394: Schliessen auf Inline-Nachricht (via @bot)! Kein message-Objekt -> per inline_message_id umbauen!
+        try:
+            if q.message is None and getattr(q, "inline_message_id", None):
+                await q.bot.edit_message_text(inline_message_id=q.inline_message_id, text="✖️ Fenster geschlossen!\n\nDein Hauptmenü nach /start ist noch da! 👆", reply_markup=None)
+                return
+        except: pass
         # Hauptmenue nach /start bleibt IMMER da - nie loeschen!
         try:
             if _is_main_msg(q.message): return
@@ -14080,6 +14111,12 @@ async def on_cb_inner(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         try: await q.message.edit_text("❌ Ok, bleibt alles da!\n\nTippe /start für ein neues Fenster!")
         except: pass
     elif data=="back":
+        # V394: Zurueck auf Inline-Nachricht (via @bot)! Kein message-Objekt -> per inline_message_id umbauen!
+        try:
+            if q.message is None and getattr(q, "inline_message_id", None):
+                await q.bot.edit_message_text(inline_message_id=q.inline_message_id, text="⬅️ Zurück zum Hauptmenü!\n\nDein Hauptmenü nach /start ist noch da! 👆", reply_markup=None)
+                return
+        except: pass
         # Zurück im Fenster = Fenster loeschen, Hauptmenue nach /start bleibt oben! Nicht Hauptmenue doppelt machen!
         try:
             if _is_main_msg(q.message): return
@@ -14438,6 +14475,10 @@ async def on_cb(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
             _t351 = update.callback_query.message if update.callback_query else (update.message or None)
             if _t351 is not None:
                 await _t351.reply_text("😅 Da ist grad was schiefgelaufen - sag Bescheid, dann fix ich's! (Fehler: "+type(_e351).__name__+": "+str(_e351)[:150]+" | Bot "+BOT_VERSION+")", reply_markup=small_kb())
+            else:
+                # V394: Inline-Tap ohne message-Objekt -> Fehler als Alert-Popup, sonst Stille!
+                try: await update.callback_query.answer("😅 Da ist grad was schiefgelaufen - sag Bescheid!", show_alert=True)
+                except: pass
         except Exception as _e351b: _log_silent("on_cb_fallback", _e351b)  # V362: Auch der Fallback darf nicht still sterben!
 
 # --- Health Server fuer Render Free Web Service ---
