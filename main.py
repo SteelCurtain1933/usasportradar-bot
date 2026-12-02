@@ -1,4 +1,4 @@
-# USA Sport Radar - V384 FINAL
+# USA Sport Radar - V385 FINAL
 # V369: SPEED! 19 Tages-Schleifen -> Range-Abrufe (bis zu 330 Abrufe -> 32)! Playoffs 39->2, Favoriten-Spiele 75->5, Top10, Form, Ergebnisse u.v.m.! Gleiches Ergebnis, viel schneller!
 # V368: V-Nummern aus den Code-Kommentaren raus! 464 Kommentar-Zeilen entschlackt (V-Prefix weg), Erklaerungen bleiben! Code 1:1 gleich!
 # V367: DEDUP! _combine_pen 3x -> 1x + Siegquote-Helfer 3x -> 1x (Kopien waren byte-identisch)! ~32 Zeilen weniger, Logik 1:1 gleich!
@@ -57,7 +57,7 @@ for _n in ["apscheduler", "apscheduler.executors.default", "apscheduler.schedule
 # TOKEN: Auf Render kommt der Token aus der geheimen Variable BOT_TOKEN (auf der Render-Website eintragen).
 # In dieser Datei steht KEIN echter Token - so ist sie sicher fuer GitHub.
 TOKEN = os.getenv("BOT_TOKEN") or "DEIN_TOKEN_HIER_EINTRAGEN"
-BOT_VERSION = "V384"
+BOT_VERSION = "V385"
 # STILLE-FEHLER-SPEICHER! Statt except: pass -> Fehler landen hier (max 30, Ring)! Owner sieht sie per /fehler!
 _SILENT_ERRORS = []  # [(zeit, wo, fehler)]
 _SELFTEST362 = "noch nicht gelaufen"
@@ -3935,7 +3935,9 @@ def _sched_fetch267(league, tid, season=None):  # V384: season=None = altes Verh
             _comp0268 = (_ev.get("competitions", [{}]) or [{}])[0] or {}
             _st = (((_comp0268.get("status", {}) or {}).get("type", {}) or {}).get("state", "") or "") or (((_ev.get("status", {}) or {}).get("type", {}) or {}).get("state", "") or "")
             _styp = _ev.get("seasonType") or {}
-            _pre = (_styp.get("id") == 1) or ("preseason" in str(_styp.get("name", "") or "").lower()) or ("preseason" in str(_ev.get("name", "") or "").lower())
+            # V385: Auch Spring Training / Exhibition als Preseason erkennen (vorher nur "preseason" -> Spring Training landete in der Bilanz)!
+            _styp_name385 = str(_styp.get("name", "") or "").lower(); _ev_name385 = str(_ev.get("name", "") or "").lower()
+            _pre = (_styp.get("id") == 1) or any(_k in _styp_name385 for _k in ("preseason", "spring", "exhibition")) or any(_k in _ev_name385 for _k in ("preseason", "spring", "exhibition"))
             _my = None; _opp = None
             for _c in (((_ev.get("competitions", [{}]) or [{}])[0]).get("competitors", []) or []):
                 _tm = _c.get("team", {}) or {}
@@ -3954,39 +3956,57 @@ def _sched_fetch267(league, tid, season=None):  # V384: season=None = altes Verh
     return _out
 
 def _sched_render267(sched):
-    # Eine Spielplan-Seite bauen (10 Spiele) + Blaetter-Buttons!
+    # Eine Spielplan-Seite bauen (MLB: 6 Spiele = 2 Series, sonst 10) + Blaetter-Buttons + Saison-Button!
     _evs = sched.get("events", []) or []
     _page = sched.get("page", 0)
-    _pages = max(1, (len(_evs) + _SCHED_PAGE_SIZE267 - 1) // _SCHED_PAGE_SIZE267) if _evs else 1
+    _ps385 = 6 if sched.get("league") == "MLB" else _SCHED_PAGE_SIZE267  # V385: MLB = 6 Spiele/Seite = 2 Series!
+    _pages = max(1, (len(_evs) + _ps385 - 1) // _ps385) if _evs else 1
     _page = max(0, min(_page, _pages - 1))
     sched["page"] = _page
     _em = LEAGUES.get(sched.get("league", ""), {}).get("emoji", "🏈")
     _w270 = sum(1 for _x in _evs if _x.get("state") == "post" and not _x.get("pre") and _x.get("wl") == "W")
     _l270 = sum(1 for _x in _evs if _x.get("state") == "post" and not _x.get("pre") and _x.get("wl") == "L")
-    lines = [f"⏭️ Spielplan – {_em} {sched.get('team', '')}", f"Seite {_page + 1} von {_pages}"]
-    if _w270 + _l270 > 0: lines.append(f"📊 Bilanz: {_w270}-{_l270}")
+    # V385: Preseason-Bilanz getrennt (Spring Training / Preseason) - nicht mehr in der Haupt-Bilanz!
+    _pw385 = sum(1 for _x in _evs if _x.get("state") == "post" and _x.get("pre") and _x.get("wl") == "W")
+    _pl385 = sum(1 for _x in _evs if _x.get("state") == "post" and _x.get("pre") and _x.get("wl") == "L")
+    _pre_label385 = "Spring Training" if sched.get("league") == "MLB" else "Preseason"
+    _title385 = f"⏭️ Spielplan – {_em} {sched.get('team', '')}"
+    if sched.get("season"): _title385 += f" · Saison {sched.get('season')}"
+    lines = [_title385, f"Seite {_page + 1} von {_pages}"]
+    if _w270 + _l270 > 0:
+        _bil385 = f"📊 Bilanz: {_w270}-{_l270}"
+        if _pw385 + _pl385 > 0: _bil385 += f" ({_pre_label385}: {_pw385}-{_pl385})"
+        lines.append(_bil385)
+    elif _pw385 + _pl385 > 0:
+        lines.append(f"📊 Bilanz: {_pre_label385}: {_pw385}-{_pl385}")
     lines.append("✍️ Zahl tippen = Infos / Stats zum Spiel!")
     lines.append("")
     _tbd268 = False
-    _chunk = _evs[_page * _SCHED_PAGE_SIZE267:(_page + 1) * _SCHED_PAGE_SIZE267]
+    _chunk = _evs[_page * _ps385:(_page + 1) * _ps385]
     sched["page_list"] = [(sched.get("league"), _e.get("eid"), _e.get("state")) for _e in _chunk]
     if not _chunk:
         lines.append("Kein Spielplan gefunden.")
     _div270 = any(_x.get("state") in ("post", "in") for _x in _chunk) and any(_x.get("state") == "pre" for _x in _chunk)
     _div_done270 = False
+    # V385: Block-Ueberschriften! Jede Seite startet mit der Ueberschrift ihres Blocks (Orientierung beim Blaettern)!
+    _prev_block385 = None
     for _idx271, _e in enumerate(_chunk, 1):
+        _block385 = bool(_e.get("pre"))
+        if _block385 != _prev_block385:
+            _bh385 = (("🌱 " if sched.get("league") == "MLB" else "🏋️ ") + _pre_label385) if _block385 else (_em + " Regular Season")
+            lines.append(f"── {_bh385} ──")
+            _prev_block385 = _block385
         _ds, _dt = fmt_dt(_e.get("iso", ""))
         _wd = _SCHED_WD267[_dt.weekday()] if _dt else ""
         _vs = "vs" if _e.get("home") else "@"
         _ab270 = _e.get("abbr") or _e.get("opp", "")
-        _pre = " · PS" if _e.get("pre") else ""
         if _div270 and not _div_done270 and _e.get("state") == "pre":
             lines.append("── Kommende Spiele ──"); _div_done270 = True
         if _e.get("state") == "post":
             _emo270 = "✅" if _e.get("wl") == "W" else ("❌" if _e.get("wl") == "L" else "")
-            lines.append(f"{_idx271}. {_wd} {_ds[:5]}  {_vs} {_ab270}  {_e.get('my', '?')}:{_e.get('os', '?')} {_e.get('wl', '')} {_emo270}{_pre}".rstrip())
+            lines.append(f"{_idx271}. {_wd} {_ds[:5]}  {_vs} {_ab270}  {_e.get('my', '?')}:{_e.get('os', '?')} {_e.get('wl', '')} {_emo270}".rstrip())
         elif _e.get("state") == "in":
-            lines.append(f"{_idx271}. {_wd} {_ds[:5]}  {_vs} {_ab270}  🔴 LIVE {_e.get('my', '?')}:{_e.get('os', '?')}{_pre}")
+            lines.append(f"{_idx271}. {_wd} {_ds[:5]}  {_vs} {_ab270}  🔴 LIVE {_e.get('my', '?')}:{_e.get('os', '?')}")
         else:
             _ko = ""
             try:
@@ -3998,10 +4018,12 @@ def _sched_render267(sched):
                 else:
                     _ko = f"{_us267.strftime('%H:%M')} {(_us267.strftime('%Z') or 'ET')} ({_dt.strftime('%H:%M')})"
             except: _ko = f"{_ds[6:]}"
-            lines.append(f"{_idx271}. {_wd} {_ds[:5]}  {_vs} {_ab270}  {_ko}{_pre}")
+            lines.append(f"{_idx271}. {_wd} {_ds[:5]}  {_vs} {_ab270}  {_ko}")
     if _tbd268:
         lines += ["", "⏰ Zeit TBD = noch nicht endgültig terminiert (Flex-Schedule) – Datum kann sich noch ändern!"]
     _rows = []
+    if sched.get("other_season"):
+        _rows.append([InlineKeyboardButton(f"⏪ {sched.get('other_season')} ansehen", callback_data="sched_season")])
     _rows.append([InlineKeyboardButton("⬅️ Vorherige", callback_data="sched_prev"), InlineKeyboardButton("Nächste ➡️", callback_data="sched_next")])
     _rows.append([_btn_back()])
     return "\n".join(lines), InlineKeyboardMarkup(_rows)
@@ -4015,7 +4037,20 @@ async def sched_open_cmd(update, ctx, league, team_full):
         try: _load = await _loading_start(target, "⏳ Ich hole den Spielplan... einen Moment")
         except: pass
         _tid = _espn_team_id_for(league, team_full)
-        _evs = _sched_fetch267(league, _tid) if _tid else []
+        # V385: Saison-Entscheidung! Laufende Saison zeigen, sonst naechste (Offseason: Pirates -> 2027)!
+        # Andere Saison (letzte / gerade zu Ende) bleibt per ⏪-Button erreichbar!
+        _evs = []; _season385 = None; _other385 = None
+        if _tid:
+            _sy385 = _season_year(league)
+            _evs = _sched_fetch267(league, _tid, _sy385)
+            if any(_e.get("state") != "post" for _e in _evs):
+                _season385 = _sy385; _other385 = _sy385 - 1
+            else:
+                _evs2_385 = _sched_fetch267(league, _tid, _sy385 + 1)
+                if _evs2_385:
+                    _evs = _evs2_385; _season385 = _sy385 + 1; _other385 = _sy385
+                else:
+                    _season385 = _sy385; _other385 = _sy385 - 1  # Nur alte Saison da -> die zeigen!
         try: await _loading_done(ctx, _uid, _load)
         except: pass
         if not _evs:
@@ -4024,7 +4059,7 @@ async def sched_open_cmd(update, ctx, league, team_full):
         for _k271 in ("nerd_teams_list", "nerd_hof_list", "tables_team_list", "next_games_list", "results_list", "top10_list", "live_finals_list", "my_live_list", "next_live_list", "fav_candidates"):
             try: ctx.user_data[_k271] = None
             except: pass
-        ctx.user_data["sched"] = {"league": league, "team": team_full, "events": _evs, "page": 0}
+        ctx.user_data["sched"] = {"league": league, "team": team_full, "events": _evs, "page": 0, "season": _season385, "other_season": _other385, "tid": _tid}
         _txt, _kb = _sched_render267(ctx.user_data["sched"])
         ctx.user_data["sched_list"] = ctx.user_data["sched"].get("page_list") or []
         # Vorschlaege aufraeumen! Kandidaten-Liste + "Welches Team?"-Abfrage loeschen (nur Bot-Nachrichten)!
@@ -4107,7 +4142,8 @@ async def sched_page_cmd(update, ctx, direction):
         _sched = ctx.user_data.get("sched") or {}
         if not _sched.get("events"): return
         _evs = _sched.get("events", []) or []
-        _pages = max(1, (len(_evs) + _SCHED_PAGE_SIZE267 - 1) // _SCHED_PAGE_SIZE267)
+        _ps385 = 6 if _sched.get("league") == "MLB" else _SCHED_PAGE_SIZE267  # V385: MLB = 6/Seite!
+        _pages = max(1, (len(_evs) + _ps385 - 1) // _ps385)
         _old268 = _sched.get("page", 0)
         _p = _old268 + (1 if direction > 0 else -1)
         _sched["page"] = max(0, min(_p, _pages - 1))
@@ -4115,6 +4151,28 @@ async def sched_page_cmd(update, ctx, direction):
             try: await update.callback_query.answer("Schon auf der ersten Seite!" if direction < 0 else "Schon auf der letzten Seite!")
             except: pass
             return
+        _txt, _kb = _sched_render267(_sched)
+        ctx.user_data["sched_list"] = _sched.get("page_list") or []
+        await _cb_edit(update, _txt, _kb)
+    except Exception:
+        pass
+
+async def sched_season_cmd(update, ctx):
+    # V385: Saison wechseln! ⏪-Button -> andere Saison laden (z.B. Pirates 2027 <-> 2026), Seite zurueck auf 1!
+    try:
+        _sched = ctx.user_data.get("sched") or {}
+        _other = _sched.get("other_season")
+        if not _other: return
+        _tid = _sched.get("tid") or _espn_team_id_for(_sched.get("league"), _sched.get("team"))
+        if not _tid: return
+        _evs = _sched_fetch267(_sched.get("league"), _tid, _other)
+        if not _evs:
+            try: await update.callback_query.answer(f"Keine Daten für {_other} gefunden!")
+            except: pass
+            return
+        _cur = _sched.get("season")
+        _sched["events"] = _evs; _sched["page"] = 0
+        _sched["season"] = _other; _sched["other_season"] = _cur; _sched["tid"] = _tid
         _txt, _kb = _sched_render267(_sched)
         ctx.user_data["sched_list"] = _sched.get("page_list") or []
         await _cb_edit(update, _txt, _kb)
@@ -12342,11 +12400,12 @@ async def nerd_team_cmd(update, ctx, key):
         _is_fav265 = _nerd_is_fav(_t['name'], "NFL", _uid265)
         lines = [f"🏈 {_t['name']}", f"📍 {_t['city']} | 🏟️ {_t['stadion']}", f"📅 Gegründet: {_t['gegr']}", f"🏆 {_t['titel']}", f"🎨 Farben: {_t['farben']}", f"📂 Division/Conference: {_t['div']}", "", "📖 Geschichte:", _t["geschichte"]]
         if _t['name'] in PROFESSOR_TEAM_FACTS: lines += ["", PROFESSOR_TEAM_FACTS[_t['name']]]
-        lines += ["", "📊 Zahlen & Meilensteine → 📊 Mehr Fakten! | 🏟️ Stadion → eigene Stadion-Seite! | 👥 Kader → alle Spieler!"]
+        lines += ["", "📊 Zahlen & Meilensteine → 📊 Mehr Fakten! | 🏟️ Stadion → eigene Stadion-Seite! | 👥 Kader → alle Spieler! | 📅 Spielplan → alle Spiele!"]
         if _is_fav265: lines += ["", "⭐ Dein Favorit!"]
         _kb = InlineKeyboardMarkup([
             [InlineKeyboardButton(("⭐ Favorit entfernen" if _is_fav265 else "⭐ Als Favorit setzen"), callback_data=f"nerd_fav:NFL:{key}")],
             [InlineKeyboardButton("👥 Kader", callback_data=f"nerd_roster:NFL:{key}"), InlineKeyboardButton("⭐ Hall of Famers", callback_data=f"nerd_hof:{key}")],
+            [InlineKeyboardButton("📅 Spielplan", callback_data=f"team_sched:NFL:{key}")],
             [InlineKeyboardButton("📊 Mehr Fakten", callback_data=f"nerd_facts:NFL:{key}"), InlineKeyboardButton("🏟️ Stadion", callback_data=f"nerd_stadium:NFL:{key}")],
             [InlineKeyboardButton("🏈 Alle Teams", callback_data="nerd_teams:NFL")],
             [_btn_back("nerd_teams:NFL")],
@@ -13554,11 +13613,12 @@ async def nerd_league_team_cmd(update, ctx, league, key):
         _is_fav265 = _nerd_is_fav(_t['name'], league, _uid265)
         lines = [f"{_m['emoji']} {_t['name']}", f"📍 {_t['city']} | 🏟️ {_t['stadion']}", f"📅 Gegründet: {_t['gegr']}", f"🏆 {_t['titel']}", f"🎨 Farben: {_t['farben']}", f"📂 Division/Conference: {_t['div']}", "", "📖 Geschichte:", _t["geschichte"]]
         if _t['name'] in PROFESSOR_TEAM_FACTS: lines += ["", PROFESSOR_TEAM_FACTS[_t['name']]]
-        lines += ["", "📊 Zahlen & Meilensteine → 📊 Mehr Fakten! | 🏟️ Stadion → eigene Stadion-Seite! | 👥 Kader → alle Spieler!"]
+        lines += ["", "📊 Zahlen & Meilensteine → 📊 Mehr Fakten! | 🏟️ Stadion → eigene Stadion-Seite! | 👥 Kader → alle Spieler! | 📅 Spielplan → alle Spiele!"]
         if _is_fav265: lines += ["", "⭐ Dein Favorit!"]
         _kb = InlineKeyboardMarkup([
             [InlineKeyboardButton(("⭐ Favorit entfernen" if _is_fav265 else "⭐ Als Favorit setzen"), callback_data=f"nerd_fav:{league}:{key}")],
             [InlineKeyboardButton("👥 Kader", callback_data=f"nerd_roster:{league}:{key}"), InlineKeyboardButton(f"⭐ {_m['hof']}", callback_data=f"nerd_hof:{league}:{key}")],
+            [InlineKeyboardButton("📅 Spielplan", callback_data=f"team_sched:{league}:{key}")],
             [InlineKeyboardButton("📊 Mehr Fakten", callback_data=f"nerd_facts:{league}:{key}"), InlineKeyboardButton("🏟️ Stadion", callback_data=f"nerd_stadium:{league}:{key}")],
             [InlineKeyboardButton(f"{_m['emoji']} Alle Teams", callback_data=f"nerd_teams:{league}")],
             [InlineKeyboardButton("⬅️ Zurück", callback_data=f"nerd_div:{league}:{_nerd_team_conf_div(_t)[0]}:{_nerd_team_conf_div(_t)[1].replace(' ','_')}" if league!="NCAAF" else f"nerd_div:{league}:{_nerd_team_conf_div(_t)[0]}:")],
@@ -14004,6 +14064,14 @@ async def on_cb_inner(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         _pp337 = data.split(":"); await nerd_league_hof_detail_cmd(update, ctx, _pp337[1], _pp337[2], int(_pp337[3]), int(_pp337[4]))
     elif data.startswith("nerd_player:"):
         _pp345=data.split(":",3); await nerd_player_cmd(update, ctx, _pp345[1], _pp345[2], int(_pp345[3]) if len(_pp345)>3 and _pp345[3].isdigit() else 0)
+    elif data.startswith("team_sched:"):
+        # V385: 📅 Spielplan-Button von der Team-Seite! Name aus NERD_TEAMS aufloesen (wie nerd_league_team_cmd)!
+        _pp385 = data.split(":")
+        _lg385 = _pp385[1] if len(_pp385) > 1 else ""
+        _key385 = _pp385[2] if len(_pp385) > 2 else ""
+        _t385 = (NERD_TEAMS.get(_lg385) or {}).get(_key385) or {}
+        _nm385 = _t385.get("name") or _key385
+        if _lg385 and _nm385: await sched_open_cmd(update, ctx, _lg385, _nm385)
     elif data.startswith("nerd_roster:"):
         _pp345=data.split(":"); _grp345=_pp345[3] if len(_pp345)>3 and _pp345[3] else None; _pg345=0
         try: _pg345=int(_pp345[4]) if len(_pp345)>4 else 0
@@ -14190,6 +14258,7 @@ async def on_cb_inner(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         await sched_page_cmd(update, ctx, -1)
     elif data == "sched_next":
         await sched_page_cmd(update, ctx, 1)
+    elif data == "sched_season": await sched_season_cmd(update, ctx)
     elif data.startswith("fav_pick:"):
         idx=int(data.split(":")[1]); cands=ctx.user_data.get("fav_candidates",[])
         if idx < len(cands):
