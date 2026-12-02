@@ -1,4 +1,4 @@
-# USA Sport Radar - V380 FINAL
+# USA Sport Radar - V381 FINAL
 # V369: SPEED! 19 Tages-Schleifen -> Range-Abrufe (bis zu 330 Abrufe -> 32)! Playoffs 39->2, Favoriten-Spiele 75->5, Top10, Form, Ergebnisse u.v.m.! Gleiches Ergebnis, viel schneller!
 # V368: V-Nummern aus den Code-Kommentaren raus! 464 Kommentar-Zeilen entschlackt (V-Prefix weg), Erklaerungen bleiben! Code 1:1 gleich!
 # V367: DEDUP! _combine_pen 3x -> 1x + Siegquote-Helfer 3x -> 1x (Kopien waren byte-identisch)! ~32 Zeilen weniger, Logik 1:1 gleich!
@@ -57,7 +57,7 @@ for _n in ["apscheduler", "apscheduler.executors.default", "apscheduler.schedule
 # TOKEN: Auf Render kommt der Token aus der geheimen Variable BOT_TOKEN (auf der Render-Website eintragen).
 # In dieser Datei steht KEIN echter Token - so ist sie sicher fuer GitHub.
 TOKEN = os.getenv("BOT_TOKEN") or "DEIN_TOKEN_HIER_EINTRAGEN"
-BOT_VERSION = "V380"
+BOT_VERSION = "V381"
 # STILLE-FEHLER-SPEICHER! Statt except: pass -> Fehler landen hier (max 30, Ring)! Owner sieht sie per /fehler!
 _SILENT_ERRORS = []  # [(zeit, wo, fehler)]
 _SELFTEST362 = "noch nicht gelaufen"
@@ -540,17 +540,33 @@ def espn_scoreboard(league, days=7, dates=None, limit=100):
             _a370, _b370 = str(dates).split("-", 1)
             _d1 = _dt370.strptime(_a370, "%Y%m%d").date(); _d2 = _dt370.strptime(_b370, "%Y%m%d").date()
             if 0 <= (_d2 - _d1).days <= 45:
-                # V380: Tages-Verifizierung PARALLEL (geteilter Pool) statt 30x nacheinander!
-                # Gleiches Ergebnis, nur ~10x schneller - Off-Season-Ranges haben den Bot minutenlang haengen lassen!
-                _days380 = []
+                # V381: Erst 7 Sondierungs-Tage (gleichmaessig verteilt)!
+                # Alle leer -> Range wirklich leer (z.B. MLB Off-Season) -> FERTIG, keine 30 Calls!
+                # Eine Sonde hat Spiele -> Range-Endpoint luegt (wie NCAAF am 01.12.) -> DANN alle Tage holen!
+                # Vorher: immer alle Tage -> bei 24 Fallback-Ranges ~350 Tasks auf 10 Worker = Minuten!
+                # WICHTIG: Sonden-Abstand darf NIE ein Vielfaches von 7 sein, sonst landen alle Sonden
+                # auf demselben Wochentag (z.B. immer montags) und verpassen Samstag-Spiele (CFB)!
+                _days381 = []
                 _d370 = _d1
                 while _d370 <= _d2:
-                    _days380.append(_d370.strftime("%Y%m%d"))
+                    _days381.append(_d370.strftime("%Y%m%d"))
                     _d370 += _td370(days=1)
-                _all370 = []
-                for _r380 in _VERIFY_POOL.map(lambda _d: espn_scoreboard(league, dates=_d), _days380):
-                    _all370.extend(_r380)
-                _evs = _all370
+                if len(_days381) <= 7:
+                    _probe381 = _days381
+                else:
+                    _step381 = (len(_days381) - 1) // 6
+                    if _step381 % 7 == 0:
+                        _step381 -= 1
+                    if _step381 < 1:
+                        _step381 = 1
+                    _probe381 = sorted(set(_days381[min(i * _step381, len(_days381) - 1)] for i in range(7)))
+                _probe_res381 = list(_VERIFY_POOL.map(lambda _d: espn_scoreboard(league, dates=_d), _probe381))
+                if any(_probe_res381):
+                    _all381 = []
+                    for _r381 in _VERIFY_POOL.map(lambda _d: espn_scoreboard(league, dates=_d), _days381):
+                        _all381.extend(_r381)
+                    _evs = _all381
+                # sonst: Range wirklich leer -> _evs bleibt []
         except Exception as _e370: _log_silent("espn_scoreboard:range-fallback", _e370)
     try: _SCORE_CACHE[_ck] = (_time2.time(), _evs)
     except Exception as _e362c: _log_silent("espn_scoreboard:cache", _e362c)
