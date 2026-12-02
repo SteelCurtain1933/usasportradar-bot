@@ -1,4 +1,4 @@
-# USA Sport Radar - V385 FINAL
+# USA Sport Radar - V386 FINAL
 # V369: SPEED! 19 Tages-Schleifen -> Range-Abrufe (bis zu 330 Abrufe -> 32)! Playoffs 39->2, Favoriten-Spiele 75->5, Top10, Form, Ergebnisse u.v.m.! Gleiches Ergebnis, viel schneller!
 # V368: V-Nummern aus den Code-Kommentaren raus! 464 Kommentar-Zeilen entschlackt (V-Prefix weg), Erklaerungen bleiben! Code 1:1 gleich!
 # V367: DEDUP! _combine_pen 3x -> 1x + Siegquote-Helfer 3x -> 1x (Kopien waren byte-identisch)! ~32 Zeilen weniger, Logik 1:1 gleich!
@@ -57,7 +57,7 @@ for _n in ["apscheduler", "apscheduler.executors.default", "apscheduler.schedule
 # TOKEN: Auf Render kommt der Token aus der geheimen Variable BOT_TOKEN (auf der Render-Website eintragen).
 # In dieser Datei steht KEIN echter Token - so ist sie sicher fuer GitHub.
 TOKEN = os.getenv("BOT_TOKEN") or "DEIN_TOKEN_HIER_EINTRAGEN"
-BOT_VERSION = "V385"
+BOT_VERSION = "V386"
 # STILLE-FEHLER-SPEICHER! Statt except: pass -> Fehler landen hier (max 30, Ring)! Owner sieht sie per /fehler!
 _SILENT_ERRORS = []  # [(zeit, wo, fehler)]
 _SELFTEST362 = "noch nicht gelaufen"
@@ -3955,13 +3955,29 @@ def _sched_fetch267(league, tid, season=None):  # V384: season=None = altes Verh
     _out.sort(key=lambda e: e.get("iso", ""))
     return _out
 
+def _sched_chunk385(sched, page):
+    # V386: Pro Block eigene Seiten! Preseason + Regular Season werden getrennt geblaettert,
+    # damit die Regular Season immer auf einer NEUEN Seite startet (nicht mitten auf einer Seite)!
+    # Sonst verrutschen die Series: 2 Spring-Training-Spiele auf Seite 6 haben die ganze Regular Season um 2 verschoben!
+    _evs = sched.get("events", []) or []
+    _ps = 6 if sched.get("league") == "MLB" else _SCHED_PAGE_SIZE267
+    _pre = [_x for _x in _evs if _x.get("pre")]
+    _reg = [_x for _x in _evs if not _x.get("pre")]
+    _pre_pages = (len(_pre) + _ps - 1) // _ps if _pre else 0
+    _reg_pages = (len(_reg) + _ps - 1) // _ps if _reg else 0
+    _total = max(1, _pre_pages + _reg_pages)
+    _page = max(0, min(page, _total - 1))
+    if _page < _pre_pages:
+        return _pre[_page * _ps:(_page + 1) * _ps], _total, _page
+    _rp = _page - _pre_pages
+    return _reg[_rp * _ps:(_rp + 1) * _ps], _total, _page
+
+
 def _sched_render267(sched):
     # Eine Spielplan-Seite bauen (MLB: 6 Spiele = 2 Series, sonst 10) + Blaetter-Buttons + Saison-Button!
     _evs = sched.get("events", []) or []
     _page = sched.get("page", 0)
-    _ps385 = 6 if sched.get("league") == "MLB" else _SCHED_PAGE_SIZE267  # V385: MLB = 6 Spiele/Seite = 2 Series!
-    _pages = max(1, (len(_evs) + _ps385 - 1) // _ps385) if _evs else 1
-    _page = max(0, min(_page, _pages - 1))
+    _chunk385, _pages, _page = _sched_chunk385(sched, _page)  # V386: pro Block eigene Seiten!
     sched["page"] = _page
     _em = LEAGUES.get(sched.get("league", ""), {}).get("emoji", "🏈")
     _w270 = sum(1 for _x in _evs if _x.get("state") == "post" and not _x.get("pre") and _x.get("wl") == "W")
@@ -3982,7 +3998,7 @@ def _sched_render267(sched):
     lines.append("✍️ Zahl tippen = Infos / Stats zum Spiel!")
     lines.append("")
     _tbd268 = False
-    _chunk = _evs[_page * _ps385:(_page + 1) * _ps385]
+    _chunk = _chunk385  # V386: Chunk kommt aus dem Helper (Block-Seiten)!
     sched["page_list"] = [(sched.get("league"), _e.get("eid"), _e.get("state")) for _e in _chunk]
     if not _chunk:
         lines.append("Kein Spielplan gefunden.")
@@ -4142,11 +4158,10 @@ async def sched_page_cmd(update, ctx, direction):
         _sched = ctx.user_data.get("sched") or {}
         if not _sched.get("events"): return
         _evs = _sched.get("events", []) or []
-        _ps385 = 6 if _sched.get("league") == "MLB" else _SCHED_PAGE_SIZE267  # V385: MLB = 6/Seite!
-        _pages = max(1, (len(_evs) + _ps385 - 1) // _ps385)
         _old268 = _sched.get("page", 0)
         _p = _old268 + (1 if direction > 0 else -1)
-        _sched["page"] = max(0, min(_p, _pages - 1))
+        _chunk385, _pages, _p = _sched_chunk385(_sched, _p)  # V386: Block-Seiten (Clamp im Helper)!
+        _sched["page"] = _p
         if _sched["page"] == _old268:
             try: await update.callback_query.answer("Schon auf der ersten Seite!" if direction < 0 else "Schon auf der letzten Seite!")
             except: pass
