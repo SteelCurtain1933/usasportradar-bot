@@ -1,4 +1,4 @@
-# USA Sport Radar - V395 FINAL
+# USA Sport Radar - V396 FINAL
 # V369: SPEED! 19 Tages-Schleifen -> Range-Abrufe (bis zu 330 Abrufe -> 32)! Playoffs 39->2, Favoriten-Spiele 75->5, Top10, Form, Ergebnisse u.v.m.! Gleiches Ergebnis, viel schneller!
 # V368: V-Nummern aus den Code-Kommentaren raus! 464 Kommentar-Zeilen entschlackt (V-Prefix weg), Erklaerungen bleiben! Code 1:1 gleich!
 # V367: DEDUP! _combine_pen 3x -> 1x + Siegquote-Helfer 3x -> 1x (Kopien waren byte-identisch)! ~32 Zeilen weniger, Logik 1:1 gleich!
@@ -57,7 +57,7 @@ for _n in ["apscheduler", "apscheduler.executors.default", "apscheduler.schedule
 # TOKEN: Auf Render kommt der Token aus der geheimen Variable BOT_TOKEN (auf der Render-Website eintragen).
 # In dieser Datei steht KEIN echter Token - so ist sie sicher fuer GitHub.
 TOKEN = os.getenv("BOT_TOKEN") or "DEIN_TOKEN_HIER_EINTRAGEN"
-BOT_VERSION = "V395"
+BOT_VERSION = "V396"
 # STILLE-FEHLER-SPEICHER! Statt except: pass -> Fehler landen hier (max 30, Ring)! Owner sieht sie per /fehler!
 _SILENT_ERRORS = []  # [(zeit, wo, fehler)]
 _SELFTEST362 = "noch nicht gelaufen"
@@ -13869,13 +13869,6 @@ async def on_cb_inner(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     try: await q.answer()
     except Exception as _e352b: _log_silent("q.answer", _e352b)  # V352: Abgelaufene Anfrage darf den Handler nie killen! V362: aber loggen!
     data=q.data
-    # V395: DIAGNOSE! Inline-Tap (via @bot) sofort SICHTBAR machen - damit wir endlich sehen, was Telegram wirklich liefert!
-    try:
-        _q395 = update.callback_query
-        _is_inline395 = (_q395.message is None) or bool(getattr(_q395.message, "via_bot", None))
-        if _is_inline395:
-            await ctx.bot.send_message(chat_id=update.effective_user.id, text=f"🔍 Inline-Tap erkannt!\ndata: {data}\nmessage da: {bool(_q395.message)}\ninline_id da: {bool(getattr(_q395, 'inline_message_id', None))}")
-    except Exception: pass
     # Auto-Schliessen FIX - zentral hier, weil die meisten Listen per reply_text direkt schicken und den _cb_edit-Hook aus V248 nie sehen! Klick aus Hauptmenue -> alte Fenster zu! Klick aus Meine Woche (News/Next/Tabellen/CFP) -> alte Fenster zu, Meine Woche bleibt! Detail-Fenster per Zahl + Back bleiben unberuehrt (kein Callback aus Hauptmenue)!
     try:
         if data not in ("close", "close_all", "back"):
