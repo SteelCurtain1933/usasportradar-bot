@@ -1,4 +1,4 @@
-# USA Sport Radar - V407 FINAL
+# USA Sport Radar - V408 FINAL
 # V369: SPEED! 19 Tages-Schleifen -> Range-Abrufe (bis zu 330 Abrufe -> 32)! Playoffs 39->2, Favoriten-Spiele 75->5, Top10, Form, Ergebnisse u.v.m.! Gleiches Ergebnis, viel schneller!
 # V368: V-Nummern aus den Code-Kommentaren raus! 464 Kommentar-Zeilen entschlackt (V-Prefix weg), Erklaerungen bleiben! Code 1:1 gleich!
 # V367: DEDUP! _combine_pen 3x -> 1x + Siegquote-Helfer 3x -> 1x (Kopien waren byte-identisch)! ~32 Zeilen weniger, Logik 1:1 gleich!
@@ -57,10 +57,18 @@ for _n in ["apscheduler", "apscheduler.executors.default", "apscheduler.schedule
 # TOKEN: Auf Render kommt der Token aus der geheimen Variable BOT_TOKEN (auf der Render-Website eintragen).
 # In dieser Datei steht KEIN echter Token - so ist sie sicher fuer GitHub.
 TOKEN = os.getenv("BOT_TOKEN") or "DEIN_TOKEN_HIER_EINTRAGEN"
-BOT_VERSION = "V407"
+BOT_VERSION = "V408"
 # STILLE-FEHLER-SPEICHER! Statt except: pass -> Fehler landen hier (max 30, Ring)! Owner sieht sie per /fehler!
 _SILENT_ERRORS = []  # [(zeit, wo, fehler)]
+_SILENT_INFOS = []  # V408: Infos (keine Fehler!) - getrennt von _SILENT_ERRORS!
 _SELFTEST362 = "noch nicht gelaufen"
+def _log_info(where, msg):
+    # V408: Info loggen (kein Fehler!) - landet in /fehler unter "Infos", nicht unter "Fehler"!
+    try:
+        import datetime as _dtm408
+        _SILENT_INFOS.append((_dtm408.datetime.now().strftime("%d.%m. %H:%M"), str(where)[:40], str(msg)[:800]))
+        del _SILENT_INFOS[:-30]
+    except: pass
 def _log_silent(where, e):
     try:
         import datetime as _dtm362
@@ -1426,13 +1434,23 @@ async def version_cmd(update, ctx):
 async def fehler_cmd(update, ctx):
     # Stille Fehler ansehen - nur Owner!
     if not await _owner_gate(update): return
-    if not _SILENT_ERRORS:
+    # V408 (B): Fehler oben, Infos unten - getrennt! Zahl oben = nur echte Fehler!
+    if not _SILENT_ERRORS and not _SILENT_INFOS:
         try: await update.message.reply_text("✅ Keine stillen Fehler seit Start!\nAlles sauber!")
         except: pass
         return
-    _lines = [f"⚠️ Stille Fehler seit Start ({len(_SILENT_ERRORS)}):"]
-    for _ts, _wo, _err in _SILENT_ERRORS[-20:]:
-        _lines.append(f"• {_ts} | {_wo} | {_err}")
+    _lines = []
+    if _SILENT_ERRORS:
+        _lines.append(f"⚠️ Stille Fehler seit Start ({len(_SILENT_ERRORS)}):")
+        for _ts, _wo, _err in _SILENT_ERRORS[-20:]:
+            _lines.append(f"• {_ts} | {_wo} | {_err}")
+    else:
+        _lines.append("✅ Keine stillen Fehler seit Start!")
+    if _SILENT_INFOS:
+        _lines.append("")
+        _lines.append(f"ℹ️ Infos (keine Fehler) ({len(_SILENT_INFOS)}):")
+        for _ts, _wo, _msg in _SILENT_INFOS[-20:]:
+            _lines.append(f"• {_ts} | {_wo} | {_msg}")
     try: await update.message.reply_text("\n".join(_lines))
     except: pass
 
@@ -13040,11 +13058,56 @@ def _roster_dc_starters405(league, teamkey):
             _out405 = _parse_dc_starters405(_j405)
             if not _out405 and (league, teamkey) not in _DC_SHAPE_LOGGED406:  # V407: Kein Depth-Chart bei ESPN (v.a. NCAAF wie Navy) = Datenluecke, kein Bot-Fehler! Nur 1x loggen, und als Info-Text ohne Exception-Format, damit /fehler sauber bleibt. Top-Level-Keys voll zeigen (V406 schnitt nach 400 Zeichen ab)!
                 _DC_SHAPE_LOGGED406.add((league, teamkey))
-                try: _log_silent("dc_starters407", Exception(f"INFO {league} {teamkey} DC: ESPN liefert keinen Depth Chart (0 Starter, kein Fehler)! topkeys={list(_j405.keys())} teamkeys={list((_j405.get('team') or {}).keys()) if isinstance(_j405.get('team'), dict) else '?'} shape={_dc_shape406(_j405)[:800]}"))
+                try: _log_info("dc_starters408", f"INFO {league} {teamkey} DC: ESPN liefert keinen Depth Chart (0 Starter, kein Fehler)! topkeys={list(_j405.keys())} teamkeys={list((_j405.get('team') or {}).keys()) if isinstance(_j405.get('team'), dict) else '?'} shape={_dc_shape406(_j405)[:800]}")
                 except: pass
     except: _out405 = set()
     if _out405: _cache_set(_ROSTER_DC_CACHE, (league, teamkey, "starters405"), sorted(_out405))
     return _out405
+def _roster_eingesetzt408(league, teamkey):
+    # V408: NCAAF-Fallback, wenn DC leer ist! NFL bleibt DC-only (da funktioniert DC ja)!
+    # Letztes fertiges Spiel -> Boxscore -> alle Spieler dieses Teams mit Stat > 0 = "eingesetzt"!
+    # 12h gecacht, leer = nicht cachen!
+    try:
+        if league != "NCAAF": return set()
+        _hit408 = _cache_get(_ROSTER_DC_CACHE, (league, teamkey, "eingesetzt408"), 43200)
+        if _hit408 is not _CACHE_MISS: return set(_hit408 or [])
+        _out408 = set()
+        _t408 = ((NERD_TEAMS.get(league) or {}).get(teamkey) or {})
+        _tid408 = _espn_team_id_for(league, _t408.get("name", teamkey))
+        if not _tid408: return set()
+        _sp408, _lg408 = _ESPN_NEWS_SPORT.get(league, ("football", "nfl"))
+        _eids408 = []
+        try:
+            for _ev408 in (_sched_fetch267(league, _tid408) or []):
+                if _ev408.get("state") == "post" and not _ev408.get("pre") and _ev408.get("eid"):
+                    _eids408.append(str(_ev408.get("eid")))
+        except: _eids408 = []
+        if not _eids408: return set()
+        _last408 = _eids408[-1]  # V408: Letztes fertiges Spiel!
+        _sj408 = requests.get(f"https://site.api.espn.com/apis/site/v2/sports/{_sp408}/{_lg408}/summary", params={"event": _last408}, headers=_HEADERS401, timeout=8).json() or {}
+        _box408 = _sj408.get("boxscore", {}) or {}
+        for _pg408 in (_box408.get("players", []) or []):
+            try:
+                _tm408 = _pg408.get("team", {}) or {}
+                if str(_tm408.get("id", "")) != str(_tid408): continue  # V408: Nur UNSER Team, nicht der Gegner!
+                for _cat408 in (_pg408.get("statistics", []) or []):
+                    for _a408 in (_cat408.get("athletes", []) or []):
+                        _ad408 = _a408.get("athlete", {}) or {}
+                        _nm408 = (_ad408.get("displayName", "") or "") or (_a408.get("displayName", "") or "")
+                        if not _nm408: continue
+                        _has408 = False
+                        for _s408 in (_a408.get("stats", []) or []):
+                            if not isinstance(_s408, dict): continue
+                            _sn408 = str(_s408.get("name", "") or "").lower()
+                            if "avg" in _sn408 or "pct" in _sn408 or "long" in _sn408: continue
+                            try: _fv408 = float(str(_s408.get("displayValue", "")).replace(",", ""))
+                            except: continue
+                            if _fv408 > 0: _has408 = True; break
+                        if _has408: _out408.add(_nm408.strip())
+            except: continue
+        if _out408: _cache_set(_ROSTER_DC_CACHE, (league, teamkey, "eingesetzt408"), sorted(_out408))
+        return _out408
+    except: return set()
 _KNOWN_STATS398 = {"passingyards", "passingtouchdowns", "interceptions", "passingcompletions", "passingattempts", "rushingyards", "rushingtouchdowns", "rushingattempts", "receptions", "receivingyards", "receivingtouchdowns", "targets", "totaltackles", "tackles", "sacks", "forcedfumbles", "passesdefended", "tacklesforloss", "fieldgoalsmade", "fieldgoalsattempted", "extrapointsmade", "extrapointsattempted", "longestfieldgoalmade", "puntaverage", "punts", "puntyards", "longestpunt", "kickreturnyards", "puntreturnyards", "kickreturntouchdowns", "puntreturntouchdowns", "gamesplayed", "gamesstarted", "yds", "td", "int", "att", "comp", "rec", "avg", "lng", "tack", "solo", "sack", "ff", "pd", "tfl", "fgm", "fga", "xpm", "xpa", "pct", "no", "gp", "gs", "tgts", "passingavg", "rushingavg", "receivingavg", "longestpass", "longestrush", "longestreception", "fieldgoalpct"}
 def _walk_stats398(_node, _cat, _out):
     # V398: ESPN-Athleten-Stats haben KEIN festes Format -> rekursiv einsammeln, Kategorie mitschleppen!
@@ -13322,6 +13385,9 @@ async def nerd_roster_cmd(update, ctx, league, teamkey, group=None, page=0):
         _roster_ensure_live(league, teamkey)  # V389: Vollen Live-Kader holen!
         _st391 = _roster_dc_st(league, teamkey)  # V391: Returner + Holder aus dem Depth Chart!
         _starters405 = _roster_dc_starters405(league, teamkey)  # V405: Starter-Sterne aus dem Depth Chart!
+        _eingesetzt408 = _roster_eingesetzt408(league, teamkey) if not _starters405 else set()  # V408: NCAAF-Fallback nur wenn DC leer!
+        _starset408 = _starters405 if _starters405 else _eingesetzt408  # V408: DC-Sterne ODER Eingesetzt-Sterne!
+        _starlabel408 = "⭐ = Starter" if _starters405 else ("⭐ = Eingesetzt (letztes Spiel)" if _eingesetzt408 else "")  # V408: Ehrliches Label!
         _players = _roster345(league, teamkey)
         _t = ((NERD_TEAMS.get(league) or {}).get(teamkey) or (NFL_TEAMS_NERD.get(teamkey) if league == "NFL" else None) or {})
         if not _players:
@@ -13346,13 +13412,13 @@ async def nerd_roster_cmd(update, ctx, league, teamkey, group=None, page=0):
         _per=5; _pages=max(1,(len(_gplayers)+_per-1)//_per)
         page=max(0,min(page,_pages-1))
         _lbl=_roster_group_label(league,group)
-        _lines=[f"👥 Kader – {_t.get('name', teamkey)} ({league})", f"{_lbl} • {len(_gplayers)} Spieler • Seite {page+1}/{_pages} – tippe auf einen Namen! 👇" + (" • ⭐ = Starter" if _starters405 else ""), ""]
+        _lines=[f"👥 Kader – {_t.get('name', teamkey)} ({league})", f"{_lbl} • {len(_gplayers)} Spieler • Seite {page+1}/{_pages} – tippe auf einen Namen! 👇" + (f" • {_starlabel408}" if _starlabel408 else ""), ""]
         _rows=[]
         for _i,_nm,_pos,_num in _gplayers[page*_per:(page+1)*_per]:
             _show391 = _st391.get(_nm) if (group == "st" and _nm in _st391) else _pos  # V391: In ST = ST-Rolle zeigen!
             _l=f"{_nm} ({_show391})" if _show391 else _nm
             if len(_l)>30: _l=_nm
-            if _nm in _starters405: _l = f"⭐ {_l}"  # V405: Starter-Stern aus dem Depth Chart!
+            if _nm in _starset408: _l = f"⭐ {_l}"  # V408: Stern aus DC ODER Eingesetzt-Fallback!
             _rows.append([InlineKeyboardButton(_l, callback_data=f"nerd_player:{league}:{teamkey}:{_i}")])
         _nav=[]
         if page>0: _nav.append(InlineKeyboardButton("◀", callback_data=f"{_base}:{group}:{page-1}"))
