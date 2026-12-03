@@ -1,4 +1,4 @@
-# USA Sport Radar - V411 FINAL
+# USA Sport Radar - V412 FINAL
 # V369: SPEED! 19 Tages-Schleifen -> Range-Abrufe (bis zu 330 Abrufe -> 32)! Playoffs 39->2, Favoriten-Spiele 75->5, Top10, Form, Ergebnisse u.v.m.! Gleiches Ergebnis, viel schneller!
 # V368: V-Nummern aus den Code-Kommentaren raus! 464 Kommentar-Zeilen entschlackt (V-Prefix weg), Erklaerungen bleiben! Code 1:1 gleich!
 # V367: DEDUP! _combine_pen 3x -> 1x + Siegquote-Helfer 3x -> 1x (Kopien waren byte-identisch)! ~32 Zeilen weniger, Logik 1:1 gleich!
@@ -57,7 +57,7 @@ for _n in ["apscheduler", "apscheduler.executors.default", "apscheduler.schedule
 # TOKEN: Auf Render kommt der Token aus der geheimen Variable BOT_TOKEN (auf der Render-Website eintragen).
 # In dieser Datei steht KEIN echter Token - so ist sie sicher fuer GitHub.
 TOKEN = os.getenv("BOT_TOKEN") or "DEIN_TOKEN_HIER_EINTRAGEN"
-BOT_VERSION = "V411"
+BOT_VERSION = "V412"
 # STILLE-FEHLER-SPEICHER! Statt except: pass -> Fehler landen hier (max 30, Ring)! Owner sieht sie per /fehler!
 _SILENT_ERRORS = []  # [(zeit, wo, fehler)]
 _SILENT_INFOS = []  # V408: Infos (keine Fehler!) - getrennt von _SILENT_ERRORS!
@@ -13110,48 +13110,66 @@ def _roster_eingesetzt408(league, teamkey):
                 try: _log_info("eingesetzt409", f"INFO {league} {teamkey} Fallback: Spielplan leer - keine fertigen Spiele gefunden, 0 Eingesetzte!")
                 except: pass
             return set()
-        _last408 = _eids408[-1]  # V408: Letztes fertiges Spiel!
-        _sj408 = requests.get(f"https://site.api.espn.com/apis/site/v2/sports/{_sp408}/{_lg408}/summary", params={"event": _last408}, headers=_HEADERS401, timeout=8).json() or {}
-        _box408 = _sj408.get("boxscore", {}) or {}
+        # V412: Letzte 3 fertige Spiele statt nur 1! Das letzte Spiel hatte leere Stats-Listen -
+        # evtl. abgesagt/nicht befuellt. Erstes Spiel mit echten Stats gewinnt! Plus robustes Stat-Parsen
+        # ("12/18" -> 12, "3-5" -> 3, "1,234" -> 1234), damit Bruch-Formate nicht mehr alles killen!
+        _per_game412 = []
+        _used_eid412 = ""
+        _box408 = {}
         _teamids408 = []
-        _ath_seen410 = 0; _stats_seen410 = 0; _sample410 = []  # V410: Zaehlen + echte Stat-Beispiele!
-        _ath_keys411 = []; _ath_sample411 = []  # V411: Echte Keys vom Athleten-Eintrag!
-        for _pgd408 in (_box408.get("players", []) or []):
-            try: _teamids408.append(str((_pgd408.get("team", {}) or {}).get("id", "?")))
-            except: pass
-        for _pg408 in (_box408.get("players", []) or []):
+        _ath_seen410 = 0; _stats_seen410 = 0; _sample410 = []
+        _ath_keys411 = []; _ath_sample411 = []
+        def _statval412(_dv):
             try:
-                _tm408 = _pg408.get("team", {}) or {}
-                if str(_tm408.get("id", "")) != str(_tid408): continue  # V408: Nur UNSER Team, nicht der Gegner!
-                for _cat408 in (_pg408.get("statistics", []) or []):
-                    for _a408 in (_cat408.get("athletes", []) or []):
-                        _ad408 = _a408.get("athlete", {}) or {}
-                        _nm408 = (_ad408.get("displayName", "") or "") or (_a408.get("displayName", "") or "")
-                        if not _nm408: continue
-                        _ath_seen410 += 1  # V410: Athleten zaehlen!
-                        if not _ath_keys411 and isinstance(_a408, dict):  # V411: Keys vom 1. Athleten-Eintrag!
-                            _ath_keys411 = list(_a408.keys())[:12]
-                            _athd411 = _a408.get("athlete", {}) or {}
-                            _ath_sample411 = [f"athlet_keys={_ath_keys411}", f"athlete_keys={list(_athd411.keys())[:12] if isinstance(_athd411, dict) else type(_athd411).__name__}", f"eintrag_typen={[(k, type(_a408.get(k)).__name__) for k in list(_a408.keys())[:12]]}"]
-                        for _s410 in (_a408.get("stats", []) or []):
-                            if not isinstance(_s410, dict): continue
-                            _stats_seen410 += 1
-                            if len(_sample410) < 6:
-                                _sample410.append(f"{_nm408}:{_s410.get('name','?')}={repr(_s410.get('displayValue','?'))}")
-                        _has408 = False
-                        for _s408 in (_a408.get("stats", []) or []):
-                            if not isinstance(_s408, dict): continue
-                            _sn408 = str(_s408.get("name", "") or "").lower()
-                            if "avg" in _sn408 or "pct" in _sn408 or "long" in _sn408: continue
-                            try: _fv408 = float(str(_s408.get("displayValue", "")).replace(",", ""))
-                            except: continue
-                            if _fv408 > 0: _has408 = True; break
-                        if _has408: _out408.add(_nm408.strip())
+                _s412 = str(_dv or "").strip().replace(",", "")
+                if not _s412 or _s412 in ("-", "--", "—"): return 0.0
+                for _sep412 in ("/", "-"):
+                    if _sep412 in _s412: _s412 = _s412.split(_sep412)[0].strip()
+                return float(_s412)
+            except: return 0.0
+        for _eid412 in list(reversed(_eids408[-3:])):
+            try:
+                _sj412 = requests.get(f"https://site.api.espn.com/apis/site/v2/sports/{_sp408}/{_lg408}/summary", params={"event": _eid412}, headers=_HEADERS401, timeout=8).json() or {}
+                _box412 = _sj412.get("boxscore", {}) or {}
+                _ath412 = 0; _st412 = 0; _out412 = set()
+                for _pgd408 in (_box412.get("players", []) or []):
+                    try: _teamids408.append(str((_pgd408.get("team", {}) or {}).get("id", "?")))
+                    except: pass
+                for _pg408 in (_box412.get("players", []) or []):
+                    try:
+                        _tm408 = _pg408.get("team", {}) or {}
+                        if str(_tm408.get("id", "")) != str(_tid408): continue
+                        for _cat408 in (_pg408.get("statistics", []) or []):
+                            for _a408 in (_cat408.get("athletes", []) or []):
+                                _ad408 = _a408.get("athlete", {}) or {}
+                                _nm408 = (_ad408.get("displayName", "") or "") or (_a408.get("displayName", "") or "")
+                                if not _nm408: continue
+                                _ath412 += 1
+                                if not _ath_keys411 and isinstance(_a408, dict):
+                                    _ath_keys411 = list(_a408.keys())[:12]
+                                    _athd411 = _a408.get("athlete", {}) or {}
+                                    _ath_sample411 = [f"athlet_keys={_ath_keys411}", f"athlete_keys={list(_athd411.keys())[:12] if isinstance(_athd411, dict) else type(_athd411).__name__}", f"eintrag_typen={[(k, type(_a408.get(k)).__name__) for k in list(_a408.keys())[:12]]}"]
+                                _has408 = False
+                                for _s408 in (_a408.get("stats", []) or []):
+                                    if not isinstance(_s408, dict): continue
+                                    _st412 += 1
+                                    if len(_sample410) < 6:
+                                        _sample410.append(f"{_nm408}:{_s408.get('name','?')}={repr(_s408.get('displayValue','?'))}")
+                                    _sn408 = str(_s408.get("name", "") or "").lower()
+                                    if "avg" in _sn408 or "pct" in _sn408 or "long" in _sn408: continue
+                                    if _statval412(_s408.get("displayValue", "")) > 0: _has408 = True; break
+                                if _has408: _out412.add(_nm408.strip())
+                    except: continue
+                _per_game412.append(f"{_eid412}:ath={_ath412},stats={_st412},eingesetzt={len(_out412)}")
+                _ath_seen410 += _ath412; _stats_seen410 += _st412
+                if _out412:
+                    _out408 = _out412; _used_eid412 = _eid412; _box408 = _box412
+                    break
             except: continue
-        # V409: DIAGNOSE! Damit /fehler zeigt, WO der Fallback stirbt - nie wieder lautlos leer!
+        # V409/V412: DIAGNOSE! Pro Spiel, damit /fehler zeigt, welches Spiel Stats hat!
         if (league, teamkey) not in _EINGESETZT_LOGGED409:
             _EINGESETZT_LOGGED409.add((league, teamkey))
-            try: _log_info("eingesetzt409", f"INFO {league} {teamkey} Fallback: sched={len(_eids408)} letzte_eid={_last408} boxscore_keys={list(_box408.keys())} team_ids_im_boxscore={_teamids408} meine_tid={_tid408} athleten_gesehen={_ath_seen410} stats_gesehen={_stats_seen410} eingesetzt={len(_out408)} beispiel_stats={_sample410} KEYDIAG={_ath_sample411}")
+            try: _log_info("eingesetzt412", f"INFO {league} {teamkey} Fallback V412: sched={len(_eids408)} pro_spiel={_per_game412} genommen={_used_eid412 or 'KEINS'} boxscore_keys={list(_box408.keys())} team_ids_im_boxscore={_teamids408} meine_tid={_tid408} athleten_gesehen={_ath_seen410} stats_gesehen={_stats_seen410} eingesetzt={len(_out408)} beispiel_stats={_sample410} KEYDIAG={_ath_sample411}")
             except: pass
         if _out408: _cache_set(_ROSTER_DC_CACHE, (league, teamkey, "eingesetzt408"), sorted(_out408))
         return _out408
