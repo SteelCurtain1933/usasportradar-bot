@@ -1,4 +1,4 @@
-# USA Sport Radar - V399 FINAL
+# USA Sport Radar - V400 FINAL
 # V369: SPEED! 19 Tages-Schleifen -> Range-Abrufe (bis zu 330 Abrufe -> 32)! Playoffs 39->2, Favoriten-Spiele 75->5, Top10, Form, Ergebnisse u.v.m.! Gleiches Ergebnis, viel schneller!
 # V368: V-Nummern aus den Code-Kommentaren raus! 464 Kommentar-Zeilen entschlackt (V-Prefix weg), Erklaerungen bleiben! Code 1:1 gleich!
 # V367: DEDUP! _combine_pen 3x -> 1x + Siegquote-Helfer 3x -> 1x (Kopien waren byte-identisch)! ~32 Zeilen weniger, Logik 1:1 gleich!
@@ -57,7 +57,7 @@ for _n in ["apscheduler", "apscheduler.executors.default", "apscheduler.schedule
 # TOKEN: Auf Render kommt der Token aus der geheimen Variable BOT_TOKEN (auf der Render-Website eintragen).
 # In dieser Datei steht KEIN echter Token - so ist sie sicher fuer GitHub.
 TOKEN = os.getenv("BOT_TOKEN") or "DEIN_TOKEN_HIER_EINTRAGEN"
-BOT_VERSION = "V399"
+BOT_VERSION = "V400"
 # STILLE-FEHLER-SPEICHER! Statt except: pass -> Fehler landen hier (max 30, Ring)! Owner sieht sie per /fehler!
 _SILENT_ERRORS = []  # [(zeit, wo, fehler)]
 _SELFTEST362 = "noch nicht gelaufen"
@@ -13062,21 +13062,34 @@ def _player_stats398(league, teamkey, idx):
         if _cached is not _CACHE_MISS: return _cached
         _sp398, _lg398 = _ESPN_NEWS_SPORT.get(league, ("football", "nfl"))
         # V399: Der Bio-Endpunkt hat oft KEINE Stats! Alle Varianten durchprobieren: Bio -> Stats -> Stats+Season!
+        # V400: 5 Varianten! Site-API (Bio/Stats) + Core-API (die nutzt ESPN selbst fuer die Stats-Seite)!
         _found = []
-        _keys398 = []
+        _diag398 = []
+        _sy398 = _season_year398()
         _base398 = f"https://site.api.espn.com/apis/site/v2/sports/{_sp398}/{_lg398}/athletes/{_aid}"
-        for _url398 in (_base398, f"{_base398}/stats", f"{_base398}/stats?season={_season_year398()}"):
+        _variants398 = [
+          ("bio", _base398),
+          ("stats", f"{_base398}/stats"),
+          ("stats+season", f"{_base398}/stats?season={_sy398}"),
+          ("core", f"https://sports.core.api.espn.com/v2/sports/football/leagues/{_lg398}/athletes/{_aid}/statistics?season={_sy398}"),
+          ("core-noseason", f"https://sports.core.api.espn.com/v2/sports/football/leagues/{_lg398}/athletes/{_aid}/statistics"),
+        ]
+        for _name398, _url398 in _variants398:
             try:
                 _r398 = requests.get(_url398, timeout=6)
-                if getattr(_r398, "status_code", 200) != 200: continue
-                _j398 = _r398.json() or {}
-                _keys398 = list(_j398.keys())
+                _code398 = getattr(_r398, "status_code", 0)
+                try: _j398 = _r398.json() or {}
+                except: _j398 = {}
+                _diag398.append(f"{_name398}:{_code398}:{list(_j398.keys())}")
+                if _code398 != 200: continue
                 _tmp398 = []
                 _walk_stats398(_j398, None, _tmp398)
-                if _tmp398: _found = _tmp398; break  # V399: Erste Variante MIT Stats gewinnt!
-            except: continue
-        if not _found:  # V399: Diagnose nach /fehler, damit wir sehen, was ESPN wirklich liefert!
-            try: _log_silent("player_stats398", Exception(f"{league} aid={_aid} keine Stats in 3 Varianten! Letzte Antwort-Keys: {_keys398}"))
+                if _tmp398: _found = _tmp398; break  # V400: Erste Variante MIT Stats gewinnt!
+            except Exception as _e398:
+                _diag398.append(f"{_name398}:ERR:{_e398}")
+                continue
+        if not _found:  # V400: Diagnose PRO Variante (Status + Keys), damit wir sehen, welcher Endpunkt was liefert!
+            try: _log_silent("player_stats398", Exception(f"{league} aid={_aid} keine Stats in 5 Varianten! {' | '.join(_diag398)}"))
             except: pass
         _alias = {
           "passing": {"passingyards": "passYds", "yds": "passYds", "passingtouchdowns": "passTD", "td": "passTD", "interceptions": "passINT", "int": "passINT", "passingcompletions": "passComp", "comp": "passComp", "passingattempts": "passAtt", "att": "passAtt", "passingavg": "passAvg", "avg": "passAvg", "longestpass": "passLong", "lng": "passLong"},
@@ -13091,7 +13104,7 @@ def _player_stats398(league, teamkey, idx):
         _by = {}
         for _cat, _nm, _val in _found:
             _n = _norm_stat398(_nm)
-            _cat2 = _cat or ("passing" if _n.startswith("passing") else "rushing" if _n.startswith("rushing") else "receiving" if _n.startswith("receiving") else "kicking" if _n.startswith(("fieldgoals", "extrapoints")) else "returning" if _n.startswith(("kickreturn", "puntreturn")) else "punting" if _n.startswith("punt") else "defensive" if _n.startswith(("totaltackles", "tackles", "sacks", "forcedfumbles", "passesdefended", "tacklesforloss")) else "general" if _n.startswith("gamesplayed") else None)
+            _cat2 = _cat or ("passing" if _n.startswith("passing") else "rushing" if _n.startswith("rushing") else "receiving" if _n.startswith(("receiving", "reception")) or _n in ("rec", "targets", "tgts") else "kicking" if _n.startswith(("fieldgoals", "extrapoints")) or _n in ("fgm", "fga", "xpm", "xpa") else "returning" if _n.startswith(("kickreturn", "puntreturn")) else "punting" if _n.startswith("punt") else "defensive" if _n.startswith(("totaltackles", "tackles", "sacks", "forcedfumbles", "passesdefended", "tacklesforloss")) or _n in ("solo", "tack", "sack", "ff", "pd", "tfl") else "general" if _n.startswith(("gamesplayed", "gamesstarted")) or _n in ("gp", "gs") else None)
             if not _cat2: continue
             _key = (_alias.get(_cat2) or {}).get(_n)
             if _key and _key not in _by: _by[_key] = _val
