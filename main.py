@@ -57,7 +57,7 @@ for _n in ["apscheduler", "apscheduler.executors.default", "apscheduler.schedule
 # TOKEN: Auf Render kommt der Token aus der geheimen Variable BOT_TOKEN (auf der Render-Website eintragen).
 # In dieser Datei steht KEIN echter Token - so ist sie sicher fuer GitHub.
 TOKEN = os.getenv("BOT_TOKEN") or "DEIN_TOKEN_HIER_EINTRAGEN"
-BOT_VERSION = "V405"
+BOT_VERSION = "V406"
 # STILLE-FEHLER-SPEICHER! Statt except: pass -> Fehler landen hier (max 30, Ring)! Owner sieht sie per /fehler!
 _SILENT_ERRORS = []  # [(zeit, wo, fehler)]
 _SELFTEST362 = "noch nicht gelaufen"
@@ -12976,26 +12976,54 @@ def _roster_dc_st(league, teamkey):
     if _out391: _cache_set(_ROSTER_DC_CACHE, (league, teamkey), _out391)
     return _out391
 def _parse_dc_starters405(d):
-    # V405: Starter aus dem Depth Chart! Pro Positions-Knoten = 1. Athlet = Starter! (Wie V392, aber ALLE Positionen!)
+    # V406: Starter aus dem Depth Chart! Robust: Knoten-Form (position+athletes) UND Dict-Form ({"QB": [...]}) UND players-Key!
     _out405 = set()
+    _POS406 = {"QB","RB","FB","HB","SB","WR","LWR","RWR","SWR","TE","OL","OT","OG","C","G","T","LT","RT","LG","RG","DL","DE","DT","NT","LB","ILB","OLB","MLB","CB","LCB","RCB","NCB","S","DB","FS","SS","EDGE","JACK","LEO","BANDIT","STAR","NICKEL","NB","SAM","WILL","MIKE","RUSH","E","K","PK","P","LS","KR","PR","H","KO","ATH","SLOT"}
+    def _first_name406(_lst):
+        try:
+            for _a406 in (_lst or [])[:1]:
+                if not isinstance(_a406, dict): continue
+                _ath406 = _a406.get("athlete") if isinstance(_a406.get("athlete"), dict) else None
+                if _ath406: return (_ath406.get("displayName") or _ath406.get("fullName") or "").strip()
+                return (_a406.get("displayName") or _a406.get("fullName") or "").strip()
+        except: pass
+        return ""
     def _walk405(_node):
         if isinstance(_node, dict):
+            for _k406, _v406 in _node.items():  # V406: Dict-Form! {"QB": [{athlete...}]} -> Key IST die Position!
+                if isinstance(_k406, str) and _k406.upper().strip() in _POS406 and isinstance(_v406, list) and _v406:
+                    _nm406 = _first_name406(_v406)
+                    if _nm406: _out405.add(_nm406)
             _posd405 = _node.get("position") or {}
             _abbr405 = ((_posd405.get("abbreviation") if isinstance(_posd405, dict) else _posd405) or _node.get("positionAbbreviation") or "")
             _abbr405 = str(_abbr405).upper().strip()
+            if not _abbr405 and isinstance(_node.get("name"), str) and _node.get("name", "").upper().strip() in _POS406:  # V406: name-Key als Position!
+                _abbr405 = _node.get("name", "").upper().strip()
             if _abbr405 and _abbr405 not in ("OFFENSE", "DEFENSE", "SPECIAL", "SPECIALTEAMS", "TEAM") and len(_abbr405) <= 6:
-                for _a405 in (_node.get("athletes") or [])[:1]:  # V405: Nur der 1. pro Position = Starter!
-                    _ath405 = _a405.get("athlete") if isinstance(_a405, dict) else None
-                    _nm405 = ""
-                    if isinstance(_ath405, dict): _nm405 = (_ath405.get("displayName") or _ath405.get("fullName") or "").strip()
-                    elif isinstance(_a405, dict): _nm405 = (_a405.get("displayName") or _a405.get("fullName") or "").strip()
-                    if _nm405: _out405.add(_nm405)
+                _nm405 = _first_name406(_node.get("athletes") or _node.get("players") or [])  # V406: athletes ODER players!
+                if _nm405: _out405.add(_nm405)
             for _v405 in _node.values(): _walk405(_v405)
         elif isinstance(_node, list):
             for _v405 in _node: _walk405(_v405)
     try: _walk405(d)
     except: pass
     return _out405
+_DC_SHAPE_LOGGED406 = set()
+def _dc_shape406(d, _depth=0):
+    # V406: Struktur-Fingerabdruck des Depth-Chart-JSONs! Zeigt, wie ESPN wirklich schachtelt!
+    try:
+        if isinstance(d, dict):
+            _keys = list(d.keys())[:8]
+            if _depth >= 2: return f"dict{{{','.join(map(str, _keys))}}}"
+            _parts = []
+            for _k in _keys[:3]:
+                _parts.append(f"{_k}:{_dc_shape406(d[_k], _depth+1)}")
+            return f"dict{{{','.join(map(str, _keys))}}}[{';'.join(_parts)}]"
+        if isinstance(d, list):
+            if not d: return "list[]"
+            return f"list[{len(d)}] of {_dc_shape406(d[0], _depth+1)}"
+        return type(d).__name__
+    except: return "?"
 def _roster_dc_starters405(league, teamkey):
     # V405: Starter-Namen aus dem ESPN Depth Chart! Nur NFL/NCAAF! 12h gecacht, leer = nicht cachen (Fehler heilt sich)!
     if league not in ("NFL", "NCAAF"): return set()
@@ -13008,7 +13036,12 @@ def _roster_dc_starters405(league, teamkey):
         _tid405 = _espn_team_id_for(league, _t405.get("name", teamkey))
         if _tid405:
             _r405 = requests.get(f"https://site.api.espn.com/apis/site/v2/sports/{_sp405}/{_lg405}/teams/{_tid405}/depthcharts", timeout=8, headers=_HEADERS401)
-            _out405 = _parse_dc_starters405(_r405.json() or {})
+            _j405 = _r405.json() or {}
+            _out405 = _parse_dc_starters405(_j405)
+            if not _out405 and (league, teamkey) not in _DC_SHAPE_LOGGED406:  # V406: Diagnose! Wie sieht das JSON WIRKLICH aus?
+                _DC_SHAPE_LOGGED406.add((league, teamkey))
+                try: _log_silent("dc_starters406", Exception(f"{league} {teamkey} DC: 0 Starter! shape={_dc_shape406(_j405)[:400]}"))
+                except: pass
     except: _out405 = set()
     if _out405: _cache_set(_ROSTER_DC_CACHE, (league, teamkey, "starters405"), sorted(_out405))
     return _out405
