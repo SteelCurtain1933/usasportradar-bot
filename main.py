@@ -1,4 +1,4 @@
-# USA Sport Radar - V400 FINAL
+# USA Sport Radar - V401 FINAL
 # V369: SPEED! 19 Tages-Schleifen -> Range-Abrufe (bis zu 330 Abrufe -> 32)! Playoffs 39->2, Favoriten-Spiele 75->5, Top10, Form, Ergebnisse u.v.m.! Gleiches Ergebnis, viel schneller!
 # V368: V-Nummern aus den Code-Kommentaren raus! 464 Kommentar-Zeilen entschlackt (V-Prefix weg), Erklaerungen bleiben! Code 1:1 gleich!
 # V367: DEDUP! _combine_pen 3x -> 1x + Siegquote-Helfer 3x -> 1x (Kopien waren byte-identisch)! ~32 Zeilen weniger, Logik 1:1 gleich!
@@ -57,7 +57,7 @@ for _n in ["apscheduler", "apscheduler.executors.default", "apscheduler.schedule
 # TOKEN: Auf Render kommt der Token aus der geheimen Variable BOT_TOKEN (auf der Render-Website eintragen).
 # In dieser Datei steht KEIN echter Token - so ist sie sicher fuer GitHub.
 TOKEN = os.getenv("BOT_TOKEN") or "DEIN_TOKEN_HIER_EINTRAGEN"
-BOT_VERSION = "V400"
+BOT_VERSION = "V401"
 # STILLE-FEHLER-SPEICHER! Statt except: pass -> Fehler landen hier (max 30, Ring)! Owner sieht sie per /fehler!
 _SILENT_ERRORS = []  # [(zeit, wo, fehler)]
 _SELFTEST362 = "noch nicht gelaufen"
@@ -12909,6 +12909,7 @@ def _parse_roster_ids(d):
             if _items is None: _items = [_grp]
             for _a in (_items or []):
                 if not isinstance(_a, dict): continue
+                if not ((_a.get("displayName") or _a.get("fullName") or "").strip()): continue  # V401: Namenlose Items ueberspringen! Sonst verschieben sich alle IDs um eins!
                 _aid398 = _a.get("id") or ((_a.get("athlete") or {}).get("id") if isinstance(_a.get("athlete"), dict) else None)
                 _ids398.append(str(_aid398) if _aid398 else "")
     except: pass
@@ -13037,6 +13038,7 @@ def _format_player_stats398(pos, s):
     if not _lines and "games" in s: _lines.append(f"📅 {s['games']} Spiele in dieser Saison")
     if not _lines: return ""
     return "📊 Saison-Stats:\n" + "\n".join(_lines)
+_HEADERS401 = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Safari/537.36", "Accept": "application/json"}  # V401: Browser-Header! ESPN's Bot-Schutz blockt "python-requests"!
 def _season_year398():
     # V399: Saisonjahr! Jan/Feb gehoeren noch zur alten Saison (Bowls, Super Bowl)!
     import datetime as _dt398
@@ -13073,23 +13075,27 @@ def _player_stats398(league, teamkey, idx):
           ("stats+season", f"{_base398}/stats?season={_sy398}"),
           ("core", f"https://sports.core.api.espn.com/v2/sports/football/leagues/{_lg398}/athletes/{_aid}/statistics?season={_sy398}"),
           ("core-noseason", f"https://sports.core.api.espn.com/v2/sports/football/leagues/{_lg398}/athletes/{_aid}/statistics"),
+          ("webapi", f"https://site.web.api.espn.com/apis/site/v2/sports/{_sp398}/{_lg398}/athletes/{_aid}"),
         ]
         for _name398, _url398 in _variants398:
             try:
-                _r398 = requests.get(_url398, timeout=6)
+                _r398 = requests.get(_url398, timeout=6, headers=_HEADERS401)
                 _code398 = getattr(_r398, "status_code", 0)
                 try: _j398 = _r398.json() or {}
                 except: _j398 = {}
+                if _code398 != 200:  # V401: ESPN-Fehlermeldung mitschreiben! code + message sagen genau, warum!
+                    _err401 = str(_j398.get("code") or "") + "|" + str(_j398.get("message") or _j398.get("error") or "")[:100]
+                    _diag398.append(f"{_name398}:{_code398}:ERRBODY[{_err401}]")
+                    continue
                 _diag398.append(f"{_name398}:{_code398}:{list(_j398.keys())}")
-                if _code398 != 200: continue
                 _tmp398 = []
                 _walk_stats398(_j398, None, _tmp398)
-                if _tmp398: _found = _tmp398; break  # V400: Erste Variante MIT Stats gewinnt!
+                if _tmp398: _found = _tmp398; break  # V401: Erste Variante MIT Stats gewinnt!
             except Exception as _e398:
                 _diag398.append(f"{_name398}:ERR:{_e398}")
                 continue
-        if not _found:  # V400: Diagnose PRO Variante (Status + Keys), damit wir sehen, welcher Endpunkt was liefert!
-            try: _log_silent("player_stats398", Exception(f"{league} aid={_aid} keine Stats in 5 Varianten! {' | '.join(_diag398)}"))
+        if not _found:  # V401: Diagnose PRO Variante (Status + ESPN-Fehlermeldung)!
+            try: _log_silent("player_stats398", Exception(f"{league} aid={_aid} keine Stats in 6 Varianten! {' | '.join(_diag398)}"))
             except: pass
         _alias = {
           "passing": {"passingyards": "passYds", "yds": "passYds", "passingtouchdowns": "passTD", "td": "passTD", "interceptions": "passINT", "int": "passINT", "passingcompletions": "passComp", "comp": "passComp", "passingattempts": "passAtt", "att": "passAtt", "passingavg": "passAvg", "avg": "passAvg", "longestpass": "passLong", "lng": "passLong"},
