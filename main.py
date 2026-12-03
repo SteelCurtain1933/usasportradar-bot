@@ -1,4 +1,4 @@
-# USA Sport Radar - V403 FINAL
+# USA Sport Radar - V405 FINAL
 # V369: SPEED! 19 Tages-Schleifen -> Range-Abrufe (bis zu 330 Abrufe -> 32)! Playoffs 39->2, Favoriten-Spiele 75->5, Top10, Form, Ergebnisse u.v.m.! Gleiches Ergebnis, viel schneller!
 # V368: V-Nummern aus den Code-Kommentaren raus! 464 Kommentar-Zeilen entschlackt (V-Prefix weg), Erklaerungen bleiben! Code 1:1 gleich!
 # V367: DEDUP! _combine_pen 3x -> 1x + Siegquote-Helfer 3x -> 1x (Kopien waren byte-identisch)! ~32 Zeilen weniger, Logik 1:1 gleich!
@@ -57,7 +57,7 @@ for _n in ["apscheduler", "apscheduler.executors.default", "apscheduler.schedule
 # TOKEN: Auf Render kommt der Token aus der geheimen Variable BOT_TOKEN (auf der Render-Website eintragen).
 # In dieser Datei steht KEIN echter Token - so ist sie sicher fuer GitHub.
 TOKEN = os.getenv("BOT_TOKEN") or "DEIN_TOKEN_HIER_EINTRAGEN"
-BOT_VERSION = "V403"
+BOT_VERSION = "V405"
 # STILLE-FEHLER-SPEICHER! Statt except: pass -> Fehler landen hier (max 30, Ring)! Owner sieht sie per /fehler!
 _SILENT_ERRORS = []  # [(zeit, wo, fehler)]
 _SELFTEST362 = "noch nicht gelaufen"
@@ -12975,6 +12975,43 @@ def _roster_dc_st(league, teamkey):
     except: _out391 = {}
     if _out391: _cache_set(_ROSTER_DC_CACHE, (league, teamkey), _out391)
     return _out391
+def _parse_dc_starters405(d):
+    # V405: Starter aus dem Depth Chart! Pro Positions-Knoten = 1. Athlet = Starter! (Wie V392, aber ALLE Positionen!)
+    _out405 = set()
+    def _walk405(_node):
+        if isinstance(_node, dict):
+            _posd405 = _node.get("position") or {}
+            _abbr405 = ((_posd405.get("abbreviation") if isinstance(_posd405, dict) else _posd405) or _node.get("positionAbbreviation") or "")
+            _abbr405 = str(_abbr405).upper().strip()
+            if _abbr405 and _abbr405 not in ("OFFENSE", "DEFENSE", "SPECIAL", "SPECIALTEAMS", "TEAM") and len(_abbr405) <= 6:
+                for _a405 in (_node.get("athletes") or [])[:1]:  # V405: Nur der 1. pro Position = Starter!
+                    _ath405 = _a405.get("athlete") if isinstance(_a405, dict) else None
+                    _nm405 = ""
+                    if isinstance(_ath405, dict): _nm405 = (_ath405.get("displayName") or _ath405.get("fullName") or "").strip()
+                    elif isinstance(_a405, dict): _nm405 = (_a405.get("displayName") or _a405.get("fullName") or "").strip()
+                    if _nm405: _out405.add(_nm405)
+            for _v405 in _node.values(): _walk405(_v405)
+        elif isinstance(_node, list):
+            for _v405 in _node: _walk405(_v405)
+    try: _walk405(d)
+    except: pass
+    return _out405
+def _roster_dc_starters405(league, teamkey):
+    # V405: Starter-Namen aus dem ESPN Depth Chart! Nur NFL/NCAAF! 12h gecacht, leer = nicht cachen (Fehler heilt sich)!
+    if league not in ("NFL", "NCAAF"): return set()
+    _hit405 = _cache_get(_ROSTER_DC_CACHE, (league, teamkey, "starters405"), 43200)
+    if _hit405 is not _CACHE_MISS: return set(_hit405 or [])
+    _out405 = set()
+    try:
+        _sp405, _lg405 = _ESPN_NEWS_SPORT.get(league, ("football", "nfl"))
+        _t405 = ((NERD_TEAMS.get(league) or {}).get(teamkey) or (NFL_TEAMS_NERD.get(teamkey) if league == "NFL" else None) or {})
+        _tid405 = _espn_team_id_for(league, _t405.get("name", teamkey))
+        if _tid405:
+            _r405 = requests.get(f"https://site.api.espn.com/apis/site/v2/sports/{_sp405}/{_lg405}/teams/{_tid405}/depthcharts", timeout=8, headers=_HEADERS401)
+            _out405 = _parse_dc_starters405(_r405.json() or {})
+    except: _out405 = set()
+    if _out405: _cache_set(_ROSTER_DC_CACHE, (league, teamkey, "starters405"), sorted(_out405))
+    return _out405
 _KNOWN_STATS398 = {"passingyards", "passingtouchdowns", "interceptions", "passingcompletions", "passingattempts", "rushingyards", "rushingtouchdowns", "rushingattempts", "receptions", "receivingyards", "receivingtouchdowns", "targets", "totaltackles", "tackles", "sacks", "forcedfumbles", "passesdefended", "tacklesforloss", "fieldgoalsmade", "fieldgoalsattempted", "extrapointsmade", "extrapointsattempted", "longestfieldgoalmade", "puntaverage", "punts", "puntyards", "longestpunt", "kickreturnyards", "puntreturnyards", "kickreturntouchdowns", "puntreturntouchdowns", "gamesplayed", "gamesstarted", "yds", "td", "int", "att", "comp", "rec", "avg", "lng", "tack", "solo", "sack", "ff", "pd", "tfl", "fgm", "fga", "xpm", "xpa", "pct", "no", "gp", "gs", "tgts", "passingavg", "rushingavg", "receivingavg", "longestpass", "longestrush", "longestreception", "fieldgoalpct"}
 def _walk_stats398(_node, _cat, _out):
     # V398: ESPN-Athleten-Stats haben KEIN festes Format -> rekursiv einsammeln, Kategorie mitschleppen!
@@ -13191,8 +13228,10 @@ def _player_card345(league, teamkey, idx):
     if _pos: _lines.append(f"📍 Position: {_pos}" + (f" | 👕 Nr. {_num}" if _num else ""))
     _st = STAR345.get(_nm)
     if _st: _lines += [f"🎂 {_st[0]} | 📏 {_st[1]} | {_st[2]}", f"📊 {_st[3]}"]
-    _stats398 = _player_stats398(league, teamkey, idx)  # V398: Echte Saison-Stats! Leer = keine Stats -> Karte wie bisher!
+    _stats398 = _player_stats398(league, teamkey, idx)  # V398: Echte Saison-Stats!
     if _stats398: _lines.append(_stats398)
+    elif league in ("NFL", "NCAAF") and _roster_is_live(league, teamkey):  # V404: Ehrlich statt leer! "Keine Stats" != "Feature kaputt"! (Akanna hat in 11 Spielen / 777 Boxscore-Eintraegen wirklich keine Stats!)
+        _lines.append("📊 Saison-Stats: Noch keine Stats in dieser Saison.")
     _lines += ["", f"📅 Kader-Stand: {'Live (ESPN)' if _roster_is_live(league, teamkey) else 'Nov 2026'}"]
     return "\n".join(_lines)
 async def nerd_player_cmd(update, ctx, league, teamkey, idx=0):
@@ -13244,6 +13283,7 @@ async def nerd_roster_cmd(update, ctx, league, teamkey, group=None, page=0):
     try:
         _roster_ensure_live(league, teamkey)  # V389: Vollen Live-Kader holen!
         _st391 = _roster_dc_st(league, teamkey)  # V391: Returner + Holder aus dem Depth Chart!
+        _starters405 = _roster_dc_starters405(league, teamkey)  # V405: Starter-Sterne aus dem Depth Chart!
         _players = _roster345(league, teamkey)
         _t = ((NERD_TEAMS.get(league) or {}).get(teamkey) or (NFL_TEAMS_NERD.get(teamkey) if league == "NFL" else None) or {})
         if not _players:
@@ -13268,12 +13308,13 @@ async def nerd_roster_cmd(update, ctx, league, teamkey, group=None, page=0):
         _per=5; _pages=max(1,(len(_gplayers)+_per-1)//_per)
         page=max(0,min(page,_pages-1))
         _lbl=_roster_group_label(league,group)
-        _lines=[f"👥 Kader – {_t.get('name', teamkey)} ({league})", f"{_lbl} • {len(_gplayers)} Spieler • Seite {page+1}/{_pages} – tippe auf einen Namen! 👇", ""]
+        _lines=[f"👥 Kader – {_t.get('name', teamkey)} ({league})", f"{_lbl} • {len(_gplayers)} Spieler • Seite {page+1}/{_pages} – tippe auf einen Namen! 👇" + (" • ⭐ = Starter" if _starters405 else ""), ""]
         _rows=[]
         for _i,_nm,_pos,_num in _gplayers[page*_per:(page+1)*_per]:
             _show391 = _st391.get(_nm) if (group == "st" and _nm in _st391) else _pos  # V391: In ST = ST-Rolle zeigen!
             _l=f"{_nm} ({_show391})" if _show391 else _nm
             if len(_l)>30: _l=_nm
+            if _nm in _starters405: _l = f"⭐ {_l}"  # V405: Starter-Stern aus dem Depth Chart!
             _rows.append([InlineKeyboardButton(_l, callback_data=f"nerd_player:{league}:{teamkey}:{_i}")])
         _nav=[]
         if page>0: _nav.append(InlineKeyboardButton("◀", callback_data=f"{_base}:{group}:{page-1}"))
