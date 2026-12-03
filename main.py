@@ -1,4 +1,4 @@
-# USA Sport Radar - V409 FINAL
+# USA Sport Radar - V410 FINAL
 # V369: SPEED! 19 Tages-Schleifen -> Range-Abrufe (bis zu 330 Abrufe -> 32)! Playoffs 39->2, Favoriten-Spiele 75->5, Top10, Form, Ergebnisse u.v.m.! Gleiches Ergebnis, viel schneller!
 # V368: V-Nummern aus den Code-Kommentaren raus! 464 Kommentar-Zeilen entschlackt (V-Prefix weg), Erklaerungen bleiben! Code 1:1 gleich!
 # V367: DEDUP! _combine_pen 3x -> 1x + Siegquote-Helfer 3x -> 1x (Kopien waren byte-identisch)! ~32 Zeilen weniger, Logik 1:1 gleich!
@@ -57,7 +57,7 @@ for _n in ["apscheduler", "apscheduler.executors.default", "apscheduler.schedule
 # TOKEN: Auf Render kommt der Token aus der geheimen Variable BOT_TOKEN (auf der Render-Website eintragen).
 # In dieser Datei steht KEIN echter Token - so ist sie sicher fuer GitHub.
 TOKEN = os.getenv("BOT_TOKEN") or "DEIN_TOKEN_HIER_EINTRAGEN"
-BOT_VERSION = "V409"
+BOT_VERSION = "V410"
 # STILLE-FEHLER-SPEICHER! Statt except: pass -> Fehler landen hier (max 30, Ring)! Owner sieht sie per /fehler!
 _SILENT_ERRORS = []  # [(zeit, wo, fehler)]
 _SILENT_INFOS = []  # V408: Infos (keine Fehler!) - getrennt von _SILENT_ERRORS!
@@ -13114,6 +13114,7 @@ def _roster_eingesetzt408(league, teamkey):
         _sj408 = requests.get(f"https://site.api.espn.com/apis/site/v2/sports/{_sp408}/{_lg408}/summary", params={"event": _last408}, headers=_HEADERS401, timeout=8).json() or {}
         _box408 = _sj408.get("boxscore", {}) or {}
         _teamids408 = []
+        _ath_seen410 = 0; _stats_seen410 = 0; _sample410 = []  # V410: Zaehlen + echte Stat-Beispiele!
         for _pgd408 in (_box408.get("players", []) or []):
             try: _teamids408.append(str((_pgd408.get("team", {}) or {}).get("id", "?")))
             except: pass
@@ -13126,6 +13127,12 @@ def _roster_eingesetzt408(league, teamkey):
                         _ad408 = _a408.get("athlete", {}) or {}
                         _nm408 = (_ad408.get("displayName", "") or "") or (_a408.get("displayName", "") or "")
                         if not _nm408: continue
+                        _ath_seen410 += 1  # V410: Athleten zaehlen!
+                        for _s410 in (_a408.get("stats", []) or []):
+                            if not isinstance(_s410, dict): continue
+                            _stats_seen410 += 1
+                            if len(_sample410) < 6:
+                                _sample410.append(f"{_nm408}:{_s410.get('name','?')}={repr(_s410.get('displayValue','?'))}")
                         _has408 = False
                         for _s408 in (_a408.get("stats", []) or []):
                             if not isinstance(_s408, dict): continue
@@ -13139,7 +13146,7 @@ def _roster_eingesetzt408(league, teamkey):
         # V409: DIAGNOSE! Damit /fehler zeigt, WO der Fallback stirbt - nie wieder lautlos leer!
         if (league, teamkey) not in _EINGESETZT_LOGGED409:
             _EINGESETZT_LOGGED409.add((league, teamkey))
-            try: _log_info("eingesetzt409", f"INFO {league} {teamkey} Fallback: sched={len(_eids408)} letzte_eid={_last408} boxscore_keys={list(_box408.keys())} team_ids_im_boxscore={_teamids408} meine_tid={_tid408} eingesetzt={len(_out408)} beispiel={sorted(list(_out408))[:5]}")
+            try: _log_info("eingesetzt409", f"INFO {league} {teamkey} Fallback: sched={len(_eids408)} letzte_eid={_last408} boxscore_keys={list(_box408.keys())} team_ids_im_boxscore={_teamids408} meine_tid={_tid408} athleten_gesehen={_ath_seen410} stats_gesehen={_stats_seen410} eingesetzt={len(_out408)} beispiel_stats={_sample410}")
             except: pass
         if _out408: _cache_set(_ROSTER_DC_CACHE, (league, teamkey, "eingesetzt408"), sorted(_out408))
         return _out408
