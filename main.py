@@ -1,4 +1,4 @@
-# USA Sport Radar - V408 FINAL
+# USA Sport Radar - V409 FINAL
 # V369: SPEED! 19 Tages-Schleifen -> Range-Abrufe (bis zu 330 Abrufe -> 32)! Playoffs 39->2, Favoriten-Spiele 75->5, Top10, Form, Ergebnisse u.v.m.! Gleiches Ergebnis, viel schneller!
 # V368: V-Nummern aus den Code-Kommentaren raus! 464 Kommentar-Zeilen entschlackt (V-Prefix weg), Erklaerungen bleiben! Code 1:1 gleich!
 # V367: DEDUP! _combine_pen 3x -> 1x + Siegquote-Helfer 3x -> 1x (Kopien waren byte-identisch)! ~32 Zeilen weniger, Logik 1:1 gleich!
@@ -57,7 +57,7 @@ for _n in ["apscheduler", "apscheduler.executors.default", "apscheduler.schedule
 # TOKEN: Auf Render kommt der Token aus der geheimen Variable BOT_TOKEN (auf der Render-Website eintragen).
 # In dieser Datei steht KEIN echter Token - so ist sie sicher fuer GitHub.
 TOKEN = os.getenv("BOT_TOKEN") or "DEIN_TOKEN_HIER_EINTRAGEN"
-BOT_VERSION = "V408"
+BOT_VERSION = "V409"
 # STILLE-FEHLER-SPEICHER! Statt except: pass -> Fehler landen hier (max 30, Ring)! Owner sieht sie per /fehler!
 _SILENT_ERRORS = []  # [(zeit, wo, fehler)]
 _SILENT_INFOS = []  # V408: Infos (keine Fehler!) - getrennt von _SILENT_ERRORS!
@@ -1451,7 +1451,21 @@ async def fehler_cmd(update, ctx):
         _lines.append(f"ℹ️ Infos (keine Fehler) ({len(_SILENT_INFOS)}):")
         for _ts, _wo, _msg in _SILENT_INFOS[-20:]:
             _lines.append(f"• {_ts} | {_wo} | {_msg}")
-    try: await update.message.reply_text("\n".join(_lines))
+    # V409: CHUNKING! Eine /fehler-Antwort darf nie > 4000 Zeichen sein - Telegram verweigert sie sonst
+    # und der except:pass schluckt sie lautlos (genau das ist am 03.12. passiert: 11 Fehler, 0 Antworten)!
+    try:
+        _full409 = "\n".join(_lines)
+        _chunks409 = []
+        _cur409 = ""
+        for _ln409 in _full409.split("\n"):
+            if len(_cur409) + len(_ln409) + 1 > 3500:
+                _chunks409.append(_cur409); _cur409 = _ln409
+            else:
+                _cur409 = (_cur409 + "\n" + _ln409) if _cur409 else _ln409
+        if _cur409: _chunks409.append(_cur409)
+        for _c409 in _chunks409[:4]:
+            try: await update.message.reply_text(_c409)
+            except: pass
     except: pass
 
 def _test_run_all():
@@ -7221,9 +7235,12 @@ def _clock_secs(ev):
 _LIVE_SEEN = {}
 def _live_scores_of(ev):
     try:
-        comps = ev.get("competitions", [{}])[0]
+        # V409: ESPN liefert manchmal competitions=[None] oder competitors=None -> comps.get() knallte mit NoneType!
+        _comps409 = (ev or {}).get("competitions") or [{}]
+        comps = _comps409[0] or {}
         out = {}
-        for c in comps.get("competitors", []):
+        for c in (comps.get("competitors", []) or []):
+            if not isinstance(c, dict): continue
             nm = (c.get("team", {}) or {}).get("displayName", "")
             try: out[nm] = int(c.get("score", 0) or 0)
             except: out[nm] = 0
@@ -13052,6 +13069,10 @@ def _roster_dc_starters405(league, teamkey):
         _sp405, _lg405 = _ESPN_NEWS_SPORT.get(league, ("football", "nfl"))
         _t405 = ((NERD_TEAMS.get(league) or {}).get(teamkey) or (NFL_TEAMS_NERD.get(teamkey) if league == "NFL" else None) or {})
         _tid405 = _espn_team_id_for(league, _t405.get("name", teamkey))
+        if not _tid405 and (league, teamkey) not in _DC_SHAPE_LOGGED406:
+            _DC_SHAPE_LOGGED406.add((league, teamkey))
+            try: _log_info("dc_starters409", f"INFO {league} {teamkey} DC: Keine ESPN-Team-ID gefunden - DC + Fallback konnten gar nicht erst starten!")
+            except: pass
         if _tid405:
             _r405 = requests.get(f"https://site.api.espn.com/apis/site/v2/sports/{_sp405}/{_lg405}/teams/{_tid405}/depthcharts", timeout=8, headers=_HEADERS401)
             _j405 = _r405.json() or {}
@@ -13063,6 +13084,7 @@ def _roster_dc_starters405(league, teamkey):
     except: _out405 = set()
     if _out405: _cache_set(_ROSTER_DC_CACHE, (league, teamkey, "starters405"), sorted(_out405))
     return _out405
+_EINGESETZT_LOGGED409 = set()
 def _roster_eingesetzt408(league, teamkey):
     # V408: NCAAF-Fallback, wenn DC leer ist! NFL bleibt DC-only (da funktioniert DC ja)!
     # Letztes fertiges Spiel -> Boxscore -> alle Spieler dieses Teams mit Stat > 0 = "eingesetzt"!
@@ -13082,10 +13104,19 @@ def _roster_eingesetzt408(league, teamkey):
                 if _ev408.get("state") == "post" and not _ev408.get("pre") and _ev408.get("eid"):
                     _eids408.append(str(_ev408.get("eid")))
         except: _eids408 = []
-        if not _eids408: return set()
+        if not _eids408:
+            if (league, teamkey) not in _EINGESETZT_LOGGED409:
+                _EINGESETZT_LOGGED409.add((league, teamkey))
+                try: _log_info("eingesetzt409", f"INFO {league} {teamkey} Fallback: Spielplan leer - keine fertigen Spiele gefunden, 0 Eingesetzte!")
+                except: pass
+            return set()
         _last408 = _eids408[-1]  # V408: Letztes fertiges Spiel!
         _sj408 = requests.get(f"https://site.api.espn.com/apis/site/v2/sports/{_sp408}/{_lg408}/summary", params={"event": _last408}, headers=_HEADERS401, timeout=8).json() or {}
         _box408 = _sj408.get("boxscore", {}) or {}
+        _teamids408 = []
+        for _pgd408 in (_box408.get("players", []) or []):
+            try: _teamids408.append(str((_pgd408.get("team", {}) or {}).get("id", "?")))
+            except: pass
         for _pg408 in (_box408.get("players", []) or []):
             try:
                 _tm408 = _pg408.get("team", {}) or {}
@@ -13105,6 +13136,11 @@ def _roster_eingesetzt408(league, teamkey):
                             if _fv408 > 0: _has408 = True; break
                         if _has408: _out408.add(_nm408.strip())
             except: continue
+        # V409: DIAGNOSE! Damit /fehler zeigt, WO der Fallback stirbt - nie wieder lautlos leer!
+        if (league, teamkey) not in _EINGESETZT_LOGGED409:
+            _EINGESETZT_LOGGED409.add((league, teamkey))
+            try: _log_info("eingesetzt409", f"INFO {league} {teamkey} Fallback: sched={len(_eids408)} letzte_eid={_last408} boxscore_keys={list(_box408.keys())} team_ids_im_boxscore={_teamids408} meine_tid={_tid408} eingesetzt={len(_out408)} beispiel={sorted(list(_out408))[:5]}")
+            except: pass
         if _out408: _cache_set(_ROSTER_DC_CACHE, (league, teamkey, "eingesetzt408"), sorted(_out408))
         return _out408
     except: return set()
