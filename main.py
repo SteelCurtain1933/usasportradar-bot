@@ -1,4 +1,4 @@
-# USA Sport Radar - V398 FINAL
+# USA Sport Radar - V399 FINAL
 # V369: SPEED! 19 Tages-Schleifen -> Range-Abrufe (bis zu 330 Abrufe -> 32)! Playoffs 39->2, Favoriten-Spiele 75->5, Top10, Form, Ergebnisse u.v.m.! Gleiches Ergebnis, viel schneller!
 # V368: V-Nummern aus den Code-Kommentaren raus! 464 Kommentar-Zeilen entschlackt (V-Prefix weg), Erklaerungen bleiben! Code 1:1 gleich!
 # V367: DEDUP! _combine_pen 3x -> 1x + Siegquote-Helfer 3x -> 1x (Kopien waren byte-identisch)! ~32 Zeilen weniger, Logik 1:1 gleich!
@@ -57,7 +57,7 @@ for _n in ["apscheduler", "apscheduler.executors.default", "apscheduler.schedule
 # TOKEN: Auf Render kommt der Token aus der geheimen Variable BOT_TOKEN (auf der Render-Website eintragen).
 # In dieser Datei steht KEIN echter Token - so ist sie sicher fuer GitHub.
 TOKEN = os.getenv("BOT_TOKEN") or "DEIN_TOKEN_HIER_EINTRAGEN"
-BOT_VERSION = "V398"
+BOT_VERSION = "V399"
 # STILLE-FEHLER-SPEICHER! Statt except: pass -> Fehler landen hier (max 30, Ring)! Owner sieht sie per /fehler!
 _SILENT_ERRORS = []  # [(zeit, wo, fehler)]
 _SELFTEST362 = "noch nicht gelaufen"
@@ -12974,7 +12974,7 @@ def _roster_dc_st(league, teamkey):
     except: _out391 = {}
     if _out391: _cache_set(_ROSTER_DC_CACHE, (league, teamkey), _out391)
     return _out391
-_KNOWN_STATS398 = {"passingyards", "passingtouchdowns", "interceptions", "passingcompletions", "passingattempts", "rushingyards", "rushingtouchdowns", "rushingattempts", "receptions", "receivingyards", "receivingtouchdowns", "targets", "totaltackles", "tackles", "sacks", "forcedfumbles", "passesdefended", "tacklesforloss", "fieldgoalsmade", "fieldgoalsattempted", "extrapointsmade", "extrapointsattempted", "longestfieldgoalmade", "puntaverage", "punts", "puntyards", "longestpunt", "kickreturnyards", "puntreturnyards", "kickreturntouchdowns", "puntreturntouchdowns", "gamesplayed", "gamesstarted"}
+_KNOWN_STATS398 = {"passingyards", "passingtouchdowns", "interceptions", "passingcompletions", "passingattempts", "rushingyards", "rushingtouchdowns", "rushingattempts", "receptions", "receivingyards", "receivingtouchdowns", "targets", "totaltackles", "tackles", "sacks", "forcedfumbles", "passesdefended", "tacklesforloss", "fieldgoalsmade", "fieldgoalsattempted", "extrapointsmade", "extrapointsattempted", "longestfieldgoalmade", "puntaverage", "punts", "puntyards", "longestpunt", "kickreturnyards", "puntreturnyards", "kickreturntouchdowns", "puntreturntouchdowns", "gamesplayed", "gamesstarted", "yds", "td", "int", "att", "comp", "rec", "avg", "lng", "tack", "solo", "sack", "ff", "pd", "tfl", "fgm", "fga", "xpm", "xpa", "pct", "no", "gp", "gs", "tgts", "passingavg", "rushingavg", "receivingavg", "longestpass", "longestrush", "longestreception", "fieldgoalpct"}
 def _walk_stats398(_node, _cat, _out):
     # V398: ESPN-Athleten-Stats haben KEIN festes Format -> rekursiv einsammeln, Kategorie mitschleppen!
     _cats = {"passing", "rushing", "receiving", "defensive", "defense", "kicking", "punting", "returning", "return", "general", "scoring"}
@@ -13037,6 +13037,11 @@ def _format_player_stats398(pos, s):
     if not _lines and "games" in s: _lines.append(f"📅 {s['games']} Spiele in dieser Saison")
     if not _lines: return ""
     return "📊 Saison-Stats:\n" + "\n".join(_lines)
+def _season_year398():
+    # V399: Saisonjahr! Jan/Feb gehoeren noch zur alten Saison (Bowls, Super Bowl)!
+    import datetime as _dt398
+    _now398 = _dt398.datetime.now()
+    return _now398.year - 1 if _now398.month in (1, 2) else _now398.year
 def _player_stats398(league, teamkey, idx):
     # V398: Echte Saison-Stats vom ESPN-Athleten-Endpunkt! Nur NFL/NCAAF, 1h gecacht! "" = keine Stats -> Karte bleibt wie bisher!
     try:
@@ -13056,18 +13061,32 @@ def _player_stats398(league, teamkey, idx):
         _cached = _cache_get(_PLAYER_STATS_CACHE, _aid, 3600)
         if _cached is not _CACHE_MISS: return _cached
         _sp398, _lg398 = _ESPN_NEWS_SPORT.get(league, ("football", "nfl"))
-        _r398 = requests.get(f"https://site.api.espn.com/apis/site/v2/sports/{_sp398}/{_lg398}/athletes/{_aid}", timeout=6)
+        # V399: Der Bio-Endpunkt hat oft KEINE Stats! Alle Varianten durchprobieren: Bio -> Stats -> Stats+Season!
         _found = []
-        _walk_stats398(_r398.json() or {}, None, _found)
+        _keys398 = []
+        _base398 = f"https://site.api.espn.com/apis/site/v2/sports/{_sp398}/{_lg398}/athletes/{_aid}"
+        for _url398 in (_base398, f"{_base398}/stats", f"{_base398}/stats?season={_season_year398()}"):
+            try:
+                _r398 = requests.get(_url398, timeout=6)
+                if getattr(_r398, "status_code", 200) != 200: continue
+                _j398 = _r398.json() or {}
+                _keys398 = list(_j398.keys())
+                _tmp398 = []
+                _walk_stats398(_j398, None, _tmp398)
+                if _tmp398: _found = _tmp398; break  # V399: Erste Variante MIT Stats gewinnt!
+            except: continue
+        if not _found:  # V399: Diagnose nach /fehler, damit wir sehen, was ESPN wirklich liefert!
+            try: _log_silent("player_stats398", Exception(f"{league} aid={_aid} keine Stats in 3 Varianten! Letzte Antwort-Keys: {_keys398}"))
+            except: pass
         _alias = {
-          "passing": {"passingyards": "passYds", "passingtouchdowns": "passTD", "interceptions": "passINT", "passingcompletions": "passComp", "passingattempts": "passAtt"},
-          "rushing": {"rushingyards": "rushYds", "rushingtouchdowns": "rushTD", "rushingattempts": "rushAtt"},
-          "receiving": {"receptions": "rec", "receivingyards": "recYds", "receivingtouchdowns": "recTD", "targets": "targets"},
-          "defensive": {"totaltackles": "tackles", "tackles": "tackles", "sacks": "sacks", "interceptions": "defINT", "forcedfumbles": "ff", "passesdefended": "pd", "tacklesforloss": "tfl"},
-          "kicking": {"fieldgoalsmade": "fgMade", "fieldgoalsattempted": "fgAtt", "extrapointsmade": "xpMade", "extrapointsattempted": "xpAtt", "longestfieldgoalmade": "fgLong"},
-          "punting": {"puntaverage": "puntAvg", "punts": "punts", "puntyards": "puntYds", "longestpunt": "puntLong"},
+          "passing": {"passingyards": "passYds", "yds": "passYds", "passingtouchdowns": "passTD", "td": "passTD", "interceptions": "passINT", "int": "passINT", "passingcompletions": "passComp", "comp": "passComp", "passingattempts": "passAtt", "att": "passAtt", "passingavg": "passAvg", "avg": "passAvg", "longestpass": "passLong", "lng": "passLong"},
+          "rushing": {"rushingyards": "rushYds", "yds": "rushYds", "rushingtouchdowns": "rushTD", "td": "rushTD", "rushingattempts": "rushAtt", "att": "rushAtt", "rushingavg": "rushAvg", "avg": "rushAvg", "longestrush": "rushLong", "lng": "rushLong"},
+          "receiving": {"receptions": "rec", "rec": "rec", "receivingyards": "recYds", "yds": "recYds", "receivingtouchdowns": "recTD", "td": "recTD", "targets": "targets", "tgts": "targets", "receivingavg": "recAvg", "avg": "recAvg", "longestreception": "recLong", "lng": "recLong"},
+          "defensive": {"totaltackles": "tackles", "tackles": "tackles", "tack": "tackles", "solo": "tackles", "sacks": "sacks", "sack": "sacks", "interceptions": "defINT", "int": "defINT", "forcedfumbles": "ff", "ff": "ff", "passesdefended": "pd", "pd": "pd", "tacklesforloss": "tfl", "tfl": "tfl"},
+          "kicking": {"fieldgoalsmade": "fgMade", "fgm": "fgMade", "fieldgoalsattempted": "fgAtt", "fga": "fgAtt", "extrapointsmade": "xpMade", "xpm": "xpMade", "extrapointsattempted": "xpAtt", "xpa": "xpAtt", "longestfieldgoalmade": "fgLong", "lng": "fgLong", "fieldgoalpct": "fgPct", "pct": "fgPct"},
+          "punting": {"puntaverage": "puntAvg", "avg": "puntAvg", "punts": "punts", "no": "punts", "puntyards": "puntYds", "yds": "puntYds", "longestpunt": "puntLong", "lng": "puntLong"},
           "returning": {"kickreturnyards": "krYds", "puntreturnyards": "prYds", "kickreturntouchdowns": "krTD", "puntreturntouchdowns": "prTD"},
-          "general": {"gamesplayed": "games", "gamesstarted": "starts"},
+          "general": {"gamesplayed": "games", "gp": "games", "gamesstarted": "starts", "gs": "starts"},
         }
         _by = {}
         for _cat, _nm, _val in _found:
