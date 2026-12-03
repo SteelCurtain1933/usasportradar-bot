@@ -1,4 +1,4 @@
-# USA Sport Radar - V402 FINAL
+# USA Sport Radar - V403 FINAL
 # V369: SPEED! 19 Tages-Schleifen -> Range-Abrufe (bis zu 330 Abrufe -> 32)! Playoffs 39->2, Favoriten-Spiele 75->5, Top10, Form, Ergebnisse u.v.m.! Gleiches Ergebnis, viel schneller!
 # V368: V-Nummern aus den Code-Kommentaren raus! 464 Kommentar-Zeilen entschlackt (V-Prefix weg), Erklaerungen bleiben! Code 1:1 gleich!
 # V367: DEDUP! _combine_pen 3x -> 1x + Siegquote-Helfer 3x -> 1x (Kopien waren byte-identisch)! ~32 Zeilen weniger, Logik 1:1 gleich!
@@ -57,7 +57,7 @@ for _n in ["apscheduler", "apscheduler.executors.default", "apscheduler.schedule
 # TOKEN: Auf Render kommt der Token aus der geheimen Variable BOT_TOKEN (auf der Render-Website eintragen).
 # In dieser Datei steht KEIN echter Token - so ist sie sicher fuer GitHub.
 TOKEN = os.getenv("BOT_TOKEN") or "DEIN_TOKEN_HIER_EINTRAGEN"
-BOT_VERSION = "V402"
+BOT_VERSION = "V403"
 # STILLE-FEHLER-SPEICHER! Statt except: pass -> Fehler landen hier (max 30, Ring)! Owner sieht sie per /fehler!
 _SILENT_ERRORS = []  # [(zeit, wo, fehler)]
 _SELFTEST362 = "noch nicht gelaufen"
@@ -13044,16 +13044,15 @@ def _season_year398():
     import datetime as _dt398
     _now398 = _dt398.datetime.now()
     return _now398.year - 1 if _now398.month in (1, 2) else _now398.year
-def _player_stats_boxscore402(league, teamkey, idx):
-    # V402: FALLBACK! Alle Athleten-Endpunkte 404en -> Saison-Stats aus Boxscores summieren!
-    # Nutzt NUR Endpunkte, die der Bot schon erfolgreich nutzt (Schedule + Summary + Boxscore)!
+def _player_stats_boxscore402(league, teamkey, idx, aid=None):
+    # V403: FALLBACK + DIAGNOSE! Gibt (Triples, Diagnose) zurueck! Diagnose sagt, WO es stirbt!
     try:
         _players402 = _roster345(league, teamkey) or []
-        if idx < 0 or idx >= len(_players402): return []
+        if idx < 0 or idx >= len(_players402): return [], "kein Spieler (idx)"
         _name402 = _players402[idx][0]
         _t402 = ((NERD_TEAMS.get(league) or {}).get(teamkey) or (NFL_TEAMS_NERD.get(teamkey) if league == "NFL" else None) or {})
         _tid402 = _espn_team_id_for(league, _t402.get("name", teamkey))
-        if not _tid402: return []
+        if not _tid402: return [], "kein Team-ID"
         _sp402, _lg402 = _ESPN_NEWS_SPORT.get(league, ("football", "nfl"))
         _eids402 = []
         try:
@@ -13061,11 +13060,13 @@ def _player_stats_boxscore402(league, teamkey, idx):
                 if _ev402.get("state") == "post" and not _ev402.get("pre") and _ev402.get("eid"):
                     _eids402.append(str(_ev402.get("eid")))
         except: _eids402 = []
-        if not _eids402: return []
+        if not _eids402: return [], "Spielplan leer (keine fertigen Regular-Season-Spiele)"
         _sum402 = {}; _max402 = {}; _games402 = 0
+        _summ402 = 0; _seen402 = 0; _hits402 = 0; _sample402 = []; _idfound402 = False
         for _eid402 in _eids402:
             try:
                 _sj402 = requests.get(f"https://site.api.espn.com/apis/site/v2/sports/{_sp402}/{_lg402}/summary", params={"event": _eid402}, headers=_HEADERS401, timeout=6).json() or {}
+                _summ402 += 1
                 _box402 = _sj402.get("boxscore", {}) or {}
                 _hit402 = False
                 for _pg402 in (_box402.get("players", []) or []):
@@ -13075,7 +13076,13 @@ def _player_stats_boxscore402(league, teamkey, idx):
                         if not _catk402: continue
                         for _a402 in (_cat402.get("athletes", []) or []):
                             _ad402 = _a402.get("athlete", {}) or {}
-                            if (_ad402.get("displayName", "") or "") != _name402: continue
+                            _nm402 = (_ad402.get("displayName", "") or "") or (_a402.get("displayName", "") or "")
+                            if not _nm402: continue
+                            _seen402 += 1
+                            if aid is not None and str(_ad402.get("id", "")) == str(aid): _idfound402 = True  # V403: Ist die Kader-ID ueberhaupt in den Boxscores?
+                            if len(_sample402) < 5 and _nm402 not in _sample402: _sample402.append(_nm402)
+                            if _nm402 != _name402: continue
+                            _hits402 += 1
                             _hit402 = True
                             for _s402 in (_a402.get("stats", []) or []):
                                 if not isinstance(_s402, dict): continue
@@ -13083,9 +13090,9 @@ def _player_stats_boxscore402(league, teamkey, idx):
                                 if not _sn402: continue
                                 try: _fv402 = float(str(_s402.get("displayValue", "")).replace(",", ""))
                                 except: continue
-                                if "avg" in _sn402 or "pct" in _sn402: continue  # V402: Schnitte NICHT summieren! (Waeren falsch!)
+                                if "avg" in _sn402 or "pct" in _sn402: continue
                                 _k402 = (_catk402, _sn402)
-                                if "long" in _sn402: _max402[_k402] = max(_max402.get(_k402, 0), _fv402)  # V402: Laengste = MAX, nicht Summe!
+                                if "long" in _sn402: _max402[_k402] = max(_max402.get(_k402, 0), _fv402)
                                 else: _sum402[_k402] = _sum402.get(_k402, 0) + _fv402
                 if _hit402: _games402 += 1
             except: continue
@@ -13095,8 +13102,9 @@ def _player_stats_boxscore402(league, teamkey, idx):
         for (_c402, _n402), _v402 in _max402.items():
             _found402.append((_c402, _n402, str(int(_v402)) if float(_v402).is_integer() else str(round(_v402, 1))))
         if _games402: _found402.append(("general", "gamesplayed", str(_games402)))
-        return _found402
-    except: return []
+        _diag402 = f"sched={len(_eids402)} summ={_summ402} spieler_gesehen={_seen402} treffer={_hits402} id_im_boxscore={_idfound402} beispiel={_sample402}"
+        return _found402, _diag402
+    except: return [], "Fallback-Exception"
 def _player_stats398(league, teamkey, idx):
     # V398: Echte Saison-Stats vom ESPN-Athleten-Endpunkt! Nur NFL/NCAAF, 1h gecacht! "" = keine Stats -> Karte bleibt wie bisher!
     try:
@@ -13147,10 +13155,11 @@ def _player_stats398(league, teamkey, idx):
             except Exception as _e398:
                 _diag398.append(f"{_name398}:ERR:{_e398}")
                 continue
-        if not _found:  # V402: FALLBACK! Boxscores summieren, BEVOR wir einen Fehler loggen!
-            _found = _player_stats_boxscore402(league, teamkey, idx) or []
-        if not _found:  # V402: Erst wenn AUCH der Boxscore-Fallback leer ist -> Fehler loggen!
-            try: _log_silent("player_stats398", Exception(f"{league} aid={_aid} keine Stats in 6 Varianten + Boxscore leer! {' | '.join(_diag398)}"))
+        _diag402 = ""
+        if not _found:  # V403: FALLBACK! Boxscores summieren, BEVOR wir einen Fehler loggen!
+            _found, _diag402 = _player_stats_boxscore402(league, teamkey, idx, _aid) or ([], "")
+        if not _found:  # V403: Diagnose inkl. Boxscore-Diagnose (sagt, WO der Fallback gestorben ist)!
+            try: _log_silent("player_stats398", Exception(f"{league} aid={_aid} keine Stats in 6 Varianten! Boxscore: {_diag402} | {' | '.join(_diag398)}"))
             except: pass
         _alias = {
           "passing": {"passingyards": "passYds", "yds": "passYds", "passingtouchdowns": "passTD", "td": "passTD", "interceptions": "passINT", "int": "passINT", "passingcompletions": "passComp", "comp": "passComp", "passingattempts": "passAtt", "att": "passAtt", "passingavg": "passAvg", "avg": "passAvg", "longestpass": "passLong", "lng": "passLong"},
