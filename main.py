@@ -1,4 +1,4 @@
-# USA Sport Radar - V405 FINAL
+# USA Sport Radar - V407 FINAL
 # V369: SPEED! 19 Tages-Schleifen -> Range-Abrufe (bis zu 330 Abrufe -> 32)! Playoffs 39->2, Favoriten-Spiele 75->5, Top10, Form, Ergebnisse u.v.m.! Gleiches Ergebnis, viel schneller!
 # V368: V-Nummern aus den Code-Kommentaren raus! 464 Kommentar-Zeilen entschlackt (V-Prefix weg), Erklaerungen bleiben! Code 1:1 gleich!
 # V367: DEDUP! _combine_pen 3x -> 1x + Siegquote-Helfer 3x -> 1x (Kopien waren byte-identisch)! ~32 Zeilen weniger, Logik 1:1 gleich!
@@ -57,14 +57,14 @@ for _n in ["apscheduler", "apscheduler.executors.default", "apscheduler.schedule
 # TOKEN: Auf Render kommt der Token aus der geheimen Variable BOT_TOKEN (auf der Render-Website eintragen).
 # In dieser Datei steht KEIN echter Token - so ist sie sicher fuer GitHub.
 TOKEN = os.getenv("BOT_TOKEN") or "DEIN_TOKEN_HIER_EINTRAGEN"
-BOT_VERSION = "V406"
+BOT_VERSION = "V407"
 # STILLE-FEHLER-SPEICHER! Statt except: pass -> Fehler landen hier (max 30, Ring)! Owner sieht sie per /fehler!
 _SILENT_ERRORS = []  # [(zeit, wo, fehler)]
 _SELFTEST362 = "noch nicht gelaufen"
 def _log_silent(where, e):
     try:
         import datetime as _dtm362
-        _SILENT_ERRORS.append((_dtm362.datetime.now().strftime("%d.%m. %H:%M"), str(where)[:40], f"{type(e).__name__}: {str(e)[:120]}"))
+        _SILENT_ERRORS.append((_dtm362.datetime.now().strftime("%d.%m. %H:%M"), str(where)[:40], f"{type(e).__name__}: {str(e)[:800]}"))
         del _SILENT_ERRORS[:-30]
     except: pass
 OWNER_CHAT_ID = os.getenv("OWNER_CHAT_ID", "").strip()  # V262: NUR diese ID kriegt die Start-Nachricht - sonst niemand!
@@ -13038,9 +13038,9 @@ def _roster_dc_starters405(league, teamkey):
             _r405 = requests.get(f"https://site.api.espn.com/apis/site/v2/sports/{_sp405}/{_lg405}/teams/{_tid405}/depthcharts", timeout=8, headers=_HEADERS401)
             _j405 = _r405.json() or {}
             _out405 = _parse_dc_starters405(_j405)
-            if not _out405 and (league, teamkey) not in _DC_SHAPE_LOGGED406:  # V406: Diagnose! Wie sieht das JSON WIRKLICH aus?
+            if not _out405 and (league, teamkey) not in _DC_SHAPE_LOGGED406:  # V407: Kein Depth-Chart bei ESPN (v.a. NCAAF wie Navy) = Datenluecke, kein Bot-Fehler! Nur 1x loggen, und als Info-Text ohne Exception-Format, damit /fehler sauber bleibt. Top-Level-Keys voll zeigen (V406 schnitt nach 400 Zeichen ab)!
                 _DC_SHAPE_LOGGED406.add((league, teamkey))
-                try: _log_silent("dc_starters406", Exception(f"{league} {teamkey} DC: 0 Starter! shape={_dc_shape406(_j405)[:400]}"))
+                try: _log_silent("dc_starters407", Exception(f"INFO {league} {teamkey} DC: ESPN liefert keinen Depth Chart (0 Starter, kein Fehler)! topkeys={list(_j405.keys())} teamkeys={list((_j405.get('team') or {}).keys()) if isinstance(_j405.get('team'), dict) else '?'} shape={_dc_shape406(_j405)[:800]}"))
                 except: pass
     except: _out405 = set()
     if _out405: _cache_set(_ROSTER_DC_CACHE, (league, teamkey, "starters405"), sorted(_out405))
@@ -13149,9 +13149,11 @@ def _player_stats_boxscore402(league, teamkey, idx, aid=None):
                             _nm402 = (_ad402.get("displayName", "") or "") or (_a402.get("displayName", "") or "")
                             if not _nm402: continue
                             _seen402 += 1
-                            if aid is not None and str(_ad402.get("id", "")) == str(aid): _idfound402 = True  # V403: Ist die Kader-ID ueberhaupt in den Boxscores?
+                            if aid is not None and (str(_ad402.get("id", "")) == str(aid) or str(_a402.get("id", "")) == str(aid)): _idfound402 = True  # V403/V407: Ist die Kader-ID ueberhaupt in den Boxscores? (ID kann auf Athlet- ODER Eintrags-Ebene stehen!)
                             if len(_sample402) < 5 and _nm402 not in _sample402: _sample402.append(_nm402)
-                            if _nm402 != _name402: continue
+                            # V407: Normalisierter Namensvergleich! "Blake Horvath Jr." / "Blake Horvath" / "B. Horvath" muessen matchen - exakter String-Vergleich war zu streng!
+                            _norm402 = lambda _s: "".join(_c for _c in str(_s).lower().replace(" jr", "").replace(" sr", "").replace(" ii", "").replace(" iii", "") if _c.isalnum() or _c == " ").strip()
+                            if _norm402(_nm402) != _norm402(_name402) and not (aid is not None and (str(_ad402.get("id", "")) == str(aid) or str(_a402.get("id", "")) == str(aid))): continue
                             _hits402 += 1
                             _hit402 = True
                             for _s402 in (_a402.get("stats", []) or []):
@@ -13228,9 +13230,12 @@ def _player_stats398(league, teamkey, idx):
         _diag402 = ""
         if not _found:  # V403: FALLBACK! Boxscores summieren, BEVOR wir einen Fehler loggen!
             _found, _diag402 = _player_stats_boxscore402(league, teamkey, idx, _aid) or ([], "")
-        if not _found:  # V403: Diagnose inkl. Boxscore-Diagnose (sagt, WO der Fallback gestorben ist)!
-            try: _log_silent("player_stats398", Exception(f"{league} aid={_aid} keine Stats in 6 Varianten! Boxscore: {_diag402} | {' | '.join(_diag398)}"))
-            except: pass
+        if not _found:  # V407: Bankspieler (treffer=0 + ID nie im Boxscore) = ehrlich "keine Stats", KEIN Fehler! Nur loggen, wenn er gespielt hat (ID/Name im Boxscore) aber keine Stats kamen, oder alle 6 Varianten HTTP-Fehler waren!
+            _gespielt407 = ("treffer=0" not in str(_diag402) and "id_im_boxscore=True" in str(_diag402)) or ("id_im_boxscore=True" in str(_diag402))
+            _alle_http_fehler407 = _diag398 and all(":ERRBODY" in str(_d) or ":ERR:" in str(_d) for _d in _diag398)
+            if _gespielt407 or _alle_http_fehler407:
+                try: _log_silent("player_stats398", Exception(f"{league} aid={_aid} keine Stats in 6 Varianten! Boxscore: {_diag402} | {' | '.join(_diag398)}"))
+                except: pass
         _alias = {
           "passing": {"passingyards": "passYds", "yds": "passYds", "passingtouchdowns": "passTD", "td": "passTD", "interceptions": "passINT", "int": "passINT", "passingcompletions": "passComp", "comp": "passComp", "passingattempts": "passAtt", "att": "passAtt", "passingavg": "passAvg", "avg": "passAvg", "longestpass": "passLong", "lng": "passLong"},
           "rushing": {"rushingyards": "rushYds", "yds": "rushYds", "rushingtouchdowns": "rushTD", "td": "rushTD", "rushingattempts": "rushAtt", "att": "rushAtt", "rushingavg": "rushAvg", "avg": "rushAvg", "longestrush": "rushLong", "lng": "rushLong"},
@@ -13264,7 +13269,7 @@ def _player_card345(league, teamkey, idx):
     _stats398 = _player_stats398(league, teamkey, idx)  # V398: Echte Saison-Stats!
     if _stats398: _lines.append(_stats398)
     elif league in ("NFL", "NCAAF") and _roster_is_live(league, teamkey):  # V404: Ehrlich statt leer! "Keine Stats" != "Feature kaputt"! (Akanna hat in 11 Spielen / 777 Boxscore-Eintraegen wirklich keine Stats!)
-        _lines.append("📊 Saison-Stats: Noch keine Stats in dieser Saison.")
+        _lines.append("📊 Saison-Stats: Noch keine Stats in dieser Saison (noch nicht eingesetzt).")
     _lines += ["", f"📅 Kader-Stand: {'Live (ESPN)' if _roster_is_live(league, teamkey) else 'Nov 2026'}"]
     return "\n".join(_lines)
 async def nerd_player_cmd(update, ctx, league, teamkey, idx=0):
