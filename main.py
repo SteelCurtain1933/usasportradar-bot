@@ -1,4 +1,4 @@
-# USA Sport Radar - V417 FINAL
+# USA Sport Radar - V418 FINAL
 # V369: SPEED! 19 Tages-Schleifen -> Range-Abrufe (bis zu 330 Abrufe -> 32)! Playoffs 39->2, Favoriten-Spiele 75->5, Top10, Form, Ergebnisse u.v.m.! Gleiches Ergebnis, viel schneller!
 # V368: V-Nummern aus den Code-Kommentaren raus! 464 Kommentar-Zeilen entschlackt (V-Prefix weg), Erklaerungen bleiben! Code 1:1 gleich!
 # V367: DEDUP! _combine_pen 3x -> 1x + Siegquote-Helfer 3x -> 1x (Kopien waren byte-identisch)! ~32 Zeilen weniger, Logik 1:1 gleich!
@@ -57,7 +57,7 @@ for _n in ["apscheduler", "apscheduler.executors.default", "apscheduler.schedule
 # TOKEN: Auf Render kommt der Token aus der geheimen Variable BOT_TOKEN (auf der Render-Website eintragen).
 # In dieser Datei steht KEIN echter Token - so ist sie sicher fuer GitHub.
 TOKEN = os.getenv("BOT_TOKEN") or "DEIN_TOKEN_HIER_EINTRAGEN"
-BOT_VERSION = "V417"
+BOT_VERSION = "V418"
 # STILLE-FEHLER-SPEICHER! Statt except: pass -> Fehler landen hier (max 30, Ring)! Owner sieht sie per /fehler!
 _SILENT_ERRORS = []  # [(zeit, wo, fehler)]
 _SILENT_INFOS = []  # V408: Infos (keine Fehler!) - getrennt von _SILENT_ERRORS!
@@ -13540,17 +13540,28 @@ async def nerd_roster_cmd(update, ctx, league, teamkey, group=None, page=0):
                 _page_stars414 = set(_hit417 or []); _page_nostats414 = []
             else:
                 _page_stars414 = set(); _page_nostats414 = []
+            _dauer418 = 0.0  # V418: Wie lange der Fallback wirklich braucht - steht in /fehler!
             if _hit417 is _CACHE_MISS:
-                for _i414, _nm414, _pos414, _num414 in _gplayers[page*_per:(page+1)*_per]:
+                # V418: 5 Spieler PARALLEL statt nacheinander! _player_stats398 ist synchron + blockiert
+                # (bis zu 6 Varianten x 6s Timeout pro Spieler) -> nacheinander bis zu 50 Requests,
+                # parallel nur noch das Maximum eines Spielers! asyncio.to_thread = Event-Loop bleibt frei!
+                import time as _time418
+                _t0418 = _time418.time()
+                _seite418 = list(_gplayers[page*_per:(page+1)*_per])
+                try:
+                    _res418 = await asyncio.gather(*[asyncio.to_thread(_player_stats398, league, teamkey, _i414, True) for _i414, _nm414, _pos414, _num414 in _seite418], return_exceptions=True)
+                except Exception: _res418 = [None] * len(_seite418)
+                for (_i414, _nm414, _pos414, _num414), _r418 in zip(_seite418, _res418):
                     try:
-                        if _player_stats398(league, teamkey, _i414, quiet414=True): _page_stars414.add(_nm414)
+                        if _r418 and not isinstance(_r418, Exception): _page_stars414.add(_nm414)
                         else: _page_nostats414.append(_nm414)
                     except: _page_nostats414.append(_nm414)
+                _dauer418 = round(_time418.time() - _t0418, 1)
                 try: _cache_set(_ROSTER_DC_CACHE, (league, teamkey, group, page, "seiten417"), sorted(_page_stars414))
                 except: pass
             if (league, teamkey, group) not in _SEITEN_LOGGED414:
                 _SEITEN_LOGGED414.add((league, teamkey, group))
-                try: _log_info("seiten417", f"INFO {league} {teamkey} Seiten-Fallback V417: gruppe={group} seite={page+1} mit_stats={sorted(list(_page_stars414))} ohne_stats={_page_nostats414} cache={'HIT' if _hit417 is not _CACHE_MISS else 'MISS'}")
+                try: _log_info("seiten418", f"INFO {league} {teamkey} Seiten-Fallback V418: gruppe={group} seite={page+1} mit_stats={sorted(list(_page_stars414))} ohne_stats={_page_nostats414} cache={'HIT' if _hit417 is not _CACHE_MISS else 'MISS'} dauer={_dauer418}s")
                 except: pass
             if _page_stars414:
                 _starset408 = _page_stars414
