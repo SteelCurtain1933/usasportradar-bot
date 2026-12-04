@@ -1,4 +1,4 @@
-# USA Sport Radar - V416 FINAL
+# USA Sport Radar - V417 FINAL
 # V369: SPEED! 19 Tages-Schleifen -> Range-Abrufe (bis zu 330 Abrufe -> 32)! Playoffs 39->2, Favoriten-Spiele 75->5, Top10, Form, Ergebnisse u.v.m.! Gleiches Ergebnis, viel schneller!
 # V368: V-Nummern aus den Code-Kommentaren raus! 464 Kommentar-Zeilen entschlackt (V-Prefix weg), Erklaerungen bleiben! Code 1:1 gleich!
 # V367: DEDUP! _combine_pen 3x -> 1x + Siegquote-Helfer 3x -> 1x (Kopien waren byte-identisch)! ~32 Zeilen weniger, Logik 1:1 gleich!
@@ -57,7 +57,7 @@ for _n in ["apscheduler", "apscheduler.executors.default", "apscheduler.schedule
 # TOKEN: Auf Render kommt der Token aus der geheimen Variable BOT_TOKEN (auf der Render-Website eintragen).
 # In dieser Datei steht KEIN echter Token - so ist sie sicher fuer GitHub.
 TOKEN = os.getenv("BOT_TOKEN") or "DEIN_TOKEN_HIER_EINTRAGEN"
-BOT_VERSION = "V416"
+BOT_VERSION = "V417"
 # STILLE-FEHLER-SPEICHER! Statt except: pass -> Fehler landen hier (max 30, Ring)! Owner sieht sie per /fehler!
 _SILENT_ERRORS = []  # [(zeit, wo, fehler)]
 _SILENT_INFOS = []  # V408: Infos (keine Fehler!) - getrennt von _SILENT_ERRORS!
@@ -13533,15 +13533,24 @@ async def nerd_roster_cmd(update, ctx, league, teamkey, group=None, page=0):
         # V416-FIX: Seiten-Fallback steht jetzt HIER - nach _gplayers/_per/page! Vorher stand er oben vor
         # _gplayers und ist mit UnboundLocalError gestorben (siehe /fehler nerd_roster415)!
         if not _starset408 and league == "NCAAF":
-            _page_stars414 = set(); _page_nostats414 = []
-            for _i414, _nm414, _pos414, _num414 in _gplayers[page*_per:(page+1)*_per]:
-                try:
-                    if _player_stats398(league, teamkey, _i414, quiet414=True): _page_stars414.add(_nm414)
-                    else: _page_nostats414.append(_nm414)
-                except: _page_nostats414.append(_nm414)
+            # V417: Seiten-Sterne 12h cachen! Erster Besuch pro Seite langsam, jeder weitere sofort!
+            _hit417 = _cache_get(_ROSTER_DC_CACHE, (league, teamkey, group, page, "seiten417"), 43200)
+            if _hit417 is not _CACHE_MISS:
+                if _hit417: _starset408 = set(_hit417); _starlabel408 = "⭐ = Mit Saison-Stats"
+                _page_stars414 = set(_hit417 or []); _page_nostats414 = []
+            else:
+                _page_stars414 = set(); _page_nostats414 = []
+            if _hit417 is _CACHE_MISS:
+                for _i414, _nm414, _pos414, _num414 in _gplayers[page*_per:(page+1)*_per]:
+                    try:
+                        if _player_stats398(league, teamkey, _i414, quiet414=True): _page_stars414.add(_nm414)
+                        else: _page_nostats414.append(_nm414)
+                    except: _page_nostats414.append(_nm414)
+                try: _cache_set(_ROSTER_DC_CACHE, (league, teamkey, group, page, "seiten417"), sorted(_page_stars414))
+                except: pass
             if (league, teamkey, group) not in _SEITEN_LOGGED414:
                 _SEITEN_LOGGED414.add((league, teamkey, group))
-                try: _log_info("seiten416", f"INFO {league} {teamkey} Seiten-Fallback V416: gruppe={group} seite={page+1} mit_stats={sorted(list(_page_stars414))} ohne_stats={_page_nostats414}")
+                try: _log_info("seiten417", f"INFO {league} {teamkey} Seiten-Fallback V417: gruppe={group} seite={page+1} mit_stats={sorted(list(_page_stars414))} ohne_stats={_page_nostats414} cache={'HIT' if _hit417 is not _CACHE_MISS else 'MISS'}")
                 except: pass
             if _page_stars414:
                 _starset408 = _page_stars414
@@ -14377,7 +14386,12 @@ async def nerd_league_hof_detail_cmd(update, ctx, league, key, idx, page=0):
 async def on_cb_inner(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     q = update.callback_query
     try: await q.answer()
-    except Exception as _e352b: _log_silent("q.answer", _e352b)  # V352: Abgelaufene Anfrage darf den Handler nie killen! V362: aber loggen!
+    except Exception as _e352b:
+        # V417: "Query is too old" = Klick kam zu spaet an (Render schlief / Queue voll) - kein Bot-Fehler, nur Info!
+        try:
+            if "too old" in str(_e352b) or "timeout" in str(_e352b).lower(): _log_info("q.answer", f"INFO Abgestandener Klick (Query too old) - Bot war zu langsam / Render schlief, kein Bug!")
+            else: _log_silent("q.answer", _e352b)
+        except: pass
     data=q.data
     # Auto-Schliessen FIX - zentral hier, weil die meisten Listen per reply_text direkt schicken und den _cb_edit-Hook aus V248 nie sehen! Klick aus Hauptmenue -> alte Fenster zu! Klick aus Meine Woche (News/Next/Tabellen/CFP) -> alte Fenster zu, Meine Woche bleibt! Detail-Fenster per Zahl + Back bleiben unberuehrt (kein Callback aus Hauptmenue)!
     try:
