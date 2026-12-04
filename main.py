@@ -1,4 +1,4 @@
-# USA Sport Radar - V414 FINAL
+# USA Sport Radar - V415 FINAL
 # V369: SPEED! 19 Tages-Schleifen -> Range-Abrufe (bis zu 330 Abrufe -> 32)! Playoffs 39->2, Favoriten-Spiele 75->5, Top10, Form, Ergebnisse u.v.m.! Gleiches Ergebnis, viel schneller!
 # V368: V-Nummern aus den Code-Kommentaren raus! 464 Kommentar-Zeilen entschlackt (V-Prefix weg), Erklaerungen bleiben! Code 1:1 gleich!
 # V367: DEDUP! _combine_pen 3x -> 1x + Siegquote-Helfer 3x -> 1x (Kopien waren byte-identisch)! ~32 Zeilen weniger, Logik 1:1 gleich!
@@ -57,7 +57,7 @@ for _n in ["apscheduler", "apscheduler.executors.default", "apscheduler.schedule
 # TOKEN: Auf Render kommt der Token aus der geheimen Variable BOT_TOKEN (auf der Render-Website eintragen).
 # In dieser Datei steht KEIN echter Token - so ist sie sicher fuer GitHub.
 TOKEN = os.getenv("BOT_TOKEN") or "DEIN_TOKEN_HIER_EINTRAGEN"
-BOT_VERSION = "V414"
+BOT_VERSION = "V415"
 # STILLE-FEHLER-SPEICHER! Statt except: pass -> Fehler landen hier (max 30, Ring)! Owner sieht sie per /fehler!
 _SILENT_ERRORS = []  # [(zeit, wo, fehler)]
 _SILENT_INFOS = []  # V408: Infos (keine Fehler!) - getrennt von _SILENT_ERRORS!
@@ -13510,7 +13510,7 @@ async def nerd_roster_cmd(update, ctx, league, teamkey, group=None, page=0):
         # gerade auf der Seite stehen, ueber den Athleten-Endpunkt pruefen (1h gecacht, quiet = kein /fehler-Spam)!
         if not _starset408 and league == "NCAAF":
             _page_stars414 = set(); _page_nostats414 = []
-            for _i414, _nm414, _pos414, _num414 in _gplayers[page*_per:(page+1)*_per]:
+            for _i414, _nm414, _pos414, _num414 in _gplayers[page*5:(page+1)*5]:  # V415-FIX: _per ist hier noch NICHT definiert (kommt erst weiter unten) -> fest 5! Sonst UnboundLocalError -> Kader tot!
                 try:
                     if _player_stats398(league, teamkey, _i414, quiet414=True): _page_stars414.add(_nm414)
                     else: _page_nostats414.append(_nm414)
@@ -13561,7 +13561,10 @@ async def nerd_roster_cmd(update, ctx, league, teamkey, group=None, page=0):
         if _nav: _rows.append(_nav)
         _rows.append([InlineKeyboardButton("⬅️ Gruppen", callback_data=_base), InlineKeyboardButton("🏈 Team-Seite", callback_data=_team_cb)])
         await _nerd_show(update, ctx, "\n".join(_lines), InlineKeyboardMarkup(_rows))
-    except Exception:
+    except Exception as _e415:
+        # V415: Roster-Crash landet in /fehler! Vorher: lautlos geschluckt -> /fehler leer, Kader tot, keiner weiss warum!
+        try: _log_silent("nerd_roster415", _e415)
+        except: pass
         try:
             target = update.message or update.callback_query.message
             await target.reply_text("😅 Kader konnte grad nicht geladen werden!", reply_markup=small_kb())
