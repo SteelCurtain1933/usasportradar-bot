@@ -1,4 +1,4 @@
-# USA Sport Radar - V415 FINAL
+# USA Sport Radar - V416 FINAL
 # V369: SPEED! 19 Tages-Schleifen -> Range-Abrufe (bis zu 330 Abrufe -> 32)! Playoffs 39->2, Favoriten-Spiele 75->5, Top10, Form, Ergebnisse u.v.m.! Gleiches Ergebnis, viel schneller!
 # V368: V-Nummern aus den Code-Kommentaren raus! 464 Kommentar-Zeilen entschlackt (V-Prefix weg), Erklaerungen bleiben! Code 1:1 gleich!
 # V367: DEDUP! _combine_pen 3x -> 1x + Siegquote-Helfer 3x -> 1x (Kopien waren byte-identisch)! ~32 Zeilen weniger, Logik 1:1 gleich!
@@ -57,7 +57,7 @@ for _n in ["apscheduler", "apscheduler.executors.default", "apscheduler.schedule
 # TOKEN: Auf Render kommt der Token aus der geheimen Variable BOT_TOKEN (auf der Render-Website eintragen).
 # In dieser Datei steht KEIN echter Token - so ist sie sicher fuer GitHub.
 TOKEN = os.getenv("BOT_TOKEN") or "DEIN_TOKEN_HIER_EINTRAGEN"
-BOT_VERSION = "V415"
+BOT_VERSION = "V416"
 # STILLE-FEHLER-SPEICHER! Statt except: pass -> Fehler landen hier (max 30, Ring)! Owner sieht sie per /fehler!
 _SILENT_ERRORS = []  # [(zeit, wo, fehler)]
 _SILENT_INFOS = []  # V408: Infos (keine Fehler!) - getrennt von _SILENT_ERRORS!
@@ -13506,22 +13506,6 @@ async def nerd_roster_cmd(update, ctx, league, teamkey, group=None, page=0):
         _eingesetzt408 = _roster_eingesetzt408(league, teamkey) if not _starters405 else set()  # V408: NCAAF-Fallback nur wenn DC leer!
         _starset408 = _starters405 if _starters405 else _eingesetzt408  # V408: DC-Sterne ODER Eingesetzt-Sterne!
         _starlabel408 = "⭐ = Starter" if _starters405 else ("⭐ = Eingesetzt (diese Saison)" if _eingesetzt408 else "")  # V408: Ehrliches Label!
-        # V414: SEITEN-FALLBACK! Nur wenn DC + TeamStats + Boxscore alle leer sind: die 5 Spieler, die
-        # gerade auf der Seite stehen, ueber den Athleten-Endpunkt pruefen (1h gecacht, quiet = kein /fehler-Spam)!
-        if not _starset408 and league == "NCAAF":
-            _page_stars414 = set(); _page_nostats414 = []
-            for _i414, _nm414, _pos414, _num414 in _gplayers[page*5:(page+1)*5]:  # V415-FIX: _per ist hier noch NICHT definiert (kommt erst weiter unten) -> fest 5! Sonst UnboundLocalError -> Kader tot!
-                try:
-                    if _player_stats398(league, teamkey, _i414, quiet414=True): _page_stars414.add(_nm414)
-                    else: _page_nostats414.append(_nm414)
-                except: _page_nostats414.append(_nm414)
-            if (league, teamkey, group) not in _SEITEN_LOGGED414:
-                _SEITEN_LOGGED414.add((league, teamkey, group))
-                try: _log_info("seiten414", f"INFO {league} {teamkey} Seiten-Fallback V414: gruppe={group} seite={page+1} mit_stats={sorted(list(_page_stars414))} ohne_stats={_page_nostats414}")
-                except: pass
-            if _page_stars414:
-                _starset408 = _page_stars414
-                _starlabel408 = "⭐ = Mit Saison-Stats"  # V414: Ehrliches Label!
         _players = _roster345(league, teamkey)
         _t = ((NERD_TEAMS.get(league) or {}).get(teamkey) or (NFL_TEAMS_NERD.get(teamkey) if league == "NFL" else None) or {})
         if not _players:
@@ -13546,6 +13530,22 @@ async def nerd_roster_cmd(update, ctx, league, teamkey, group=None, page=0):
         _per=5; _pages=max(1,(len(_gplayers)+_per-1)//_per)
         page=max(0,min(page,_pages-1))
         _lbl=_roster_group_label(league,group)
+        # V416-FIX: Seiten-Fallback steht jetzt HIER - nach _gplayers/_per/page! Vorher stand er oben vor
+        # _gplayers und ist mit UnboundLocalError gestorben (siehe /fehler nerd_roster415)!
+        if not _starset408 and league == "NCAAF":
+            _page_stars414 = set(); _page_nostats414 = []
+            for _i414, _nm414, _pos414, _num414 in _gplayers[page*_per:(page+1)*_per]:
+                try:
+                    if _player_stats398(league, teamkey, _i414, quiet414=True): _page_stars414.add(_nm414)
+                    else: _page_nostats414.append(_nm414)
+                except: _page_nostats414.append(_nm414)
+            if (league, teamkey, group) not in _SEITEN_LOGGED414:
+                _SEITEN_LOGGED414.add((league, teamkey, group))
+                try: _log_info("seiten416", f"INFO {league} {teamkey} Seiten-Fallback V416: gruppe={group} seite={page+1} mit_stats={sorted(list(_page_stars414))} ohne_stats={_page_nostats414}")
+                except: pass
+            if _page_stars414:
+                _starset408 = _page_stars414
+                _starlabel408 = "⭐ = Mit Saison-Stats"  # V414: Ehrliches Label!
         _lines=[f"👥 Kader – {_t.get('name', teamkey)} ({league})", f"{_lbl} • {len(_gplayers)} Spieler • Seite {page+1}/{_pages} – tippe auf einen Namen! 👇" + (f" • {_starlabel408}" if _starlabel408 else ""), ""]
         _rows=[]
         for _i,_nm,_pos,_num in _gplayers[page*_per:(page+1)*_per]:
