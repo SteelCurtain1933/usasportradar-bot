@@ -1,4 +1,4 @@
-# USA Sport Radar - V412 FINAL
+# USA Sport Radar - V413 FINAL
 # V369: SPEED! 19 Tages-Schleifen -> Range-Abrufe (bis zu 330 Abrufe -> 32)! Playoffs 39->2, Favoriten-Spiele 75->5, Top10, Form, Ergebnisse u.v.m.! Gleiches Ergebnis, viel schneller!
 # V368: V-Nummern aus den Code-Kommentaren raus! 464 Kommentar-Zeilen entschlackt (V-Prefix weg), Erklaerungen bleiben! Code 1:1 gleich!
 # V367: DEDUP! _combine_pen 3x -> 1x + Siegquote-Helfer 3x -> 1x (Kopien waren byte-identisch)! ~32 Zeilen weniger, Logik 1:1 gleich!
@@ -57,7 +57,7 @@ for _n in ["apscheduler", "apscheduler.executors.default", "apscheduler.schedule
 # TOKEN: Auf Render kommt der Token aus der geheimen Variable BOT_TOKEN (auf der Render-Website eintragen).
 # In dieser Datei steht KEIN echter Token - so ist sie sicher fuer GitHub.
 TOKEN = os.getenv("BOT_TOKEN") or "DEIN_TOKEN_HIER_EINTRAGEN"
-BOT_VERSION = "V412"
+BOT_VERSION = "V413"
 # STILLE-FEHLER-SPEICHER! Statt except: pass -> Fehler landen hier (max 30, Ring)! Owner sieht sie per /fehler!
 _SILENT_ERRORS = []  # [(zeit, wo, fehler)]
 _SILENT_INFOS = []  # V408: Infos (keine Fehler!) - getrennt von _SILENT_ERRORS!
@@ -13098,6 +13098,57 @@ def _roster_eingesetzt408(league, teamkey):
         _tid408 = _espn_team_id_for(league, _t408.get("name", teamkey))
         if not _tid408: return set()
         _sp408, _lg408 = _ESPN_NEWS_SPORT.get(league, ("football", "nfl"))
+        # V413: TEAM-SAISON-STATS zuerst! 1 Request, alle Spieler mit Saison-Stats! Boxscore-Weg (V412)
+        # liefert bei NCAAF immer leere Stats-Listen - Saison-Stats sind die neue Hauptquelle!
+        try:
+            _ts_out413 = set(); _ts_ath413 = 0; _ts_st413 = 0; _ts_sample413 = []
+            def _statval413(_dv):
+                try:
+                    _s413 = str(_dv or "").strip().replace(",", "")
+                    if not _s413 or _s413 in ("-", "--", "—"): return 0.0
+                    for _sep413 in ("/", "-"):
+                        if _sep413 in _s413: _s413 = _s413.split(_sep413)[0].strip()
+                    return float(_s413)
+                except: return 0.0
+            def _walk_ts413(_node):
+                try:
+                    if isinstance(_node, dict):
+                        _ath413 = _node.get("athlete") if isinstance(_node.get("athlete"), dict) else None
+                        _sts413 = _node.get("stats") or _node.get("statistics") or []
+                        if _ath413 and isinstance(_sts413, list) and _sts413:
+                            _nm413 = (_ath413.get("displayName") or _ath413.get("fullName") or "").strip()
+                            if _nm413:
+                                nonlocal _ts_ath413, _ts_st413
+                                _ts_ath413 += 1
+                                _has413 = False
+                                for _s413 in _sts413:
+                                    if not isinstance(_s413, dict): continue
+                                    _ts_st413 += 1
+                                    if len(_ts_sample413) < 5: _ts_sample413.append(f"{_nm413}:{_s413.get('name','?')}={repr(_s413.get('displayValue','?'))}")
+                                    _sn413 = str(_s413.get("name", "") or "").lower()
+                                    if "avg" in _sn413 or "pct" in _sn413 or "long" in _sn413: continue
+                                    if _statval413(_s413.get("displayValue", "")) > 0: _has413 = True
+                                if _has413: _ts_out413.add(_nm413)
+                        for _v413 in _node.values(): _walk_ts413(_v413)
+                    elif isinstance(_node, list):
+                        for _v413 in _node: _walk_ts413(_v413)
+                except: pass
+            _tsj413 = {}
+            for _params413 in ({}, {"season": _season_year398()}, {"season": _season_year398(), "seasonType": 2}):
+                try:
+                    _r413 = requests.get(f"https://site.api.espn.com/apis/site/v2/sports/{_sp408}/{_lg408}/teams/{_tid408}/stats", params=_params413, headers=_HEADERS401, timeout=8)
+                    _tsj413 = _r413.json() or {}
+                    if _tsj413: break
+                except: continue
+            _walk_ts413(_tsj413)
+            if (league, teamkey) not in _EINGESETZT_LOGGED409:
+                _EINGESETZT_LOGGED409.add((league, teamkey))
+                try: _log_info("eingesetzt413", f"INFO {league} {teamkey} TeamStats V413: topkeys={list(_tsj413.keys())[:8]} athleten={_ts_ath413} stats={_ts_st413} eingesetzt={len(_ts_out413)} beispiel={_ts_sample413}")
+                except: pass
+            if _ts_out413:
+                _cache_set(_ROSTER_DC_CACHE, (league, teamkey, "eingesetzt408"), sorted(_ts_out413))
+                return _ts_out413
+        except: pass
         _eids408 = []
         try:
             for _ev408 in (_sched_fetch267(league, _tid408) or []):
@@ -13453,7 +13504,7 @@ async def nerd_roster_cmd(update, ctx, league, teamkey, group=None, page=0):
         _starters405 = _roster_dc_starters405(league, teamkey)  # V405: Starter-Sterne aus dem Depth Chart!
         _eingesetzt408 = _roster_eingesetzt408(league, teamkey) if not _starters405 else set()  # V408: NCAAF-Fallback nur wenn DC leer!
         _starset408 = _starters405 if _starters405 else _eingesetzt408  # V408: DC-Sterne ODER Eingesetzt-Sterne!
-        _starlabel408 = "⭐ = Starter" if _starters405 else ("⭐ = Eingesetzt (letztes Spiel)" if _eingesetzt408 else "")  # V408: Ehrliches Label!
+        _starlabel408 = "⭐ = Starter" if _starters405 else ("⭐ = Eingesetzt (diese Saison)" if _eingesetzt408 else "")  # V408: Ehrliches Label!
         _players = _roster345(league, teamkey)
         _t = ((NERD_TEAMS.get(league) or {}).get(teamkey) or (NFL_TEAMS_NERD.get(teamkey) if league == "NFL" else None) or {})
         if not _players:
