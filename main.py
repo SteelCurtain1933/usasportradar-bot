@@ -1,4 +1,5 @@
-# USA Sport Radar - V425
+# USA Sport Radar - V426
+# V426: Letzte 2 blockierende requests direkt in async (Live-Stats Ballbesitz + Liga-News Google-Fallback) laufen jetzt im Thread! Rest 1:1 gleich!
 # V425: 572x nacktes "except:" -> "except Exception:" (CancelledError/Ctrl+C werden nicht mehr verschluckt)! Logik sonst 1:1 gleich!
 # V369: SPEED! 19 Tages-Schleifen -> Range-Abrufe (bis zu 330 Abrufe -> 32)! Playoffs 39->2, Favoriten-Spiele 75->5, Top10, Form, Ergebnisse u.v.m.! Gleiches Ergebnis, viel schneller!
 # V368: V-Nummern aus den Code-Kommentaren raus! 464 Kommentar-Zeilen entschlackt (V-Prefix weg), Erklaerungen bleiben! Code 1:1 gleich!
@@ -58,7 +59,7 @@ for _n in ["apscheduler", "apscheduler.executors.default", "apscheduler.schedule
 # TOKEN: Auf Render kommt der Token aus der geheimen Variable BOT_TOKEN (auf der Render-Website eintragen).
 # In dieser Datei steht KEIN echter Token - so ist sie sicher fuer GitHub.
 TOKEN = os.getenv("BOT_TOKEN") or "DEIN_TOKEN_HIER_EINTRAGEN"
-BOT_VERSION = "V425"
+BOT_VERSION = "V426"
 # STILLE-FEHLER-SPEICHER! Statt except: pass -> Fehler landen hier (max 30, Ring)! Owner sieht sie per /fehler!
 _SILENT_ERRORS = []  # [(zeit, wo, fehler)]
 _SILENT_INFOS = []  # V408: Infos (keine Fehler!) - getrennt von _SILENT_ERRORS!
@@ -5371,7 +5372,7 @@ async def live_stats_one_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE, idx
     try:
         _key2=LEAGUES[lg]["espn"]
         _sport2='football' if lg in ('NFL','NCAAF') else 'basketball' if lg=='NBA' else 'hockey' if lg=='NHL' else 'baseball'
-        _r2=requests.get(f"https://site.api.espn.com/apis/site/v2/sports/{_sport2}/{_key2}/summary", params={"event": eid}, timeout=10)
+        _r2=await asyncio.to_thread(requests.get, f"https://site.api.espn.com/apis/site/v2/sports/{_sport2}/{_key2}/summary", params={"event": eid}, timeout=10)
         _d2=_r2.json() or {}
         _drives=_d2.get("drives") or {}
         _cur=_drives.get("current") or {}
@@ -7078,7 +7079,7 @@ async def news_league_cmd(update, ctx, league):
                 import urllib.parse as _up2, xml.etree.ElementTree as _ET2
                 q=f"{league} news"
                 url="https://news.google.com/rss/search?q="+_up2.quote(q)+"&hl=en-US&gl=US&ceid=US:en"
-                r=requests.get(url,timeout=8,headers={"User-Agent":"Mozilla/5.0"})
+                r=await asyncio.to_thread(requests.get, url, timeout=8, headers={"User-Agent":"Mozilla/5.0"})
                 root=_ET2.fromstring(r.content or b"")
                 for it in root.iter("item"):
                     tt=it.findtext("title") or ""; lk=it.findtext("link") or ""; _pd=it.findtext("pubDate") or ""
