@@ -1,4 +1,5 @@
-# USA Sport Radar - V426
+# USA Sport Radar - V427
+# V427: espn_scoreboard/espn_standings laufen in allen async-Handlern per asyncio.to_thread (blockiert den Bot nicht mehr bei kaltem Cache)! Rest 1:1 gleich!
 # V426: Letzte 2 blockierende requests direkt in async (Live-Stats Ballbesitz + Liga-News Google-Fallback) laufen jetzt im Thread! Rest 1:1 gleich!
 # V425: 572x nacktes "except:" -> "except Exception:" (CancelledError/Ctrl+C werden nicht mehr verschluckt)! Logik sonst 1:1 gleich!
 # V369: SPEED! 19 Tages-Schleifen -> Range-Abrufe (bis zu 330 Abrufe -> 32)! Playoffs 39->2, Favoriten-Spiele 75->5, Top10, Form, Ergebnisse u.v.m.! Gleiches Ergebnis, viel schneller!
@@ -59,7 +60,7 @@ for _n in ["apscheduler", "apscheduler.executors.default", "apscheduler.schedule
 # TOKEN: Auf Render kommt der Token aus der geheimen Variable BOT_TOKEN (auf der Render-Website eintragen).
 # In dieser Datei steht KEIN echter Token - so ist sie sicher fuer GitHub.
 TOKEN = os.getenv("BOT_TOKEN") or "DEIN_TOKEN_HIER_EINTRAGEN"
-BOT_VERSION = "V426"
+BOT_VERSION = "V427"
 # STILLE-FEHLER-SPEICHER! Statt except: pass -> Fehler landen hier (max 30, Ring)! Owner sieht sie per /fehler!
 _SILENT_ERRORS = []  # [(zeit, wo, fehler)]
 _SILENT_INFOS = []  # V408: Infos (keine Fehler!) - getrennt von _SILENT_ERRORS!
@@ -2699,7 +2700,7 @@ async def top10_league_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE, leagu
         all_games=[]; seen=set()
         for lg in leagues:
             # V369 SPEED: 1 Range-Abruf statt bis zu 7 Tages-Abrufe (Top10 kommend - heute bis Sonntag)! Reihenfolge gleich (aufsteigend)!
-            try: _evs = espn_scoreboard(lg, dates=f"{today.strftime('%Y%m%d')}-{_win_end.strftime('%Y%m%d')}", limit=1000) or []
+            try: _evs = (await asyncio.to_thread(espn_scoreboard, lg, dates=f"{today.strftime('%Y%m%d')}-{_win_end.strftime('%Y%m%d')}", limit=1000)) or []
             except Exception: _evs = []
             for ev in _evs:
                 try:
@@ -2718,7 +2719,7 @@ async def top10_league_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE, leagu
         if not all_games:
             for lg in leagues:
                 # V369 SPEED: 1 Range-Abruf statt 8 Tages-Abrufe (Top10 vergangen)! Neueste zuerst (stable sort)!
-                try: _evs = sorted(espn_scoreboard(lg, dates=f"{(today-timedelta(days=7)).strftime('%Y%m%d')}-{today.strftime('%Y%m%d')}", limit=1000) or [], key=lambda e: e.get("date",""), reverse=True)
+                try: _evs = sorted((await asyncio.to_thread(espn_scoreboard, lg, dates=f"{(today-timedelta(days=7)).strftime('%Y%m%d')}-{today.strftime('%Y%m%d')}", limit=1000)) or [], key=lambda e: e.get("date",""), reverse=True)
                 except Exception: _evs = []
                 for ev in _evs:
                     try:
@@ -3440,7 +3441,7 @@ async def playoffs_bowls_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE, lea
     else:
         _start, _end = _date(today.year, 12, 1), _date(today.year+1, 1, 31)
     _bowls = []
-    for ev in espn_scoreboard(league, dates=f"{_start.strftime('%Y%m%d')}-{_end.strftime('%Y%m%d')}"):
+    for ev in (await asyncio.to_thread(espn_scoreboard, league, dates=f"{_start.strftime('%Y%m%d')}-{_end.strftime('%Y%m%d')}")):
         _sn = _season_name(ev).lower()  # V371: season.type INT-sicher!
         _bn = _bowl_name(ev)
         # Bowl = Season-Type enthält "bowl" ODER Bowl-Name enthält "Bowl"! CFP-Spiele (playoff) raus, ausser sie sind auch ein Bowl als CFP-Viertelfinale - die bleiben in CFP!
@@ -3489,7 +3490,7 @@ async def playoffs_league_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE, le
     # CFP laeuft nur Dez/Jan! Im Nov kein Scoreboard-Check noetig - spart 2 Calls, gleiche Werte!
     _skip_phase2 = (league=="NCAAF" and force_cfp and today.month not in (12,1))
     for _rng in ([] if _skip_phase2 else [f"{(today - timedelta(days=30)).strftime('%Y%m%d')}-{today.strftime('%Y%m%d')}", f"{today.strftime('%Y%m%d')}-{(today + timedelta(days=30)).strftime('%Y%m%d')}"]):
-        for ev in espn_scoreboard(league, dates=_rng, limit=1000):  # V370 FIX: 30-Tage-Range mit limit=100 schnitt CFP-Spiele am Fenster-Ende weg!
+        for ev in (await asyncio.to_thread(espn_scoreboard, league, dates=_rng, limit=1000)):  # V370 FIX: 30-Tage-Range mit limit=100 schnitt CFP-Spiele am Fenster-Ende weg!
             _sname = _season_name(ev).lower()  # V371: season.type ist bei NCAAF ein INT, kein Dict!
             _detail = ((ev.get("status", {}) or {}).get("type", {}) or {}).get("detail","") or ""
             if any(k in _sname for k in ["post", "playoff", "wild", "divisional", "conference", "championship", "final", "world series", "super bowl"]) or any(k in _detail.lower() for k in ["wild card", "divisional", "conference", "championship"]):
@@ -3546,8 +3547,8 @@ async def playoffs_league_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE, le
         return
     # --- Saison vorbei? Keine Spiele in den nächsten 30 Tagen + keine in den letzten 7 Tagen + Champion bekannt? ---
     # V369 SPEED: 2 Range-Abrufe statt 39 Tages-Abrufe (31 Zukunft + 8 Vergangenheit)! _future/_recent werden nur auf LEER geprueft - gleiches Ergebnis, ~20x schneller!
-    _future = espn_scoreboard(league, dates=f"{today.strftime('%Y%m%d')}-{(today + timedelta(days=30)).strftime('%Y%m%d')}", limit=1000)
-    _recent = espn_scoreboard(league, dates=f"{(today - timedelta(days=7)).strftime('%Y%m%d')}-{today.strftime('%Y%m%d')}", limit=1000)
+    _future = (await asyncio.to_thread(espn_scoreboard, league, dates=f"{today.strftime('%Y%m%d')}-{(today + timedelta(days=30)).strftime('%Y%m%d')}", limit=1000))
+    _recent = (await asyncio.to_thread(espn_scoreboard, league, dates=f"{(today - timedelta(days=7)).strftime('%Y%m%d')}-{today.strftime('%Y%m%d')}", limit=1000))
     _IN_SEASON370 = {"NCAAF": {8,9,10,11,12,1}, "NFL": {8,9,10,11,12,1,2}, "NBA": {10,11,12,1,2,3,4,5,6}, "NHL": {10,11,12,1,2,3,4,5,6}, "MLB": {3,4,5,6,7,8,9,10,11}}  # V370 FIX: "Saison vorbei" nur AUSSERHALB der Saison moeglich! Am 01.12. ist NCAAF mitten in der Saison - nie Champion behaupten!
     if not _future and not _recent and league in CHAMPIONS and today.month not in _IN_SEASON370.get(league, set()):
         ch = CHAMPIONS[league]
@@ -3565,7 +3566,7 @@ async def playoffs_league_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE, le
         return
     # Spät in der Saison: Sicher / Rennen / Raus - einfach gedacht, kein Tiebreaker!
     # Conference-Listen aus Divisionen bauen!
-    divs = espn_standings(league) or {}
+    divs = (await asyncio.to_thread(espn_standings, league)) or {}
     _TOTAL = {"NFL": 17, "NCAAF": 12, "NHL": 82, "NBA": 82, "MLB": 162}.get(league, 17)
     _CUTOFF = {"NFL": 7, "NCAAF": 12, "NHL": 8, "NBA": 8, "MLB": 6}.get(league, 7)
     # Conference-Mapping: Key enthält Conference-Name oder Division gehört zu Conference!
@@ -3681,7 +3682,7 @@ async def tables_league_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE, leag
     _load = None
     try: _load = await target.reply_text(f"📊 Ich hole die {league} Tabelle... einen Moment ⏳")
     except Exception: pass
-    divs = espn_standings(league)
+    divs = (await asyncio.to_thread(espn_standings, league))
     try:
         if _load: await ctx.bot.delete_message(chat_id=update.effective_user.id, message_id=_load.message_id)
     except Exception: pass
@@ -3722,7 +3723,7 @@ async def tables_div_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE, league:
     target = update.message or update.callback_query.message
     divs = ctx.user_data.get("tables_divs_"+league)
     if not divs:
-        divs = espn_standings(league)
+        divs = (await asyncio.to_thread(espn_standings, league))
         ctx.user_data["tables_divs_"+league]=divs
     rows = list(divs.get(div, []))
     if not rows:
@@ -3767,7 +3768,7 @@ async def tables_conf_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE, league
     target = update.message or update.callback_query.message
     divs = ctx.user_data.get("tables_divs_"+league)
     if not divs:
-        divs = espn_standings(league)
+        divs = (await asyncio.to_thread(espn_standings, league))
         ctx.user_data["tables_divs_"+league]=divs
     confs = standings_conferences(league, divs)
     rows = list(confs.get(conf, []))
@@ -3869,7 +3870,7 @@ async def tables_mine_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         name = f.split(" (")[0].strip()
         lg = f.split(" (")[-1].replace(")", "").strip() if " (" in f else None
         if not lg or lg not in LEAGUES: continue
-        divs = espn_standings(lg)
+        divs = (await asyncio.to_thread(espn_standings, lg))
         if not divs: continue
         # Division finden, wo das Team drin ist
         found=None
@@ -4684,7 +4685,7 @@ async def heute_morgen(update: Update, ctx: ContextTypes.DEFAULT_TYPE, morgen=Fa
         _hm0 = datetime.now(BERLIN).date() + timedelta(days=-1)
         _hm1 = datetime.now(BERLIN).date() + timedelta(days=2)
         # V369 SPEED: 1 Range-Abruf pro Liga statt 4 Tages-Abrufe! Dedupe + Want-Filter bleiben!
-        for ev in espn_scoreboard(league, dates=f"{_hm0.strftime('%Y%m%d')}-{_hm1.strftime('%Y%m%d')}", limit=1000):
+        for ev in (await asyncio.to_thread(espn_scoreboard, league, dates=f"{_hm0.strftime('%Y%m%d')}-{_hm1.strftime('%Y%m%d')}", limit=1000)):
             _eid_hm = str(ev.get("id",""))
             if _eid_hm in _seen_hm: continue
             _seen_hm.add(_eid_hm)
@@ -4943,7 +4944,7 @@ async def results_mine_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         if not _wanted: continue
         seen = set()
         # V369 SPEED: 1 Range-Abruf statt 8 Tages-Abrufe (Favoriten-Ergebnisse)! Neueste zuerst (stable sort)!
-        _evs4575 = sorted(espn_scoreboard(league, dates=f"{(today-timedelta(days=7)).strftime('%Y%m%d')}-{today.strftime('%Y%m%d')}", limit=1000) or [], key=lambda e: e.get("date",""), reverse=True)
+        _evs4575 = sorted((await asyncio.to_thread(espn_scoreboard, league, dates=f"{(today-timedelta(days=7)).strftime('%Y%m%d')}-{today.strftime('%Y%m%d')}", limit=1000)) or [], key=lambda e: e.get("date",""), reverse=True)
         for ev in _evs4575:
             state = _dedup_ev(ev, seen)
             if state is _DEDUP_DUP: continue
@@ -5036,7 +5037,7 @@ async def results_league_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE, lea
     today = _date.today()
     finals=[]; seen=set()
     # V369 SPEED: 1 Range-Abruf statt 8 Tages-Abrufe (Ergebnisse)! Neueste zuerst (stable sort)!
-    _evs4671 = sorted(espn_scoreboard(league, dates=f"{(today-timedelta(days=7)).strftime('%Y%m%d')}-{today.strftime('%Y%m%d')}", limit=1000) or [], key=lambda e: e.get("date",""), reverse=True)
+    _evs4671 = sorted((await asyncio.to_thread(espn_scoreboard, league, dates=f"{(today-timedelta(days=7)).strftime('%Y%m%d')}-{today.strftime('%Y%m%d')}", limit=1000)) or [], key=lambda e: e.get("date",""), reverse=True)
     for ev in _evs4671:
         state = _dedup_ev(ev, seen)
         if state is _DEDUP_DUP: continue
@@ -6590,7 +6591,7 @@ async def cfp_bracket_cmd(update, ctx):
     _games422 = []
     try:
         _rng422 = f"{(_today422 - timedelta(days=30)).strftime('%Y%m%d')}-{(_today422 + timedelta(days=60)).strftime('%Y%m%d')}"
-        for _ev422 in espn_scoreboard("NCAAF", dates=_rng422, limit=1000):
+        for _ev422 in (await asyncio.to_thread(espn_scoreboard, "NCAAF", dates=_rng422, limit=1000)):
             _sn422 = _season_name(_ev422).lower()
             _det422 = (((_ev422.get("status", {}) or {}).get("type", {}) or {}).get("detail", "") or "").lower()
             _bn422 = _bowl_name(_ev422).lower()
@@ -7223,7 +7224,7 @@ async def my_live_games_cmd(update, ctx):
             from datetime import date as _date209
             _today209 = _date209.today()
             # V369 SPEED: 1 Range-Abruf statt 11 Tages-Abrufe (Spiel-Refresh)! EID ist eindeutig - gleicher Treffer!
-            _evs209 = espn_scoreboard(lg, dates=f"{(_today209+timedelta(days=-8)).strftime('%Y%m%d')}-{(_today209+timedelta(days=2)).strftime('%Y%m%d')}", limit=1000)
+            _evs209 = (await asyncio.to_thread(espn_scoreboard, lg, dates=f"{(_today209+timedelta(days=-8)).strftime('%Y%m%d')}-{(_today209+timedelta(days=2)).strftime('%Y%m%d')}", limit=1000))
             if _evs209: _any_data209 = True
             for _ev209 in _evs209:
                 if str(_ev209.get("id","")) == str(eid):
@@ -7890,7 +7891,7 @@ async def reminder_job(context):
                 # V369 SPEED: 1 Range-Abruf pro Liga statt 3 Tages-Abrufe (Reminder-Job)! Filter bleiben!
                 _rm0 = now.date()
                 _rm1 = now.date() + timedelta(days=2)
-                for ev in espn_scoreboard(league, dates=f"{_rm0.strftime('%Y%m%d')}-{_rm1.strftime('%Y%m%d')}", limit=1000):
+                for ev in (await asyncio.to_thread(espn_scoreboard, league, dates=f"{_rm0.strftime('%Y%m%d')}-{_rm1.strftime('%Y%m%d')}", limit=1000)):
                     if ev.get("status",{}).get("type",{}).get("state","")=="post": continue
                     _, dt = fmt_dt(ev.get("date",""))
                     if not dt: continue
@@ -7917,7 +7918,7 @@ async def reminder_job(context):
                     # V369 SPEED: 1 Range-Abruf statt 4 Tages-Abrufe (One-Off-Reminder)!
                     _oo0 = now.date() + timedelta(days=-1)
                     _oo1 = now.date() + timedelta(days=2)
-                    for _ev204 in espn_scoreboard(_lg204, dates=f"{_oo0.strftime('%Y%m%d')}-{_oo1.strftime('%Y%m%d')}", limit=1000):
+                    for _ev204 in (await asyncio.to_thread(espn_scoreboard, _lg204, dates=f"{_oo0.strftime('%Y%m%d')}-{_oo1.strftime('%Y%m%d')}", limit=1000)):
                         if str(_ev204.get("id","")) != str(_eid204): continue
                         if _ev204.get("status",{}).get("type",{}).get("state","") == "post": continue
                         _, _dt204 = fmt_dt(_ev204.get("date",""))
@@ -9106,7 +9107,7 @@ async def next_live_pick_cmd(update, ctx, league, eid, num_mid=None, expanded235
         # V369 SPEED: 1 Range-Abruf statt 4 Tages-Abrufe (Spiel-Details)! Gleiches Spiel, gleicher Break!
         _det0 = today + timedelta(days=-1)
         _det1 = today + timedelta(days=2)
-        for ev in espn_scoreboard(league, dates=f"{_det0.strftime('%Y%m%d')}-{_det1.strftime('%Y%m%d')}", limit=1000):
+        for ev in (await asyncio.to_thread(espn_scoreboard, league, dates=f"{_det0.strftime('%Y%m%d')}-{_det1.strftime('%Y%m%d')}", limit=1000)):
             if str(ev.get("id","")) == str(eid):
                 _teams,_ = event_teams(ev)
                 _name = game_line(ev, league)
@@ -9316,7 +9317,7 @@ async def myweek_cmd(update, ctx, force=False):
                         _d2=_mlb_div_for(_name)
                         if _d2:
                             _div=_d2
-                            _all=espn_standings("MLB") or {}
+                            _all=(await asyncio.to_thread(espn_standings, "MLB")) or {}
                             for _g,_rs in _all.items():
                                 if any(_mlb_div_for(_r[0])==_d2 for _r in _rs):
                                     _drows=[_r for _r in _rs if _mlb_div_for(_r[0])==_d2]
@@ -9780,7 +9781,7 @@ async def team_next_cmd(update, ctx, league, team_full):
         out = []
         _today = _d214.today()
         # V369 SPEED: 1 Range-Abruf statt 31 Tages-Abrufe (Naechste Spiele)! Reihenfolge gleich (aufsteigend)!
-        _evs9312 = espn_scoreboard(league, dates=f"{_today.strftime('%Y%m%d')}-{(_today+timedelta(days=30)).strftime('%Y%m%d')}", limit=1000) or []
+        _evs9312 = (await asyncio.to_thread(espn_scoreboard, league, dates=f"{_today.strftime('%Y%m%d')}-{(_today+timedelta(days=30)).strftime('%Y%m%d')}", limit=1000)) or []
         for _ev in _evs9312:
             if _ev.get("status", {}).get("type", {}).get("state", "") == "post": continue
             _teams, _ = event_teams(_ev)
@@ -12392,7 +12393,7 @@ async def draft_preview_cmd(update, ctx):
         except Exception: _order = []
         if not _order:
             try:
-                _divs = espn_standings("NFL") or {}
+                _divs = (await asyncio.to_thread(espn_standings, "NFL")) or {}
                 for _dv, _rows in _divs.items():
                     for _r in _rows:
                         _order.append(_r)
