@@ -1,4 +1,4 @@
-# USA Sport Radar - V423 FINAL
+# USA Sport Radar - V424 FINAL
 # V369: SPEED! 19 Tages-Schleifen -> Range-Abrufe (bis zu 330 Abrufe -> 32)! Playoffs 39->2, Favoriten-Spiele 75->5, Top10, Form, Ergebnisse u.v.m.! Gleiches Ergebnis, viel schneller!
 # V368: V-Nummern aus den Code-Kommentaren raus! 464 Kommentar-Zeilen entschlackt (V-Prefix weg), Erklaerungen bleiben! Code 1:1 gleich!
 # V367: DEDUP! _combine_pen 3x -> 1x + Siegquote-Helfer 3x -> 1x (Kopien waren byte-identisch)! ~32 Zeilen weniger, Logik 1:1 gleich!
@@ -57,7 +57,7 @@ for _n in ["apscheduler", "apscheduler.executors.default", "apscheduler.schedule
 # TOKEN: Auf Render kommt der Token aus der geheimen Variable BOT_TOKEN (auf der Render-Website eintragen).
 # In dieser Datei steht KEIN echter Token - so ist sie sicher fuer GitHub.
 TOKEN = os.getenv("BOT_TOKEN") or "DEIN_TOKEN_HIER_EINTRAGEN"
-BOT_VERSION = "V423"
+BOT_VERSION = "V424"
 # STILLE-FEHLER-SPEICHER! Statt except: pass -> Fehler landen hier (max 30, Ring)! Owner sieht sie per /fehler!
 _SILENT_ERRORS = []  # [(zeit, wo, fehler)]
 _SILENT_INFOS = []  # V408: Infos (keine Fehler!) - getrennt von _SILENT_ERRORS!
@@ -6618,11 +6618,12 @@ async def cfp_bracket_cmd(update, ctx):
     if not _games422:
         # Noch kein Bracket bei ESPN -> Top 12 als Projektion zeigen!
         _rows422, _lbl422 = await asyncio.to_thread(_espn_cfp_top25)  # V423-FIX: _aio352 ist nur lokal in cfp_top25_cmd importiert - hier gibt es ihn nicht!
-        _lines422 = ["🏆 CFP Bracket\n", "😅 Der Bracket steht bei ESPN noch nicht fest! (Selection Show: heute 18:00 bei uns)", "Aber so sähe er nach dem aktuellen Ranking aus:\n", "🏟️ 1. Runde (19./20.12., Campus):", "• #5 vs #12", "• #6 vs #11", "• #7 vs #10", "• #8 vs #9", "\n🎯 Viertelfinale: #1-4 haben Freilos und warten auf die Sieger!"]
+        _lines422 = ["🏆 CFP Bracket\n", "😅 Der Bracket steht bei ESPN noch nicht fest! (Selection Show: heute 18:00 bei uns)", "Aber so sähe er nach dem aktuellen Ranking aus:\n", "🏟️ 1. Runde (19./20.12., Campus):", "• #5 vs #12", "• #6 vs #11", "• #7 vs #10", "• #8 vs #9", "\n🎯 Viertelfinale: Freilos nur für Conference-Champions!"]
         for _i422, (_disp422, _short422, _rec422) in enumerate(_rows422[:12], 1):
             _show422 = _cfp_short(_disp422, _short422)
             _star422 = "⭐ " if any(_f422 and (_f422 in _disp422.lower() or _disp422.lower() in _f422) for _f422 in _favs422) else ""
-            _lines422.append(f"{_star422}#{_i422} {_show422}{_rec422}")
+            _rec_txt422 = f" {str(_rec422).strip()}" if _rec422 and str(_rec422).strip() else ""  # V424: Leerzeichen! "Texas10-2" -> "Texas 10-2"!
+            _lines422.append(f"{_star422}#{_i422} {_show422}{_rec_txt422}")
         await _loading_done(ctx, _uid422, _load422)
         _m422 = await _send_tracked(update, target, _lines422, _kb422)
         return
