@@ -1,4 +1,5 @@
-# USA Sport Radar - V430
+# USA Sport Radar - V431
+# V431: Weitere blockierende Netzwerk-Helfer (game_line, get_final_stats_text, _yt_buttons_for_game, ...) laufen in async-Handlern per asyncio.to_thread! Rest 1:1 gleich!
 # V430: News-Optik! Headline = Link (kein extra "Lesen"), dahinter "vor 3 Std.", kuerzere Kopfzeile; Team-News laden im Thread! Rest 1:1 gleich!
 # V429: Health-Server beantwortet jetzt auch HEAD-Requests (UptimeRobot) mit 200! Rest 1:1 gleich!
 # V428: RAM-Cache (5 Min, write-through) fuer Favoriten + Einstellungen vor Upstash-Redis: schneller, weniger Redis-Calls, kein Ueberschreiben bei Redis-Timeout! Rest 1:1 gleich!
@@ -63,7 +64,7 @@ for _n in ["apscheduler", "apscheduler.executors.default", "apscheduler.schedule
 # TOKEN: Auf Render kommt der Token aus der geheimen Variable BOT_TOKEN (auf der Render-Website eintragen).
 # In dieser Datei steht KEIN echter Token - so ist sie sicher fuer GitHub.
 TOKEN = os.getenv("BOT_TOKEN") or "DEIN_TOKEN_HIER_EINTRAGEN"
-BOT_VERSION = "V430"
+BOT_VERSION = "V431"
 # STILLE-FEHLER-SPEICHER! Statt except: pass -> Fehler landen hier (max 30, Ring)! Owner sieht sie per /fehler!
 _SILENT_ERRORS = []  # [(zeit, wo, fehler)]
 _SILENT_INFOS = []  # V408: Infos (keine Fehler!) - getrennt von _SILENT_ERRORS!
@@ -2887,8 +2888,8 @@ async def top10_detail_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE, idx: 
         if not _full_home: _full_home = teams[1][0] if len(teams)>1 else ""
     except Exception:
         _full_away, _full_home = a_name, h_name
-    _row_a = _standings_row_for(lg, _full_away)
-    _row_h = _standings_row_for(lg, _full_home)
+    _row_a = (await asyncio.to_thread(_standings_row_for, lg, _full_away))
+    _row_h = (await asyncio.to_thread(_standings_row_for, lg, _full_home))
     _stand_lines = []
     if _row_a and _row_h:
         _div_a, _rank_a, _wa, _la, _ta, _rows_a = _row_a
@@ -2949,7 +2950,7 @@ async def top10_detail_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE, idx: 
         pass
     # Playoff: Nur SPAET in der Saison! Einfach gedacht: Beide im Rennen, kein Tiebreaker!
     _playoff_lines = []
-    if _playoff_mode(lg):
+    if (await asyncio.to_thread(_playoff_mode, lg)):
         _playoff_lines.append(f"\n🔥 **Playoff-Rennen:**")
         _playoff_lines.append(f"Beide Teams sind im Playoff-Rennen! Mit Sieg: Bleiben oben dran! Mit Niederlage: Rutschen ab - da ist jedes Spiel wichtig!")
     lines=[f"🏆 {a_name} @ {h_name} • {LEAGUES[lg]['emoji']} {lg} • ⭐ {score:.1f}/10\n📅 {time_s}{bc_suf}{_ven_line}{_slot_line}\n\n**Warum {score:.1f}/10?**\n",
@@ -3575,7 +3576,7 @@ async def playoffs_league_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE, le
         _m201 = await _send_tracked(update, target, lines, kb)
         return
     # --- Phase 1: Vor den Playoffs ---
-    if not _playoff_mode(league):
+    if not (await asyncio.to_thread(_playoff_mode, league)):
         lines = [f"🏆 Playoffs - {LEAGUES[league]['emoji']} {league}\n\nNoch nix fest! 😅\nNoch kein Team ist sicher in den Playoffs oder raus!\nSchau später nochmal vorbei!"]
         kb = InlineKeyboardMarkup([[InlineKeyboardButton("🏆 Andere Liga", callback_data="playoffs")], [_btn_back()]])
         _m201 = await _send_tracked(update, target, lines, kb)
@@ -3628,7 +3629,7 @@ async def playoffs_league_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE, le
         import asyncio as _aio358
         try: _cfp_once,_=await _aio358.to_thread(_espn_cfp_top25)  # V352: Thread!
         except Exception: _cfp_once=[]
-        try: _cfbd_once=_cfbd_records()
+        try: _cfbd_once=(await asyncio.to_thread(_cfbd_records))
         except Exception: _cfbd_once=None
     if not _sicher and not _raus:
         lines.append("\nNoch nix fest! 😅\nNoch kein Team ist sicher in den Playoffs oder raus!\nSchau später nochmal vorbei!")
@@ -3824,7 +3825,7 @@ async def tables_conf_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE, league
     _m201 = await _send_tracked(update, target, lines, kb)
 async def tables_top25_cmd(update, ctx, league: str, divs):
     target = update.message or update.callback_query.message
-    top = _espn_ap_top25()
+    top = (await asyncio.to_thread(_espn_ap_top25))
     _official = bool(top)
     if not top:
         all_rows=[]
@@ -3878,7 +3879,7 @@ async def tables_mine_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     # Wenn CFBD-Key fehlt, zeigt ESPN bei NCAAF nur Conference! Warnung anzeigen!
     try:
         import os as _os
-        if not _os.getenv("CFBD_API_KEY") and not _cfbd_records():
+        if not _os.getenv("CFBD_API_KEY") and not (await asyncio.to_thread(_cfbd_records)):
             lines.append("⚠️ NCAAF: Ohne CFBD-Key zeigt ESPN nur Conference! Key in Render als CFBD_API_KEY eintragen!\n")
     except Exception: pass
     # Für jeden Favorit: seine Division finden und zeigen
@@ -3901,7 +3902,7 @@ async def tables_mine_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         # NCAAF Meine Favoriten = Gesamt-Record für dein Team! Rest = Conference-Record!
         _overall_note=""
         if lg=="NCAAF":
-            _ov=_ncaaf_team_overall(name)
+            _ov=(await asyncio.to_thread(_ncaaf_team_overall, name))
             if _ov:
                 _new_rows=[]
                 for _r in rows:
@@ -4104,17 +4105,17 @@ async def sched_open_cmd(update, ctx, league, team_full):
         _load = None
         try: _load = await _loading_start(target, "⏳ Ich hole den Spielplan... einen Moment")
         except Exception: pass
-        _tid = _espn_team_id_for(league, team_full)
+        _tid = (await asyncio.to_thread(_espn_team_id_for, league, team_full))
         # V385: Saison-Entscheidung! Laufende Saison zeigen, sonst naechste (Offseason: Pirates -> 2027)!
         # Andere Saison (letzte / gerade zu Ende) bleibt per ⏪-Button erreichbar!
         _evs = []; _season385 = None; _other385 = None
         if _tid:
             _sy385 = _season_year(league)
-            _evs = _sched_fetch267(league, _tid, _sy385)
+            _evs = (await asyncio.to_thread(_sched_fetch267, league, _tid, _sy385))
             if any(_e.get("state") != "post" for _e in _evs):
                 _season385 = _sy385; _other385 = _sy385 - 1
             else:
-                _evs2_385 = _sched_fetch267(league, _tid, _sy385 + 1)
+                _evs2_385 = (await asyncio.to_thread(_sched_fetch267, league, _tid, _sy385 + 1))
                 if _evs2_385:
                     _evs = _evs2_385; _season385 = _sy385 + 1; _other385 = _sy385
                 else:
@@ -4230,9 +4231,9 @@ async def sched_season_cmd(update, ctx):
         _sched = ctx.user_data.get("sched") or {}
         _other = _sched.get("other_season")
         if not _other: return
-        _tid = _sched.get("tid") or _espn_team_id_for(_sched.get("league"), _sched.get("team"))
+        _tid = _sched.get("tid") or (await asyncio.to_thread(_espn_team_id_for, _sched.get("league"), _sched.get("team")))
         if not _tid: return
-        _evs = _sched_fetch267(_sched.get("league"), _tid, _other)
+        _evs = (await asyncio.to_thread(_sched_fetch267, _sched.get("league"), _tid, _other))
         if not _evs:
             try: await update.callback_query.answer(f"Keine Daten für {_other} gefunden!")
             except Exception: pass
@@ -4459,7 +4460,7 @@ async def next_mine_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         for dt, league, ev, disp in items:
             # ⭐ MUSS vor DEINEM Team stehen, nicht immer vor Auswärtsteam!
             # Blues @ Penguins -> Penguins ist Favorit -> "Blues @ ⭐ Penguins" (vorher falsch: "⭐ Blues @ Penguins")!
-            _line=game_line(ev, league, show_broadcast=True)
+            _line=(await asyncio.to_thread(game_line, ev, league, show_broadcast=True))
             try:
                 _fav_name=disp.split(" (")[0].strip().lower()
                 _teams2,_c2=event_teams(ev)
@@ -4522,13 +4523,13 @@ async def injuries_mine_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
             _has_ncaaf = True; lines.append("• Keine Verletzungsliste!"); continue
         if not _league_in_season(_lg):
             lines.append(f"• Saison vorbei! 🏖️\n• Nächste Saison: {LEAGUE_NEXT.get(_lg, '')}"); continue
-        _inj, _has_data = _team_injuries_with_status(_lg, _name)
+        _inj, _has_data = (await asyncio.to_thread(_team_injuries_with_status, _lg, _name))
         if not _has_data: lines.append("• Keine Daten gefunden!")
         elif not _inj: lines.append("• Keine Verletzten! 🎉")
         else:
             for _x in _inj: lines.append(f"• {_x}")
         if _lg == "NFL":
-            _g2, _ir2, _h2 = _sleeper_split(_name)
+            _g2, _ir2, _h2 = (await asyncio.to_thread(_sleeper_split, _name))
             if _ir2:
                 lines.append(f"ℹ️ + {len(_ir2)} auf IR (Langzeit)")
                 _ir_buttons.append([InlineKeyboardButton(f"🏥 IR-Liste {_name} ({len(_ir2)})", callback_data=f"injuries_ir:NFL:{_name}")])
@@ -4539,7 +4540,7 @@ async def injuries_mine_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     except Exception: pass
 async def injuries_ir_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE, league: str, team_full: str):
     target = update.message or update.callback_query.message
-    _g, _ir, _has = _sleeper_split(team_full) if league == "NFL" else ([], [], False)
+    _g, _ir, _has = (await asyncio.to_thread(_sleeper_split, team_full)) if league == "NFL" else ([], [], False)
     if not _has or not _ir:
         await target.reply_text(f"🏥 IR-Liste — {team_full}\n\nKeine IR-Spieler gefunden.", reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton("⬅️ Zurück zu Verletzungen", callback_data="injuries_mine")]])); return
     _now287 = datetime.now(BERLIN)
@@ -4573,7 +4574,7 @@ def _fav_next_games(user_id):
 async def game_info_leagues_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     target=update.message or update.callback_query.message
     user=update.effective_user or (update.callback_query.from_user if update.callback_query else None)
-    _games=_fav_next_games(user.id) if user else []
+    _games=(await asyncio.to_thread(_fav_next_games, user.id)) if user else []
     if not _games:
         await target.reply_text("ℹ️ Mehr Infos — Keine kommenden Spiele deiner Favoriten gefunden.", reply_markup=small_kb()); return
     ctx.user_data["game_info_events"]={str(_ev.get("id")): _ev for _,_lg,_ev,_f in _games}
@@ -4585,7 +4586,7 @@ async def game_info_leagues_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     await _cb_edit(update, "ℹ️ Mehr Infos zu den Spielen\n\nWelche Liga?", InlineKeyboardMarkup(_rows))
 async def game_info_games_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE, league: str):
     target=update.message or update.callback_query.message
-    _all=_fav_next_games(update.effective_user.id)
+    _all=(await asyncio.to_thread(_fav_next_games, update.effective_user.id))
     _filt=[x for x in _all if x[1]==league]
     if not _filt:
         await target.reply_text("Keine Spiele in dieser Liga.", reply_markup=small_kb()); return
@@ -4632,7 +4633,7 @@ async def game_info_detail_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE, e
     lines.append("\n🏥 Verletzungen:")
     _ord276 = {"Out": 0, "IR": 0, "PUP": 1, "Doubtful": 2, "Questionable": 3}
     for _tm in [_away[0],_home[0]]:
-        _inj,_has=_team_injuries_with_status(_lg,_tm)
+        _inj,_has=(await asyncio.to_thread(_team_injuries_with_status, _lg,_tm))
         _short276 = _tm.split()[-1] if _tm else _tm
         lines.append(f"{_team_emoji280(_tm, _lg)} {_short276}")
         if _lg=="NCAAF": lines.append("  Keine Verletzungsliste (kein offizieller Report)")
@@ -4711,7 +4712,7 @@ async def heute_morgen(update: Update, ctx: ContextTypes.DEFAULT_TYPE, morgen=Fa
                 # Heute: NUR Live + Noch heute! Finals kommen bei ✅ Ergebnisse rein, sonst ewige Liste!
                 if not morgen and state=="post":
                     continue
-                _line_hm = game_line(ev, league, show_broadcast=True)  # V210: Kein Liga-Emoji mehr vor dem Spiel -> passt in eine Zeile!
+                _line_hm = (await asyncio.to_thread(game_line, ev, league, show_broadcast=True))  # V210: Kein Liga-Emoji mehr vor dem Spiel -> passt in eine Zeile!
                 # Kompakt! Datum steht schon oben in der Ueberschrift - nicht 50x wiederholen!
                 _line_hm = _line_hm.replace(f" {want.strftime('%d.%m.')} ", " ").replace("  ", " ")
                 # ⭐ bei Favoriten-Spielen! Gleiches exaktes Matching wie Ergebnisse/Live!
@@ -5068,7 +5069,7 @@ async def results_league_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE, lea
     _cfp_rank_map={}
     if league=="NCAAF":
         try:
-            _cfp_rows2,_=_espn_cfp_top25()
+            _cfp_rows2,_=(await asyncio.to_thread(_espn_cfp_top25))
             _cfp_rank_map={_d.lower():_i for _i,(_d,_s,_r) in enumerate(_cfp_rows2,1)}
         except Exception: _cfp_rank_map={}
     lines=[f"✅ Ergebnisse - {LEAGUES[league]['emoji']} {league} (letzte {limit})\n⭐ = Dein Team\n"]
@@ -5354,7 +5355,7 @@ async def live_stats_one_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE, idx
     if not _live or not (0 <= idx < len(_live)):
         await target.reply_text("Spiel nicht mehr gefunden.", reply_markup=InlineKeyboardMarkup([[_btn_close()]])); return
     lg,eid,ev=_live[idx]
-    _txt=get_live_stats_text(eid, lg)
+    _txt=(await asyncio.to_thread(get_live_stats_text, eid, lg))
     _kb=InlineKeyboardMarkup([[InlineKeyboardButton("🔁 Aktualisieren", callback_data=f"live_stats_one:{idx}")],[_btn_close()]])
     if not _txt:
         _msg=f"📊 Live-Stats - {game_line(ev, lg, show_broadcast=True)}\n\nGrade keine Live-Stats verfügbar - ESPN liefert sie erst nach dem nächsten Drive! Versuch's in 2 Min nochmal! ⏳"
@@ -5379,7 +5380,7 @@ async def live_stats_one_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE, idx
     # Frisches Event für Situation (Down & Distance, Feldposition) - gespeichertes ev ist alt!
     try:
         _fresh=None
-        for _ev2 in _scoreboard_dates(lg):
+        for _ev2 in (await asyncio.to_thread(_scoreboard_dates, lg)):
             if str(_ev2.get("id",""))==str(eid):
                 _fresh=_ev2; break
         if _fresh is not None: ev=_fresh
@@ -5497,12 +5498,12 @@ async def live_all_cmd(update, ctx):
     lines=["🔴 Live - Alle Spiele\n"]
     _all=[]
     for league in LEAGUES:
-        for ev in _scoreboard_dates(league):
+        for ev in (await asyncio.to_thread(_scoreboard_dates, league)):
             if ev.get("status",{}).get("type",{}).get("state","")!="in": continue
             _all.append((league, str(ev.get("id","")), ev))
     if not _all:
         lines.append("🔴 Nix live grad — alle machen grad Pause! 😴")
-        _nx282 = _next_game_hint282()
+        _nx282 = (await asyncio.to_thread(_next_game_hint282))
         if _nx282: lines.append(_nx282)
         else: lines.append("Schau mal bei ⏭️ Next Games, wann es weitergeht!")
     else:
@@ -5541,7 +5542,7 @@ async def live_mine_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     live_found=False
     finals=[]
     for league in LEAGUES:
-        for ev in _scoreboard_dates(league):
+        for ev in (await asyncio.to_thread(_scoreboard_dates, league)):
             teams, _ = event_teams(ev)
             team_text = " ".join([x[0] for x in teams]).lower()
             # Nur wenn Vollname in der gleichen Liga vorkommt!
@@ -5552,7 +5553,7 @@ async def live_mine_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
                 _tl258 = _live_ticker_line(ev, league)  # V258: Ticker-Stil wie Alle Live-Spiele! Sender -> Detail-Ansicht!
                 lines.append(f"{LEAGUES[league]['emoji']} {_tl258 if _tl258 else game_line(ev, league, show_broadcast=False)}")
                 # Wenn SO live läuft, jeden Versuch mit ✅ / ❌ zeigen
-                for sl in shootout_lines(ev, league):
+                for sl in (await asyncio.to_thread(shootout_lines, ev, league)):
                     lines.append(sl)
                 sc = last_scorer(ev, league)
                 if sc: lines.append(sc)
@@ -5560,7 +5561,7 @@ async def live_mine_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
             elif status=="post":
                 _tl258f = _live_ticker_line(ev, league)  # V258: Ticker-Stil auch bei den Finals!
                 finals.append(f"{LEAGUES[league]['emoji']} {_tl258f if _tl258f else game_line(ev, league, show_broadcast=False)}")
-                for sl in shootout_lines(ev, league):
+                for sl in (await asyncio.to_thread(shootout_lines, ev, league)):
                     finals.append(sl)
                 scf = last_scorer(ev, league)
                 if scf: finals.append(scf)
@@ -5570,14 +5571,14 @@ async def live_mine_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         except Exception: pass
     elif not live_found:
         lines.append("🔴 Nix live grad — deine Favoriten machen Pause! 😴")
-        _nx282b = _next_game_hint282(fav_map)
+        _nx282b = (await asyncio.to_thread(_next_game_hint282, fav_map))
         if _nx282b: lines.append(_nx282b)
         if finals:
             # Finals nummerieren + merken, damit Zahl -> Final Stats geht!
             try:
                 _lf = []
                 for _lg2 in LEAGUES:
-                    for _ev2 in _scoreboard_dates(_lg2):
+                    for _ev2 in (await asyncio.to_thread(_scoreboard_dates, _lg2)):
                         _teams2, _ = event_teams(_ev2)
                         _tt2 = " ".join([x[0] for x in _teams2]).lower()
                         if fav_map and not any((lgx is None or lgx==_lg2) and fnx in _tt2 for lgx, fnx in fav_map): continue
@@ -5605,7 +5606,7 @@ async def live_mine_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     try:
         _live_list=[]
         for league in LEAGUES:
-            for ev in _scoreboard_dates(league):
+            for ev in (await asyncio.to_thread(_scoreboard_dates, league)):
                 teams2,_=event_teams(ev)
                 team_text2=" ".join([x[0] for x in teams2]).lower()
                 if fav_map and not any((lg2 is None or lg2==league) and fn in team_text2 for lg2,fn in fav_map):
@@ -5692,11 +5693,11 @@ async def dnd_summary_cmd(update, ctx):
     try: ctx.user_data["dnd_summary_list"] = list(pend)
     except Exception: pass
     clear_pending(uid)  # V203: Zettel weg - Knopf verschwindet beim naechsten Hauptmenue!
-    txt, kb = _dnd_summary_build(uid, pend, d["spoiler"])
+    txt, kb = (await asyncio.to_thread(_dnd_summary_build, uid, pend, d["spoiler"]))
     await _cb_edit(update, txt, kb)
 async def dnd_reveal_cmd(update, ctx, eid, lg):
     target = update.message or update.callback_query.message
-    ft = _dnd_final_text(lg, eid, "")
+    ft = (await asyncio.to_thread(_dnd_final_text, lg, eid, ""))
     _m = await target.reply_text(ft or "Ergebnis konnte gerade nicht geladen werden - versuch es in 2 Min nochmal!", reply_markup=InlineKeyboardMarkup([[_btn_close()]]))
     try: _chain_add(update.effective_user.id if update.effective_user else 0, _m.message_id)
     except Exception: pass
@@ -5707,7 +5708,7 @@ async def dnd_reveal_all_cmd(update, ctx):
         await target.reply_text("Nix mehr zum Zeigen - der Zettel ist schon leer! 😊", reply_markup=InlineKeyboardMarkup([[_btn_close()]])); return
     lines = ["🌅 Alle Ergebnisse:\n"]
     for q in pend:
-        ft = _dnd_final_text(q["lg"], q["eid"], q["name"])
+        ft = (await asyncio.to_thread(_dnd_final_text, q["lg"], q["eid"], q["name"]))
         lines.append(f"• {ft or q['name']}")
     _m = await target.reply_text("\n".join(lines), reply_markup=InlineKeyboardMarkup([[_btn_close()]]))
     try: _chain_add(update.effective_user.id if update.effective_user else 0, _m.message_id)
@@ -5733,7 +5734,7 @@ async def dnd_summary_job(context):
             except Exception: _batch = ""
             if _batch and _redis_get(f"dnd_sent_{uid}") == _batch: continue
             d = get_dnd(uid)
-            txt, kb = _dnd_summary_build(uid, pend, d["spoiler"])
+            txt, kb = (await asyncio.to_thread(_dnd_summary_build, uid, pend, d["spoiler"]))
             try: await context.bot.send_message(chat_id=uid, text=txt, reply_markup=kb)
             except Exception: continue
             if _batch: _redis_set(f"dnd_sent_{uid}", _batch)
@@ -6657,7 +6658,7 @@ async def cfp_bracket_cmd(update, ctx):
         _teams422, _ = event_teams(_ev422)
         _tbd422 = (not _teams422) or any("TBD" in (tm[0] or "").upper() for tm in _teams422)
         if _tbd422: _any_tbd422 = True
-        try: _line422 = game_line(_ev422, "NCAAF", show_broadcast=True)
+        try: _line422 = (await asyncio.to_thread(game_line, _ev422, "NCAAF", show_broadcast=True))
         except Exception: _line422 = ""
         if not _line422:
             _bn_txt422 = f" — {_bowl_name(_ev422)}" if _bowl_name(_ev422) else ""
@@ -7115,7 +7116,7 @@ async def news_league_cmd(update, ctx, league):
         _src="ESPN"
         if len(arts)<3:
             _keep=list(arts)
-            arts=_google_news_rss(f"{league} league", league, limit=8) if False else []
+            arts=(await asyncio.to_thread(_google_news_rss, f"{league} league", league, limit=8)) if False else []
             # Google Liga-Suche: eigener Query, ohne Team-Filter (Liga statt Team!)
             try:
                 import urllib.parse as _up2, xml.etree.ElementTree as _ET2
@@ -7282,9 +7283,9 @@ async def my_live_games_cmd(update, ctx):
                 _st258 = _fresh209.get("status",{}).get("type",{}).get("state","") if _fresh209 is not None else ""
                 if _st258 in ("in","post"):
                     _tl258m = _live_ticker_line(_fresh209, lg)
-                    _nm_clean = _tl258m if _tl258m else game_line(_fresh209, lg)
+                    _nm_clean = _tl258m if _tl258m else (await asyncio.to_thread(game_line, _fresh209, lg))
                 else:
-                    _nm_clean = game_line(_fresh209, lg)
+                    _nm_clean = (await asyncio.to_thread(game_line, _fresh209, lg))
         else:
             if _any_data209:
                 # Spiel in den letzten 8 Tagen nirgends gefunden -> uralt/ungueltig! Raus!
@@ -7383,7 +7384,7 @@ async def _scorer_update_job(context):
                 if not _m228: return
                 _o_a228, _o_h228 = int(_m228.group(1)), int(_m228.group(2))
                 _cur228 = {}
-                for _ev228 in _scoreboard_dates(lg):
+                for _ev228 in (await asyncio.to_thread(_scoreboard_dates, lg)):
                     if str(_ev228.get("id", "")) == eid:
                         _cur228 = _live_scores_of(_ev228); break
                 if not _cur228: return
@@ -7411,13 +7412,13 @@ async def _scorer_update_job(context):
             except Exception: pass
         # Summary-Details holen (da steht der Scorer wirklich drin!)
         _dets = []
-        try: _dets = espn_summary_details({"id": eid}, lg) or []
+        try: _dets = (await asyncio.to_thread(espn_summary_details, {"id": eid}, lg)) or []
         except Exception: _dets = []
         _sc = ""
         # Auch Scoreboard als Fallback probieren
         if not _dets:
             try:
-                for _ev2 in _scoreboard_dates(lg):
+                for _ev2 in (await asyncio.to_thread(_scoreboard_dates, lg)):
                     if str(_ev2.get("id", "")) == eid:
                         _sc = last_scorer(_ev2, lg) or ""
                         break
@@ -7496,7 +7497,7 @@ async def _scorer_update_job(context):
             # Aktuellen Score holen (Scoreboard)
             _cur_scores = {}
             try:
-                for _ev3 in _scoreboard_dates(lg):
+                for _ev3 in (await asyncio.to_thread(_scoreboard_dates, lg)):
                     if str(_ev3.get("id", "")) == eid:
                         _cur_scores = _live_scores_of(_ev3); break
             except Exception: _cur_scores = {}
@@ -7584,7 +7585,7 @@ async def live_score_job(context):
                     name = fav.split(" (")[0].strip(); lg = fav.split(" (")[-1].replace(")", "").strip() if " (" in fav else None
                     if lg not in LEAGUES: continue
                     _eid_one = None
-                for ev in _scoreboard_dates(lg):
+                for ev in (await asyncio.to_thread(_scoreboard_dates, lg)):
                     teams, _ = event_teams(ev)
                     team_text = " ".join([x[0] for x in teams]).lower()
                     if _is_oneoff:
@@ -7592,7 +7593,7 @@ async def live_score_job(context):
                     else:
                         if name.lower() not in team_text: continue
                     eid = str(ev.get("id", ""))
-                    _fav_disp = game_line(ev, lg) if _is_oneoff else fav
+                    _fav_disp = (await asyncio.to_thread(game_line, ev, lg)) if _is_oneoff else fav
                     state = (ev.get("status", {}) or {}).get("type", {}).get("state", "")
                     scores = _live_scores_of(ev); period = (ev.get("status", {}) or {}).get("period")
                     # PRE-Spiele merken, wenn Spielstart an! Sonst sehen wir den Kickoff-Übergang nie!
@@ -7801,7 +7802,7 @@ async def live_score_job(context):
                             _diff_int = abs(list(scores.values())[0] - list(scores.values())[1]) if len(scores) >= 2 else 999
                             if _cs_int is not None and 0 < _cs_int <= 480 and _diff_int <= 7:
                                 if not prev.get("ints_sent"): prev["ints_sent"] = []
-                                for _d in (espn_summary_details(ev, lg) or []):
+                                for _d in ((await asyncio.to_thread(espn_summary_details, ev, lg)) or []):
                                     try:
                                         _dt_raw = _d.get("type") or {}
                                         if isinstance(_dt_raw, dict):
@@ -7874,7 +7875,7 @@ async def live_score_job(context):
                                         if _fav_sc2 > _opp_sc2:
                                             _final_txt = f"🏁 Sieg! {_short_fav} gewinnen! 🎉 • {LEAGUES[lg]['emoji']} {_score_line_short(ev, lg)}"
                                         elif _fav_sc2 < _opp_sc2:
-                                            _has_next=_has_game_next_week(_fav_nm, lg)
+                                            _has_next=(await asyncio.to_thread(_has_game_next_week, _fav_nm, lg))
                                             if _has_next:
                                                 _final_txt = f"🏁 {_short_fav} verlieren 😔 • {LEAGUES[lg]['emoji']} {_score_line_short(ev, lg)}"
                                             else:
@@ -8053,7 +8054,7 @@ async def on_text(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
             # Liste BEHALTEN! Vorher = None -> nach Schliessen passierte bei der naechsten Zahl nix mehr!
             _uid2 = update.effective_user.id if update.effective_user else 0
             _load = await update.message.reply_text("⏳ Spiel wird zusammengefasst...\nEinen Moment, ich hol die Stats von ESPN!")
-            _txt2 = get_final_stats_text(_eid2, _lg2) if _lg2 in LEAGUES else ""
+            _txt2 = (await asyncio.to_thread(get_final_stats_text, _eid2, _lg2)) if _lg2 in LEAGUES else ""
             if _txt2:
                 try: await ctx.bot.delete_message(chat_id=_uid2, message_id=_load.message_id)
                 except Exception: pass
@@ -8061,7 +8062,7 @@ async def on_text(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
                 if _lg2 in LEAGUES:
                     _del_rows.append([InlineKeyboardButton("🧠 Experten-Stats", callback_data=f"expert_stats:{_eid2}:{_lg2}")])
                 # YouTube Highlights + Pressekonferenz - du entscheidest selbst!
-                _del_rows.extend(_yt_buttons_for_game(_eid2, _lg2, _txt2))
+                _del_rows.extend((await asyncio.to_thread(_yt_buttons_for_game, _eid2, _lg2, _txt2)))
                 _del_rows.append([_btn_close()])
                 _del_kb = InlineKeyboardMarkup(_del_rows)
                 _m2 = await update.message.reply_text(_txt2, reply_markup=_del_kb)
@@ -8082,14 +8083,14 @@ async def on_text(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
             if _st271 == "post":
                 _uid271 = update.effective_user.id if update.effective_user else 0
                 _load271 = await update.message.reply_text("⏳ Spiel wird zusammengefasst...\\nEinen Moment, ich hol die Stats von ESPN!")
-                _txt271 = get_final_stats_text(_eid271, _lg271) if _lg271 in LEAGUES else ""
+                _txt271 = (await asyncio.to_thread(get_final_stats_text, _eid271, _lg271)) if _lg271 in LEAGUES else ""
                 if _txt271:
                     try: await ctx.bot.delete_message(chat_id=_uid271, message_id=_load271.message_id)
                     except Exception: pass
                     _rows271 = []
                     if _lg271 in LEAGUES:
                         _rows271.append([InlineKeyboardButton("🧠 Experten-Stats", callback_data=f"expert_stats:{_eid271}:{_lg271}")])
-                    _rows271.extend(_yt_buttons_for_game(_eid271, _lg271, _txt271))
+                    _rows271.extend((await asyncio.to_thread(_yt_buttons_for_game, _eid271, _lg271, _txt271)))
                     _rows271.append([_btn_close()])
                     _m271 = await update.message.reply_text(_txt271, reply_markup=InlineKeyboardMarkup(_rows271))
                     try: _chain_add(_uid271, _m271.message_id); _CLOSE_NUM_MAP[(int(_uid271), int(_m271.message_id))] = int(update.message.message_id)
@@ -8110,14 +8111,14 @@ async def on_text(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
             # Liste BEHALTEN! Vorher = None -> nach Schliessen passierte bei der naechsten Zahl nix mehr!
             _uid3 = update.effective_user.id if update.effective_user else 0
             _load3 = await update.message.reply_text("⏳ Spiel wird zusammengefasst...\nEinen Moment, ich hol die Stats von ESPN!")
-            _txt3 = get_final_stats_text(_eid3, _lg3) if _lg3 in LEAGUES else ""
+            _txt3 = (await asyncio.to_thread(get_final_stats_text, _eid3, _lg3)) if _lg3 in LEAGUES else ""
             if _txt3:
                 try: await ctx.bot.delete_message(chat_id=_uid3, message_id=_load3.message_id)
                 except Exception: pass
                 _rows3 = []
                 if _lg3 in LEAGUES:
                     _rows3.append([InlineKeyboardButton("🧠 Experten-Stats", callback_data=f"expert_stats:{_eid3}:{_lg3}")])
-                _rows3.extend(_yt_buttons_for_game(_eid3, _lg3, _txt3))
+                _rows3.extend((await asyncio.to_thread(_yt_buttons_for_game, _eid3, _lg3, _txt3)))
                 _rows3.append([_btn_close()])
                 _m3 = await update.message.reply_text(_txt3, reply_markup=InlineKeyboardMarkup(_rows3))
                 # Fenster in Kette + Zahl mappen!
@@ -8994,14 +8995,14 @@ async def finalstats_retry_job(context):
         d = context.job.data or {}
         uid = int(d.get("uid",0)); eid = str(d.get("eid","")); lg = d.get("lg",""); mid = int(d.get("mid",0))
         if not uid or not eid or not lg: return
-        _txt = get_final_stats_text(eid, lg) if lg in LEAGUES else ""
+        _txt = (await asyncio.to_thread(get_final_stats_text, eid, lg)) if lg in LEAGUES else ""
         if _txt:
             try: await context.bot.delete_message(chat_id=uid, message_id=mid)
             except Exception: pass
             _rows_retry = []
             if lg in LEAGUES:
                 _rows_retry.append([InlineKeyboardButton("🧠 Experten-Stats", callback_data=f"expert_stats:{eid}:{lg}")])
-            _rows_retry.extend(_yt_buttons_for_game(eid, lg, _txt))
+            _rows_retry.extend((await asyncio.to_thread(_yt_buttons_for_game, eid, lg, _txt)))
             _fs_del_kb2 = InlineKeyboardMarkup(_rows_retry)
             await context.bot.send_message(chat_id=uid, text=_txt, reply_markup=_fs_del_kb2)
         else:
@@ -9147,7 +9148,7 @@ async def next_live_pick_cmd(update, ctx, league, eid, num_mid=None, expanded235
         for ev in (await asyncio.to_thread(espn_scoreboard, league, dates=f"{_det0.strftime('%Y%m%d')}-{_det1.strftime('%Y%m%d')}", limit=1000)):
             if str(ev.get("id","")) == str(eid):
                 _teams,_ = event_teams(ev)
-                _name = game_line(ev, league)
+                _name = (await asyncio.to_thread(game_line, ev, league))
                 try: _post213 = (ev.get("status",{}).get("type",{}).get("state","") == "post")
                 except Exception: pass
                 # Doppelte Kickoff-Zeit raus! game_line hat schon "• ⏰ 22.11. 19:00 Uhr" - und unten steht Kickoff nochmal!
@@ -9167,7 +9168,7 @@ async def next_live_pick_cmd(update, ctx, league, eid, num_mid=None, expanded235
                     _st230 = (ev.get("status", {}) or {}).get("type", {}).get("state", "")
                     # Wetter holen (NFL/NCAAF only) - liefert auch die Stadion-Zeitzone fuer die Ami-Kickoff-Zeit!
                     if league in ("NFL", "NCAAF") and _st230 in ("pre", "in") and _city230 and _dt230:
-                        try: _wet235, _tz235 = _game_weather235(_city230, _dt230, _st230)
+                        try: _wet235, _tz235 = (await asyncio.to_thread(_game_weather235, _city230, _dt230, _st230))
                         except Exception: _wet235, _tz235 = "", None
                         if not _wet235: _wetdbg238 = _WETTER_DEBUG238 or "Unbekannt"  # V238: Debug-Grund merken!
                     if _st230 == "pre" and _dt230:
@@ -9198,7 +9199,7 @@ async def next_live_pick_cmd(update, ctx, league, eid, num_mid=None, expanded235
                         _inj_lines274 = []
                         _ord275 = {"Out": 0, "IR": 0, "PUP": 1, "Doubtful": 2, "Questionable": 3}
                         for _tn274, _, _ in _teams:
-                            _il274, _has274 = _team_injuries_with_status(league, _tn274)
+                            _il274, _has274 = (await asyncio.to_thread(_team_injuries_with_status, league, _tn274))
                             if not _has274: continue
                             if _inj_lines274: _inj_lines274.append("")  # V277: Leerzeile zwischen Teams!
                             _short275 = _tn274.split()[-1] if _tn274 else _tn274
@@ -9318,9 +9319,9 @@ async def myweek_cmd(update, ctx, force=False):
     lines=[f"📅 Meine Woche - Alle deine Favoriten auf einen Blick (Stand: {datetime.now(BERLIN).strftime(chr(37)+'H'+chr(58)+chr(37)+'M')})\n"]
     _has_ncaaf=False
     try:
-        _rows,_=_espn_cfp_top25()
+        _rows,_=(await asyncio.to_thread(_espn_cfp_top25))
         _rank={_d.lower():_i for _i,(_d,_s,_r) in enumerate(_rows,1)}
-        _cfbd=_cfbd_records()
+        _cfbd=(await asyncio.to_thread(_cfbd_records))
     except Exception:
         _rows=[]; _rank={}; _cfbd={}
     for _f in favs:
@@ -9333,8 +9334,8 @@ async def myweek_cmd(update, ctx, force=False):
             _r=None
             for _cd,_ri in _rank.items():
                 if _is_fav_team(_cd, [_f], "NCAAF"): _r=_ri; break
-            _ov=_cfbd_overall_for(_name, _cfbd)
-            if _ov is None: _ov=_espn_record_fallback("NCAAF", _name)  # V255: CFBD-Ausfall -> Bilanz aus ESPN-Scoreboard!
+            _ov=(await asyncio.to_thread(_cfbd_overall_for, _name, _cfbd))
+            if _ov is None: _ov=(await asyncio.to_thread(_espn_record_fallback, "NCAAF", _name))  # V255: CFBD-Ausfall -> Bilanz aus ESPN-Scoreboard!
             _rec=f" {_ov[0]}-{_ov[1]}" if _ov else ""
             if _r and _r<=12: lines.append(f"{_em} {_short}{_rec} - CFP #{_r} - noch drin! ✅")
             elif _r: lines.append(f"{_em} {_short}{_rec} - CFP #{_r} - noch im Rennen!")
@@ -9344,7 +9345,7 @@ async def myweek_cmd(update, ctx, force=False):
         else:
             # Pro Liga Ranking aus Tabelle! _standings_row_for = (Division, Platz in Division, W, L, T, Rows)!
             _row=None
-            try: _row=_standings_row_for(_flg, _name)
+            try: _row=(await asyncio.to_thread(_standings_row_for, _flg, _name))
             except Exception: _row=None
             if _row:
                 _div,_rk,_w,_l,_tt,_rows2=_row
@@ -9370,7 +9371,7 @@ async def myweek_cmd(update, ctx, force=False):
                 # Playoff-Kurs: nur wenn Saison spät ist! Sonst kein falsches "sicher"!
                 _kurs=""
                 try:
-                    if _playoff_mode(_flg):
+                    if (await asyncio.to_thread(_playoff_mode, _flg)):
                         if _rk==1: _kurs=" - Playoff-Kurs! ✅"
                         elif _rk<=3: _kurs=" - noch im Rennen!"
                         else: _kurs=" - schwer!"
@@ -9388,7 +9389,7 @@ async def myweek_cmd(update, ctx, force=False):
             # KEINE Schlagzeile mehr im Teaser! Nur Zaehler + 24h-Verweis! Grund: Google-Blog-Schlagzeilen haben Meine Woche zugemuellt! Details gibt es erst bei News!
             # Neu = wirklich letzte 24 Std.! _news_is_fresh(pub, 1)! Ohne Datum = als neu zaehlen (ESPN liefert oft kein Datum)!
             try:
-                _news_all,_src2=_team_news_all(_flg, _name, limit=8) or ([], "")
+                _news_all,_src2=(await asyncio.to_thread(_team_news_all, _flg, _name, limit=8)) or ([], "")
                 _fresh=[]
                 for _a in (_news_all or []):
                     try:
@@ -9403,7 +9404,7 @@ async def myweek_cmd(update, ctx, force=False):
         # Letztes Ergebnis (opt-in, Standard AUS)! Scoreboard-Stil: Gast Score @ Heim Score!
         if _cfg254.get("last", False):
             try:
-                _last254 = _v214_team_last_results(_flg, _name, n=1)
+                _last254 = (await asyncio.to_thread(_v214_team_last_results, _flg, _name, n=1))
                 if _last254:
                     _ev254 = _last254[0]
                     _comp254 = (_ev254.get("competitions", [{}])[0] or {})
@@ -9421,7 +9422,7 @@ async def myweek_cmd(update, ctx, force=False):
         if _cfg254.get("next", True):
             # Naechstes Spiel des Favoriten dazu! Nur wenn es eins in den naechsten 14 Tagen gibt - sonst keine Zeile, kein Zuemllen!
             try:
-                _nx253 = _v214_team_next_games(_flg, _name, n=1)
+                _nx253 = (await asyncio.to_thread(_v214_team_next_games, _flg, _name, n=1))
                 if _nx253:
                     _ev253 = _nx253[0]
                     _comp253 = (_ev253.get("competitions", [{}])[0] or {})
@@ -9785,7 +9786,7 @@ async def team_window_cmd(update, ctx, league, row, place, div_name, back_cb="",
         _load = None
         try: _load = await target.reply_text(f"⏳ Ich hol die Infos zu {row[0] if row else 'dem Team'}... einen Moment!")
         except Exception: pass
-        _txt, _kb = _v214_team_window_text(league, row, place, div_name, uid)
+        _txt, _kb = (await asyncio.to_thread(_v214_team_window_text, league, row, place, div_name, uid))
         if _load:
             try: await ctx.bot.delete_message(chat_id=uid, message_id=_load.message_id)
             except Exception: pass
@@ -12418,7 +12419,7 @@ async def draft_preview_cmd(update, ctx):
         # Jetzt: EIN Fetch der reinen Standings, nur Overall-Block (overallwins/overalllosses)!
         _order = []
         try:
-            _recs = _v215_nfl_overall_records() or {}
+            _recs = (await asyncio.to_thread(_v215_nfl_overall_records)) or {}
             for _disp, (_W, _L) in _recs.items():
                 _short = _disp
                 _order.append((_disp, _short, "", _W, _L, 0, ""))
@@ -13585,7 +13586,7 @@ def _player_card345(league, teamkey, idx):
     return "\n".join(_lines)
 async def nerd_player_cmd(update, ctx, league, teamkey, idx=0):
     try:
-        _txt = _player_card345(league, teamkey, idx)
+        _txt = (await asyncio.to_thread(_player_card345, league, teamkey, idx))
         if not _txt:
             target = update.message or update.callback_query.message
             await target.reply_text("😅 Spieler nicht gefunden!", reply_markup=small_kb()); return
@@ -13664,10 +13665,10 @@ def _player_has_stats_fast419(league, teamkey, idx):
 async def nerd_roster_cmd(update, ctx, league, teamkey, group=None, page=0):
     # Erst Gruppen-Auswahl, dann 5 Spieler pro Seite mit Pfeilen! Spieler-Buttons tragen weiter den ORIGINAL-Index!
     try:
-        _roster_ensure_live(league, teamkey)  # V389: Vollen Live-Kader holen!
-        _st391 = _roster_dc_st(league, teamkey)  # V391: Returner + Holder aus dem Depth Chart!
-        _starters405 = _roster_dc_starters405(league, teamkey)  # V405: Starter-Sterne aus dem Depth Chart!
-        _eingesetzt408 = _roster_eingesetzt408(league, teamkey) if not _starters405 else set()  # V408: NCAAF-Fallback nur wenn DC leer!
+        (await asyncio.to_thread(_roster_ensure_live, league, teamkey))  # V389: Vollen Live-Kader holen!
+        _st391 = (await asyncio.to_thread(_roster_dc_st, league, teamkey))  # V391: Returner + Holder aus dem Depth Chart!
+        _starters405 = (await asyncio.to_thread(_roster_dc_starters405, league, teamkey))  # V405: Starter-Sterne aus dem Depth Chart!
+        _eingesetzt408 = (await asyncio.to_thread(_roster_eingesetzt408, league, teamkey)) if not _starters405 else set()  # V408: NCAAF-Fallback nur wenn DC leer!
         _starset408 = _starters405 if _starters405 else _eingesetzt408  # V408: DC-Sterne ODER Eingesetzt-Sterne!
         _starlabel408 = "⭐ = Starter" if _starters405 else ("⭐ = Eingesetzt (diese Saison)" if _eingesetzt408 else "")  # V408: Ehrliches Label!
         _players = _roster345(league, teamkey)
@@ -13830,7 +13831,7 @@ async def inline_search_cmd(update, ctx):
                         try:
                             _hayp = f"{_pn} {_pp} {_tname2} {_lg}".lower()
                             if not all(tm in _hayp for tm in _terms): continue
-                            _card = _player_card345(_lg, _k, _idx) or _pn
+                            _card = (await asyncio.to_thread(_player_card345, _lg, _k, _idx)) or _pn
                             _team_cb2 = f"nerd_team:{_k}" if _lg == "NFL" else f"nerd_team:{_lg}:{_k}"
                             _kb345p = InlineKeyboardMarkup([
                                 [InlineKeyboardButton("👥 Kader", callback_data=f"nerd_roster:{_lg}:{_k}"), InlineKeyboardButton("🏈 Team-Seite", callback_data=_team_cb2)],
@@ -14644,14 +14645,14 @@ async def on_cb_inner(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
             _parts = data.split(":"); _eid = _parts[1]; _lg = _parts[2] if len(_parts)>2 else ""
             _uid = update.effective_user.id if update.effective_user else 0
             _load = await ctx.bot.send_message(chat_id=_uid, text="⏳ Spiel wird zusammengefasst...\nEinen Moment, ich hol die Stats von ESPN!")
-            _txt = get_final_stats_text(_eid, _lg) if _lg in LEAGUES else ""
+            _txt = (await asyncio.to_thread(get_final_stats_text, _eid, _lg)) if _lg in LEAGUES else ""
             if _txt:
                 try: await ctx.bot.delete_message(chat_id=_uid, message_id=_load.message_id)
                 except Exception: pass
                 _fs_rows = []
                 if _lg in LEAGUES:
                     _fs_rows.append([InlineKeyboardButton("🧠 Experten-Stats", callback_data=f"expert_stats:{_eid}:{_lg}")])
-                _fs_rows.extend(_yt_buttons_for_game(_eid, _lg, _txt))
+                _fs_rows.extend((await asyncio.to_thread(_yt_buttons_for_game, _eid, _lg, _txt)))
                 _fs_rows.append([_btn_close()])
                 _fs_del_kb = InlineKeyboardMarkup(_fs_rows)
                 await ctx.bot.send_message(chat_id=_uid, text=_txt, reply_markup=_fs_del_kb)
@@ -14668,7 +14669,7 @@ async def on_cb_inner(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
             _uid = update.effective_user.id if update.effective_user else 0
             # Experten-Stats jetzt fuer alle Ligen!
             _load = await ctx.bot.send_message(chat_id=_uid, text="🧠 Experten-Stats werden berechnet...\nEinen Moment, ich hol die Stats von ESPN!")
-            _txt = get_expert_stats_text(_eid, _lg)
+            _txt = (await asyncio.to_thread(get_expert_stats_text, _eid, _lg))
             if _txt:
                 # _ekb war in V161 versehentlich mitgeloescht worden (Nachrichten-loeschen-Zeile) -> NameError -> Lade-Nachricht weg, nix kam! Jetzt wieder definiert, nur Fenster schliessen!
                 _ekb = InlineKeyboardMarkup([[_btn_close()]])
@@ -14715,14 +14716,14 @@ async def on_cb_inner(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
             _pp = data.split(":"); _lg2 = _pp[1]; _eid2 = _pp[2]
             _uid2 = update.effective_user.id if update.effective_user else 0
             _load = await ctx.bot.send_message(chat_id=_uid2, text="⏳ Spiel wird zusammengefasst...\nEinen Moment, ich hol die Stats von ESPN!")
-            _txt2 = get_final_stats_text(_eid2, _lg2) if _lg2 in LEAGUES else ""
+            _txt2 = (await asyncio.to_thread(get_final_stats_text, _eid2, _lg2)) if _lg2 in LEAGUES else ""
             if _txt2:
                 try: await ctx.bot.delete_message(chat_id=_uid2, message_id=_load.message_id)
                 except Exception: pass
                 _del_rows2 = []
                 if _lg2 in LEAGUES:
                     _del_rows2.append([InlineKeyboardButton("🧠 Experten-Stats", callback_data=f"expert_stats:{_eid2}:{_lg2}")])
-                _del_rows2.extend(_yt_buttons_for_game(_eid2, _lg2, _txt2))
+                _del_rows2.extend((await asyncio.to_thread(_yt_buttons_for_game, _eid2, _lg2, _txt2)))
                 _del_rows2.append([_btn_close()])
                 _del_kb = InlineKeyboardMarkup(_del_rows2)
                 await ctx.bot.send_message(chat_id=_uid2, text=_txt2, reply_markup=_del_kb)
