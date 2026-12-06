@@ -1,4 +1,4 @@
-# USA Sport Radar - V420 FINAL
+# USA Sport Radar - V421 FINAL
 # V369: SPEED! 19 Tages-Schleifen -> Range-Abrufe (bis zu 330 Abrufe -> 32)! Playoffs 39->2, Favoriten-Spiele 75->5, Top10, Form, Ergebnisse u.v.m.! Gleiches Ergebnis, viel schneller!
 # V368: V-Nummern aus den Code-Kommentaren raus! 464 Kommentar-Zeilen entschlackt (V-Prefix weg), Erklaerungen bleiben! Code 1:1 gleich!
 # V367: DEDUP! _combine_pen 3x -> 1x + Siegquote-Helfer 3x -> 1x (Kopien waren byte-identisch)! ~32 Zeilen weniger, Logik 1:1 gleich!
@@ -57,7 +57,7 @@ for _n in ["apscheduler", "apscheduler.executors.default", "apscheduler.schedule
 # TOKEN: Auf Render kommt der Token aus der geheimen Variable BOT_TOKEN (auf der Render-Website eintragen).
 # In dieser Datei steht KEIN echter Token - so ist sie sicher fuer GitHub.
 TOKEN = os.getenv("BOT_TOKEN") or "DEIN_TOKEN_HIER_EINTRAGEN"
-BOT_VERSION = "V420"
+BOT_VERSION = "V421"
 # STILLE-FEHLER-SPEICHER! Statt except: pass -> Fehler landen hier (max 30, Ring)! Owner sieht sie per /fehler!
 _SILENT_ERRORS = []  # [(zeit, wo, fehler)]
 _SILENT_INFOS = []  # V408: Infos (keine Fehler!) - getrennt von _SILENT_ERRORS!
@@ -14697,13 +14697,26 @@ async def on_cb_inner(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
             try: await ctx.bot.delete_message(chat_id=_uid, message_id=_mid)
             except: pass
         _LIVE_MSG_IDS.pop((_uid, str(_eid)), None)
-        try: await q.message.edit_text("✅ Live-Nachrichten gelöscht! Sauberer Chat!\n\nTippe /start für ein neues Fenster!")
+        # V421: Frage-Nachricht KOMPLETT loeschen statt editieren! Die "Chat ist sauber"-Nachricht
+        # musste man sonst selbst manuell loeschen. Bestaetigung nur als Popup (verschwindet von selbst)!
+        try: await q.answer("🧹 Live-Nachrichten gelöscht!")
         except: pass
+        try:
+            if q.message: await q.message.delete()
+        except:
+            try: await q.message.edit_text("✅ Live-Nachrichten gelöscht! Sauberer Chat!\n\nTippe /start für ein neues Fenster!")
+            except: pass
     elif data.startswith("live_clean_no:"):
         _eid = data.split(":")[1]; _uid = update.effective_user.id if update.effective_user else 0
         _LIVE_MSG_IDS.pop((_uid, str(_eid)), None)
-        try: await q.message.edit_text("❌ Ok, bleibt alles da!\n\nTippe /start für ein neues Fenster!")
+        # V421: Auch hier Frage loeschen - die Live-Nachrichten selbst bleiben natuerlich stehen!
+        try: await q.answer("Ok, bleibt alles da!")
         except: pass
+        try:
+            if q.message: await q.message.delete()
+        except:
+            try: await q.message.edit_text("❌ Ok, bleibt alles da!\n\nTippe /start für ein neues Fenster!")
+            except: pass
     elif data=="back":
         # V394: Zurueck auf Inline-Nachricht (via @bot)! Kein message-Objekt -> per inline_message_id umbauen!
         try:
