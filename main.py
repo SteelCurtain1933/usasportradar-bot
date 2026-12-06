@@ -1,4 +1,7 @@
-# USA Sport Radar - V427
+# USA Sport Radar - V430
+# V430: News-Optik! Headline = Link (kein extra "Lesen"), dahinter "vor 3 Std.", kuerzere Kopfzeile; Team-News laden im Thread! Rest 1:1 gleich!
+# V429: Health-Server beantwortet jetzt auch HEAD-Requests (UptimeRobot) mit 200! Rest 1:1 gleich!
+# V428: RAM-Cache (5 Min, write-through) fuer Favoriten + Einstellungen vor Upstash-Redis: schneller, weniger Redis-Calls, kein Ueberschreiben bei Redis-Timeout! Rest 1:1 gleich!
 # V427: espn_scoreboard/espn_standings laufen in allen async-Handlern per asyncio.to_thread (blockiert den Bot nicht mehr bei kaltem Cache)! Rest 1:1 gleich!
 # V426: Letzte 2 blockierende requests direkt in async (Live-Stats Ballbesitz + Liga-News Google-Fallback) laufen jetzt im Thread! Rest 1:1 gleich!
 # V425: 572x nacktes "except:" -> "except Exception:" (CancelledError/Ctrl+C werden nicht mehr verschluckt)! Logik sonst 1:1 gleich!
@@ -60,7 +63,7 @@ for _n in ["apscheduler", "apscheduler.executors.default", "apscheduler.schedule
 # TOKEN: Auf Render kommt der Token aus der geheimen Variable BOT_TOKEN (auf der Render-Website eintragen).
 # In dieser Datei steht KEIN echter Token - so ist sie sicher fuer GitHub.
 TOKEN = os.getenv("BOT_TOKEN") or "DEIN_TOKEN_HIER_EINTRAGEN"
-BOT_VERSION = "V427"
+BOT_VERSION = "V430"
 # STILLE-FEHLER-SPEICHER! Statt except: pass -> Fehler landen hier (max 30, Ring)! Owner sieht sie per /fehler!
 _SILENT_ERRORS = []  # [(zeit, wo, fehler)]
 _SILENT_INFOS = []  # V408: Infos (keine Fehler!) - getrennt von _SILENT_ERRORS!
@@ -186,15 +189,31 @@ def _redis_set(key, val):
         logger.warning(f"Redis set fail: {e}"); return False
 
 
-def load_favs():
-    # Versuche Redis zuerst
-    d = _redis_get("favs_all")
-    if isinstance(d, dict): return d
+# V428: RAM-Cache vor Redis! Vorher ging JEDER favs_for()-Aufruf als blockierender HTTP-Request an Upstash (auch in Schleifen)!
+# Jetzt: 5 Min Cache + sofort aktualisiert beim Speichern (1 Instanz = sicher). Faellt Redis kurz aus, gilt der Cache-Stand
+# statt der (auf Render leeren) lokalen Datei -> verhindert, dass ein Redis-Timeout die Favoriten ueberschreibt!
+import copy as _cp428, time as _t428
+_FAV_CACHE = {"d": None, "ts": 0.0}
+_SET_CACHE = {"d": None, "ts": 0.0}
+_CACHE_TTL = 300
+def _cached_load(cache, redis_key, file_name):
+    now = _t428.time()
+    if cache["d"] is not None and now - cache["ts"] < _CACHE_TTL:
+        return _cp428.deepcopy(cache["d"])
+    d = _redis_get(redis_key)
+    if isinstance(d, dict):
+        cache["d"] = d; cache["ts"] = now
+        return _cp428.deepcopy(d)
+    if cache["d"] is not None:  # Redis kurz weg -> letzten guten Stand behalten
+        return _cp428.deepcopy(cache["d"])
     try:
-        with open(FAV_FILE, encoding="utf-8") as f: return json.load(f)
+        with open(file_name, encoding="utf-8") as f: return json.load(f)
     except Exception: return {}
+def load_favs():
+    return _cached_load(_FAV_CACHE, "favs_all", FAV_FILE)
 def save_favs(d):
     # In Redis speichern (dauerhaft) + lokal als Backup
+    _FAV_CACHE["d"] = _cp428.deepcopy(d); _FAV_CACHE["ts"] = _t428.time()
     _redis_set("favs_all", d)
     try:
         with open(FAV_FILE, "w", encoding="utf-8") as f: json.dump(d, f, ensure_ascii=False, indent=2)
@@ -211,12 +230,9 @@ def _btn_help():
 def favs_for(user_id): return load_favs().get(str(user_id), [])
 # Einstellungen pro User (Reminder-Zeit) - in Redis, wie Favoriten!
 def load_settings():
-    d = _redis_get("settings_all")
-    if isinstance(d, dict): return d
-    try:
-        with open("settings.json", encoding="utf-8") as f: return json.load(f)
-    except Exception: return {}
+    return _cached_load(_SET_CACHE, "settings_all", "settings.json")
 def save_settings(d):
+    _SET_CACHE["d"] = _cp428.deepcopy(d); _SET_CACHE["ts"] = _t428.time()
     _redis_set("settings_all", d)
     try:
         with open("settings.json", "w", encoding="utf-8") as f: json.dump(d, f, ensure_ascii=False, indent=2)
@@ -6861,6 +6877,31 @@ def _news_is_fresh(pub_raw, max_days=7):
         age=(datetime.now(timezone.utc)-dt).total_seconds()/86400.0
         return age<=max_days
     except Exception: return True
+def _news_age_txt(pub_raw):
+    # V430: "vor 3 Std." aus ESPN (ISO) oder Google (RFC-2822) - leer, wenn kein/ungueltiges Datum
+    try:
+        if not pub_raw: return ""
+        _s=str(pub_raw).strip(); _d=None
+        try:
+            from email.utils import parsedate_to_datetime as _pdt2
+            _d=_pdt2(_s)
+        except Exception: _d=None
+        if _d is None:
+            from datetime import datetime as _dt2
+            _d=_dt2.fromisoformat(_s.replace("Z","+00:00"))
+        if _d.tzinfo is None: _d=_d.replace(tzinfo=timezone.utc)
+        _m=max(0,int((datetime.now(timezone.utc)-_d).total_seconds()//60))
+        if _m<60: return f"vor {max(_m,1)} Min."
+        _h=_m//60
+        if _h<24: return f"vor {_h} Std."
+        _t=_h//24
+        return f"vor {_t} Tag" + ("en" if _t!=1 else "")
+    except Exception: return ""
+def _news_line(i, a, esc):
+    # V430: Headline IST der Link (kein extra "Lesen"), dahinter das Alter
+    _hl=esc(a.get("headline","") or ""); _link=(a.get("link") or "").replace('"','')
+    _age=_news_age_txt(a.get("published","")); _tail=f" · {_age}" if _age else ""
+    return f'{i}. <a href="{_link}">{_hl}</a>{_tail}' if _link else f"{i}. {_hl}{_tail}"
 def _dedupe_news(arts):
     # Gleiche Story nicht zweimal! z.B. 2x Gaudreau-Statue mit anderer Formulierung.
     # Wenn 60% der wichtigen Woerter gleich sind -> zweite raus!
@@ -7104,10 +7145,9 @@ async def news_league_cmd(update, ctx, league):
         if not arts:
             await _cb_edit(update, f"📰 Liga-News - {league}\n\nGerade keine neuen {league}-News.\nCheck später nochmal!", InlineKeyboardMarkup([[InlineKeyboardButton("⬅️ Zurück zu Liga-News", callback_data="news_league_menu")]])); return
         import html as _html2
-        lines=[f"📰 Liga-News - {league}\n", f"Nur Headline + Link! Artikel auf Englisch! Quelle: {_src}!\n"]
+        lines=[f"📰 Liga-News - {league}\n", f"Tippe auf die Headline · Englisch · Quelle: {_src}\n"]
         for i,a in enumerate(arts,1):
-            _hl=_html2.escape(a['headline']); _link=(a.get("link") or "").replace('"','')
-            lines.append(f"{i}. {_hl} - <a href=\"{_link}\">🔗 Lesen</a>" if _link else f"{i}. {_hl}")
+            lines.append(_news_line(i, a, _html2.escape))
         _kb=InlineKeyboardMarkup([[InlineKeyboardButton("⬅️ Zurück zu Liga-News", callback_data="news_league_menu")]])
         _txt="\n".join(lines)
         try:
@@ -7147,19 +7187,16 @@ async def news_team_cmd(update, ctx, idx):
     if idx<0 or idx>=len(favs): await news_cmd(update, ctx); return
     f=favs[idx]; lg=f.split(" (")[-1].replace(")","").strip() if " (" in f else "NFL"
     _full = f.split(" (")[0].strip()
-    arts, _src = _team_news_all(lg, _full, limit=8)
+    arts, _src = await asyncio.to_thread(_team_news_all, lg, _full, limit=8)
     # 3. Layer - Scam auch beim Anzeigen raus, falls Liste schon alt/cached war!
     arts=[a for a in arts if not _v136_is_scam_news(a.get("headline",""), a.get("link",""))]
     arts=_dedupe_news(arts)
     if not arts:
         await _cb_edit(update, f"📰 News - {f}\n\nGerade keine neuen {_full}-News.\nCheck später nochmal!", InlineKeyboardMarkup([[InlineKeyboardButton("⬅️ Zurück zu News", callback_data="news")]])); return
     import html as _html
-    lines=[f"📰 News - {f}\n", f"Nur Headline + Link! Artikel auf Englisch! Quelle: {_src}!\n"]
+    lines=[f"📰 News - {f}\n", f"Tippe auf die Headline · Englisch · Quelle: {_src}\n"]
     for i,a in enumerate(arts,1):
-        _hl=_html.escape(a['headline'])
-        _link=(a.get("link") or "").replace('"','')
-        if _link: lines.append(f"{i}. {_hl} - <a href=\"{_link}\">🔗 Lesen</a>")
-        else: lines.append(f"{i}. {_hl}")
+        lines.append(_news_line(i, a, _html.escape))
     _kb = InlineKeyboardMarkup([[InlineKeyboardButton("⬅️ Zurück zu News", callback_data="news")]])
     _txt = "\n".join(lines)
     try:
@@ -9824,7 +9861,7 @@ async def team_news_cmd(update, ctx, league, team_full):
     try:
         target = update.message or update.callback_query.message
         _load = await _loading_start(target, "⏳ Ich hole die News... einen Moment")
-        arts, _src = _team_news_all(league, team_full, limit=8)
+        arts, _src = await asyncio.to_thread(_team_news_all, league, team_full, limit=8)
         try: await _loading_done(ctx, update.effective_user.id if update.effective_user else 0, _load)
         except Exception: pass
         arts = [a for a in arts if not _v136_is_scam_news(a.get("headline", ""), a.get("link", ""))]
@@ -9834,12 +9871,9 @@ async def team_news_cmd(update, ctx, league, team_full):
             await target.reply_text(f"📰 News – {team_full}\n\nGerade keine neuen {team_full}-News.\nCheck später nochmal!", reply_markup=InlineKeyboardMarkup([[_btn_back()]]))
             return
         import html as _html
-        lines = [f"📰 News – {_em} {team_full}\n", f"Nur Headline + Link! Artikel auf Englisch! Quelle: {_src}!\n"]
+        lines = [f"📰 News – {_em} {team_full}\n", f"Tippe auf die Headline · Englisch · Quelle: {_src}\n"]
         for i, a in enumerate(arts, 1):
-            _hl = _html.escape(a['headline'])
-            _link = (a.get("link") or "").replace('"', '')
-            if _link: lines.append(f"{i}. {_hl} - <a href=\"{_link}\">🔗 Lesen</a>")
-            else: lines.append(f"{i}. {_hl}")
+            lines.append(_news_line(i, a, _html.escape))
         _kb = InlineKeyboardMarkup([[_btn_back()]])
         _txt = "\n".join(lines)
         try:
@@ -15180,6 +15214,8 @@ def _run_health_server():
         def do_GET(self):
             self.send_response(200); self.send_header("Content-Type","text/plain"); self.end_headers()
             self.wfile.write(b"USA Sport Radar laeuft!")
+        def do_HEAD(self):  # V429: UptimeRobot (Free) pingt oft per HEAD - vorher 501 -> Monitor evtl. "Down"!
+            self.send_response(200); self.send_header("Content-Type","text/plain"); self.end_headers()
         def log_message(self, *a): pass
     port = int(os.getenv("PORT", "10000"))
     try:
