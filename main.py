@@ -1,4 +1,4 @@
-# USA Sport Radar - V421 FINAL
+# USA Sport Radar - V422 FINAL
 # V369: SPEED! 19 Tages-Schleifen -> Range-Abrufe (bis zu 330 Abrufe -> 32)! Playoffs 39->2, Favoriten-Spiele 75->5, Top10, Form, Ergebnisse u.v.m.! Gleiches Ergebnis, viel schneller!
 # V368: V-Nummern aus den Code-Kommentaren raus! 464 Kommentar-Zeilen entschlackt (V-Prefix weg), Erklaerungen bleiben! Code 1:1 gleich!
 # V367: DEDUP! _combine_pen 3x -> 1x + Siegquote-Helfer 3x -> 1x (Kopien waren byte-identisch)! ~32 Zeilen weniger, Logik 1:1 gleich!
@@ -57,7 +57,7 @@ for _n in ["apscheduler", "apscheduler.executors.default", "apscheduler.schedule
 # TOKEN: Auf Render kommt der Token aus der geheimen Variable BOT_TOKEN (auf der Render-Website eintragen).
 # In dieser Datei steht KEIN echter Token - so ist sie sicher fuer GitHub.
 TOKEN = os.getenv("BOT_TOKEN") or "DEIN_TOKEN_HIER_EINTRAGEN"
-BOT_VERSION = "V421"
+BOT_VERSION = "V422"
 # STILLE-FEHLER-SPEICHER! Statt except: pass -> Fehler landen hier (max 30, Ring)! Owner sieht sie per /fehler!
 _SILENT_ERRORS = []  # [(zeit, wo, fehler)]
 _SILENT_INFOS = []  # V408: Infos (keine Fehler!) - getrennt von _SILENT_ERRORS!
@@ -3472,11 +3472,12 @@ async def playoffs_league_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE, le
     if league == "NCAAF" and not force_cfp:
         kb = InlineKeyboardMarkup([
             [InlineKeyboardButton("🏆 CFP Playoffs", callback_data="playoffs_cfp:NCAAF")],
+            [InlineKeyboardButton("🏆 CFP Bracket", callback_data="cfp_bracket")],
             [InlineKeyboardButton("🏆 CFP Top 25", callback_data="cfp_top25:NCAAF")],
             [InlineKeyboardButton("🥣 Bowl Games", callback_data="playoffs_bowls:NCAAF")],
             [_btn_back()],
         ])
-        await target.reply_text("🏆 Playoffs - 🎓🏈 NCAAF\n\nWas willst du sehen?\n🏆 CFP Playoffs = Wer ist in den Top 12, wer ist sicher, wer ist raus!\n🏆 CFP Top 25 = Offizielles Committee-Ranking, ⭐ = Dein Favorit!\n🥣 Bowl Games = Alle Bowl Games mit Bowl-Namen!", reply_markup=kb); return
+        await target.reply_text("🏆 Playoffs - 🎓🏈 NCAAF\n\nWas willst du sehen?\n🏆 CFP Playoffs = Wer ist in den Top 12, wer ist sicher, wer ist raus!\n🏆 CFP Bracket = Der echte Spielplan: 1. Runde, Viertelfinale, Halbfinale, Finale!\n🏆 CFP Top 25 = Offizielles Committee-Ranking, ⭐ = Dein Favorit!\n🥣 Bowl Games = Alle Bowl Games mit Bowl-Namen!", reply_markup=kb); return
     _load_pl = await _loading_start(target, "⏳ Ich hole den Playoff-Stand... einen Moment")
     _uid_pl = update.effective_user.id if update.effective_user else 0
     from datetime import date as _date
@@ -6573,8 +6574,87 @@ async def cfp_top25_cmd(update, ctx):
             if _k in _seen: continue
             _seen.add(_k); _outs_clean.append(_o)
         lines.append("👋 Raus: "+", ".join(_outs_clean[:6]))
-    kb=InlineKeyboardMarkup([[InlineKeyboardButton("🏆 CFP Playoffs", callback_data="playoffs_cfp:NCAAF")],[InlineKeyboardButton("🥣 Bowl Games", callback_data="playoffs_bowls:NCAAF")],[_btn_back("playoffs_league:NCAAF")]])
+    kb=InlineKeyboardMarkup([[InlineKeyboardButton("🏆 CFP Bracket", callback_data="cfp_bracket")],[InlineKeyboardButton("🏆 CFP Playoffs", callback_data="playoffs_cfp:NCAAF")],[InlineKeyboardButton("🥣 Bowl Games", callback_data="playoffs_bowls:NCAAF")],[_btn_back("playoffs_league:NCAAF")]])
     await _cb_edit(update, "\n".join(lines), kb)
+
+async def cfp_bracket_cmd(update, ctx):
+    # V422: CFP BRACKET! Echte Spiele vom Scoreboard (inkl. TBD!) - kein Raten, kein Rechnen!
+    # 1. Runde 19./20.12. (Campus) -> Viertelfinale (Bowls) -> Halbfinale -> Finale 19.01.!
+    target = update.message or update.callback_query.message
+    _load422 = await _loading_start(target, "⏳ Ich hole den CFP-Bracket... einen Moment")
+    _uid422 = update.effective_user.id if update.effective_user else 0
+    from datetime import date as _date422
+    _today422 = _date422.today()
+    _games422 = []
+    try:
+        _rng422 = f"{(_today422 - timedelta(days=30)).strftime('%Y%m%d')}-{(_today422 + timedelta(days=60)).strftime('%Y%m%d')}"
+        for _ev422 in espn_scoreboard("NCAAF", dates=_rng422, limit=1000):
+            _sn422 = _season_name(_ev422).lower()
+            _det422 = (((_ev422.get("status", {}) or {}).get("type", {}) or {}).get("detail", "") or "").lower()
+            _bn422 = _bowl_name(_ev422).lower()
+            _is_cfp422 = ("playoff" in _sn422 or "championship" in _sn422 or "quarterfinal" in _sn422 or "semifinal" in _sn422
+                       or "cfp" in _det422 or "cfp" in _bn422 or "quarterfinal" in _det422 or "semifinal" in _det422
+                       or "national championship" in _det422 or "national championship" in _bn422
+                       or any(_b in _bn422 for _b in ["rose bowl", "sugar bowl", "cotton bowl", "orange bowl", "fiesta bowl", "peach bowl"]))
+            if not _is_cfp422: continue
+            _, _dt422 = fmt_dt(_ev422.get("date", ""))
+            _games422.append(((_dt422 or datetime.now(BERLIN)), _ev422, _det422, _bn422))
+    except Exception: _games422 = []
+    _games422.sort(key=lambda x: x[0])
+    _favs422 = []
+    try:
+        for _f422 in (load_favs().get(str(_uid422), []) or []):
+            _favs422.append(_f422.split(" (")[0].strip().lower())
+    except: _favs422 = []
+    def _round422(_dt, _det, _bn):
+        if "national championship" in _det or "national championship" in _bn: return (4, "🏆 Finale")
+        if "semifinal" in _det or "semifinal" in _bn: return (3, "🔥 Halbfinale")
+        if "quarterfinal" in _det or "quarterfinal" in _bn: return (2, "🎯 Viertelfinale")
+        if _bn and any(_b in _bn for _b in ["rose bowl", "sugar bowl", "cotton bowl", "orange bowl", "fiesta bowl", "peach bowl"]): return (2, "🎯 Viertelfinale")
+        if _dt and _dt.month == 12 and _dt.day <= 21: return (1, "🏟️ 1. Runde (Campus)")
+        if _dt and _dt.month == 12: return (2, "🎯 Viertelfinale")
+        return (0, "🏆 CFP")
+    _kb422 = InlineKeyboardMarkup([[InlineKeyboardButton("🏆 CFP Playoffs", callback_data="playoffs_cfp:NCAAF")],[InlineKeyboardButton("🏆 CFP Top 25", callback_data="cfp_top25:NCAAF")],[InlineKeyboardButton("🥣 Bowl Games", callback_data="playoffs_bowls:NCAAF")],[_btn_back("playoffs_league:NCAAF")]])
+    if not _games422:
+        # Noch kein Bracket bei ESPN -> Top 12 als Projektion zeigen!
+        _rows422, _lbl422 = await _aio352.to_thread(_espn_cfp_top25)
+        _lines422 = ["🏆 CFP Bracket\n", "😅 Der Bracket steht bei ESPN noch nicht fest! (Selection Show: heute 18:00 bei uns)", "Aber so sähe er nach dem aktuellen Ranking aus:\n", "🏟️ 1. Runde (19./20.12., Campus):", "• #5 vs #12", "• #6 vs #11", "• #7 vs #10", "• #8 vs #9", "\n🎯 Viertelfinale: #1-4 haben Freilos und warten auf die Sieger!"]
+        for _i422, (_disp422, _short422, _rec422) in enumerate(_rows422[:12], 1):
+            _show422 = _cfp_short(_disp422, _short422)
+            _star422 = "⭐ " if any(_f422 and (_f422 in _disp422.lower() or _disp422.lower() in _f422) for _f422 in _favs422) else ""
+            _lines422.append(f"{_star422}#{_i422} {_show422}{_rec422}")
+        await _loading_done(ctx, _uid422, _load422)
+        _m422 = await _send_tracked(update, target, _lines422, _kb422)
+        return
+    _lines422 = ["🏆 CFP Bracket\n"]
+    _any_tbd422 = False
+    _last422 = None
+    for _dt422, _ev422, _det422, _bn422 in _games422:
+        _order422, _label422 = _round422(_dt422, _det422, _bn422)
+        if _label422 != _last422:
+            _lines422.append(f"\n**{_label422}**")
+            _last422 = _label422
+        _teams422, _ = event_teams(_ev422)
+        _tbd422 = (not _teams422) or any("TBD" in (tm[0] or "").upper() for tm in _teams422)
+        if _tbd422: _any_tbd422 = True
+        try: _line422 = game_line(_ev422, "NCAAF", show_broadcast=True)
+        except: _line422 = ""
+        if not _line422:
+            _bn_txt422 = f" — {_bowl_name(_ev422)}" if _bowl_name(_ev422) else ""
+            _line422 = f"{_dt422.strftime('%d.%m. %H:%M') if _dt422 else ''} • TBD vs TBD{_bn_txt422}"
+        _star422 = ""
+        try:
+            for _tm422 in _teams422:
+                _tn422 = (_tm422[0] or "").lower()
+                if any(_f422 and (_f422 in _tn422 or _tn422 in _f422) for _f422 in _favs422): _star422 = "⭐ "; break
+        except: pass
+        _bn_txt422 = f" — {_bowl_name(_ev422)}" if _bowl_name(_ev422) else ""
+        _lines422.append(f"{_star422}{LEAGUES['NCAAF']['emoji']} {_line422}{_bn_txt422}")
+    if _any_tbd422:
+        _lines422.append("\n⚠️ Noch TBD = Teams stehen erst nach der Selection Show fest (heute 18:00 bei uns)!")
+    _lines422.append("\n⭐ = Dein Favorit!")
+    await _loading_done(ctx, _uid422, _load422)
+    _m422 = await _send_tracked(update, target, _lines422, _kb422)
 
 _TEAMS_MAP_CACHE={}
 def _espn_teams_map(league):
@@ -14955,6 +15035,7 @@ async def on_cb_inner(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     elif data.startswith("playoffs_cfp:"): await playoffs_league_cmd(update, ctx, data.split(":")[1], force_cfp=True)
     elif data.startswith("playoffs_bowls:"): await playoffs_bowls_cmd(update, ctx, data.split(":")[1])
     elif data.startswith("cfp_top25:"): await cfp_top25_cmd(update, ctx)
+    elif data.startswith("cfp_bracket"): await cfp_bracket_cmd(update, ctx)
     elif data.startswith("top10_league:"): await top10_league_cmd(update, ctx, data.split(":")[1])
     elif data.startswith("top10_detail:"): await top10_detail_cmd(update, ctx, int(data.split(":")[1]))
     elif data=="next": await next_hub_cmd(update, ctx)
