@@ -1,4 +1,6 @@
-# USA Sport Radar - V431
+# USA Sport Radar - V433
+# V433: Endstand-Meldungen nach Redeploy abgestellt! Gemeldete Finals werden pro User in Redis gemerkt (live_final_<uid>)! Rest 1:1 gleich!
+# V432: BUGFIX live_score_job: fertiges Spiel nach Neustart liess prev=None -> Abbruch + Warnung 'NoneType has no attribute get'! Dazu Traceback im Log! Rest 1:1 gleich!
 # V431: Weitere blockierende Netzwerk-Helfer (game_line, get_final_stats_text, _yt_buttons_for_game, ...) laufen in async-Handlern per asyncio.to_thread! Rest 1:1 gleich!
 # V430: News-Optik! Headline = Link (kein extra "Lesen"), dahinter "vor 3 Std.", kuerzere Kopfzeile; Team-News laden im Thread! Rest 1:1 gleich!
 # V429: Health-Server beantwortet jetzt auch HEAD-Requests (UptimeRobot) mit 200! Rest 1:1 gleich!
@@ -64,7 +66,7 @@ for _n in ["apscheduler", "apscheduler.executors.default", "apscheduler.schedule
 # TOKEN: Auf Render kommt der Token aus der geheimen Variable BOT_TOKEN (auf der Render-Website eintragen).
 # In dieser Datei steht KEIN echter Token - so ist sie sicher fuer GitHub.
 TOKEN = os.getenv("BOT_TOKEN") or "DEIN_TOKEN_HIER_EINTRAGEN"
-BOT_VERSION = "V431"
+BOT_VERSION = "V433"
 # STILLE-FEHLER-SPEICHER! Statt except: pass -> Fehler landen hier (max 30, Ring)! Owner sieht sie per /fehler!
 _SILENT_ERRORS = []  # [(zeit, wo, fehler)]
 _SILENT_INFOS = []  # V408: Infos (keine Fehler!) - getrennt von _SILENT_ERRORS!
@@ -7545,6 +7547,22 @@ async def _scorer_update_job(context):
     except Exception as e:
         try: logger.warning(f"scorer_update: {e}")
         except Exception: pass
+# V433: Merkt sich PRO USER in Redis, welche Spiele schon "Final" gemeldet wurden -> kein Endstand-Spam nach jedem Redeploy!
+_FINAL_DONE = {}
+def _final_done_load(uid):
+    k = str(uid)
+    if k not in _FINAL_DONE:
+        v = _redis_get(f"live_final_{k}")
+        _FINAL_DONE[k] = [str(x) for x in v] if isinstance(v, list) else []
+    return _FINAL_DONE[k]
+def _final_done_has(uid, eid):
+    return str(eid) in _final_done_load(uid)
+def _final_done_add(uid, eid):
+    lst = _final_done_load(uid); e = str(eid)
+    if e in lst: return
+    lst.append(e)
+    if len(lst) > 300: del lst[:len(lst) - 300]
+    _redis_set(f"live_final_{uid}", lst)
 async def live_score_job(context):
     try:
         favs_all = load_favs()
@@ -7608,7 +7626,9 @@ async def live_score_job(context):
                     prev = _LIVE_SEEN.get(key)
                     if prev is None:
                         # Spiel schon fertig beim ersten Sehen? -> Als 'pre' merken, damit der Endstand trotzdem feuert! Vorher: Neustart + fertiges Spiel = Endstand still verloren!
-                        _LIVE_SEEN[key] = {"scores": scores, "period": period, "state": ("pre" if state == "post" else state), "last_td": {}, "awaiting_resume": None, "halftime_sent": False, "crunch_sent": False, "start_sent": False, "ints_sent": []}
+                        _fd433 = (state == "post") and bool(await asyncio.to_thread(_final_done_has, uid, eid))  # V433
+                        _LIVE_SEEN[key] = {"scores": scores, "period": period, "state": ("post" if _fd433 else ("pre" if state == "post" else state)), "last_td": {}, "awaiting_resume": None, "halftime_sent": False, "crunch_sent": False, "start_sent": False, "ints_sent": []}
+                        prev = _LIVE_SEEN[key]  # V432 FIX: vorher blieb prev=None -> "NoneType has no attribute get" bei fertigem Spiel nach Neustart!
                         if state != "post": continue
                     # SPIELSTART gehört zu PERIOD! Wer Quarter-Ende + Beginn will, will auch Spielstart!
                     # (cfg.start noch drin für alle, die V118 schon an hatten - sonst geht nix verloren!)
@@ -7907,9 +7927,10 @@ async def live_score_job(context):
                             _qm = await context.bot.send_message(chat_id=uid, text=f"🏁 Spiel zu Ende! {_fav_disp}\n\nSoll ich die Live-Nachrichten von diesem Spiel löschen?", reply_markup=_cq)
                             if _qm and getattr(_qm, "message_id", None): _LIVE_MSG_IDS.setdefault((uid, str(eid)), []).append(int(_qm.message_id)); _save_live_msg_ids()
                         except Exception: pass
+                    if state == "post": await asyncio.to_thread(_final_done_add, uid, eid)  # V433
                     _LIVE_SEEN[key] = {"scores": scores, "period": period, "state": state, "last_td": prev.get("last_td") or {}, "awaiting_resume": prev.get("awaiting_resume"), "halftime_sent": prev.get("halftime_sent", False), "crunch_sent": prev.get("crunch_sent", False), "start_sent": prev.get("start_sent", False), "2min_sent": prev.get("2min_sent", False), "ints_sent": prev.get("ints_sent") or []}
     except Exception as e:
-        logger.warning(f"live_score_job: {e}")
+        logger.warning(f"live_score_job: {e}", exc_info=True)
 _REMEMBER = None
 async def reminder_job(context):
     # Alle 15 Min laufen! Gruppiert Spiele mit gleichem Start in 1 Nachricht + Sender dazu!
