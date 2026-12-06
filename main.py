@@ -1,4 +1,5 @@
-# USA Sport Radar - V424 FINAL
+# USA Sport Radar - V425
+# V425: 572x nacktes "except:" -> "except Exception:" (CancelledError/Ctrl+C werden nicht mehr verschluckt)! Logik sonst 1:1 gleich!
 # V369: SPEED! 19 Tages-Schleifen -> Range-Abrufe (bis zu 330 Abrufe -> 32)! Playoffs 39->2, Favoriten-Spiele 75->5, Top10, Form, Ergebnisse u.v.m.! Gleiches Ergebnis, viel schneller!
 # V368: V-Nummern aus den Code-Kommentaren raus! 464 Kommentar-Zeilen entschlackt (V-Prefix weg), Erklaerungen bleiben! Code 1:1 gleich!
 # V367: DEDUP! _combine_pen 3x -> 1x + Siegquote-Helfer 3x -> 1x (Kopien waren byte-identisch)! ~32 Zeilen weniger, Logik 1:1 gleich!
@@ -57,7 +58,7 @@ for _n in ["apscheduler", "apscheduler.executors.default", "apscheduler.schedule
 # TOKEN: Auf Render kommt der Token aus der geheimen Variable BOT_TOKEN (auf der Render-Website eintragen).
 # In dieser Datei steht KEIN echter Token - so ist sie sicher fuer GitHub.
 TOKEN = os.getenv("BOT_TOKEN") or "DEIN_TOKEN_HIER_EINTRAGEN"
-BOT_VERSION = "V424"
+BOT_VERSION = "V425"
 # STILLE-FEHLER-SPEICHER! Statt except: pass -> Fehler landen hier (max 30, Ring)! Owner sieht sie per /fehler!
 _SILENT_ERRORS = []  # [(zeit, wo, fehler)]
 _SILENT_INFOS = []  # V408: Infos (keine Fehler!) - getrennt von _SILENT_ERRORS!
@@ -68,13 +69,13 @@ def _log_info(where, msg):
         import datetime as _dtm408
         _SILENT_INFOS.append((_dtm408.datetime.now().strftime("%d.%m. %H:%M"), str(where)[:40], str(msg)[:800]))
         del _SILENT_INFOS[:-30]
-    except: pass
+    except Exception: pass
 def _log_silent(where, e):
     try:
         import datetime as _dtm362
         _SILENT_ERRORS.append((_dtm362.datetime.now().strftime("%d.%m. %H:%M"), str(where)[:40], f"{type(e).__name__}: {str(e)[:800]}"))
         del _SILENT_ERRORS[:-30]
-    except: pass
+    except Exception: pass
 OWNER_CHAT_ID = os.getenv("OWNER_CHAT_ID", "").strip()  # V262: NUR diese ID kriegt die Start-Nachricht - sonst niemand!
 BERLIN = ZoneInfo("Europe/Berlin")
 FAV_FILE = "favorites.json"
@@ -189,13 +190,13 @@ def load_favs():
     if isinstance(d, dict): return d
     try:
         with open(FAV_FILE, encoding="utf-8") as f: return json.load(f)
-    except: return {}
+    except Exception: return {}
 def save_favs(d):
     # In Redis speichern (dauerhaft) + lokal als Backup
     _redis_set("favs_all", d)
     try:
         with open(FAV_FILE, "w", encoding="utf-8") as f: json.dump(d, f, ensure_ascii=False, indent=2)
-    except: pass
+    except Exception: pass
 
 # Button-Helfer! 107x Zurueck + 29x Fenster schliessen + 31x Hilfe waren alle einzeln geschrieben!
 # Jetzt: 1x gebaut, ueberall benutzt - Text-Aenderung = 1 Zeile statt 107!
@@ -212,24 +213,24 @@ def load_settings():
     if isinstance(d, dict): return d
     try:
         with open("settings.json", encoding="utf-8") as f: return json.load(f)
-    except: return {}
+    except Exception: return {}
 def save_settings(d):
     _redis_set("settings_all", d)
     try:
         with open("settings.json", "w", encoding="utf-8") as f: json.dump(d, f, ensure_ascii=False, indent=2)
-    except: pass
+    except Exception: pass
 def get_reminder_minutes(user_id):
     # None = aus, sonst 180/120/60/30. Default: 60 (wie bisher 1h)!
     try:
         v = load_settings().get(str(user_id), {}).get("reminder_minutes", 60)
         return v
-    except: return 60
+    except Exception: return 60
 def set_reminder_minutes(user_id, minutes):
     s = load_settings(); s.setdefault(str(user_id), {})["reminder_minutes"] = minutes; save_settings(s)
 def get_autoclose(uid):
     # Alte Fenster auto-schliessen? Default AN (User-Wunsch)! Aus in Einstellungen!
     try: return bool(load_settings().get(str(uid), {}).get("autoclose", True))
-    except: return True
+    except Exception: return True
 def set_autoclose(uid, val):
     s = load_settings(); s.setdefault(str(uid), {})["autoclose"] = bool(val); save_settings(s)
 def get_myweek_cfg(uid):
@@ -238,7 +239,7 @@ def get_myweek_cfg(uid):
     try:
         d = load_settings().get(str(uid), {}).get("myweek_cfg", {}) or {}
         return {k: bool(d.get(k, v)) for k, v in _defs254.items()}
-    except: return dict(_defs254)
+    except Exception: return dict(_defs254)
 def set_myweek_cfg(uid, key, val):
     s = load_settings(); s.setdefault(str(uid), {}).setdefault("myweek_cfg", {})[key] = bool(val); save_settings(s)
 def fmt_reminder(minutes):
@@ -249,11 +250,11 @@ def fmt_reminder(minutes):
 # --- V203: Nicht-Stoeren-Modus (DND) + Spoiler-Schutz + "Waehrend du weg warst" ---
 def get_dnd(uid):
     try: d = (load_settings().get(str(uid), {}) or {}).get("dnd", {}) or {}
-    except: d = {}
+    except Exception: d = {}
     try: _s = int(d.get("start", 22))
-    except: _s = 22
+    except Exception: _s = 22
     try: _e = int(d.get("end", 8))
-    except: _e = 8
+    except Exception: _e = 8
     return {"on": bool(d.get("on", True)), "start": max(0, min(23, _s)), "end": max(0, min(23, _e)), "spoiler": bool(d.get("spoiler", True))}
 def set_dnd(uid, **kw):
     s = load_settings(); s.setdefault(str(uid), {}); s[str(uid)].setdefault("dnd", {})
@@ -267,30 +268,30 @@ def dnd_active(uid, now=None):
         if d["start"] == d["end"]: return False
         if d["start"] > d["end"]: return h >= d["start"] or h < d["end"]
         return d["start"] <= h < d["end"]
-    except: return False
+    except Exception: return False
 def get_muted_games(uid):
     try:
         v=_redis_get(f"muted_games_{uid}")
         if isinstance(v, list): return [str(x) for x in v]
-    except: pass
+    except Exception: pass
     return []
 def is_game_muted(uid, eid):
     try: return str(eid) in get_muted_games(uid)
-    except: return False
+    except Exception: return False
 def mute_game(uid, eid):
     try:
         lst=get_muted_games(uid)
         if str(eid) not in lst: lst.append(str(eid)); _redis_set(f"muted_games_{uid}", lst)
-    except: pass
+    except Exception: pass
 def unmute_game(uid, eid):
     try:
         lst=[x for x in get_muted_games(uid) if x!=str(eid)]; _redis_set(f"muted_games_{uid}", lst)
-    except: pass
+    except Exception: pass
 def get_pending(uid):
     try:
         v = _redis_get(f"dnd_pending_{uid}")
         if isinstance(v, list): return v
-    except: pass
+    except Exception: pass
     return []
 def add_pending(uid, eid, lg, name):
     try:
@@ -298,21 +299,21 @@ def add_pending(uid, eid, lg, name):
         if any(str(x.get("eid")) == str(eid) for x in lst): return
         lst.append({"eid": str(eid), "lg": lg, "name": name})
         _redis_set(f"dnd_pending_{uid}", lst)
-    except: pass
+    except Exception: pass
 def clear_pending(uid):
     try: _redis_set(f"dnd_pending_{uid}", [])
-    except: pass
+    except Exception: pass
 async def _live_send_dnd(context, uid, eid, lg, name, text):
     # Stumm fuer dieses Spiel? -> NIX schicken!
     try:
         if is_game_muted(uid, eid): return None
-    except: pass
+    except Exception: pass
     # DND an? -> NIX schicken, nur auf den Zettel schreiben! Sonst normal schicken!
     try:
         if dnd_active(uid):
             add_pending(uid, eid, lg, name)
             return None
-    except: pass
+    except Exception: pass
     return await _live_send(context, uid, eid, text, lg=lg)
 def _dnd_final_text(lg, eid, name):
     # Endergebnis + Torschuetzen aus ESPN-Summary (nix erfunden - was ESPN nicht liefert, steht nicht da!)
@@ -337,11 +338,11 @@ def _dnd_final_text(lg, eid, name):
                 nm = [a.get("displayName") for a in ath if a.get("displayName")]
                 tm2 = ((d.get("team", {}) or {}).get("shortDisplayName") or "")
                 if nm: scorers.append(f"{nm[0]} ({tm2})" if tm2 else nm[0])
-            except: pass
+            except Exception: pass
         txt = f"{label}: {score}"
         if scorers: txt += "\n\u26bd Torschuetzen: " + ", ".join(scorers[-6:])
         return txt
-    except: return None
+    except Exception: return None
 def _dnd_game_state(lg, eid):
     # Frischer Status + Matchup OHNE Score fuer die Spoiler-Ansicht!
     # Gibt (state, matchup) zurueck: state = "in" / "post" / "pre" / "", matchup = "Away @ Home" (ohne Score!)
@@ -362,7 +363,7 @@ def _dnd_game_state(lg, eid):
             elif ha == "home": home = nm
         matchup = f"{away} @ {home}" if away and home else ""
         return state, matchup
-    except:
+    except Exception:
         return "", ""
 def _dnd_summary_build(uid, pend, spoiler):
     lines = ["\U0001f305 Waehrend du weg warst\n"]
@@ -397,7 +398,7 @@ def _dnd_summary_build(uid, pend, spoiler):
 def _live_cfg(uid):
     try:
         return load_settings().get(str(uid), {}).get("live", {})
-    except: return {}
+    except Exception: return {}
 def get_live_master(uid):
     return bool(_live_cfg(uid).get("master", False))
 def set_live_master(uid, val):
@@ -411,7 +412,7 @@ def set_live_team_toggle(uid, team_full, kind):
     s[str(uid)]["live"]["teams"][team_full][kind] = not cur; save_settings(s); return not cur
 def live_period_label(league, period):
     try: per = int(period)
-    except: return f"Abschnitt {period}"
+    except Exception: return f"Abschnitt {period}"
     if league in ("NFL","NCAAF","NBA"): return f"{per}. Quarter" if per<=4 else "Overtime"
     if league=="NHL": return f"{per}. Drittel" if per<=3 else "Overtime"
     if league=="MLB": return f"{per}. Inning"
@@ -430,7 +431,7 @@ def _short_team(full):
         if "North Carolina" in s: return "North Carolina"
         parts=s.split()
         return parts[-1] if parts else s
-    except: return full or ""
+    except Exception: return full or ""
 def _score_line_short(ev, lg):
     # "Patriots 3 : 21 Lions" - kurz, Score in Mitte, wie Anzeigetafel!
     try:
@@ -440,9 +441,9 @@ def _score_line_short(ev, lg):
         if not home_t or not away_t:
             away_t,home_t=teams[0],teams[1]
         return f"{_short_team(away_t[0])} {away_t[2] or ''} : {home_t[2] or ''} {_short_team(home_t[0])}"
-    except:
+    except Exception:
         try: return _score_only(ev)
-        except: return ""
+        except Exception: return ""
 def _has_game_next_week(team_full, lg):
     # Bye Week Check! Hat Team in nächsten 7 Tagen (ab morgen) ein Spiel?
     try:
@@ -454,7 +455,7 @@ def _has_game_next_week(team_full, lg):
             txt=" ".join([x[0] for x in teams]).lower()
             if team_full.lower() in txt: return True
         return False
-    except: return True
+    except Exception: return True
 
 def game_start_label(league):
     # Spielstart pro Liga anders! Nicht überall "Anpfiff"!
@@ -484,7 +485,7 @@ def fmt_dt(iso):
     try:
         dt = datetime.fromisoformat(iso.replace("Z","+00:00")).astimezone(BERLIN)
         return dt.strftime("%d.%m. %H:%M"), dt
-    except: return iso, None
+    except Exception: return iso, None
 
 # Caching - Scoreboard 30 Sek merken, damit alles flüssiger geht!
 _SCORE_CACHE = {}
@@ -604,14 +605,14 @@ def _cache_get(cache, key, ttl):
             import time as _t377
             if (_t377.time() - _ts) < ttl:
                 return _data
-    except: pass
+    except Exception: pass
     return _CACHE_MISS
 def _cache_set(cache, key, value):
     # V377: Cache-Set war 4x identisch -> 1x!
     try:
         import time as _t377
         cache[key] = (_t377.time(), value)
-    except: pass
+    except Exception: pass
     return value
 
 def espn_injuries(league):
@@ -894,7 +895,7 @@ def live_clock(ev, league):
             if "2nd Quarter" in detail: return f"{c} Q2"
             if "1st Quarter" in detail: return f"{c} Q1"
             return detail
-        except: pass
+        except Exception: pass
     if clock and period:
         if league=="NHL":
             if period==4: return f"{clock} OT"
@@ -934,7 +935,7 @@ def _v226_scorer_label(dtype, league):
         if league == "NBA": return "Korb"
         if league == "MLB": return "Score"
         return "Score"
-    except: return "Score"
+    except Exception: return "Score"
 
 def last_scorer(ev, league):
     # Holt den letzten Torschützen / Scorer aus den ESPN-Spieldetails
@@ -984,7 +985,7 @@ def _espn_summary_details_uncached(ev, league):
         r = requests.get(url, params={"event": eid}, timeout=10)
         try:
             data = r.json()
-        except:
+        except Exception:
             data = {}
         # Wenn Summary keine Details hat, PlayByPlay probieren (da stehen die Scoring-Plays auch drin!)
         if not data.get("details") and not data.get("keyEvents"):
@@ -998,7 +999,7 @@ def _espn_summary_details_uncached(ev, league):
                         dets.append(_p)
                 if dets:
                     return dets
-            except: pass
+            except Exception: pass
         # Details stecken in details oder keyEvents
         dets = []
         for k in ["details", "keyEvents"]:
@@ -1008,7 +1009,7 @@ def _espn_summary_details_uncached(ev, league):
             _hdr = data.get("header", {}) or {}
             for _comp in _hdr.get("competitions", []) or []:
                 dets.extend(_comp.get("details", []) or [])
-        except: pass
+        except Exception: pass
         # Auch in gameInfo / competitors?
         if not dets:
             for comp in data.get("gameInfo", {}).get("competitions", []) if isinstance(data.get("gameInfo"), dict) else []:
@@ -1020,7 +1021,7 @@ def _espn_summary_details_uncached(ev, league):
 def espn_summary_details(ev, league):
     # Spiel-Details 60 Sek cachen! Detailansicht beim 2. Oeffnen sofort da, Live bleibt frisch (60 Sek, wie Scoreboard 30 Sek)!
     try: _eid = ev.get("id") if isinstance(ev, dict) else None
-    except: _eid = None
+    except Exception: _eid = None
     _ck = ("sum", _eid, league)
     _hit = _cache_get(_V247_SUMMARY_CACHE, _ck, 60) if _eid else _CACHE_MISS
     if _hit is not _CACHE_MISS: return _hit
@@ -1178,7 +1179,7 @@ def game_line(ev, league, show_venue=False, compact_home_first=True, show_broadc
                     if _w_rank and _w_rank<=12: label+=f" • {_w_short} bleibt in Top 12!"
                     elif _w_rank and _w_rank<=25: label+=f" • {_w_short} noch im Rennen!"
                     elif _l_rank and _l_rank<=12: label+=f" • {_w_short} schmeißt #{_l_rank} raus?!"
-            except: pass
+            except Exception: pass
     else:
         label = f"⏰ {date_s} Uhr"
     if len(teams)>=2:
@@ -1206,7 +1207,7 @@ def game_line(ev, league, show_venue=False, compact_home_first=True, show_broadc
                     if (_c.get("team", {}) or {}).get("displayName","") == tm_full:
                         return (_c.get("team", {}) or {}).get("shortDisplayName","") or tm_full
                 return tm_full
-            except: return tm_full
+            except Exception: return tm_full
         bc = broadcast_line(ev)
         bc_suf = f" • 📺 {bc}" if (show_broadcast and bc) else ""
         if state=="post":
@@ -1273,10 +1274,10 @@ def main_kb(with_close=True, uid=None):
             else:
                 _lbl214 = f"🏆 NFL Draft-Vorschau ({_days214} Tage)"
             rows.append([InlineKeyboardButton(_lbl214, callback_data="draft_preview")])
-    except: pass
+    except Exception: pass
     # 'Waehrend du weg warst' NUR wenn was auf dem Zettel steht! Zettel leer = kein Knopf = Hauptmenue bleibt sauber!
     try: _pend203 = get_pending(uid) if uid else []
-    except: _pend203 = []
+    except Exception: _pend203 = []
     if _pend203: rows.append([InlineKeyboardButton(f"🌅 Während du weg warst ({len(_pend203)})", callback_data="dnd_summary")])
     # Grossputz-Button NUR im Hauptmenue! Alle anderen Fenster haben nur Zurueck + Einzeln-Schliessen (V165)!
     rows.append([InlineKeyboardButton("🧹 Alle Fenster schließen", callback_data="close_all")])
@@ -1377,7 +1378,7 @@ Sortiert wird nach Punkten, nicht nach Siegen!"""
 NHL_LEGEND_SHORT = "💡 W-L-OTL = Siege - Niederlagen - Overtime-Niederlagen • PTS = Punkte"
 async def start(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     try: ctx.user_data['last_section'] = 'main'
-    except: pass
+    except Exception: pass
     await update.message.reply_text(START_TEXT, reply_markup=main_kb(with_close=False, uid=update.effective_user.id if update.effective_user else None))
 async def help_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     _hkb = _help_cats_kb()
@@ -1386,7 +1387,7 @@ async def help_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
 
 def _is_dev(uid):
     try: return str(uid or "") == str(OWNER_CHAT_ID or "").strip() and str(OWNER_CHAT_ID or "").strip() != ""
-    except: return False
+    except Exception: return False
 # Developer-Engine Steps: (titel, guide-text, sim-nachricht, sim-kb-callback)
 DEV_STEPS = {
  "live": [
@@ -1422,14 +1423,14 @@ async def _owner_gate(update):
     if _is_dev(_uid):
         return True
     try: await update.message.reply_text("😅 Hmm, den Befehl kenn ich nicht!")
-    except: pass
+    except Exception: pass
     return False
 
 async def version_cmd(update, ctx):
     # Nur Owner! Andere kriegen fake "kenn ich nicht" (wie Dev-Engine)!
     if not await _owner_gate(update): return
     try: await update.message.reply_text(f"🤖 Läuft gerade: {BOT_VERSION}\n✅ Selbsttest: {_SELFTEST362}\n⚠️ Stille Fehler seit Start: {len(_SILENT_ERRORS)} (per /fehler ansehen)")
-    except: pass
+    except Exception: pass
 
 async def fehler_cmd(update, ctx):
     # Stille Fehler ansehen - nur Owner!
@@ -1437,7 +1438,7 @@ async def fehler_cmd(update, ctx):
     # V408 (B): Fehler oben, Infos unten - getrennt! Zahl oben = nur echte Fehler!
     if not _SILENT_ERRORS and not _SILENT_INFOS:
         try: await update.message.reply_text("✅ Keine stillen Fehler seit Start!\nAlles sauber!")
-        except: pass
+        except Exception: pass
         return
     _lines = []
     if _SILENT_ERRORS:
@@ -1465,8 +1466,8 @@ async def fehler_cmd(update, ctx):
         if _cur409: _chunks409.append(_cur409)
         for _c409 in _chunks409[:4]:
             try: await update.message.reply_text(_c409)
-            except: pass
-    except: pass
+            except Exception: pass
+    except Exception: pass
 
 def _test_run_all():
     # V372: /test - ALLE Live-Daten-Pfade einmal durchlaufen + pruefen! Nur lesend, keine Nachrichten, keine Aenderungen!
@@ -1592,7 +1593,7 @@ async def test_cmd(update, ctx):
     except Exception as e:
         await _loading_done(ctx, update.effective_user.id if update.effective_user else 0, _load374)
         try: await update.message.reply_text(f"🧪 Test selbst abgestuerzt 😅\n{type(e).__name__}: {str(e)[:200]}")
-        except: pass
+        except Exception: pass
         return
     _ok = sum(1 for s, _ in _res if s == "ok"); _warn = sum(1 for s, _ in _res if s == "warn"); _fail = sum(1 for s, _ in _res if s == "fail")
     _lines = [f"🧪 Live-Test — {len(_res)} Checks, {_secs:.0f}s"]
@@ -1602,7 +1603,7 @@ async def test_cmd(update, ctx):
     if _fail: _lines.append("Bei ❌: Diese Nachricht einfach weiterleiten!")
     await _loading_done(ctx, update.effective_user.id if update.effective_user else 0, _load374)
     try: await _send_long(update.message, "\n".join(_lines), InlineKeyboardMarkup([[_btn_back()]]))
-    except: pass
+    except Exception: pass
 
 async def dev_cmd(update, ctx):
     if not await _owner_gate(update): return
@@ -1615,7 +1616,7 @@ async def dev_cmd(update, ctx):
         [InlineKeyboardButton("✖️ Schließen", callback_data="close")],
     ])
     try: await update.message.reply_text("🧪 Developer-Engine - Hey Boss! 😁\n\nWas willst du heute testen?\nIch führ dich durch!\n\nWähl eine Kategorie 👇", reply_markup=_kb)
-    except: pass
+    except Exception: pass
 async def dev_cat_cmd(update, ctx, cat):
     _uid = update.effective_user.id if update.effective_user else 0
     if not _is_dev(_uid): return
@@ -1631,7 +1632,7 @@ async def dev_step_cmd(update, ctx, cat, idx):
             q = update.callback_query
             if q: await q.edit_message_text(_txt, reply_markup=_kb)
             else: await update.message.reply_text(_txt, reply_markup=_kb)
-        except: pass
+        except Exception: pass
         return
     _title, _guide, _sim, _cb = _steps[idx]
     _kb = InlineKeyboardMarkup([
@@ -1644,7 +1645,7 @@ async def dev_step_cmd(update, ctx, cat, idx):
         q = update.callback_query
         if q: await q.edit_message_text(_txt, reply_markup=_kb)
         else: await update.message.reply_text(_txt, reply_markup=_kb)
-    except: pass
+    except Exception: pass
 async def dev_run_cmd(update, ctx, cat, idx):
     _uid = update.effective_user.id if update.effective_user else 0
     if not _is_dev(_uid): return
@@ -1665,8 +1666,8 @@ async def dev_run_cmd(update, ctx, cat, idx):
             _lst297 = list(ctx.user_data.get("dev_sim_ids") or [])
             if _sent297 and getattr(_sent297, "message_id", None): _lst297.append(int(_sent297.message_id))
             ctx.user_data["dev_sim_ids"] = _lst297
-        except: pass
-    except: pass
+        except Exception: pass
+    except Exception: pass
     _kb = InlineKeyboardMarkup([
         [InlineKeyboardButton("➡️ Nächster Schritt", callback_data=f"dev_step:{cat}:{idx+1}")],
         [InlineKeyboardButton("🔁 Nochmal schicken", callback_data=f"dev_run:{cat}:{idx}")],
@@ -1676,7 +1677,7 @@ async def dev_run_cmd(update, ctx, cat, idx):
     try:
         q = update.callback_query
         if q: await q.edit_message_text(f"✅ Geschickt! Guck dir die Nachricht unten an! 👇\n\n{_title} - fertig!\nWeiter? 👇", reply_markup=_kb)
-    except: pass
+    except Exception: pass
 
 
 # Professor-Wissen - Frag den Professor! Keyword -> Antwort mit echten Zahlen!
@@ -2614,7 +2615,7 @@ async def professor_cmd(update, ctx):
         ctx.user_data["awaiting_professor"] = True
         _kb = InlineKeyboardMarkup([[_btn_back("nerd")]])
         await _nerd_show(update, ctx, "🤓 Frag den Professor!\n\nStell mir einfach eine Frage – z.B.:\n• Wer hat die meisten Super Bowls?\n• Wie viele Punkte hat Jordan?\n• Erzähl mir was über die Steelers!\n\nEinfach hier in den Chat tippen!", _kb)
-    except: pass
+    except Exception: pass
 async def professor_answer_cmd(update, ctx, query):
     try:
         _q = (query or "").lower()
@@ -2628,13 +2629,13 @@ async def professor_answer_cmd(update, ctx, query):
         try:
             import asyncio as _aio302
             _wiki = await _aio302.to_thread(wiki_fetch_sync, query)
-        except: _wiki = None
+        except Exception: _wiki = None
         _kb = InlineKeyboardMarkup([[InlineKeyboardButton("🤓 Noch eine Frage", callback_data="professor")], [_btn_back("nerd")]])
         if _wiki:
             await _nerd_show(update, ctx, f"🤓 Hab ich live bei Wikipedia für dich nachgeguckt!\n\n{_wiki}", _kb)
         else:
             await _nerd_show(update, ctx, f"🤓 Hmm, dazu weiß ich noch nix! 😅\n\nDeine Frage: \"{query}\"\n\nAuch Wikipedia hat grad nix gefunden – der Professor lernt noch!\n\nProbier mal: Brady, Jordan, Gretzky, Steelers, Super Bowl, Punkte, Draft!", _kb)
-    except: pass
+    except Exception: pass
 
 async def myid_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     # Zeigt die eigene Chat-ID - die kommt auf Render als OWNER_CHAT_ID rein! Nur fuer den Owner gedacht!
@@ -2643,7 +2644,7 @@ async def myid_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         await update.message.reply_text(f"🆔 Deine Chat-ID:\n\n{_cid}\n\nDie trägst du auf Render als Environment Variable ein:\nName: OWNER_CHAT_ID\nWert: {_cid}\n\nDann schickt dir der Bot bei jedem Start eine \"Bin wieder online\"-Nachricht! 🟢")
     except Exception:
         try: await update.message.reply_text("😅 Chat-ID konnte grad nicht gelesen werden!")
-        except: pass
+        except Exception: pass
 
 async def fav_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     favs = favs_for(update.effective_user.id)
@@ -2741,7 +2742,7 @@ async def top10_league_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE, leagu
             except Exception: pass
             _m201 = await target.reply_text("\n".join(lines), reply_markup=_live_kb)
             try: _chain_add(update.effective_user.id if update.effective_user else 0, _m201.message_id)
-            except: pass
+            except Exception: pass
             return
         for rank, (score, lg, ev, bd) in enumerate(top, 1):
             try:
@@ -2754,7 +2755,7 @@ async def top10_league_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE, leagu
                                 tm = c.get("team", {}) or {}
                                 return tm.get("shortDisplayName","") or tm.get("displayName","")
                         return ""
-                    except: return ""
+                    except Exception: return ""
                 a_name = _short_by_homeaway("away") or (teams[0][0] if teams else "")
                 h_name = _short_by_homeaway("home") or (teams[1][0] if len(teams)>1 else "")
                 date_s2, dt2 = fmt_dt(ev.get("date",""))
@@ -2834,7 +2835,7 @@ async def top10_detail_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE, idx: 
                     tm = c.get("team", {}) or {}
                     return tm.get("shortDisplayName","") or tm.get("displayName","")
             return ""
-        except: return ""
+        except Exception: return ""
     a_name = _short_hw("away") or (teams[0][0] if teams else "")
     h_name = _short_hw("home") or (teams[1][0] if len(teams)>1 else "")
     date_s, dt = fmt_dt(ev.get("date",""))
@@ -3027,7 +3028,7 @@ def _espn_standings_raw(league):
                                 for n in names:
                                     if n in vals:
                                         try: return int(float(str(vals[n])))
-                                        except: pass
+                                        except Exception: pass
                                 return 0
                             W=_iv("overallwins","wins")
                             L=_iv("overalllosses","losses")
@@ -3057,7 +3058,7 @@ def _ncaaf_records_from_scoreboard():
     # Saison 29.08. - 15.11. in 30-Tage-Chunks, Scoreboard mit dates=YYYYMMDD-YYYYMMDD!
     rec={}
     try: sy=_season_year("NCAAF")
-    except: sy=2026
+    except Exception: sy=2026
     from datetime import date as _date, timedelta as _td
     _start=_date(sy,8,29); _end=_date(sy,11,16)
     _chunks=[]
@@ -3088,7 +3089,7 @@ def _ncaaf_records_from_scoreboard():
                     try:
                         s0=int(float(str((teams[0].get("score") or "0")))); s1=int(float(str((teams[1].get("score") or "0"))))
                         wteam=teams[0] if s0>s1 else teams[1] if s1>s0 else None
-                    except: wteam=None
+                    except Exception: wteam=None
                 if wteam is None: continue
                 for tm in teams:
                     tinfo=tm.get("team", {}) or {}
@@ -3126,7 +3127,7 @@ def _nhl_standings():
             _code=str(s.get("streakCode","") or "").strip()
             _cnt=s.get("streakCount","")
             try: _cnt=int(_cnt) if _cnt not in ("", None) else 0
-            except: _cnt=0
+            except Exception: _cnt=0
             streak=f"{_code}{_cnt}" if _code and _cnt else _code
             # streak-Feld trägt bei NHL BEIDES: Streak + Punkte! Anzeige wird: "15-5-2 (W2 \u2022 32 PTS)"
             streak_disp=f"{streak} \u2022 {PTS} PTS" if streak else f"{PTS} PTS"
@@ -3147,7 +3148,7 @@ def _cfbd_records():
         if _CFBD_CACHE["data"] is not None and (_t.time()-_CFBD_CACHE["ts"])<21600:  # V145: 6h Cache! Free Tier 1000/Monat, Records ändern sich nur samstags!
             return _CFBD_CACHE["data"]
         try: sy=_season_year("NCAAF")
-        except: sy=2026
+        except Exception: sy=2026
         headers={"User-Agent":"USA-Sport-Radar/1.0"}
         _key=os.getenv("CFBD_API_KEY") or ""
         if _key: headers["Authorization"]=f"Bearer {_key}"
@@ -3160,13 +3161,13 @@ def _cfbd_records():
             team=str(e.get("team","") or "").strip()
             tot=e.get("total") or {}
             try: W=int(tot.get("wins",0) or 0); L=int(tot.get("losses",0) or 0)
-            except: continue
+            except Exception: continue
             if not team or W+L==0: continue
             out[team.lower()]=(W,L)
             # KEIN Wort-Splitting! "Texas" darf NICHT auf "Texas A&M" zeigen!
         _CFBD_CACHE["data"]=out; _CFBD_CACHE["ts"]=_t.time()
         return out
-    except: return {}
+    except Exception: return {}
 def _cfbd_overall_for(team_full, cfbd=None):
     # Schulname-Extraktion! ESPN "Texas Longhorns" -> Schule "Texas" -> CFBD "Texas"!
     # "North Carolina Tar Heels" -> "North Carolina", "Georgia Tech Yellow Jackets" -> "Georgia Tech", "Texas A&M Aggies" -> "Texas A&M"!
@@ -3198,7 +3199,7 @@ def _cfbd_overall_for(team_full, cfbd=None):
             for k,v in cfbd.items():
                 if k==_c: return v
         return None
-    except: return None
+    except Exception: return None
 
 _ESPN_REC_CACHE={}
 def _espn_record_fallback(league, team_full):
@@ -3209,7 +3210,7 @@ def _espn_record_fallback(league, team_full):
         _key256=(str(league).lower(), (team_full or "").lower().strip())
         _hit256=_ESPN_REC_CACHE.get(_key256)
         if _hit256 and _t256b.time()-_hit256[0]<21600: return _hit256[1]
-    except: _key256=None
+    except Exception: _key256=None
     try:
         from datetime import date as _d255
         _today = _d255.today()
@@ -3233,10 +3234,10 @@ def _espn_record_fallback(league, team_full):
                                 try:
                                     import time as _t256c
                                     if _key256: _ESPN_REC_CACHE[_key256]=(_t256c.time(), _res256)
-                                except: pass
+                                except Exception: pass
                                 return _res256
-                            except: pass
-    except: return None
+                            except Exception: pass
+    except Exception: return None
     return None
 
 def _espn_standings_uncached(league):
@@ -3362,7 +3363,7 @@ def standings_conferences(league, divs):
                     s=str(x[6] or "")
                     # "W2 • 32 PTS" -> 32
                     if "PTS" in s: return int(s.split("\u2022")[-1].replace("PTS","").strip())
-                except: pass
+                except Exception: pass
                 return 0
             rows.sort(key=lambda x: (_pts(x), x[3]), reverse=True)
         else:
@@ -3608,9 +3609,9 @@ async def playoffs_league_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE, le
     if league=="NCAAF":
         import asyncio as _aio358
         try: _cfp_once,_=await _aio358.to_thread(_espn_cfp_top25)  # V352: Thread!
-        except: _cfp_once=[]
+        except Exception: _cfp_once=[]
         try: _cfbd_once=_cfbd_records()
-        except: _cfbd_once=None
+        except Exception: _cfbd_once=None
     if not _sicher and not _raus:
         lines.append("\nNoch nix fest! 😅\nNoch kein Team ist sicher in den Playoffs oder raus!\nSchau später nochmal vorbei!")
     else:
@@ -3731,7 +3732,7 @@ async def tables_div_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE, league:
             try:
                 s=str(x[6] or "")
                 return int(s.split("•")[-1].replace("PTS","").strip()) if "PTS" in s else 0
-            except: return 0
+            except Exception: return 0
         rows.sort(key=lambda x: (_pts2(x), x[3]), reverse=True)
     else:
         rows.sort(key=lambda x: (x[3], -x[4]), reverse=True)
@@ -3754,7 +3755,7 @@ async def tables_div_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE, league:
     lines.append("")
     lines.append("💡 Zahl tippen = Team-Fenster! (z.B. 1 für Platz 1)")
     try: ctx.user_data["tables_team_list"] = {"league": league, "div": div, "rows": list(rows), "back": f"tables_div:{league}:{div}"}; ctx.user_data["await_live_stats_pick"] = False  # V246: Live-Flag aus! Diese Liste gewinnt jetzt!
-    except: pass
+    except Exception: pass
     _kb_rows = [[InlineKeyboardButton("📊 Andere Division", callback_data=f"tables_league:{league}")], [InlineKeyboardButton("⭐ Meine Teams", callback_data="tables_mine")], [_btn_close()]]
     if league=="NHL":
         _kb_rows.append([InlineKeyboardButton("❓ Was bedeutet W-L-OTL / OT1?", callback_data="nhl_help")])
@@ -3796,7 +3797,7 @@ async def tables_conf_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE, league
     lines.append("")
     lines.append("💡 Zahl tippen = Team-Fenster! (z.B. 1 für Platz 1)")
     try: ctx.user_data["tables_team_list"] = {"league": league, "div": conf, "rows": list(rows), "back": f"tables_conf:{league}:{conf}"}; ctx.user_data["await_live_stats_pick"] = False  # V246: Live-Flag aus! Diese Liste gewinnt jetzt!
-    except: pass
+    except Exception: pass
     _kb_rows2 = [[InlineKeyboardButton("📊 Andere Division", callback_data=f"tables_league:{league}")], [InlineKeyboardButton("⭐ Meine Teams", callback_data="tables_mine")], [_btn_close()]]
     if league=="NHL":
         _kb_rows2.append([InlineKeyboardButton("❓ Was bedeutet W-L-OTL / OT1?", callback_data="nhl_help")])
@@ -3830,7 +3831,7 @@ async def tables_top25_cmd(update, ctx, league: str, divs):
     lines.append("")
     lines.append("💡 Zahl tippen = Team-Fenster! (z.B. 1 für Platz 1)")
     try: ctx.user_data["tables_team_list"] = {"league": league, "div": "Top 25", "rows": list(top), "back": "tables_league:NCAAF"}; ctx.user_data["await_live_stats_pick"] = False  # V246: Live-Flag aus! Diese Liste gewinnt jetzt!
-    except: pass
+    except Exception: pass
     kb = InlineKeyboardMarkup([[InlineKeyboardButton("⭐ Meine Teams", callback_data="tables_mine")],[_btn_back()],[_btn_close()],])
     _m201 = await _send_tracked(update, target, lines, kb)
 def _ncaaf_team_overall(team_full):
@@ -3845,7 +3846,7 @@ def _ncaaf_team_overall(team_full):
                 if low in k.lower() or k.lower() in low:
                     if v[0]+v[1]>0: return (v[0],v[1])
         return None
-    except: return None
+    except Exception: return None
 async def tables_mine_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     target = update.message or update.callback_query.message
     user = update.effective_user or (update.callback_query.from_user if update.callback_query else None)
@@ -3899,7 +3900,7 @@ async def tables_mine_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
                     try:
                         _s = str(_r[6] or "")
                         if "PTS" in _s: return int(_s.split("\u2022")[-1].replace("PTS", "").strip())
-                    except: pass
+                    except Exception: pass
                     return 0
                 rows = sorted(rows, key=lambda _r: (_v216_pts(_r), _r[3]), reverse=True)
             else:
@@ -3907,7 +3908,7 @@ async def tables_mine_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
                     _tot = _r[3] + _r[4] + _r[5]
                     return ((_r[3] / _tot) if _tot else 0, _r[3], -_r[4])
                 rows = sorted(rows, key=_v216_pct, reverse=True)
-        except: pass
+        except Exception: pass
         lines.append(f"\n{LEAGUES[lg]['emoji']} {lg} - {div_s}{_overall_note}")
         for i,(disp, short, abbrev, W, L, T, streak) in enumerate(rows,1):
             rec = f"{W}-{L}" + (f"-{T}" if T else "")
@@ -3944,10 +3945,10 @@ def _sched_score269(v):
             _val = v.get("value")
             if _val is None: return None
             try: return str(int(float(_val)))
-            except: return str(_val)
+            except Exception: return str(_val)
         if v is None: return None
         return str(v)
-    except: return None
+    except Exception: return None
 
 def _sched_fetch267(league, tid, season=None):  # V384: season=None = altes Verhalten!
     # Ganzer Saison-Spielplan in 1-2 Calls (Team-Schedule-Endpunkt)! Preseason extra dazu-gemerged + dedup per Event-ID!
@@ -3983,7 +3984,7 @@ def _sched_fetch267(league, tid, season=None):  # V384: season=None = altes Verh
                 if _st == "post" and _my.get("score") is not None and _opp.get("score") is not None:
                     _ms = int(str(_my["score"])); _os = int(str(_opp["score"]))
                     _wl = "W" if _ms > _os else ("L" if _ms < _os else "T")
-            except: _wl = ""
+            except Exception: _wl = ""
             _out.append({"iso": _iso, "state": _st, "pre": _pre, "opp": _opp["name"], "abbr": _opp.get("abbr") or _opp["name"], "home": (_my["ha"] == "home"), "my": _my.get("score"), "os": _opp.get("score"), "wl": _wl, "eid": _eid})
     _out.sort(key=lambda e: e.get("iso", ""))
     return _out
@@ -4066,7 +4067,7 @@ def _sched_render267(sched):
                     _ko = "Zeit TBD"; _tbd268 = True
                 else:
                     _ko = f"{_us267.strftime('%H:%M')} {(_us267.strftime('%Z') or 'ET')} ({_dt.strftime('%H:%M')})"
-            except: _ko = f"{_ds[6:]}"
+            except Exception: _ko = f"{_ds[6:]}"
             lines.append(f"{_idx271}. {_wd} {_ds[:5]}  {_vs} {_ab270}  {_ko}")
     if _tbd268:
         lines += ["", "⏰ Zeit TBD = noch nicht endgültig terminiert (Flex-Schedule) – Datum kann sich noch ändern!"]
@@ -4084,7 +4085,7 @@ async def sched_open_cmd(update, ctx, league, team_full):
         _uid = update.effective_user.id if update.effective_user else 0
         _load = None
         try: _load = await _loading_start(target, "⏳ Ich hole den Spielplan... einen Moment")
-        except: pass
+        except Exception: pass
         _tid = _espn_team_id_for(league, team_full)
         # V385: Saison-Entscheidung! Laufende Saison zeigen, sonst naechste (Offseason: Pirates -> 2027)!
         # Andere Saison (letzte / gerade zu Ende) bleibt per ⏪-Button erreichbar!
@@ -4101,13 +4102,13 @@ async def sched_open_cmd(update, ctx, league, team_full):
                 else:
                     _season385 = _sy385; _other385 = _sy385 - 1  # Nur alte Saison da -> die zeigen!
         try: await _loading_done(ctx, _uid, _load)
-        except: pass
+        except Exception: pass
         if not _evs:
             await target.reply_text(f"⏭️ Spielplan – {team_full}\n\nKein Spielplan gefunden.\nVielleicht ist gerade Offseason?", reply_markup=InlineKeyboardMarkup([[_btn_back()]]))
             return
         for _k271 in ("nerd_teams_list", "nerd_hof_list", "tables_team_list", "next_games_list", "results_list", "top10_list", "live_finals_list", "my_live_list", "next_live_list", "fav_candidates"):
             try: ctx.user_data[_k271] = None
-            except: pass
+            except Exception: pass
         ctx.user_data["sched"] = {"league": league, "team": team_full, "events": _evs, "page": 0, "season": _season385, "other_season": _other385, "tid": _tid}
         _txt, _kb = _sched_render267(ctx.user_data["sched"])
         ctx.user_data["sched_list"] = ctx.user_data["sched"].get("page_list") or []
@@ -4116,31 +4117,31 @@ async def sched_open_cmd(update, ctx, league, team_full):
             _mid271 = ctx.user_data.get(_k271)
             if _mid271:
                 try: await ctx.bot.delete_message(chat_id=_uid, message_id=_mid271)
-                except: pass
+                except Exception: pass
                 try: _chain_remove(_uid, _mid271)
-                except: pass
+                except Exception: pass
                 ctx.user_data[_k271] = None
         _m = await target.reply_text(_txt, reply_markup=_with_close(_kb))
         try: _chain_add(_uid, _m.message_id)
-        except: pass
+        except Exception: pass
         # Auch DEINE getippte Nachricht loeschen (z.B. "Steelers")! + beim Kandidaten-Weg: "Texas" UND die getippte Zahl!
         for _mid273 in [ctx.user_data.get("sched_user_msg_id"), (update.message.message_id if (update.callback_query is None and update.message is not None) else None)]:
             if _mid273:
                 try: await ctx.bot.delete_message(chat_id=_uid, message_id=_mid273)
-                except: pass
+                except Exception: pass
         ctx.user_data["sched_user_msg_id"] = None
     except Exception:
         try:
             target = update.message or update.callback_query.message
             await target.reply_text("😅 Spielplan konnte grad nicht geladen werden!", reply_markup=small_kb())
-        except: pass
+        except Exception: pass
 
 async def sched_search_cmd(update, ctx):
     # Teamsuche wie bei Favoriten (Vollname -> Spitzname -> Stadt -> Teil-Suche), aber Ziel = Spielplan!
     try:
         ctx.user_data["awaiting_team_search"] = False
         try: ctx.user_data["sched_user_msg_id"] = update.message.message_id if update.message else None
-        except: pass
+        except Exception: pass
         name = update.message.text.strip()
         low = name.lower().strip()
         for lg, lst in TEAMS.items():
@@ -4155,7 +4156,7 @@ async def sched_search_cmd(update, ctx):
             kb = InlineKeyboardMarkup([[InlineKeyboardButton(f"{i+1}. {m}", callback_data=f"sched_pick:{i}")] for i, m in enumerate(cands[:12])])
             _cm271 = await update.message.reply_text("Welches Team meinst du? Tippe auf ein Team:", reply_markup=kb)
             try: ctx.user_data["sched_candidates_msg_id"] = _cm271.message_id
-            except: pass
+            except Exception: pass
             return
         city_cands = _find_by_city_or_state(low)
         if len(city_cands) > 1:
@@ -4163,7 +4164,7 @@ async def sched_search_cmd(update, ctx):
             kb = InlineKeyboardMarkup([[InlineKeyboardButton(f"{i+1}. {m}", callback_data=f"sched_pick:{i}")] for i, m in enumerate(city_cands[:12])])
             _cm271 = await update.message.reply_text("Welches Team meinst du? Tippe auf ein Team:", reply_markup=kb)
             try: ctx.user_data["sched_candidates_msg_id"] = _cm271.message_id
-            except: pass
+            except Exception: pass
             return
         elif len(city_cands) == 1:
             _c = city_cands[0]; await sched_open_cmd(update, ctx, _c.rsplit(" (", 1)[1].rstrip(")") if " (" in _c else "", _c.rsplit(" (", 1)[0]); return
@@ -4176,14 +4177,14 @@ async def sched_search_cmd(update, ctx):
             kb = InlineKeyboardMarkup([[InlineKeyboardButton(f"{i+1}. {m}", callback_data=f"sched_pick:{i}")] for i, m in enumerate(partial[:12])])
             _cm271 = await update.message.reply_text("Welches Team meinst du? Tippe auf ein Team:", reply_markup=kb)
             try: ctx.user_data["sched_candidates_msg_id"] = _cm271.message_id
-            except: pass
+            except Exception: pass
             return
         elif len(partial) == 1:
             _c = partial[0]; await sched_open_cmd(update, ctx, _c.rsplit(" (", 1)[1].rstrip(")") if " (" in _c else "", _c.rsplit(" (", 1)[0]); return
         await update.message.reply_text(f"Hmm, '{name}' nicht gefunden. Probier mal den vollen Teamnamen, z.B. 'Pittsburgh Steelers'.", reply_markup=small_kb())
     except Exception:
         try: await update.message.reply_text("😅 Teamsuche konnte grad nicht geladen werden!", reply_markup=small_kb())
-        except: pass
+        except Exception: pass
 
 async def sched_page_cmd(update, ctx, direction):
     # Blaettern! Pfeil links = eine Seite zurueck, Pfeil rechts = eine Seite weiter!
@@ -4197,7 +4198,7 @@ async def sched_page_cmd(update, ctx, direction):
         _sched["page"] = _p
         if _sched["page"] == _old268:
             try: await update.callback_query.answer("Schon auf der ersten Seite!" if direction < 0 else "Schon auf der letzten Seite!")
-            except: pass
+            except Exception: pass
             return
         _txt, _kb = _sched_render267(_sched)
         ctx.user_data["sched_list"] = _sched.get("page_list") or []
@@ -4216,7 +4217,7 @@ async def sched_season_cmd(update, ctx):
         _evs = _sched_fetch267(_sched.get("league"), _tid, _other)
         if not _evs:
             try: await update.callback_query.answer(f"Keine Daten für {_other} gefunden!")
-            except: pass
+            except Exception: pass
             return
         _cur = _sched.get("season")
         _sched["events"] = _evs; _sched["page"] = 0
@@ -4375,7 +4376,7 @@ async def next_mine_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
                         try:
                             _dt384 = datetime.fromisoformat(str(_e384.get("iso", "") or "").replace("Z", "+00:00"))
                             if _dt384.tzinfo is None: _dt384 = _dt384.replace(tzinfo=BERLIN)
-                        except: continue
+                        except Exception: continue
                         if _e384.get("state") == "post": continue
                         if _dt384 < _now384 - timedelta(hours=2): continue
                         if _dt384 > _max384:
@@ -4482,7 +4483,7 @@ async def next_mine_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     await _loading_done(ctx, user.id if user else 0, _load380)
     _m201 = await target.reply_text("\n".join(lines), reply_markup=_kb)
     try: _chain_add(update.effective_user.id if update.effective_user else 0, _m201.message_id)
-    except: pass
+    except Exception: pass
 async def injuries_mine_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     target = update.message or update.callback_query.message
     user = update.effective_user or (update.callback_query.from_user if update.callback_query else None)
@@ -4517,7 +4518,7 @@ async def injuries_mine_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     _kb_rows = _ir_buttons + [[InlineKeyboardButton("⏭️ Nächste Spiele", callback_data="next_mine")], [_btn_back()]]
     _m201 = await target.reply_text("\n".join(lines), reply_markup=InlineKeyboardMarkup(_kb_rows))
     try: _chain_add(update.effective_user.id if update.effective_user else 0, _m201.message_id)
-    except: pass
+    except Exception: pass
 async def injuries_ir_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE, league: str, team_full: str):
     target = update.message or update.callback_query.message
     _g, _ir, _has = _sleeper_split(team_full) if league == "NFL" else ([], [], False)
@@ -4576,7 +4577,7 @@ async def game_info_games_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE, le
         _rows.append([InlineKeyboardButton(f"{game_line(_ev,_lg,show_broadcast=False)[:60]}", callback_data=f"game_info_detail:{_ev.get('id')}")])
     _rows.append([_btn_back("game_info_leagues")])
     try: await _loading_done(ctx, update.effective_user.id if update.effective_user else 0, _load)
-    except: pass
+    except Exception: pass
     await _cb_edit(update, f"ℹ️ Mehr Infos — {LEAGUES[league]['emoji']} {league}\n\nWelches Spiel?", InlineKeyboardMarkup(_rows))
 def _team_form(league, team_full):
     try:
@@ -4635,7 +4636,7 @@ async def game_info_detail_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE, e
     lines.append("\n**Was steht auf dem Spiel?**")
     lines.append("Playoffs kommen näher – jeder Sieg zählt! Keine Wetten, nur Sport! 😅")
     try: await _loading_done(ctx, update.effective_user.id if update.effective_user else 0, _load)
-    except: pass
+    except Exception: pass
     _uid295 = update.effective_user.id if update.effective_user else 0
     _muted295 = is_game_muted(_uid295, eid)
     _mute_row295 = [InlineKeyboardButton("🔊 Stumm aus", callback_data=f"game_unmute:{eid}:{_lg}")] if _muted295 else [InlineKeyboardButton("🔇 Stumm für dieses Spiel", callback_data=f"game_mute:{eid}:{_lg}")]
@@ -4674,7 +4675,7 @@ async def heute_morgen(update: Update, ctx: ContextTypes.DEFAULT_TYPE, morgen=Fa
 
     live_lines=[]; _up_hm=[]  # V208: (dt, zeile) fuer Zeit-Gruppen! | V227: live_lines = (eid, liga, zeile), _up_hm = (dt, eid, liga, zeile) - fuer die Nummerierung!
     try: _favs_hm = favs_for(update.effective_user.id if update.effective_user else 0)
-    except: _favs_hm = []
+    except Exception: _favs_hm = []
     # Explizite Datums-Abfrage! Vorher: espn_scoreboard() OHNE Datum -> ESPN liefert nur den US-Heute-Slate -> Nacht-Spiele 00:00-03:00 DE-Zeit (US-Abend!) fielen raus (Iowa State 00:00, Clemson 01:30 usw. fehlten in Next Games)! Jetzt: -1 bis +2 Tage abfragen + Dedupe!
     _seen_hm=set()
     for league in LEAGUES:
@@ -4704,7 +4705,7 @@ async def heute_morgen(update: Update, ctx: ContextTypes.DEFAULT_TYPE, morgen=Fa
                         if _is_fav_team(_tm_hm.get("displayName",""), _favs_hm, league):
                             _is_fav_hm = True; break
                     if _is_fav_hm: _line_hm = "⭐ " + _line_hm
-                except: pass
+                except Exception: pass
                 # Kuerzel sauber NEU AUFBAUEN! V230-Bug: ESPN-shortDisplayName ("San Diego St") ist nur ein PRAEFIX von "San Diego State Aztecs" -> Replace liess "ate" uebrig ("SDSUate")! Nie wieder Substring-Replace!
                 try:
                     _comp231 = ev.get("competitions", [{}])[0]
@@ -4723,7 +4724,7 @@ async def heute_morgen(update: Update, ctx: ContextTypes.DEFAULT_TYPE, morgen=Fa
                                     _s234 = (_r234.get("summary") or "").strip()
                                     if "-" in _s234:
                                         _rec234 = _s234; break
-                        except: _rec234 = ""
+                        except Exception: _rec234 = ""
                         _rec231 = ((_tm231.get("abbreviation", "") or "").upper(), _c231.get("score"), _rec234)
                         if _c231.get("homeAway", "") == "away": _away231 = _rec231
                         else: _home231 = _rec231
@@ -4743,11 +4744,11 @@ async def heute_morgen(update: Update, ctx: ContextTypes.DEFAULT_TYPE, morgen=Fa
                         else:
                             _match231 = f"{_a231} @ {_h231}"
                         _line_hm = _star231 + _match231 + (f" • {_segs231[1]}" if len(_segs231) > 1 else "")
-                except: pass
+                except Exception: pass
                 # Sender RAUS aus der Liste! Steht jetzt in den Details - und 📺 + Sender waren die 2 Zeichen, die die Zeile immer noch umbrechen liessen!
                 try:
                     if " • 📺 " in _line_hm: _line_hm = _line_hm.split(" • 📺 ")[0]
-                except: pass
+                except Exception: pass
                 if state=="in":
                     # Kein "LIVE" in jeder Zeile! Oben steht schon "🔴 Live:" als Ueberschrift - sonst doppelt gemoppelt!
                     _line_hm = _line_hm.replace(" • 🔴 LIVE", "").replace("🔴 LIVE • ", "").replace("🔴 LIVE", "")
@@ -4802,7 +4803,7 @@ async def heute_morgen(update: Update, ctx: ContextTypes.DEFAULT_TYPE, morgen=Fa
             ctx.user_data["my_live_list"] = None  # V227: Andere Zahlen-Listen leeren - sonst frisst Meine-Live-Spiele die Zahl!
             ctx.user_data["next_live_list"] = None
             ctx.user_data["results_list"] = None
-        except: pass
+        except Exception: pass
     if not live_lines and not _up_hm:
         if morgen:
             lines.append(f"Keine {lg_filter}-Spiele morgen. Tipp oben auf eine andere Liga!" if lg_filter and lg_filter != "ALL" else "Morgen keine Spiele in den Ligen. Schau mal bei /top10 oder /next vorbei.")
@@ -4836,7 +4837,7 @@ async def heute_morgen(update: Update, ctx: ContextTypes.DEFAULT_TYPE, morgen=Fa
             ctx.user_data["next_games_list"] = _ng227[:_shown227]; ctx.user_data["await_live_stats_pick"] = False  # V246: Live-Flag aus! Diese Liste gewinnt jetzt!
             if _shown227 < len(_ng227):
                 _cut.append("✍️ Zahl schreiben für Details + Benachrichtigungen!")
-        except: pass
+        except Exception: pass
         _txt_hm = "\n".join(_cut)
     if edit:
         await _cb_edit(update, _txt_hm, _kb_hm)
@@ -4869,7 +4870,7 @@ def _yt_buttons_for_game(eid, lg, final_text=""):
                     if _nm: _names.append(_nm)
                 if len(_names) >= 2:
                     away_full, home_full = _names[0], _names[1]
-        except: pass
+        except Exception: pass
         # 2) Fallback: Namen aus Final-Stats-Text parsen ("Steelers 18 @ Bengals 38" -> "Steelers" / "Bengals")
         if not away_full and final_text:
             try:
@@ -4885,7 +4886,7 @@ def _yt_buttons_for_game(eid, lg, final_text=""):
                             return s.strip()
                         away_full = _strip_score(_left)
                         home_full = _strip_score(_right)
-            except: pass
+            except Exception: pass
         if away_full and home_full:
             _q_high = f"{away_full} at {home_full} Highlights"
             _q_press = f"{away_full} {home_full} Pressekonferenz"
@@ -4898,14 +4899,14 @@ def _yt_buttons_for_game(eid, lg, final_text=""):
             [InlineKeyboardButton("🎥 Highlights auf YouTube", url=_hl_url)],
             [InlineKeyboardButton("🎙️ Pressekonferenz auf YouTube", url=_pr_url)],
         ]
-    except:
+    except Exception:
         try:
             from urllib.parse import quote_plus as _qp
             return [
                 [InlineKeyboardButton("🎥 Highlights auf YouTube", url=f"https://www.youtube.com/results?search_query={_qp(lg + ' Highlights')}")],
                 [InlineKeyboardButton("🎙️ Pressekonferenz auf YouTube", url=f"https://www.youtube.com/results?search_query={_qp(lg + ' Pressekonferenz')}")],
             ]
-        except:
+        except Exception:
             return []
 
 async def results_mine_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
@@ -4916,7 +4917,7 @@ async def results_mine_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         _kb0 = InlineKeyboardMarkup([[InlineKeyboardButton("➕ Favorit hinzufügen", callback_data="fav_add")],[InlineKeyboardButton("✅ Alle Ergebnisse", callback_data="results")],[_btn_back()]])
         try:
             await _cb_edit(update, "⭐ Nur meine Favoriten\n\nNoch keine Favoriten!\nFüg erst ein Team hinzu, dann siehst du hier nur deine Teams!", _kb0)
-        except:
+        except Exception:
             await target.reply_text("⭐ Nur meine Favoriten\n\nNoch keine Favoriten!", reply_markup=_with_close(_kb0))
         return
     # Favoriten nach Liga aufsplitten: "Pittsburgh Steelers (NFL)" -> {"NFL": ["pittsburgh steelers"]}
@@ -4932,7 +4933,7 @@ async def results_mine_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
                     for _lg2 in LEAGUES: fav_by_league.setdefault(_lg2, []).append(_name_part.strip().lower())
             else:
                 for _lg2 in LEAGUES: fav_by_league.setdefault(_lg2, []).append(_f.strip().lower())
-        except: pass
+        except Exception: pass
     from datetime import date as _date
     today = _date.today()
     finals_all = []  # (dt, league, ev)
@@ -4959,7 +4960,7 @@ async def results_mine_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
                         break
                     if _is_fav_game: break
                 if not _is_fav_game: continue
-            except: continue
+            except Exception: continue
             _, dt = fmt_dt(ev.get("date",""))
             finals_all.append((dt or datetime.now(BERLIN), league, ev))
     finals_all.sort(key=lambda x: x[0], reverse=True)
@@ -4986,9 +4987,9 @@ async def results_mine_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
                         try:
                             _tm2 = _comp2.get("competitors", [])[idx].get("team", {}) or {}
                             return (_tm2.get("abbreviation") or "").upper() or _tm2.get("shortDisplayName","") or _tm2.get("displayName","") or teams[idx][0]
-                        except: return teams[idx][0] if idx < len(teams) else ""
+                        except Exception: return teams[idx][0] if idx < len(teams) else ""
                     _h = _ab252(0); _a = _ab252(1)
-                except:
+                except Exception:
                     _h = teams[0][0] if len(teams)>0 else ""; _a = teams[1][0] if len(teams)>1 else ""
                 _hs = teams[0][2] if len(teams)>0 else ""
                 _as = teams[1][2] if len(teams)>1 else ""
@@ -4996,9 +4997,9 @@ async def results_mine_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
                 # Scoreboard-Anzeige wie in Alle Spiele: Gast Kuerzel Score @ Heim Kuerzel Score!
                 lines.append(f"{_num}. {_emoji} {_a} {_as} @ {_h} {_hs}")
     try: ctx.user_data["results_list"] = [(lg, str(_ev.get("id",""))) for _dt, lg, _ev in finals_all]
-    except: pass
+    except Exception: pass
     try: ctx.user_data["next_live_list"] = None
-    except: pass
+    except Exception: pass
     kb = InlineKeyboardMarkup([
         [InlineKeyboardButton("✅ Alle Ergebnisse", callback_data="results")],
         [_btn_back()],
@@ -5007,7 +5008,7 @@ async def results_mine_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     try:
         _uid_r = update.effective_user.id if update.effective_user else 0
         _chain_add(_uid_r, _rm.message_id)
-    except: pass
+    except Exception: pass
 
 async def results_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     # Liga-Auswahl für Ergebnisse - nicht alle Ligen auf einmal, sonst ewige Liste!
@@ -5051,7 +5052,7 @@ async def results_league_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE, lea
         try:
             _cfp_rows2,_=_espn_cfp_top25()
             _cfp_rank_map={_d.lower():_i for _i,(_d,_s,_r) in enumerate(_cfp_rows2,1)}
-        except: _cfp_rank_map={}
+        except Exception: _cfp_rank_map={}
     lines=[f"✅ Ergebnisse - {LEAGUES[league]['emoji']} {league} (letzte {limit})\n⭐ = Dein Team\n"]
     if not finals:
         lines.append("Keine Endergebnisse in den letzten 7 Tagen gefunden.")
@@ -5075,7 +5076,7 @@ async def results_league_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE, lea
                         c = comp.get("competitors", [])[idx]
                         tm = c.get("team", {}) or {}
                         return tm.get("shortDisplayName","") or tm.get("displayName","") or teams[idx][0]
-                    except: return teams[idx][0] if idx < len(teams) else ""
+                    except Exception: return teams[idx][0] if idx < len(teams) else ""
                 # teams[0] = Heim, teams[1] = Gast (ESPN-Reihenfolge) - Anzeige wie im Ticker: Gast @ Heim!
                 h_name = short_name(0); a_name = short_name(1)
                 # Kuerzel aus ESPN (SF, MIN, DAL) - Fallback = Kurzname!
@@ -5085,7 +5086,7 @@ async def results_league_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE, lea
                         c = comp.get("competitors", [])[idx]
                         tm = c.get("team", {}) or {}
                         return (tm.get("abbreviation") or "").upper() or short_name(idx)
-                    except: return short_name(idx)
+                    except Exception: return short_name(idx)
                 h_abbr = abbr_name(0); a_abbr = abbr_name(1)
                 h_score = teams[0][2] if len(teams)>0 else ""
                 a_score = teams[1][2] if len(teams)>1 else ""
@@ -5099,7 +5100,7 @@ async def results_league_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE, lea
                 if league=="MLB":
                     # Baseball: period = gespielte Innings. 9 = normal, >9 = Extra Innings
                     try: inn = int(per)
-                    except: inn = 0
+                    except Exception: inn = 0
                     if inn>9: suffix = f" ({inn} Inn.)"
                     elif "/10" in det or "EXTRA" in det_u: suffix = " (10 Inn.)"
                 elif league=="NHL":
@@ -5130,7 +5131,7 @@ async def results_league_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE, lea
                             if _short2==_nm.lower() or _full2==_nm.lower():
                                 return any(fn in _full2 or _full2 in fn for fn in _fav_names_r)
                         return False
-                    except: return False
+                    except Exception: return False
                 _star_h = " ⭐" if _is_fav_r(h_name) else ""
                 _star_a = " ⭐" if _is_fav_r(a_name) else ""
                 _star252 = "⭐ " if (_star_h or _star_a) else ""
@@ -5150,13 +5151,13 @@ async def results_league_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE, lea
                         if _wr and _wr<=12: lines.append(f"   • {_ws} bleibt in Top 12!")
                         elif _wr and _wr<=25: lines.append(f"   • {_ws} noch im Rennen!")
                         elif _lr and _lr<=12: lines.append(f"   • {_ws} schmeißt #{_lr} raus?!")
-                    except: pass
+                    except Exception: pass
     # Keine Buttons mehr! Nur Zahl schicken wie bei Favoriten!
     # Liste speichern, damit on_text die Zahl zuordnen kann!
     try: ctx.user_data["results_list"] = [(league, str(_ev.get("id",""))) for _dt, _ev in finals]
-    except: pass
+    except Exception: pass
     try: ctx.user_data["next_live_list"] = None
-    except: pass
+    except Exception: pass
     kb = InlineKeyboardMarkup([
         [InlineKeyboardButton("⭐ Nur meine Favoriten", callback_data="results_mine")],
         [InlineKeyboardButton("✅ Andere Liga", callback_data="results")],
@@ -5165,11 +5166,11 @@ async def results_league_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE, lea
     _rm =     await _loading_done(ctx, update.effective_user.id if update.effective_user else 0, _load_resu)
     _m201 = await target.reply_text("\n".join(lines) + "\n\n📊 Für Final Stats einfach die Zahl schicken! z.B. 1", reply_markup=_with_close(kb))
     try: _chain_add(update.effective_user.id if update.effective_user else 0, _m201.message_id)
-    except: pass
+    except Exception: pass
     try:
         _uid_r = update.effective_user.id if update.effective_user else 0
         _chain_add(_uid_r, _rm.message_id)
-    except: pass
+    except Exception: pass
 
 def _live_situation_line(lg, ev, _poss_override=""):
     # ESPN-Stil! Genau wie auf dem Screenshot: „0:09 - 2nd • 1st & 10, PIT 22"!
@@ -5328,7 +5329,7 @@ async def live_stats_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     else:
         _m201 = await target.reply_text(_txt_pick, reply_markup=_kb_pick)
         try: _chain_add(update.effective_user.id if update.effective_user else 0, _m201.message_id)
-        except: pass
+        except Exception: pass
 async def live_stats_one_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE, idx: int, num_mid=None):
     target=update.message or update.callback_query.message
     _live=ctx.user_data.get("live_events_v147") or []
@@ -5351,11 +5352,11 @@ async def live_stats_one_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE, idx
         else:
             _m245 = await target.reply_text(_msg, reply_markup=_kb)
             try: _chain_add(update.effective_user.id if update.effective_user else 0, _m245.message_id)
-            except: pass
+            except Exception: pass
             # Getippte Zahl zum Fenster mappen (auch im Keine-Stats-Fall)!
             try:
                 if num_mid: _CLOSE_NUM_MAP[(int(update.effective_user.id if update.effective_user else 0), int(_m245.message_id))] = int(num_mid)
-            except: pass
+            except Exception: pass
         return
     # Frisches Event für Situation (Down & Distance, Feldposition) - gespeichertes ev ist alt!
     try:
@@ -5416,11 +5417,11 @@ async def live_stats_one_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE, idx
     else:
         _m201 = await target.reply_text(_txt, reply_markup=_kb)
         try: _chain_add(update.effective_user.id if update.effective_user else 0, _m201.message_id)
-        except: pass
+        except Exception: pass
         # Getippte Zahl zum Fenster mappen! Beim Schliessen fliegt die Zahl gleich mit weg (wie bei Final Stats)!
         try:
             if num_mid: _CLOSE_NUM_MAP[(int(update.effective_user.id if update.effective_user else 0), int(_m201.message_id))] = int(num_mid)
-        except: pass
+        except Exception: pass
 async def live_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     # Live-Hub! Vorher: Live zeigte NUR Favoriten -> "kein Favorit live" obwohl andere Spiele liefen! Jetzt: 2 Faecher!
     kb = InlineKeyboardMarkup([
@@ -5448,7 +5449,7 @@ def _next_game_hint282(fav_map=None):
                 # fmt_dt liefert Berlin-Zeit? Falls naiv, als Berlin annehmen
                 try:
                     if getattr(_dt, "tzinfo", None) is None: _dt = _dt.replace(tzinfo=BERLIN)
-                except: pass
+                except Exception: pass
                 if _dt < _now: continue
                 if _best is None or _dt < _best[0]: _best = (_dt, _lg, _ev, _teams)
         if not _best: return ""
@@ -5499,11 +5500,11 @@ async def live_all_cmd(update, ctx):
     try:
         ctx.user_data["live_events_v147"] = _all
         ctx.user_data["await_live_stats_pick"] = bool(_all)
-    except: pass
+    except Exception: pass
     _kb=InlineKeyboardMarkup([[_btn_close()]])
     _m206 = await target.reply_text("\n".join(lines), reply_markup=_kb)
     try: _chain_add(update.effective_user.id if update.effective_user else 0, _m206.message_id)
-    except: pass
+    except Exception: pass
 
 async def live_mine_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     target = update.message or update.callback_query.message
@@ -5548,7 +5549,7 @@ async def live_mine_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     if not favs:
         lines.append("Du hast noch keine Favoriten. Füge erst ein Team hinzu, dann zeige ich dir hier nur deine Teams live.")
         try: ctx.user_data["live_finals_list"] = None
-        except: pass
+        except Exception: pass
     elif not live_found:
         lines.append("🔴 Nix live grad — deine Favoriten machen Pause! 😴")
         _nx282b = _next_game_hint282(fav_map)
@@ -5565,7 +5566,7 @@ async def live_mine_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
                         if _ev2.get("status",{}).get("type",{}).get("state","")=="post":
                             _lf.append((_lg2, str(_ev2.get("id",""))))
                 ctx.user_data["live_finals_list"] = _lf[:5]; ctx.user_data["await_live_stats_pick"] = False  # V246: Live-Flag aus! Diese Liste gewinnt jetzt!
-            except: ctx.user_data["live_finals_list"] = None
+            except Exception: ctx.user_data["live_finals_list"] = None
             lines.append("\n✅ Letzte Endergebnisse deiner Favoriten:")
             # Nummerierte Zeilen: nur die reinen Spiel-Zeilen nummerieren (keine Shootout/Scorer-Zeilen)
             _n = 0
@@ -5580,7 +5581,7 @@ async def live_mine_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
                 lines.append("\n✍️ Wenn du mehr über das Spiel erfahren möchtest, schreibe die Zahl des Spiels als Nachricht - dann kommen die Final Stats!")
     else:
         try: ctx.user_data["live_finals_list"] = None
-        except: pass
+        except Exception: pass
     # KEIN ganzes Menü mehr drunter! Nur [Live-Stats] + [Fenster schließen]!
     # Live-Events für Live-Stats merken (Index -> Liga/Event-ID)
     try:
@@ -5603,7 +5604,7 @@ async def live_mine_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         await _loading_done(ctx, update.effective_user.id if update.effective_user else 0, _load_live)
     _m201 = await target.reply_text("\n".join(lines), reply_markup=_kb)
     try: _chain_add(update.effective_user.id if update.effective_user else 0, _m201.message_id)
-    except: pass
+    except Exception: pass
 async def settings_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     target = update.message or update.callback_query.message
     uid = update.effective_user.id if update.effective_user else 0
@@ -5644,7 +5645,7 @@ async def dnd_cmd(update, ctx):
 async def dnd_pick_cmd(update, ctx, which):
     rows = []
     try: _cur_dnd = get_dnd(update.effective_user.id if update.effective_user else 0) or {}
-    except: _cur_dnd = {}
+    except Exception: _cur_dnd = {}
     _cur_h = _cur_dnd.get("start" if which == "start" else "end")
     for _r in range(6):  # V207: 4 pro Reihe statt 6! Vorher war "00:00" abgeschnitten!
         rows.append([InlineKeyboardButton(f"{'✅' if _cur_h == _h or _cur_h == f'{_h:02d}:00' else ''}{_h:02d}:00", callback_data=f"dnd_set_{which}:{_h}") for _h in range(_r*4, _r*4+4)])
@@ -5656,13 +5657,13 @@ async def dnd_pick_cmd(update, ctx, which):
             try:
                 if isinstance(_v, int): return f"{_v:02d}:00"
                 return str(_v)
-            except: return "?"
+            except Exception: return "?"
         _s208 = _norm208(_dd208.get("start", "?")); _e208 = _norm208(_dd208.get("end", "?"))
         try:
             _dur208 = (int(str(_e208).split(":")[0]) - int(str(_s208).split(":")[0])) % 24 or 24
             _cur208 = f"\nAktuell: {_s208} → {_e208} ({_dur208} Std. Ruhe 😴)"
-        except: _cur208 = f"\nAktuell: {_s208} → {_e208}"
-    except: _cur208 = ""
+        except Exception: _cur208 = f"\nAktuell: {_s208} → {_e208}"
+    except Exception: _cur208 = ""
     _txt = ("⏰ Von wann soll Nicht-Stören starten?" if which == "start" else "⏰ Bis wann soll Nicht-Stören laufen?") + _cur208
     await _cb_edit(update, _txt + "\n\nEinfach die Stunde antippen!", InlineKeyboardMarkup(rows))
 async def dnd_summary_cmd(update, ctx):
@@ -5671,7 +5672,7 @@ async def dnd_summary_cmd(update, ctx):
     if not pend:
         await _cb_edit(update, "🌅 Während du weg warst\n\nNix verpasst - kein Spiel deiner Favoriten in der Zeit! 😊", InlineKeyboardMarkup([[_btn_back()]])); return
     try: ctx.user_data["dnd_summary_list"] = list(pend)
-    except: pass
+    except Exception: pass
     clear_pending(uid)  # V203: Zettel weg - Knopf verschwindet beim naechsten Hauptmenue!
     txt, kb = _dnd_summary_build(uid, pend, d["spoiler"])
     await _cb_edit(update, txt, kb)
@@ -5680,7 +5681,7 @@ async def dnd_reveal_cmd(update, ctx, eid, lg):
     ft = _dnd_final_text(lg, eid, "")
     _m = await target.reply_text(ft or "Ergebnis konnte gerade nicht geladen werden - versuch es in 2 Min nochmal!", reply_markup=InlineKeyboardMarkup([[_btn_close()]]))
     try: _chain_add(update.effective_user.id if update.effective_user else 0, _m.message_id)
-    except: pass
+    except Exception: pass
 async def dnd_reveal_all_cmd(update, ctx):
     target = update.message or update.callback_query.message
     pend = ctx.user_data.get("dnd_summary_list", []) or []
@@ -5692,7 +5693,7 @@ async def dnd_reveal_all_cmd(update, ctx):
         lines.append(f"• {ft or q['name']}")
     _m = await target.reply_text("\n".join(lines), reply_markup=InlineKeyboardMarkup([[_btn_close()]]))
     try: _chain_add(update.effective_user.id if update.effective_user else 0, _m.message_id)
-    except: pass
+    except Exception: pass
 async def dnd_summary_job(context):
     # Laeuft alle 5 Min - schickt die Zusammenfassung automatisch, sobald DND AUS ist UND was auf dem Zettel steht!
     # Kein 10-Min-Fenster mehr! Vorher: Fenster verpasst (Neustart) = Zusammenfassung nie gekommen, /start noetig!
@@ -5702,21 +5703,21 @@ async def dnd_summary_job(context):
         now = datetime.now(BERLIN)
         for uid_str, sd in sett.items():
             try: uid = int(uid_str)
-            except: continue
+            except Exception: continue
             pend = get_pending(uid)
             if not pend: continue
             # DND gerade aktiv? -> Noch sammeln, NIX schicken!
             try:
                 if dnd_active(uid): continue
-            except: pass
+            except Exception: pass
             # Gleicher Batch schon geschickt? -> Nicht doppelt! (Neuer Batch = neue Spiele = schicken!)
             try: _batch = ",".join(sorted(str(x.get("eid")) for x in pend))
-            except: _batch = ""
+            except Exception: _batch = ""
             if _batch and _redis_get(f"dnd_sent_{uid}") == _batch: continue
             d = get_dnd(uid)
             txt, kb = _dnd_summary_build(uid, pend, d["spoiler"])
             try: await context.bot.send_message(chat_id=uid, text=txt, reply_markup=kb)
-            except: continue
+            except Exception: continue
             if _batch: _redis_set(f"dnd_sent_{uid}", _batch)
             clear_pending(uid)
     except Exception as e:
@@ -5757,16 +5758,16 @@ def _chain_add(uid, mid):
         # Liste bleibt ueber alle Flows bestehen (kein Clear mehr bei neuem Flow)! Cap 100, damit nix rausfaellt!
                 # Cap 20 -> 100! Vorher fielen nach 6-7 Spielen alte Zahlen + Fenster raus -> 'Alle schliessen' brauchte 2x Druecken!
         _CLOSE_CHAIN[int(uid)] = _CLOSE_CHAIN[int(uid)][-100:]
-    except: pass
+    except Exception: pass
 def _chain_clear(uid):
     try: _CLOSE_CHAIN[int(uid)] = []
-    except: pass
+    except Exception: pass
 def _chain_remove(uid, mid):
     # Nur DIESE eine Nachricht aus der Kette nehmen - Rest bleibt!
     try:
         if not uid or not mid: return
         _CLOSE_CHAIN[int(uid)] = [m for m in (_CLOSE_CHAIN.get(int(uid), []) or []) if int(m) != int(mid)]
-    except: pass
+    except Exception: pass
 async def _chain_delete_all(ctx, uid, current_mid=None):
     try:
         _ids = list(_CLOSE_CHAIN.get(int(uid), []) or [])
@@ -5775,19 +5776,19 @@ async def _chain_delete_all(ctx, uid, current_mid=None):
         _seen201 = set(); _ids = [m for m in _ids if not (int(m) in _seen201 or _seen201.add(int(m)))]
         for _mid in _ids:
             try: await ctx.bot.delete_message(chat_id=int(uid), message_id=int(_mid))
-            except: pass
+            except Exception: pass
             try: await asyncio.sleep(0.05)
-            except: pass
+            except Exception: pass
         # Auch alle gemappten Zahlen loeschen (Falls eine Zahl nicht in der Kette steht)!
         try:
             _num_ids = [v for (u, b), v in list(_CLOSE_NUM_MAP.items()) if int(u) == int(uid)]
             for _nid in _num_ids:
                 try: await ctx.bot.delete_message(chat_id=int(uid), message_id=int(_nid))
-                except: pass
+                except Exception: pass
             for _k in [k for k in list(_CLOSE_NUM_MAP.keys()) if int(k[0]) == int(uid)]: _CLOSE_NUM_MAP.pop(_k, None)
-        except: pass
+        except Exception: pass
         _chain_clear(uid)
-    except: pass
+    except Exception: pass
 
 async def _autoclose_prev(ctx, uid, keep_mid=None):
     # Auto-Schliessen AN? -> Alle bisherigen Fenster zu (wie 'Alle Fenster schliessen'), ausser keep_mid (z.B. Meine Woche bleibt!) + Hauptmenue (steht nie in der Kette)!
@@ -5797,7 +5798,7 @@ async def _autoclose_prev(ctx, uid, keep_mid=None):
         # Meine Woche ist geschuetzt wie das Hauptmenue - nie auto-schliessen!
         _prot250 = None
         try: _prot250 = _MYWEEK_MSG.get(int(uid))
-        except: pass
+        except Exception: pass
         _seen = set(); _del = []
         for _m in _ids:
             if int(_m) in _seen: continue
@@ -5807,20 +5808,20 @@ async def _autoclose_prev(ctx, uid, keep_mid=None):
             _del.append(int(_m))
         for _mid in _del:
             try: await ctx.bot.delete_message(chat_id=int(uid), message_id=int(_mid))
-            except: pass
+            except Exception: pass
             try: await asyncio.sleep(0.05)
-            except: pass
+            except Exception: pass
             # Zahl zu dem Fenster mitloeschen (wie beim Schliessen-Button)!
             try:
                 _num = _CLOSE_NUM_MAP.pop((int(uid), int(_mid)), None)
                 if _num:
                     try: await ctx.bot.delete_message(chat_id=int(uid), message_id=int(_num))
-                    except: pass
-            except: pass
+                    except Exception: pass
+            except Exception: pass
         # Geloeschte aus der Kette nehmen, keep_mid + geschuetzte Meine Woche behalten!
         try: _CLOSE_CHAIN[int(uid)] = [m for m in _ids if (keep_mid and int(m) == int(keep_mid)) or (_prot250 and int(m) == int(_prot250))]
-        except: pass
-    except: pass
+        except Exception: pass
+    except Exception: pass
 
 def _split_text(text, limit=4000):
     # Lange Nachrichten an Zeilen-Grenzen in Teile schneiden - Telegram-Limit 4096 Zeichen nie sprengen!
@@ -5837,7 +5838,7 @@ async def _send_tracked(update, target, lines, kb):
     # V376: _send_long + _chain_add war 13x identisch -> 1x!
     _m = await _send_long(target, "\n".join(lines), kb)
     try: _chain_add(update.effective_user.id if update.effective_user else 0, _m.message_id)
-    except: pass
+    except Exception: pass
     return _m
 
 async def _send_long(target, text, kb):
@@ -5847,7 +5848,7 @@ async def _send_long(target, text, kb):
         try:
             _uid_sl=target.chat_id if hasattr(target,"chat_id") else 0
             _chain_add(_uid_sl, _m.message_id)
-        except: pass
+        except Exception: pass
     return _m
 async def _cb_edit(update, text, kb):
     # /start-Hauptmenue bleibt IMMER da! Nie bearbeiten!
@@ -5861,7 +5862,7 @@ async def _cb_edit(update, text, kb):
                 await _autoclose_prev(ctx, _uid_cb)
                 _m = await update.callback_query.message.reply_text(text, reply_markup=_with_close(kb))
                 try: _chain_add(_uid_cb, _m.message_id)
-                except: pass
+                except Exception: pass
                 return _m  # V210: Fenster zurueckgeben, damit Aufrufer die ID mappen kann!
             # Klick AUS Meine Woche (News/Next/Tabellen/CFP) -> NEUE Nachricht, Meine Woche bleibt stehen! Vorher wurde Meine Woche ueberschrieben -> weg!
             if _mt.startswith("\U0001f4c5 Meine Woche"):
@@ -5874,23 +5875,23 @@ async def _cb_edit(update, text, kb):
                         if _mid196:
                             try:
                                 await update.callback_query.bot.edit_message_text(chat_id=_uid_cb, message_id=_mid196, text=text, reply_markup=_with_close(kb)); return update.callback_query.message  # V210
-                            except: pass
+                            except Exception: pass
                         await _autoclose_prev(ctx, _uid_cb, keep_mid=update.callback_query.message.message_id)
                         _m196 = await update.callback_query.message.reply_text(text, reply_markup=_with_close(kb))
                         try:
                             _chain_add(_uid_cb, _m196.message_id); _MYWEEK_SUB[_key196] = _m196.message_id
-                        except: pass
+                        except Exception: pass
                         return _m196  # V210
-                except: pass
+                except Exception: pass
             # Fenster wird bearbeitet (gleiche Nachricht) -> ID merken!
             try: _chain_add(_uid_cb, update.callback_query.message.message_id)
-            except: pass
+            except Exception: pass
             try:
                 _parts354=_split_text(text)
                 await update.callback_query.message.edit_text(_parts354[0], reply_markup=_with_close(kb) if len(_parts354)==1 else None)
                 for _extra354 in _parts354[1:]:
                     try: await update.callback_query.message.reply_text(_extra354)
-                    except: pass
+                    except Exception: pass
                 return update.callback_query.message  # V210
             except Exception as _e352:
                 if "not modified" in str(_e352).lower(): return update.callback_query.message  # V352: Doppel-Tap! Text schon da = Erfolg, kein Duplikat!
@@ -5908,7 +5909,7 @@ async def _cb_edit(update, text, kb):
                 await _q394.bot.edit_message_text(inline_message_id=_im394, text=_parts394[0], reply_markup=_with_close(kb) if len(_parts394) == 1 else None)
                 for _extra394 in _parts394[1:]:
                     try: await _q394.bot.send_message(chat_id=update.effective_user.id, text=_extra394)
-                    except: pass
+                    except Exception: pass
                 return _q394  # Kein Message-Objekt - Aufrufer darf keine message_id erwarten!
             except Exception:
                 # Edit auf Inline-Nachricht ging nicht -> frische Nachricht an den User!
@@ -5918,9 +5919,9 @@ async def _cb_edit(update, text, kb):
                         _m394 = await _q394.bot.send_message(chat_id=_uid394, text=_parts394[0], reply_markup=_with_close(kb) if len(_parts394) == 1 else None)
                         for _extra394 in _parts394[1:]:
                             try: await _q394.bot.send_message(chat_id=_uid394, text=_extra394)
-                            except: pass
+                            except Exception: pass
                         return _m394
-                except: pass
+                except Exception: pass
     except Exception: pass
     try:
         target = update.message or (update.callback_query.message if update.callback_query else None)
@@ -5929,18 +5930,18 @@ async def _cb_edit(update, text, kb):
             _m2 = await target.reply_text(_parts354b[0], reply_markup=_with_close(kb) if len(_parts354b)==1 else None)
             for _extra354b in _parts354b[1:]:
                 try: await target.reply_text(_extra354b)
-                except: pass
+                except Exception: pass
             try:
                 _uid2 = update.effective_user.id if update.effective_user else 0
                 _chain_add(_uid2, _m2.message_id)
-            except: pass
+            except Exception: pass
             return _m2  # V210: Fenster zurueckgeben (Zahl-Flow!)
     except Exception: pass
 def _is_main_msg(msg):
     try:
         _tx = (msg.text or "") if getattr(msg, "text", None) else ""
         return _tx.startswith("Willkommen beim USA Sport Radar")
-    except: return False
+    except Exception: return False
 
 def _with_close(kb):
     try:
@@ -5948,7 +5949,7 @@ def _with_close(kb):
         if any(getattr(b, "callback_data", None) == "close" for r in rows for b in r): return kb
         rows.append([_btn_close()])
         return InlineKeyboardMarkup(rows)
-    except: return kb
+    except Exception: return kb
 _LIVE_MSG_IDS = {}
 # Letzter Live-Text pro Spiel - damit der XP-Edit die TD-Nachricht findet!
 _LIVE_LAST_TXT = {}
@@ -5958,34 +5959,34 @@ async def _live_delete_prev(context, uid, eid):
         _ids = list(_LIVE_MSG_IDS.get((uid, str(eid)), []))
         for _mid in _ids:
             try: await context.bot.delete_message(chat_id=uid, message_id=_mid)
-            except: pass
+            except Exception: pass
         if _ids:
             _LIVE_MSG_IDS[(uid, str(eid))] = []
             _save_live_msg_ids()
-    except: pass
+    except Exception: pass
 _LIVE_MSG_FILE = '/tmp/live_msg_ids.json'
 try:
     import json as _json_msg
     _tmp = _json_msg.load(open(_LIVE_MSG_FILE))
     for _k,_v in _tmp.items():
         _uid,_eid = _k.split('|',1); _LIVE_MSG_IDS[(int(_uid), _eid)] = list(_v)
-except: pass
+except Exception: pass
 def _save_live_msg_ids():
     try:
         import json as _json2
         _d = {f"{k[0]}|{k[1]}": list(v) for k,v in _LIVE_MSG_IDS.items()}
         open(_LIVE_MSG_FILE,'w').write(_json2.dumps(_d))
-    except: pass
+    except Exception: pass
 async def _live_send(context, uid, eid, text, lg=None, kb=None):
     # Stumm? -> nix schicken!
     try:
         if is_game_muted(uid, eid): return None
-    except: pass
+    except Exception: pass
     # Rollend! Vor jeder neuen Live-Nachricht die alte(n) dieses Spiels loeschen - nur die neueste steht im Chat!
     # (Nur TD->XP wird NICHT hier geloescht, sondern per Edit geaendert - siehe Poller + Scorer-Job!)
     try:
         try: await _live_delete_prev(context, uid, eid)
-        except: pass
+        except Exception: pass
         _kb295 = kb
         if _kb295 is None and lg:
             _kb295 = InlineKeyboardMarkup([[InlineKeyboardButton("🔇 Stumm für dieses Spiel", callback_data=f"game_mute:{eid}:{lg}")]])
@@ -6004,7 +6005,7 @@ async def _live_send(context, uid, eid, text, lg=None, kb=None):
                 _LIVE_MSG_IDS.setdefault((uid, str(eid)), []).append(int(m2.message_id))
             _LIVE_LAST_TXT[(uid, str(eid))] = text
             return m2
-        except: return None
+        except Exception: return None
 
 
 # ===== V134: News + Liga-Breaking + Spiel-Breaking in einem Rutsch! =====
@@ -6029,21 +6030,21 @@ def get_league_breaking_map(uid):
         if isinstance(v, bool):
             return {lg: bool(v) for lg in ["NFL","NBA","NHL","MLB","NCAAF"]}
         return {lg: True for lg in ["NFL","NBA","NHL","MLB","NCAAF"]}
-    except: return {lg: True for lg in ["NFL","NBA","NHL","MLB","NCAAF"]}
+    except Exception: return {lg: True for lg in ["NFL","NBA","NHL","MLB","NCAAF"]}
 def set_league_breaking_league(uid, lg, val):
     try:
         s=load_settings(); s.setdefault(str(uid),{})
         cur=s[str(uid)].get("league_breaking", True)
         if not isinstance(cur, dict): cur={x: bool(cur) for x in ["NFL","NBA","NHL","MLB","NCAAF"]}
         cur[lg]=bool(val); s[str(uid)]["league_breaking"]=cur; save_settings(s)
-    except: pass
+    except Exception: pass
 def get_news_league_open(uid):
     try: return bool(load_settings().get(str(uid),{}).get("news_league_open", False))
-    except: return False
+    except Exception: return False
 def set_news_league_open(uid, val):
     try:
         s=load_settings(); s.setdefault(str(uid),{})["news_league_open"]=bool(val); save_settings(s)
-    except: pass
+    except Exception: pass
 # RedZone / X-Sprache! "Travis Kelce is OUT!" muss treffen! Aber nur als ganzes Wort: " is out", nicht "shout out"!
 _BREAKING_KEYS = ["ruled out","out for","out indefinitely","out for season","season-ending","torn acl","torn achilles","ejected","ejection","suspended","carted off","carted","on a cart"," is out"," is out with"," declared out"," listed as out"," out for the game"," out for the rest"," will not return"," done for"," will miss"," sidelined"," is done"," out for tonight"," out for today","air cast","stretcher","helped off","locker room","not putting weight","not putting any weight","taken to the locker room","headed to the locker room","carted to locker room"]
 
@@ -6057,7 +6058,7 @@ def _v135_slash(v):
             a=a.strip(); b=b.strip()
             if a.isdigit() and b.isdigit(): return f"{a}/{b}"
         return s
-    except: return str(v or "")
+    except Exception: return str(v or "")
 def _v135_stat_value(sd, wanted):
     try:
         flat={}
@@ -6070,7 +6071,7 @@ def _v135_stat_value(sd, wanted):
                 if wl in k or k in wl:
                     if str(v).strip() not in ("","-","None"): return str(v).strip()
         return ""
-    except: return ""
+    except Exception: return ""
 def _v135_is_finished(ev):
     try:
         st=(ev.get("status",{}) or {}).get("type",{}).get("state","") or ""
@@ -6081,7 +6082,7 @@ def _v135_is_finished(ev):
             from datetime import datetime as _dt
             if (_dt.now(BERLIN)-dt).total_seconds()>4*3600: return True
         return False
-    except: return False
+    except Exception: return False
 def _espn_ap_top25():
     try:
         r=requests.get("https://site.api.espn.com/apis/site/v2/sports/football/college-football/rankings",timeout=10)
@@ -6113,10 +6114,10 @@ def _espn_ap_top25():
             try:
                 parts=rec.replace(" ","").split("-")
                 if len(parts)>=2: W=int(parts[0]); L=int(parts[1])
-            except: pass
+            except Exception: pass
             out.append((disp,short,abbr,W,L,0,""))
         return out
-    except: return []
+    except Exception: return []
 
 # Favoriten-Match NUR auf Schul-Name, NIE aufs Maskottchen! Pitt Panthers darf NICHT Georgia State Panthers matchen!
 def _fav_school_tokens(fav_name):
@@ -6128,7 +6129,7 @@ def _fav_school_tokens(fav_name):
         if len(_words)>=2: _school=_words[:-1]
         else: _school=_words
         return _school
-    except: return []
+    except Exception: return []
 def _is_fav_team(disp, favs, league=None):
     # Schule muss EXAKT gleich sein! Texas (Longhorns) != Texas A&M (Aggies)!
     try:
@@ -6149,12 +6150,12 @@ def _is_fav_team(disp, favs, league=None):
                 _ok=False; break
             if _ok: return True
         return False
-    except: return False
+    except Exception: return False
 _LOAD_TASKS={}
 async def _loading_start(target, text="⏳ Ich hole die Daten... einen Moment"):
     # Kurze Lade-Nachricht, wird nachher wieder geloescht!
     try: msg=await target.reply_text(text)
-    except: return None
+    except Exception: return None
     # /V257: Lade-Ticker! Nach 10s erscheint ein beruhigender Satz ("Dauert nur noch einen kurzen Moment..."), alle 15s rotiert er weiter! Max 5 Min, dann stoppt der Ticker von allein!
     try:
         import asyncio as _aio256, time as _t256
@@ -6169,11 +6170,11 @@ async def _loading_start(target, text="⏳ Ich hole die Daten... einen Moment"):
                     _phrases257=["⏳ Dauert nur noch einen kurzen Moment…", "⏳ Gleich da — die Daten werden noch zusammengestellt…", "⏳ Noch einen Moment, fast geschafft…", "⏳ Dauert heute etwas länger als sonst — bleib dran…"]
                     _ph=_phrases257[min(_el//15, len(_phrases257)-1)]
                     try: await msg.edit_text(f"{text}\n{_ph}")
-                    except: break
+                    except Exception: break
                     await _aio256.sleep(15)
-            except: pass
+            except Exception: pass
         _LOAD_TASKS[(msg.chat_id, msg.message_id)]=_aio256.create_task(_ticker256())
-    except: pass
+    except Exception: pass
     return msg
 async def _loading_done(ctx, user_id, msg):
     try:
@@ -6183,9 +6184,9 @@ async def _loading_done(ctx, user_id, msg):
                 _t=_LOAD_TASKS.pop(_k, None)
                 if _t:
                     try: _t.cancel()
-                    except: pass
+                    except Exception: pass
             await ctx.bot.delete_message(chat_id=user_id, message_id=msg.message_id)
-    except: pass
+    except Exception: pass
 
 _CFP_CACHE={"t":0,"data":([],"")}
 _CFP_LAST_ERR = ""
@@ -6209,7 +6210,7 @@ def _cfp_teamcat():
                 _m[_tid]=(str(tm.get("displayName","") or ""), str(tm.get("location","") or ""), str(tm.get("nickname","") or tm.get("name","") or ""))
         if _m: _CFP_TEAMCAT.update({"t":_t.time(),"map":_m})
         return _m
-    except: return {}
+    except Exception: return {}
 def _cfp_rec_str(v):
     # Core-API liefert record als DICT {'summary':'10-1','stats':[...]} - entpacken statt str(Dict)!
     try:
@@ -6224,7 +6225,7 @@ def _cfp_rec_str(v):
             if _w or _l: return f"{_w}-{_l}".strip("-")
             return ""
         return str(v or "")
-    except: return ""
+    except Exception: return ""
 def _cfp_core_fetch():
     # SCHNELL: 1) CFP-Ranking DIREKT per ID 21 (2 Calls!) - 2) Nur falls das leer ist: begrenzter Wochen-Scan (Wochen 15-13, nur CFP-Kandidaten) - 3) Max. 20s Budget, dann Abbruch!
     import time as _tc
@@ -6243,14 +6244,14 @@ def _cfp_core_fetch():
                         try:
                             _rr=requests.get(_occ["$ref"],timeout=8)
                             if _rr.status_code==200: return _parse_poll(_rr.json() or {})
-                        except: pass
+                        except Exception: pass
                     elif _occ.get("ranks"): _ranks=_occ["ranks"]; break
         _out=[]
         for _e in _ranks:
             if not isinstance(_e, dict): continue
             _rk=_e.get("current", _e.get("rank", _e.get("currentRank")))
             try: _rk=int(_rk)
-            except: continue
+            except Exception: continue
             _tm=_e.get("team") or {}
             _tid=""
             if isinstance(_tm, dict):
@@ -6289,7 +6290,7 @@ def _cfp_core_fetch():
                     if _pr.status_code==200:
                         _rows,_lbl=_parse_poll(_pr.json() or {})
                         if _rows: return _rows, _lbl
-    except: pass
+    except Exception: pass
     # 2) FALLBACK: begrenzter Wochen-Scan (nur Wochen 15-13, nur CFP-Kandidaten, max. 2 Derefs/Woche)!
     for _week in (15,14,13):
         if not _left(): break
@@ -6311,8 +6312,8 @@ def _cfp_core_fetch():
                     if _pr.status_code!=200: continue
                     _rows,_lbl=_parse_poll(_pr.json() or {})
                     if _rows: return _rows, _lbl
-                except: continue
-        except: continue
+                except Exception: continue
+        except Exception: continue
     return [], ""
 
 def _espn_cfp_top25_inner():
@@ -6323,7 +6324,7 @@ def _espn_cfp_top25_inner():
         if _time.time()-_CFP_CACHE.get("t",0)<900 and _CFP_CACHE.get("data",([],""))[0]:
             _CFP_LAST_ERR=""; _CFP_FALLBACK=False
             return _CFP_CACHE["data"]
-    except: pass
+    except Exception: pass
     _errs=[]
     _urls=[
         "https://site.api.espn.com/apis/site/v2/sports/football/college-football/rankings",
@@ -6363,10 +6364,10 @@ def _espn_cfp_top25_inner():
             try:
                 import time as _time2
                 _CFP_CACHE["t"]=_time2.time(); _CFP_CACHE["data"]=(out, _label)
-            except: pass
+            except Exception: pass
             try:
                 _redis_set("cfp_last_good", {"rows": out, "label": _label, "ts": _time2.time()})
-            except: pass
+            except Exception: pass
             _CFP_LAST_ERR=""; _CFP_FALLBACK=False
             return out, _label
         except Exception as _ex:
@@ -6387,10 +6388,10 @@ def _espn_cfp_top25_inner():
         try:
             import time as _time2
             _CFP_CACHE["t"]=_time2.time(); _CFP_CACHE["data"]=(_core_rows, _core_label)
-        except: pass
+        except Exception: pass
         try:
             _redis_set("cfp_last_good", {"rows": _core_rows, "label": _core_label, "ts": _time2.time()})
-        except: pass
+        except Exception: pass
         _CFP_LAST_ERR=""; _CFP_FALLBACK=False
         return _core_rows, _core_label
     _errs.append("Core-API: kein CFP-Poll gefunden")
@@ -6407,7 +6408,7 @@ def _espn_cfp_top25_inner():
                 _CFP_FALLBACK=True; _CFP_FALLBACK_TS="letzter bekannter Stand"
                 _CFP_LAST_ERR="Live-Abruf fehlgeschlagen - letztes bekanntes Ranking wird gezeigt."
                 return _rows2, "CFP Top 25 (gespeichert)"
-    except: pass
+    except Exception: pass
     # ALLE URLs fehlgeschlagen -> Fallback: letztes gespeichertes Ranking aus Redis!
     try:
         _g=_redis_get("cfp_last_good")
@@ -6416,11 +6417,11 @@ def _espn_cfp_top25_inner():
             try:
                 from datetime import datetime as _dt347
                 _CFP_FALLBACK_TS=_dt347.fromtimestamp(float(_g.get("ts",0))).strftime("%d.%m. %H:%M")
-            except: _CFP_FALLBACK_TS=""
+            except Exception: _CFP_FALLBACK_TS=""
             _CFP_FALLBACK=True
             _CFP_LAST_ERR="Live-Abruf fehlgeschlagen ("+"; ".join(_errs[:2])+"), gespeichertes Ranking wird gezeigt."
             return _rows, str(_g.get("label","CFP Top 25"))
-    except: pass
+    except Exception: pass
     _CFP_FALLBACK=False
     _CFP_LAST_ERR="; ".join(_errs[:2]) or "ESPN liefert grad kein CFP-Ranking."
     return [], ""
@@ -6432,7 +6433,7 @@ def _espn_cfp_top25():
         return _espn_cfp_top25_inner()
     except Exception as _e351:
         try: _CFP_LAST_ERR="Interner CFP-Fehler ("+type(_e351).__name__+")"
-        except: pass
+        except Exception: pass
         return [], ""
 
 # ECHTER Startwert! Ranking vom 10.11.2026 (NCAA.com) - damit Pfeile sofort stimmen, auch beim allerersten Öffnen!
@@ -6449,7 +6450,7 @@ def _cfp_next_text():
             if (_day,_mon)==(6,12): _rel = datetime(2026,_mon,_day,18,0,tzinfo=BERLIN)  # Selection Day: Sonntag 18:00 bei uns!
             if _rel > _now: return f"\n📅 Nächstes Ranking: {_label}"
         return "\n📅 Nächstes Ranking: Nächste Season (ab Anfang Nov)!"
-    except: return ""
+    except Exception: return ""
 def _cfp_stand_label():
     # Stand = letztes Ranking, das WIRKLICH schon raus ist (Release-Zeit vorbei)! Nicht nur Kalenderdatum! Sonst steht am Ranking-Tag frueh schon das neue Datum, obwohl die Daten noch alt sind!
     try:
@@ -6464,7 +6465,7 @@ def _cfp_stand_label():
             _wd=["Mo","Di","Mi","Do","Fr","Sa","So"][_best.weekday()]
             return f"{_wd}, {_best.day:02d}.{_best.month:02d}."
         return ""
-    except: return ""
+    except Exception: return ""
 # Kurz-Namen! Texas=Longhorns, Texas A&M=Aggies - KEINE Verwechslung! Nur Miami (FL) braucht Zusatz!
 _CFP_SHORT={"georgia bulldogs":"Georgia","utah utes":"Utah","alabama crimson tide":"Alabama","ucla bruins":"UCLA","texas longhorns":"Texas","notre dame fighting irish":"Notre Dame","miami hurricanes":"Miami (FL)","indiana hoosiers":"Indiana","tennessee volunteers":"Tennessee","byu cougars":"BYU","wake forest demon deacons":"Wake Forest","texas tech red raiders":"Texas Tech","oregon ducks":"Oregon","ohio state buckeyes":"Ohio State","iowa hawkeyes":"Iowa","kentucky wildcats":"Kentucky","boise state broncos":"Boise State","usc trojans":"USC","arizona wildcats":"Arizona","houston cougars":"Houston","south carolina gamecocks":"South Carolina","oklahoma sooners":"Oklahoma","louisville cardinals":"Louisville","florida gators":"Florida","ole miss rebels":"Ole Miss","texas a&m aggies":"Texas A&M","lsu tigers":"LSU","missouri tigers":"Missouri","oklahoma state cowboys":"Oklahoma State","florida state seminoles":"Florida State","georgia tech yellow jackets":"Georgia Tech","miami (oh) redhawks":"Miami (OH)","arizona state sun devils":"Arizona State","mississippi state bulldogs":"Mississippi State","north carolina tar heels":"North Carolina","penn state nittany lions":"Penn State","michigan wolverines":"Michigan","wisconsin badgers":"Wisconsin","nebraska cornhuskers":"Nebraska","clemson tigers":"Clemson","smu mustangs":"SMU","vanderbilt commodores":"Vanderbilt","auburn tigers":"Auburn","northwestern wildcats":"Northwestern","duke blue devils":"Duke","pittsburgh panthers":"Pitt","navy midshipmen":"Navy","illinois fighting illini":"Illinois","tcu horned frogs":"TCU","kansas state wildcats":"Kansas State","kansas jayhawks":"Kansas","west virginia mountaineers":"West Virginia","colorado buffaloes":"Colorado","utah state aggies":"Utah State"}
 def _cfp_short(disp, short=""):
@@ -6488,11 +6489,11 @@ async def cfp_top25_cmd(update, ctx):
     try:
         _p=_redis_get("cfp_prev")
         if isinstance(_p, dict): _prev=_p
-    except: pass
+    except Exception: pass
     try:
         _c=_redis_get("cfp_cur")
         if isinstance(_c, dict): _cur_saved=_c
-    except: pass
+    except Exception: pass
     _new_prev={}
     for _i,(_d,_s,_r) in enumerate(rows,1): _new_prev[_d.lower()]=_i
     if not _prev and not _cur_saved:
@@ -6501,11 +6502,11 @@ async def cfp_top25_cmd(update, ctx):
             if "georgia" in _first_disp:
                 _prev=dict(_CFP_PREV_SEED); _cur_saved=dict(_new_prev)
                 _redis_set("cfp_prev", _prev); _redis_set("cfp_cur", _cur_saved)
-        except: pass
+        except Exception: pass
     elif _new_prev!=_cur_saved and _cur_saved:
         _prev=dict(_cur_saved); _cur_saved=dict(_new_prev)
         try: _redis_set("cfp_prev", _prev); _redis_set("cfp_cur", _cur_saved)
-        except: pass
+        except Exception: pass
     elif not _cur_saved and _prev:
         # MIGRATION: cfp_cur gab es vor V185 noch nicht! Wenn cfp_prev existiert, ist das NICHT letzte Woche,
         # sondern das AKTUELLE Ranking (V183/V184 haben es bei jedem Öffnen überschrieben)! -> Seed vom 10.11. wiederherstellen!
@@ -6514,10 +6515,10 @@ async def cfp_top25_cmd(update, ctx):
             if "georgia" in _first_disp3:
                 _prev=dict(_CFP_PREV_SEED); _cur_saved=dict(_new_prev)
                 _redis_set("cfp_prev", _prev); _redis_set("cfp_cur", _cur_saved)
-        except: pass
+        except Exception: pass
     elif not _cur_saved:
         try: _redis_set("cfp_cur", _new_prev)
-        except: pass
+        except Exception: pass
     # EINMALIG: Wenn Prev == Cur ist, ist das der V183/V184-Bug (History überschrieben)! -> Seed vom 10.11. wiederherstellen!
     if _prev and _cur_saved and _prev==_cur_saved:
         try:
@@ -6525,7 +6526,7 @@ async def cfp_top25_cmd(update, ctx):
             if "georgia" in _first_disp2:
                 _prev=dict(_CFP_PREV_SEED)
                 _redis_set("cfp_prev", _prev)
-        except: pass
+        except Exception: pass
     # _new_prev wird oben schon korrekt als Cur/Prev gespeichert!
     if not rows:
         await _cb_edit(update, "🏆 CFP Top 25\n\n😅 Grad kein Ranking abrufbar!\n" + (_CFP_LAST_ERR or "ESPN liefert grad kein CFP-Ranking.") + "\nCheck später nochmal!", InlineKeyboardMarkup([[_btn_back("playoffs_league:NCAAF")]])); return
@@ -6605,7 +6606,7 @@ async def cfp_bracket_cmd(update, ctx):
     try:
         for _f422 in (load_favs().get(str(_uid422), []) or []):
             _favs422.append(_f422.split(" (")[0].strip().lower())
-    except: _favs422 = []
+    except Exception: _favs422 = []
     def _round422(_dt, _det, _bn):
         if "national championship" in _det or "national championship" in _bn: return (4, "🏆 Finale")
         if "semifinal" in _det or "semifinal" in _bn: return (3, "🔥 Halbfinale")
@@ -6639,7 +6640,7 @@ async def cfp_bracket_cmd(update, ctx):
         _tbd422 = (not _teams422) or any("TBD" in (tm[0] or "").upper() for tm in _teams422)
         if _tbd422: _any_tbd422 = True
         try: _line422 = game_line(_ev422, "NCAAF", show_broadcast=True)
-        except: _line422 = ""
+        except Exception: _line422 = ""
         if not _line422:
             _bn_txt422 = f" — {_bowl_name(_ev422)}" if _bowl_name(_ev422) else ""
             _line422 = f"{_dt422.strftime('%d.%m. %H:%M') if _dt422 else ''} • TBD vs TBD{_bn_txt422}"
@@ -6648,7 +6649,7 @@ async def cfp_bracket_cmd(update, ctx):
             for _tm422 in _teams422:
                 _tn422 = (_tm422[0] or "").lower()
                 if any(_f422 and (_f422 in _tn422 or _tn422 in _f422) for _f422 in _favs422): _star422 = "⭐ "; break
-        except: pass
+        except Exception: pass
         _bn_txt422 = f" — {_bowl_name(_ev422)}" if _bowl_name(_ev422) else ""
         _lines422.append(f"{_star422}{LEAGUES['NCAAF']['emoji']} {_line422}{_bn_txt422}")
     if _any_tbd422:
@@ -6682,7 +6683,7 @@ def _espn_teams_map(league):
                     for w in disp.split(): m[w]=tid
         _TEAMS_MAP_CACHE[league]=m
         return m
-    except: return {}
+    except Exception: return {}
 
 def _espn_team_id_for(league, team_full):
     try:
@@ -6696,7 +6697,7 @@ def _espn_team_id_for(league, team_full):
         from datetime import date as _date
         # V369 SPEED: 1 Range-Abruf statt 7 Tages-Abrufe (Team-ID-Suche)! ID ist in jedem Event gleich!
         try: _evs6224 = espn_scoreboard(league, dates=f"{(_date.today()-timedelta(days=6)).strftime('%Y%m%d')}-{_date.today().strftime('%Y%m%d')}", limit=1000) or []
-        except: _evs6224 = []
+        except Exception: _evs6224 = []
         for ev in _evs6224:
             for comp in (ev.get("competitions") or [{}]):
                 for c in (comp.get("competitors") or []):
@@ -6707,7 +6708,7 @@ def _espn_team_id_for(league, team_full):
                         tid=tm.get("id")
                         if tid: return str(tid)
         return ""
-    except: return ""
+    except Exception: return ""
 def _espn_team_news(league, team_full, limit=8):
     try:
         sp,lg=_ESPN_NEWS_SPORT.get(league,("football","nfl"))
@@ -6722,12 +6723,12 @@ def _espn_team_news(league, team_full, limit=8):
             hl=(a.get("headline") or "").strip()
             link=""
             try: link=(a.get("links",{}) or {}).get("web",{}).get("href","") or ""
-            except: link=""
+            except Exception: link=""
             if not link:
                 try:
                     lk=a.get("links") or []
                     if isinstance(lk,list) and lk: link=lk[0].get("href","") or ""
-                except: pass
+                except Exception: pass
             if hl and not _v136_is_scam_news(hl, link) and not _news_is_filler(hl): out.append({"headline":hl,"link":link,"published":a.get("published","")})
         if out: return out
         # Versuch 2: Liga-News-API mit team-Param
@@ -6740,14 +6741,14 @@ def _espn_team_news(league, team_full, limit=8):
                 if not hl or not _news_matches_team(hl, team_full) or _news_is_filler(hl): continue
                 link=""
                 try: link=(a.get("links",{}) or {}).get("web",{}).get("href","") or ""
-                except: pass
+                except Exception: pass
                 if hl and not _v136_is_scam_news(hl, link): out2.append({"headline":hl,"link":link,"published":a.get("published","")})
                 if len(out2)>=limit: break
             if out2: return out2
-        except: pass
+        except Exception: pass
         # Versuch 3: ESPN RSS Liga-Feed gefiltert
         return _espn_rss_league_news(league, team_full, limit=limit)
-    except: return []
+    except Exception: return []
 
 def _v136_is_scam_news(title, link=""):
     import re as _re2
@@ -6781,7 +6782,7 @@ def _v136_is_scam_news(title, link=""):
         for d in ["crackstreams","buffstreams","methstreams","streameast","watchfree","livetv","freestreams"]:
             if d in ll: return True
         return False
-    except: return False
+    except Exception: return False
 
 # ===== V169: News-Filter + ESPN-Reparatur + Liga-News =====
 _NEWS_FILLER_KEYS = ["standings","team schedule","schedule, stats","stats and roster","stats, age","position, height, weight","fantasy & news","does "," play today?","schedule, time, channel","conference standings","team schedule -","news, schedule, stats",
@@ -6824,7 +6825,7 @@ def _news_is_filler(title):
             if k in tl: return True
         if tl.startswith("does ") and "play today" in tl: return True
         return False
-    except: return False
+    except Exception: return False
 def _team_name_tokens(team_full):
     try:
         low=(team_full or "").lower()
@@ -6838,14 +6839,14 @@ def _team_name_tokens(team_full):
         if "pitt" in low: toks+=["pitt","panthers"]
         if "navy" in low: toks+=["navy","midshipmen"]
         return sorted(set(toks))
-    except: return []
+    except Exception: return []
 def _news_matches_team(title, team_full):
     try:
         tl=(title or "").lower()
         toks=_team_name_tokens(team_full)
         if not toks: return True
         return any(tok in tl for tok in toks)
-    except: return True
+    except Exception: return True
 def _news_is_fresh(pub_raw, max_days=7):
     # Google liefert alte Artikel (September!) - nur <=7 Tage alt!
     try:
@@ -6857,7 +6858,7 @@ def _news_is_fresh(pub_raw, max_days=7):
         if dt.tzinfo is None: dt=dt.replace(tzinfo=timezone.utc)
         age=(datetime.now(timezone.utc)-dt).total_seconds()/86400.0
         return age<=max_days
-    except: return True
+    except Exception: return True
 def _dedupe_news(arts):
     # Gleiche Story nicht zweimal! z.B. 2x Gaudreau-Statue mit anderer Formulierung.
     # Wenn 60% der wichtigen Woerter gleich sind -> zweite raus!
@@ -6875,7 +6876,7 @@ def _dedupe_news(arts):
             if not _dup:
                 kept.append(a); _seen_toks.append(toks)
         return kept
-    except: return arts
+    except Exception: return arts
 
 def _espn_rss_league_news(league, team_full="", limit=8):
     # Versuch 3: ESPN RSS Liga-Feed, gefiltert auf Team (wenn team_full gegeben)
@@ -6899,11 +6900,11 @@ def _espn_rss_league_news(league, team_full="", limit=8):
                         if _news_is_filler(hl): continue
                         link=""
                         try: link=(a.get("links",{}) or {}).get("web",{}).get("href","") or ""
-                        except: pass
+                        except Exception: pass
                         if hl and not _v136_is_scam_news(hl, link): out.append({"headline":hl,"link":link,"published":a.get("published","")})
                     if out: return out
                     continue
-                except: pass
+                except Exception: pass
                 root=_ET.fromstring(r.content)
                 for it in root.iter("item"):
                     tt=it.findtext("title") or ""
@@ -6918,9 +6919,9 @@ def _espn_rss_league_news(league, team_full="", limit=8):
                     out.append({"headline":tt,"link":lk,"published":pd})
                     if len(out)>=limit: break
                 if out: return out
-            except: continue
+            except Exception: continue
         return out
-    except: return []
+    except Exception: return []
 
 def _google_news_rss(team_full, league, limit=8):
     try:
@@ -6949,7 +6950,7 @@ def _google_news_rss(team_full, league, limit=8):
                 _pl=(team_full or "").lower()
                 if "pitt" in _pl or "pittsburgh panthers" in _pl:
                     out=[a for a in out if not any(k in (a.get("headline","") or "").lower() for k in ("nfl","nfc","carolina panthers","chuba","hubbard","nfc south"))]
-            except: pass
+            except Exception: pass
             _all_out.extend(out)
             if len(_all_out)>=limit: break
         _seen2=set(); _ded=[]
@@ -6957,7 +6958,7 @@ def _google_news_rss(team_full, league, limit=8):
             _h=(a.get("headline","") or "").lower().strip()
             if _h and _h not in _seen2: _seen2.add(_h); _ded.append(a)
         return _ded[:limit]
-    except: return []
+    except Exception: return []
 _V215_OPP_NICKS = ["eagles","cowboys","giants","commanders","packers","bears","lions","vikings","falcons","panthers","saints","buccaneers","cardinals","rams","49ers","seahawks","chiefs","bills","dolphins","jets","patriots","ravens","bengals","browns","texans","colts","jaguars","titans","broncos","raiders","chargers","lakers","celtics","knicks","nets","warriors","clippers","suns","mavericks","nuggets","bucks","heat","sixers","hawks","bulls","cavaliers","pistons","raptors","wizards","hornets","magic","pacers","grizzlies","pelicans","thunder","jazz","kings","blazers","spurs","rockets","timberwolves","bruins","rangers","islanders","devils","flyers","hurricanes","lightning","maple leafs","senators","canadiens","red wings","blue jackets","wild","avalanche","stars","blues","predators","jets","flames","oilers","canucks","kraken","ducks","golden knights","kings","sharks","yankees","red sox","dodgers","giants","cubs","cardinals","mets","phillies","braves","astros","orioles","rays","blue jays","mariners","guardians","tigers","royals","twins","white sox","angels","athletics","marlins","nationals","pirates","reds","brewers","rockies","diamondbacks","padres","aggies","tigers","bulldogs","buckeyes","wolverines","crimson tide","volunteers","gators","seminoles","hurricanes","sooners","ducks","bruins","trojans","irish","badgers","hawkeyes"]
 def _v215_is_opponent_news(headline, team_full):
     # Headline faengt mit ANDEREM Team an ("Eagles Get Back Star WR vs. Steelers",
@@ -6981,7 +6982,7 @@ def _v215_is_opponent_news(headline, team_full):
             if _pos_own < 0 or _pos_own > _pos_opp:
                 return True
         return False
-    except: return False
+    except Exception: return False
 
 def _team_news_all_uncached(league, team_full, limit=8):
     # 2. Filter-Layer! Auch wenn RSS/ESPN mal Scam liefert, fliegt er hier raus!
@@ -6992,7 +6993,7 @@ def _team_news_all_uncached(league, team_full, limit=8):
         _low=(team_full or "").lower()
         if "pitt" in _low or "pittsburgh panthers" in _low:
             arts=[a for a in arts if not any(k in (a.get("headline","") or "").lower() for k in ("nfl","nfc","carolina panthers","chuba","hubbard","nfc south"))]
-    except: pass
+    except Exception: pass
     # Auffuellen - wenn ESPN <8 liefert (z.B. Pirates nur 1), Google dazu bis 8! Vorher nur <3!
     if len(arts)<limit:
         try:
@@ -7008,10 +7009,10 @@ def _team_news_all_uncached(league, team_full, limit=8):
                 _low2=(team_full or "").lower()
                 if "pitt" in _low2 or "pittsburgh panthers" in _low2:
                     arts=[a for a in arts if not any(k in (a.get("headline","") or "").lower() for k in ("nfl","nfc","carolina panthers","chuba","hubbard","nfc south"))]
-            except: pass
+            except Exception: pass
             if arts and len(arts)>=3: return _dedupe_news(arts), "ESPN + Google"
             if arts: return _dedupe_news(arts), "ESPN"
-        except: pass
+        except Exception: pass
         if arts: return _dedupe_news(arts), "ESPN"
     if arts: return _dedupe_news(arts), "ESPN"
     arts2=_google_news_rss(team_full,league,limit=limit)
@@ -7040,20 +7041,20 @@ def espn_news(league, limit=8):
             hl=(a.get("headline") or "").strip()
             link=""
             try: link=(a.get("links",{}).get("web",{}).get("href") or a.get("links",{}).get("web",{}).get("href") or "")
-            except: link=""
+            except Exception: link=""
             if not link:
                 try: link=(a.get("links") or [{}])[0].get("href","") if isinstance(a.get("links"), list) else ""
-                except: link=""
+                except Exception: link=""
             if hl: out.append({"headline": hl, "link": link, "published": a.get("published","")})
         return out
-    except: return []
+    except Exception: return []
 def get_league_breaking(uid):
     try: return bool(load_settings().get(str(uid),{}).get("league_breaking", True))
-    except: return True
+    except Exception: return True
 def set_league_breaking(uid, val):
     try:
         s=load_settings(); s.setdefault(str(uid),{})["league_breaking"]=bool(val); save_settings(s)
-    except: pass
+    except Exception: pass
 
 async def news_league_menu_cmd(update, ctx):
     # Liga-News Auswahl - nur Reingucken, kein Push!
@@ -7087,7 +7088,7 @@ async def news_league_cmd(update, ctx, league):
                     if _v136_is_scam_news(tt, lk) or _news_is_filler(tt) or not _news_is_fresh(_pd, 7): continue
                     arts.append({"headline":tt,"link":lk,"published":_pd})
                     if len(arts)>=12: break
-            except: pass
+            except Exception: pass
             # ESPN-Artikel behalten + Google dazu, ohne Dubletten!
             _seen2={(a.get("headline","") or "").lower().strip() for a in _keep}
             _merged=list(_keep)
@@ -7198,7 +7199,7 @@ async def notif_teams_cmd(update, ctx):
 async def my_live_games_cmd(update, ctx):
     uid = update.effective_user.id if update.effective_user else 0
     try: oo = load_settings().get(str(uid), {}).get("oneoff_live", {}) or {}
-    except: oo = {}
+    except Exception: oo = {}
     # Nur Spiele, wo was an ist!
     active = []
     for eid, d in oo.items():
@@ -7226,7 +7227,7 @@ async def my_live_games_cmd(update, ctx):
             for _ev209 in _evs209:
                 if str(_ev209.get("id","")) == str(eid):
                     _fresh209 = _ev209; break
-        except: _fresh209 = None
+        except Exception: _fresh209 = None
         _skip209 = False; _nm_clean = ""
         if _fresh209 is not None:
             _state209 = _fresh209.get("status",{}).get("type",{}).get("state","")
@@ -7236,7 +7237,7 @@ async def my_live_games_cmd(update, ctx):
                     if _dt209 and (datetime.now(BERLIN) - _dt209).total_seconds() > 5*3600:
                         # Fertig + Anpfiff >5h her -> Altlast! Raus aus der Liste! (Vorher: 30h - viel zu lang!)
                         _to_delete209.append(eid); _skip209 = True
-                except: pass
+                except Exception: pass
             if not _skip209:
                 # Ticker-Stil! Live + fertig = Kuerzel + Stand + Spielzeit! Anstehend = game_line (da steht die Anpfiff-Zeit drin)!
                 _st258 = _fresh209.get("status",{}).get("type",{}).get("state","") if _fresh209 is not None else ""
@@ -7267,11 +7268,11 @@ async def my_live_games_cmd(update, ctx):
             _s209 = load_settings(); _u209 = str(uid)
             for _eid209 in _to_delete209:
                 try: _s209.get(_u209, {}).get("oneoff_live", {}).pop(str(_eid209), None)
-                except: pass
+                except Exception: pass
             save_settings(_s209)
-        except: pass
+        except Exception: pass
     try: ctx.user_data["my_live_list"] = _shown209; ctx.user_data["await_live_stats_pick"] = False  # V246: Live-Flag aus! Diese Liste gewinnt jetzt!
-    except: pass
+    except Exception: pass
     if not _shown209:
         await _cb_edit(update, "🔴 Meine Live-Spiele\n\nKeine einzelnen Spiele mehr - die fertigen sind automatisch rausgeflogen! 🧹\nGeh zu Next Games → Heute/Morgen → Zahl vom Spiel schreiben, dann tauchen sie hier auf!", InlineKeyboardMarkup([[InlineKeyboardButton("⬅️ Zurück zu Teams", callback_data="notif_teams")]])); return
     lines.append("\n✏️ Tippe die Zahl ein, bei dem Spiel wo du was ändern willst!")
@@ -7304,7 +7305,7 @@ def _score_only(ev):
             away_t = next((x for x in teams if (x[1] or '').lower()=='away'), None)
             if home_t is None or away_t is None: away_t, home_t = teams[0], teams[1]
             return f"{away_t[0]} {away_t[2] or ''}".strip() + ' @ ' + f"{home_t[0]} {home_t[2] or ''}".strip()
-    except: pass
+    except Exception: pass
     return ''
 def _clock_secs(ev):
     try:
@@ -7312,7 +7313,7 @@ def _clock_secs(ev):
         c = (st.get('displayClock') or '').strip()
         if not c or ':' not in c: return None
         mm, ss = c.split(':'); return int(mm)*60 + int(ss)
-    except: return None
+    except Exception: return None
 _LIVE_SEEN = {}
 def _live_scores_of(ev):
     try:
@@ -7324,9 +7325,9 @@ def _live_scores_of(ev):
             if not isinstance(c, dict): continue
             nm = (c.get("team", {}) or {}).get("displayName", "")
             try: out[nm] = int(c.get("score", 0) or 0)
-            except: out[nm] = 0
+            except Exception: out[nm] = 0
         return out
-    except: return {}
+    except Exception: return {}
 async def _scorer_update_job(context):
     # Scorer steht NICHT im Scoreboard, nur in der Summary! Deswegen Summary holen!
     # ROLLENDER SCORER! TD-Nachricht kommt SOFORT (ohne Warten!), Scorer rollt per Edit rein (30/60/120-Staffel)! XP rollt vorher schon per Edit rein (V222)!
@@ -7367,12 +7368,12 @@ async def _scorer_update_job(context):
                     _new_txt228 = _new_txt228.replace("Touchdown...", "Touchdown + 2-Point...")
                 if _new_txt228 != orig:
                     try: await context.bot.edit_message_text(chat_id=uid, message_id=mid, text=_new_txt228)
-                    except: pass
-            except: pass
+                    except Exception: pass
+            except Exception: pass
         # Summary-Details holen (da steht der Scorer wirklich drin!)
         _dets = []
         try: _dets = espn_summary_details({"id": eid}, lg) or []
-        except: _dets = []
+        except Exception: _dets = []
         _sc = ""
         # Auch Scoreboard als Fallback probieren
         if not _dets:
@@ -7381,10 +7382,10 @@ async def _scorer_update_job(context):
                     if str(_ev2.get("id", "")) == eid:
                         _sc = last_scorer(_ev2, lg) or ""
                         break
-            except: pass
+            except Exception: pass
             if _sc.strip() and _sc.strip() not in orig:
                 try: await context.bot.edit_message_text(chat_id=uid, message_id=mid, text=orig + "\n" + _sc.strip())
-                except: pass
+                except Exception: pass
             else:
                 # Auch ohne Scorer den XP reinholen! (TCU-Fall: 13 statt 14!)
                 await _xp_only_edit228()
@@ -7395,7 +7396,7 @@ async def _scorer_update_job(context):
                         _nd2 = dict(context.job.data or {}); _nd2["try"] = _try2 + 1
                         # Retry-Staffel! 2. Versuch nach 60, 3. nach 120 Sek (vorher immer 120)!
                         context.job_queue.run_once(_scorer_update_job, 60 if _try2 == 1 else 120, data=_nd2, name=f"scorer_retry2_{eid}_{mid}_{_try2+1}")
-                except: pass
+                except Exception: pass
             return
         # Letzten Scoring-Play aus Summary-Details suchen (letzter zuerst)
         for _d in reversed(_dets):
@@ -7433,7 +7434,7 @@ async def _scorer_update_job(context):
                 if _scorer:
                     _sc = f"   {_emo} {_label}: {_scorer} ({_team}){_extra}" if _team else f"   {_emo} {_label}: {_scorer}{_extra}"
                     break
-            except: continue
+            except Exception: continue
         if not _sc.strip():
             # Auch ohne Scorer den XP reinholen! Nachricht darf nicht ewig beim TD-Stand haengen!
             await _xp_only_edit228()
@@ -7444,7 +7445,7 @@ async def _scorer_update_job(context):
                     _nd = dict(context.job.data or {}); _nd["try"] = _try + 1
                     # Retry-Staffel! 2. Versuch nach 60, 3. nach 120 Sek (vorher immer 120)!
                     context.job_queue.run_once(_scorer_update_job, 60 if _try == 1 else 120, data=_nd, name=f"scorer_retry_{eid}_{mid}_{_try+1}")
-            except: pass
+            except Exception: pass
             return
         if _sc.strip() in orig: return
         # Wenn bis zum Scorer-Edit schon der XP / 2PC drin ist (+1 / +2), dann TD-Nachricht auf Endstand bringen!
@@ -7459,7 +7460,7 @@ async def _scorer_update_job(context):
                 for _ev3 in _scoreboard_dates(lg):
                     if str(_ev3.get("id", "")) == eid:
                         _cur_scores = _live_scores_of(_ev3); break
-            except: _cur_scores = {}
+            except Exception: _cur_scores = {}
             import re as _re2
             # Score aus One-Liner parsen: "33 : 24" (mit Leerzeichen um den Doppelpunkt - Uhr "12:38" hat keine und matcht nicht!)
             _m = _re2.search(r"(\d+)\s:\s(\d+)", orig) if ("TOUCHDOWN" in orig or "Touchdown" in orig) else None
@@ -7498,12 +7499,12 @@ async def _scorer_update_job(context):
                         _final_txt = _final_txt.replace("TOUCHDOWN!", "TOUCHDOWN + 2-POINT!")
                         _final_txt = _final_txt.replace("Touchdown...", "Touchdown + 2-Point...")
                         _final_txt = _final_txt + "\n" + _sc.strip()
-        except: _final_txt = orig + "\n" + _sc.strip()
+        except Exception: _final_txt = orig + "\n" + _sc.strip()
         try: await context.bot.edit_message_text(chat_id=uid, message_id=mid, text=_final_txt)
-        except: pass
+        except Exception: pass
     except Exception as e:
         try: logger.warning(f"scorer_update: {e}")
-        except: pass
+        except Exception: pass
 async def live_score_job(context):
     try:
         favs_all = load_favs()
@@ -7521,12 +7522,12 @@ async def live_score_job(context):
                     favs_all.setdefault(str(_uid2), [])
                     if _pseudo not in favs_all[str(_uid2)]:
                         favs_all[str(_uid2)].append(_pseudo)
-        except: pass
+        except Exception: pass
         if not favs_all: return
         for uid_str, favs in favs_all.items():
             if not favs: continue
             try: uid = int(uid_str)
-            except: continue
+            except Exception: continue
             if not get_live_master(uid): continue
             for fav in favs:
                 # One-Off oder Favorit?
@@ -7573,7 +7574,7 @@ async def live_score_job(context):
                     # (cfg.start noch drin für alle, die V118 schon an hatten - sonst geht nix verloren!)
                     if (cfg.get("period") or cfg.get("start")) and state == "in" and prev.get("state") == "pre" and not prev.get("start_sent"):
                         try: await _live_send_dnd(context, uid, eid, lg, _fav_disp, f"🚨 Es geht los! {game_start_label(lg)} • {LEAGUES[lg]['emoji']} {_score_line_short(ev, lg) if _score_line_short(ev, lg) else game_line(ev, lg)} • Viel Spaß! 🔥")
-                        except: pass
+                        except Exception: pass
                         prev["start_sent"] = True
                     # Score geaendert?
                     if cfg.get("score") and state == "in" and scores != prev["scores"]:
@@ -7588,7 +7589,7 @@ async def live_score_job(context):
                             elif lg == "NBA": _label_neg = "KORB ABERKANNT"
                             else: _label_neg = "PUNKT ABERKANNT"
                             try: await _live_send_dnd(context, uid, eid, lg, _fav_disp, f"❌ {_label_neg}! {_team_neg} • {LEAGUES[lg]['emoji']} {game_line(ev, lg)} • Wieder {scores.get(_team_neg, 0)} - zurückgenommen!")
-                            except: pass
+                            except Exception: pass
                         scorer = max(diffs, key=lambda k: diffs[k]) if diffs else ""
                         d = diffs.get(scorer, 0)
                         if d > 0:
@@ -7610,7 +7611,7 @@ async def live_score_job(context):
                                 if d >= 6:
                                     try:
                                         _ltd = dict(prev.get("last_td") or {}); _ltd[scorer] = _now_ts; prev["last_td"] = _ltd
-                                    except: pass
+                                    except Exception: pass
                             elif lg == "NHL": label = "TOR"
                             elif lg == "MLB": label = "RUN"
                             else: label = "KORB"
@@ -7627,13 +7628,13 @@ async def live_score_job(context):
                                         _away222 = next((x[0] for x in _teams222 if (x[1] or "").lower()=="away"), "")
                                         _home222 = next((x[0] for x in _teams222 if (x[1] or "").lower()=="home"), "")
                                         context.job_queue.run_once(_scorer_update_job, 30, data={"uid": uid, "eid": eid, "lg": lg, "mid": int(_last_ids222[-1]), "orig": _last_txt222, "away": _away222, "home": _home222}, name=f"scorer_xp_{eid}_{_last_ids222[-1]}")
-                                except: pass
+                                except Exception: pass
                             # FIX2: Scorer dazu, wenn ESPN ihn schon hat! Sonst Nachricht trotzdem ohne Scorer schicken!
                             _scorer_line = ""
                             try:
                                 _ls = last_scorer(ev, lg) or ""
                                 if _ls.strip(): _scorer_line = "\n" + _ls.strip()
-                            except: _scorer_line = ""
+                            except Exception: _scorer_line = ""
                             # Scores nur Info, kein Satz! Fav = GROSS, Gegner = klein mit ...
                             _is_fav_scorer = (not _is_oneoff and name and name.lower() in scorer.lower()) if scorer else False
                             _short_scorer = _short_team(scorer) if scorer else ""
@@ -7651,7 +7652,7 @@ async def live_score_job(context):
                             # Zeit dazu! Sonst weiß man nicht, wann der Score war!
                             _clk = ""
                             try: _clk = live_clock(ev, lg) or ""
-                            except: _clk = ""
+                            except Exception: _clk = ""
                             # Einzeiler! Vorher 3 Zeilen (Label + Score + Uhr) = Stapel im Chat!
                             _time_line = f" • ⏰ {_clk}" if _clk else ""
                             _live_txt = f"{_emoji2} {_lbl2} {_short_scorer} • {LEAGUES[lg]['emoji']} {_score_line_short(ev, lg)}{_time_line}{_scorer_line}"
@@ -7667,8 +7668,8 @@ async def live_score_job(context):
                                             _away222b = next((x[0] for x in _teams222b if (x[1] or "").lower()=="away"), "")
                                             _home222b = next((x[0] for x in _teams222b if (x[1] or "").lower()=="home"), "")
                                             context.job_queue.run_once(_scorer_update_job, 30, data={"uid": uid, "eid": eid, "lg": lg, "mid": int(_lm.message_id), "orig": _live_txt, "away": _away222b, "home": _home222b}, name=f"scorer_{eid}_{_lm.message_id}")  # V225: 1. Scorer-Versuch schon nach 30 Sek (vorher 120)! Scorer rollt frueher rein!
-                                    except: pass
-                                except: pass
+                                    except Exception: pass
+                                except Exception: pass
                     # Halbzeit / Intermission extra! ESPN bleibt bei NCAAF in der Halbzeit bei Q2 + Detail Halftime, Period springt erst bei Q3!
                     try:
                         _detail = ((ev.get("status", {}) or {}).get("type", {}) or {}).get("detail", "") or ((ev.get("status", {}) or {}).get("type", {}) or {}).get("shortDetail", "") or ""
@@ -7679,7 +7680,7 @@ async def live_score_job(context):
                             _is_muc = False
                             try:
                                 _is_muc,_ = is_neutral_or_international(ev, "")
-                            except: pass
+                            except Exception: pass
                             _ort = " in München!" if _is_muc else "!"
                             if lg in ("NFL", "NCAAF"):
                                 _ht_txt = f"⏸️ Halbzeit{_ort} • {LEAGUES[lg]['emoji']} {_score_line_short(ev, lg)} • Kurze Pause! 🥤"
@@ -7690,24 +7691,24 @@ async def live_score_job(context):
                             else:
                                 _ht_txt = f"⏸️ Pause! • {LEAGUES[lg]['emoji']} {_score_line_short(ev, lg)}"
                             try: await _live_send_dnd(context, uid, eid, lg, _fav_disp, _ht_txt)  # V211: DND!
-                            except: pass
+                            except Exception: pass
                             prev["halftime_sent"] = True
                             try: prev["awaiting_resume"] = int(period) + 1 if period is not None else None
-                            except: prev["awaiting_resume"] = None
+                            except Exception: prev["awaiting_resume"] = None
                         # Wenn Spiel wieder laeuft (Detail nicht mehr Halftime), Flag zuruecksetzen, damit naechste Halbzeit wieder kommt
                         if _is_ht is False and prev.get("halftime_sent") and period is not None and int(period) >= 3:
                             # Weiter gehts wird unten schon geschickt, Halftime-Flag erst bei naechstem Spiel zuruecksetzen - hier nicht, sonst doppelt!
                             pass
-                    except: pass
+                    except Exception: pass
                     # Perioden-Ende? Period hat sich erhoeht, Spiel noch live
                     # NICHT game_line(ev) nehmen (zeigt schon neue Uhr 14:28 Q2)! Nur Score + Stand nach altem Abschnitt!
                     # Wenn Halbzeit schon geschickt (2->3), kein doppeltes Perioden-Ende mehr! Weiter kommt unten!
                     _skip_pe = bool(prev.get("halftime_sent") and prev["period"] is not None and int(prev["period"]) == 2 and period is not None and int(period) == 3)
                     if cfg.get("period") and state == "in" and prev["period"] is not None and period is not None and int(period) > int(prev["period"]) and int(prev["period"]) >= 1 and not _skip_pe:  # V223: 0.-Quarter-Fix! Vorherige Periode 0 = Spiel hat noch nicht angefangen -> KEIN "0. Quarter vorbei!" mehr!
                         try: await _live_send_dnd(context, uid, eid, lg, _fav_disp, f"⏸️ {live_period_label(lg, prev['period'])} vorbei! • {LEAGUES[lg]['emoji']} {_score_line_short(ev, lg)}")  # V211: DND!
-                        except: pass
+                        except Exception: pass
                         try: prev["awaiting_resume"] = int(period)
-                        except: pass
+                        except Exception: pass
                     # Weiter gehts! Uhr im neuen Abschnitt laeuft (mind. 5 Sek unter Max) -> Spiel geht weiter!
                     if cfg.get("period") and state == "in" and prev.get("awaiting_resume") is not None and period is not None and int(period) == int(prev.get("awaiting_resume")):
                         try:
@@ -7716,9 +7717,9 @@ async def live_score_job(context):
                             if _cs is not None and _max is not None and _cs < _max - 5:
                                 # Nur Zeit dazu! Kurz bleibt kurz! 14:17 zeigt: schon 43 Sek gespielt, weil ESPN 50 Sek braucht!
                                 try: await _live_send_dnd(context, uid, eid, lg, _fav_disp, f"▶️ {live_period_label(lg, period)} läuft! • {LEAGUES[lg]['emoji']} {_score_line_short(ev, lg)} • ⏰ {live_clock(ev, lg) or ''}")  # V211: DND!
-                                except: pass
+                                except Exception: pass
                                 prev["awaiting_resume"] = None
-                        except: pass
+                        except Exception: pass
                     # Crunch-Time! 1x pro Spiel, wenn knapp + 8:00 auf ESPN-Uhr (=5-6 Min echt)!
                     try:
                         if cfg.get("crunch") and state == "in" and not prev.get("crunch_sent"):
@@ -7749,9 +7750,9 @@ async def live_score_job(context):
                                 else: _ct = f"🔥🔥🔥 CRUNCH-TIME!!! 🔥🔥🔥 • {LEAGUES[lg]['emoji']} {_score_line_short(ev, lg)} • Noch {_mm}:{_ss:02d} • Unentschieden — JETZT WIRD\'S WILD! 👀🔥"
                                 if lg == "MLB": _ct = f"🔥🔥🔥 CRUNCH-TIME!!! 🔥🔥🔥 • {LEAGUES[lg]['emoji']} {_score_line_short(ev, lg)} • {int(period)}. Inning! • JETZT WIRD\'S WILD! 👀🔥"
                                 try: await _live_send_dnd(context, uid, eid, lg, _fav_disp, _ct)  # V211: DND!
-                                except: pass
+                                except Exception: pass
                                 prev["crunch_sent"] = True
-                    except: pass
+                    except Exception: pass
                     # CRUNCH-TIME INTERCEPTION! Nur NFL/NCAAF, nur wenn Crunch-Schalter an + Spiel gerade in der Crunch-Phase (Q4, <=8:00, Diff <=7)!
                     # ESPN Summary-Details enthalten den Play-Typ "Interception" - 1x pro Play (Dedupe via Play-Key in prev["ints_sent"])!
                     # Kein Team-Name im Text: ESPN ordnet den INT-Play nicht immer eindeutig dem fangenden Team zu - lieber kein Name als ein falscher!
@@ -7779,9 +7780,9 @@ async def live_score_job(context):
                                         if _dkey in prev["ints_sent"]: continue
                                         prev["ints_sent"].append(_dkey)
                                         try: await _live_send_dnd(context, uid, eid, lg, _fav_disp, f"🚨 INTERCEPTION! Ballwechsel! • {LEAGUES[lg]['emoji']} {_score_line_short(ev, lg)} • ⏰ {live_clock(ev, lg) or ''} • Jetzt wird's wild! 👀")  # V223: DND!
-                                        except: pass
-                                    except: continue
-                    except: pass
+                                        except Exception: pass
+                                    except Exception: continue
+                    except Exception: pass
                     # 2-Minute Warning! Nur NFL/NCAAF, nur 4. Quarter, nur wenn eng (Diff <=8)!
                     try:
                         if cfg.get("period") and state=="in" and lg in ("NFL","NCAAF") and period is not None and int(period)==4 and not prev.get("2min_sent"):
@@ -7789,25 +7790,25 @@ async def live_score_job(context):
                             _diff2=abs(list(scores.values())[0]-list(scores.values())[1]) if len(scores)>=2 else 999
                             if _cs2 is not None and 0 < _cs2 <= 120 and _diff2 <= 8:
                                 try: await _live_send_dnd(context, uid, eid, lg, _fav_disp, f"⏰ 2-Minute Warning! • {LEAGUES[lg]['emoji']} {_score_line_short(ev, lg)} • Noch 2:00 im 4. Quarter! • Jetzt wird\'s ernst! 👀")  # V211: DND!
-                                except: pass
+                                except Exception: pass
                                 prev["2min_sent"]=True
-                    except: pass
+                    except Exception: pass
                     # Spiel-Breaking! RULED OUT / OUT - nur wenn an, 1x pro Spieler!
                     # ESPN Injuries-API: wir gucken die Verletzungsliste für das Liga-Team (nur NFL/NCAAF, sonst zu viel)!
                     # Hier: Platzhalter-Logik über Summary-Details (Ejection / Injury im Detail-Text)!
                     try:
                         if cfg.get("breaking") and state=="in" and not prev.get("breaking_sent_ids"):
                             prev["breaking_sent_ids"]=[]
-                    except: pass
+                    except Exception: pass
                     # Endstand?
                     # DND an? -> Endstand nur sammeln, NIX schicken! Vorher ging der Endstand direkt raus - nie auf dem Zettel!
                     if dnd_active(uid) and cfg.get("final") and state == "post" and prev["state"] != "post":
                         try: add_pending(uid, eid, lg, _fav_disp)
-                        except: pass
+                        except Exception: pass
                     elif cfg.get("final") and state == "post" and prev["state"] != "post" and is_game_muted(uid, eid):
                         # Stumm -> kein Endstand, Stumm-Eintrag loeschen (Spiel vorbei)!
                         try: unmute_game(uid, eid)
-                        except: pass
+                        except Exception: pass
                     elif cfg.get("final") and state == "post" and prev["state"] != "post":
                         try:
                             _fs_kb = InlineKeyboardMarkup([[InlineKeyboardButton("📊 Final Stats", callback_data=f"finalstats:{eid}:{lg}")]])
@@ -7828,7 +7829,7 @@ async def live_score_job(context):
                                         # Einfacher: beide Teams in Fav-Liste?
                                         _names_low=[_k2.lower() for _k2 in scores.keys()]
                                         _both_fav = all(any(_fn.split(" (")[0].strip().lower() in _nl for _fn in _favs_all2) for _nl in _names_low) and len(_names_low)>=2 and len(_favs_all2)>=2 and sum(1 for _fn in _favs_all2 if any(_fn.split(" (")[0].strip().lower() in _nl for _nl in _names_low))>=2
-                                    except: _both_fav=False
+                                    except Exception: _both_fav=False
                                     if _fav_sc2 is not None and _opp_sc2 is not None and not _both_fav:
                                         _short_fav=_short_team(_fav_nm)
                                         if _fav_sc2 > _opp_sc2:
@@ -7846,26 +7847,26 @@ async def live_score_job(context):
                                                 try:
                                                     import datetime as _dt420
                                                     _cfp420 = (lg == "NCAAF" and _dt420.datetime.now().month == 12)
-                                                except: _cfp420 = False
+                                                except Exception: _cfp420 = False
                                                 if _cfp420:
                                                     _final_txt = f"🏁 {_short_fav} verlieren 😔 • {LEAGUES[lg]['emoji']} {_score_line_short(ev, lg)} • Jetzt heißt es: Warten auf die CFP-Auswahl! 🏆"
                                                 else:
                                                     _final_txt = f"🏁 {_short_fav} verlieren 😔 • {LEAGUES[lg]['emoji']} {_score_line_short(ev, lg)} • Jetzt erstmal Bye Week! 💪"
-                            except: pass
+                            except Exception: pass
                             # Rollend! Endstand ersetzt die letzte Live-Nachricht - nur der Endstand steht da!
                             try: await _live_delete_prev(context, uid, eid)
-                            except: pass
+                            except Exception: pass
                             _em = await context.bot.send_message(chat_id=uid, text=_final_txt, reply_markup=_fs_kb)
                             if _em and getattr(_em, "message_id", None): _LIVE_MSG_IDS.setdefault((uid, str(eid)), []).append(int(_em.message_id)); _save_live_msg_ids()
-                        except:
+                        except Exception:
                             try: await _live_send(context, uid, eid, f"✅ Endstand: {_fav_disp} • {LEAGUES[lg]['emoji']} {game_line(ev, lg)}")
-                            except: pass
+                            except Exception: pass
                     if state == "post" and prev["state"] != "post" and _LIVE_MSG_IDS.get((uid, str(eid))) and not dnd_active(uid):  # V211: Bei DND nicht nachts aufpoppen!
                         try:
                             _cq = InlineKeyboardMarkup([[InlineKeyboardButton("✅ Ja, löschen", callback_data=f"live_clean_yes:{eid}"), InlineKeyboardButton("❌ Nein, behalten", callback_data=f"live_clean_no:{eid}")]])
                             _qm = await context.bot.send_message(chat_id=uid, text=f"🏁 Spiel zu Ende! {_fav_disp}\n\nSoll ich die Live-Nachrichten von diesem Spiel löschen?", reply_markup=_cq)
                             if _qm and getattr(_qm, "message_id", None): _LIVE_MSG_IDS.setdefault((uid, str(eid)), []).append(int(_qm.message_id)); _save_live_msg_ids()
-                        except: pass
+                        except Exception: pass
                     _LIVE_SEEN[key] = {"scores": scores, "period": period, "state": state, "last_td": prev.get("last_td") or {}, "awaiting_resume": prev.get("awaiting_resume"), "halftime_sent": prev.get("halftime_sent", False), "crunch_sent": prev.get("crunch_sent", False), "start_sent": prev.get("start_sent", False), "2min_sent": prev.get("2min_sent", False), "ints_sent": prev.get("ints_sent") or []}
     except Exception as e:
         logger.warning(f"live_score_job: {e}")
@@ -7879,7 +7880,7 @@ async def reminder_job(context):
         for uid_str, favs in favs_all.items():
             if not favs: continue
             try: uid = int(uid_str)
-            except: continue
+            except Exception: continue
             mins = get_reminder_minutes(uid)
             if mins is None: continue
             # Naechste Spiele der Favoriten in den naechsten (mins+15) Min suchen
@@ -7925,7 +7926,7 @@ async def reminder_job(context):
                         _key204 = (uid, _ev204.get("id"), mins)
                         if _key204 in _REMINDER_SENT: continue
                         upcoming.append((_dt204, _lg204, _ev204, _od204.get("name","") or f"Spiel {_eid204}"))
-            except: pass
+            except Exception: pass
             if not upcoming: continue
             # Gruppieren nach Startzeit (gleiche Minute = gleiche Nachricht!)
             groups = {}
@@ -7958,7 +7959,7 @@ async def remind_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
 async def _typing(update, ctx):
     # Bot tippt... anzeigen, fühlt sich flüssiger an!
     try: await ctx.bot.send_chat_action(chat_id=update.effective_chat.id, action="typing")
-    except: pass
+    except Exception: pass
 
 async def on_text(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     # Zahl für Live-Stats-Auswahl (z.B. „1" nach „Tippe die Zahl ein")!
@@ -7979,7 +7980,7 @@ async def on_text(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         if txt.isdigit():
             _uid_o = update.effective_user.id if update.effective_user else 0
             _chain_add(_uid_o, update.message.message_id)
-    except: pass
+    except Exception: pass
     # Zahl für Meine Live-Spiele!
     if txt.isdigit() and ctx.user_data.get("my_live_list") and not ctx.user_data.get("awaiting_fav"):
         _ml = ctx.user_data.get("my_live_list") or []
@@ -8016,7 +8017,7 @@ async def on_text(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
             _txt2 = get_final_stats_text(_eid2, _lg2) if _lg2 in LEAGUES else ""
             if _txt2:
                 try: await ctx.bot.delete_message(chat_id=_uid2, message_id=_load.message_id)
-                except: pass
+                except Exception: pass
                 _del_rows = []
                 if _lg2 in LEAGUES:
                     _del_rows.append([InlineKeyboardButton("🧠 Experten-Stats", callback_data=f"expert_stats:{_eid2}:{_lg2}")])
@@ -8027,11 +8028,11 @@ async def on_text(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
                 _m2 = await update.message.reply_text(_txt2, reply_markup=_del_kb)
                 # Fenster in Kette + Zahl mappen (sonst blieb Fenster bei 'Alle schliessen' uebrig)!
                 try: _chain_add(_uid2, _m2.message_id); _CLOSE_NUM_MAP[(int(_uid2), int(_m2.message_id))] = int(update.message.message_id)
-                except: pass
+                except Exception: pass
             else:
                 _kb2 = InlineKeyboardMarkup([[InlineKeyboardButton("✅ Ja, nochmal schauen!", callback_data=f"finalstats_retry:{_eid2}:{_lg2}")], [InlineKeyboardButton("❌ Nein, danke!", callback_data=f"finalstats_no:{_eid2}:{_lg2}")]])
                 try: await ctx.bot.edit_message_text(chat_id=_uid2, message_id=_load.message_id, text="😅 Grad noch keine Stats vorhanden!\nESPN ist noch langsam!\nSoll ich in 5 Min nochmal schauen?", reply_markup=_kb2)
-                except: pass
+                except Exception: pass
             return
     # Zahl für Spielplan -> kommend = Infos (wie Heute/Morgen), fertig = Final Stats (wie Ergebnisse)!
     if txt.isdigit() and ctx.user_data.get("sched_list") and not ctx.user_data.get("awaiting_fav"):
@@ -8045,7 +8046,7 @@ async def on_text(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
                 _txt271 = get_final_stats_text(_eid271, _lg271) if _lg271 in LEAGUES else ""
                 if _txt271:
                     try: await ctx.bot.delete_message(chat_id=_uid271, message_id=_load271.message_id)
-                    except: pass
+                    except Exception: pass
                     _rows271 = []
                     if _lg271 in LEAGUES:
                         _rows271.append([InlineKeyboardButton("🧠 Experten-Stats", callback_data=f"expert_stats:{_eid271}:{_lg271}")])
@@ -8053,11 +8054,11 @@ async def on_text(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
                     _rows271.append([_btn_close()])
                     _m271 = await update.message.reply_text(_txt271, reply_markup=InlineKeyboardMarkup(_rows271))
                     try: _chain_add(_uid271, _m271.message_id); _CLOSE_NUM_MAP[(int(_uid271), int(_m271.message_id))] = int(update.message.message_id)
-                    except: pass
+                    except Exception: pass
                 else:
                     _kb271 = InlineKeyboardMarkup([[InlineKeyboardButton("✅ Ja, nochmal schauen!", callback_data=f"finalstats_retry:{_eid271}:{_lg271}")], [InlineKeyboardButton("❌ Nein, danke!", callback_data=f"finalstats_no:{_eid271}:{_lg271}")]])
                     try: await ctx.bot.edit_message_text(chat_id=_uid271, message_id=_load271.message_id, text="😅 Grad noch keine Stats vorhanden!\\nESPN ist noch langsam!\\nSoll ich in 5 Min nochmal schauen?", reply_markup=_kb271)
-                    except: pass
+                    except Exception: pass
                 return
             else:
                 await next_live_pick_cmd(update, ctx, _lg271, _eid271, num_mid=update.message.message_id); return
@@ -8073,7 +8074,7 @@ async def on_text(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
             _txt3 = get_final_stats_text(_eid3, _lg3) if _lg3 in LEAGUES else ""
             if _txt3:
                 try: await ctx.bot.delete_message(chat_id=_uid3, message_id=_load3.message_id)
-                except: pass
+                except Exception: pass
                 _rows3 = []
                 if _lg3 in LEAGUES:
                     _rows3.append([InlineKeyboardButton("🧠 Experten-Stats", callback_data=f"expert_stats:{_eid3}:{_lg3}")])
@@ -8082,11 +8083,11 @@ async def on_text(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
                 _m3 = await update.message.reply_text(_txt3, reply_markup=InlineKeyboardMarkup(_rows3))
                 # Fenster in Kette + Zahl mappen!
                 try: _chain_add(_uid3, _m3.message_id); _CLOSE_NUM_MAP[(int(_uid3), int(_m3.message_id))] = int(update.message.message_id)
-                except: pass
+                except Exception: pass
             else:
                 _kb3 = InlineKeyboardMarkup([[InlineKeyboardButton("✅ Ja, nochmal schauen!", callback_data=f"finalstats_retry:{_eid3}:{_lg3}")], [InlineKeyboardButton("❌ Nein, danke!", callback_data=f"finalstats_no:{_eid3}:{_lg3}")]])
                 try: await ctx.bot.edit_message_text(chat_id=_uid3, message_id=_load3.message_id, text="😅 Grad noch keine Stats vorhanden!\nESPN ist noch langsam!\nSoll ich in 5 Min nochmal schauen?", reply_markup=_kb3)
-                except: pass
+                except Exception: pass
             return
     if txt.isdigit() and 1 <= int(txt) <= 10 and ctx.user_data.get("top10_list") and not ctx.user_data.get("awaiting_fav"):
         await top10_detail_cmd(update, ctx, int(txt)); return
@@ -8316,7 +8317,7 @@ def get_expert_stats_text(eid, lg):
                 _n = _t.get("shortDisplayName", "") or _t.get("displayName", "")
                 if _n == nm or nm in _n or _n in nm:
                     try: return float(str(c.get("score", "0") or "0").replace(",", ""))
-                    except: return 0
+                    except Exception: return 0
             return 0
         def _pick(sd, keys):
             # HYBRID: Erst exakt, dann Teilstring NUR wenn Suchbegriff IN Kandidat steckt (nicht umgekehrt!)
@@ -8337,10 +8338,10 @@ def get_expert_stats_text(eid, lg):
             return ''
         def _num(v):
             try: return float(str(v).replace(",", "").strip())
-            except: return None
+            except Exception: return None
         def _int(v):
             try: return int(float(str(v).split("-")[0].split("/")[0].strip()))
-            except: return None
+            except Exception: return None
         def _split_pair(v):
             # "3-25" / "4-46" / "16/32" / "1/1" -> (3, 25) etc.
             try:
@@ -8350,7 +8351,7 @@ def get_expert_stats_text(eid, lg):
                         x, y = s.split(_sep, 1)
                         return int(float(x.strip())), int(float(y.strip()))
                 return int(float(s)), None
-            except: return None, None
+            except Exception: return None, None
         # --- Drives: Points per Drive, 3-and-Out, Explosive ---
         abbr_to_name = {}
         for c in competitors:
@@ -8406,7 +8407,7 @@ def get_expert_stats_text(eid, lg):
                 for _k in ("statYardage", "yards", "yardsGained", "yardage"):
                     if _pl.get(_k) is not None:
                         try: _y = abs(float(str(_pl.get(_k)).replace(",", "")))
-                        except: _y = None
+                        except Exception: _y = None
                         break
                 if _y is not None and _y >= 20: _info[_dnm]["expl"] += 1
         sca, scb = _score_for(a), _score_for(b)
@@ -8536,7 +8537,7 @@ def get_expert_stats_text(eid, lg):
             # Fallback: separate Sack-Yards-Stat (ESPN liefert Sacks mal als '3', mal als '3-25')
             y2 = _pick(sd, ['sackyards', 'sack yards', 'sacksyardslost', 'yardslost'])
             try: return int(float(str(y2).strip())) if y2 else 0
-            except: return 0
+            except Exception: return 0
         def _sack_count(sd):
             v = _pick(sd, ['sacks', 'sack'])
             x, _ = _split_pair(v) if v else (None, None)
@@ -8548,7 +8549,7 @@ def get_expert_stats_text(eid, lg):
             _na = _num(va_n); _nb = _num(vb_n)
             va_g = str(int(_na + _sack_yards(sa))) if _na is not None else ''
             vb_g = str(int(_nb + _sack_yards(sb))) if _nb is not None else ''
-        except:
+        except Exception:
             va_g, vb_g = '', ''
         if va_n or vb_n: lines.append(f'Net Passing Yards: {_fmt_pair(va_n, vb_n)}')
         if va_g or vb_g: lines.append(f'Gross Passing Yards: {_fmt_pair(va_g, vb_g)}')
@@ -8571,12 +8572,12 @@ def get_expert_stats_text(eid, lg):
             v = _pick(sd, ['comp/att', 'completions/attempts', 'compatt'])
             if v and '/' in str(v):
                 try: return float(str(v).split('/')[-1].strip())
-                except: pass
+                except Exception: pass
             for _k in ('passingattempts', 'passattempts', 'passing attempts', 'pass attempts'):
                 _v = _pick(sd, [_k])
                 if _v:
                     try: return float(str(_v).strip().split('/')[-1].strip())
-                    except: pass
+                    except Exception: pass
             return None
         def _ypa_pair():
             out = []
@@ -8819,7 +8820,7 @@ def get_final_stats_text(eid, lg):
                     if _y and str(_y).strip() not in ('', '-'):
                         return f'{_s}/{str(_y).strip()}'
                     return _s
-                except: return _v
+                except Exception: return _v
             for _k in keys:
                 for _kk, _vv in sd.items():
                     if _k.lower() in _kk.lower() or _kk.lower() in _k.lower():
@@ -8839,7 +8840,7 @@ def get_final_stats_text(eid, lg):
                             s=str(v).strip()
                             if "-" in s: return s.split("-")[0].strip()
                             return s
-                        except: return v
+                        except Exception: return v
                     if not va and not vb: _sacks_missing=True
                     va=_only_count(va) if va else va; vb=_only_count(vb) if vb else vb
                 if _lbl=="Strafen":
@@ -8868,7 +8869,7 @@ def get_final_stats_text(eid, lg):
                     _y_b = _pick(sb, ["totalYards","total yards"]); _r_b = _pick(sb, ["rushingYards","rushing","rush"])
                     if _y_a and _r_a and _y_b and _r_b:
                         lines.insert(3, f"Pass: {int(float(str(_y_a).replace(',','')))-int(float(str(_r_a).replace(',','')))} - {int(float(str(_y_b).replace(',','')))-int(float(str(_r_b).replace(',','')))}")
-            except: pass
+            except Exception: pass
             # Top Performer aus boxscore players (wenn ESPN sie schon hat!)
             try:
                 _leaders=[]
@@ -8902,7 +8903,7 @@ def get_final_stats_text(eid, lg):
                     lines.append("")
                     lines.append("⭐ Top Performer:")
                     lines.extend(_leaders)
-            except: pass
+            except Exception: pass
             if _sacks_missing:
                 lines.append("")
                 lines.append("ℹ️ Sacks: Noch nicht von ESPN geliefert.")
@@ -8957,7 +8958,7 @@ async def finalstats_retry_job(context):
         _txt = get_final_stats_text(eid, lg) if lg in LEAGUES else ""
         if _txt:
             try: await context.bot.delete_message(chat_id=uid, message_id=mid)
-            except: pass
+            except Exception: pass
             _rows_retry = []
             if lg in LEAGUES:
                 _rows_retry.append([InlineKeyboardButton("🧠 Experten-Stats", callback_data=f"expert_stats:{eid}:{lg}")])
@@ -8967,15 +8968,15 @@ async def finalstats_retry_job(context):
         else:
             _kb3 = InlineKeyboardMarkup([[InlineKeyboardButton("✅ Ja, nochmal schauen!", callback_data=f"finalstats_retry:{eid}:{lg}")], [InlineKeyboardButton("❌ Nein, danke!", callback_data=f"finalstats_no:{eid}:{lg}")]])
             try: await context.bot.edit_message_text(chat_id=uid, message_id=mid, text="😅 Immer noch keine Stats!\nESPN ist noch langsam!\nNochmal in 5 Min schauen?", reply_markup=_kb3)
-            except: pass
-    except: pass
+            except Exception: pass
+    except Exception: pass
 
 
 # One-Off Live für Nicht-Favoriten-Spiele (z.B. München Spiel)!
 def _oneoff_cfg(uid):
     try:
         s = load_settings(); return s.get(str(uid), {}).get("oneoff_live", {}) or {}
-    except: return {}
+    except Exception: return {}
 def get_oneoff_live(uid, eid):
     d = _oneoff_cfg(uid).get(str(eid), {}) or {}
     return {"score": bool(d.get("score", False)), "period": bool(d.get("period", False)), "final": bool(d.get("final", False)), "crunch": bool(d.get("crunch", False)), "start": bool(d.get("start", False)), "breaking": bool(d.get("breaking", False)), "reminder": bool(d.get("reminder", False)), "lg": d.get("lg",""), "name": d.get("name","")}
@@ -9014,14 +9015,14 @@ def _game_weather235(city, dt_kickoff, state):
         try:
             if getattr(dt_kickoff, "tzinfo", None) is None:
                 dt_kickoff = dt_kickoff.replace(tzinfo=BERLIN)
-        except: pass
+        except Exception: pass
         res = None
         for _q237 in (city, f"{city}, USA"):
             try:
                 g = requests.get("https://geocoding-api.open-meteo.com/v1/search", params={"name": _q237, "count": 1, "language": "de", "format": "json"}, timeout=8, headers=_HDR238).json()
                 res = (g.get("results") or [None])[0]
                 if res: break
-            except: continue
+            except Exception: continue
         if not res:
             _WETTER_DEBUG238 = "Geo leer"
             print(f"[WETTER] Geo nix gefunden: {city}")
@@ -9031,7 +9032,7 @@ def _game_weather235(city, dt_kickoff, state):
         try:
             from zoneinfo import ZoneInfo
             tz = ZoneInfo(tzname)
-        except: tz = None
+        except Exception: tz = None
         if lat is None or lon is None: return "", tz
         temp = code = None
         # --- Quelle 1: Open-Meteo (V239: explizite Zeitzone statt auto!) ---
@@ -9058,7 +9059,7 @@ def _game_weather235(city, dt_kickoff, state):
                         from datetime import datetime as _dt237
                         best = min(range(len(hours)), key=lambda i: abs((_dt237.strptime(hours[i], "%Y-%m-%dT%H:%M") - ko_local.replace(tzinfo=None)).total_seconds()))
                         temp, code = temps[best], codes[best]
-                    except: pass
+                    except Exception: pass
                 if temp is None:
                     cur = f.get("current") or {}
                     temp, code = cur.get("temperature_2m"), cur.get("weather_code")
@@ -9109,12 +9110,12 @@ async def next_live_pick_cmd(update, ctx, league, eid, num_mid=None, expanded235
                 _teams,_ = event_teams(ev)
                 _name = game_line(ev, league)
                 try: _post213 = (ev.get("status",{}).get("type",{}).get("state","") == "post")
-                except: pass
+                except Exception: pass
                 # Doppelte Kickoff-Zeit raus! game_line hat schon "• ⏰ 22.11. 19:00 Uhr" - und unten steht Kickoff nochmal!
                 try:
                     if (ev.get("status",{}) or {}).get("type",{}).get("state","") == "pre":
                         _name = _name.split(" • ⏰ ")[0]
-                except: pass
+                except Exception: pass
                 # Echte Details! Sonst luegt "Details + Benachrichtigungen" - da kamen ja nur Schalter!
                 try:
                     _comp230 = ev.get("competitions", [{}])[0]
@@ -9128,7 +9129,7 @@ async def next_live_pick_cmd(update, ctx, league, eid, num_mid=None, expanded235
                     # Wetter holen (NFL/NCAAF only) - liefert auch die Stadion-Zeitzone fuer die Ami-Kickoff-Zeit!
                     if league in ("NFL", "NCAAF") and _st230 in ("pre", "in") and _city230 and _dt230:
                         try: _wet235, _tz235 = _game_weather235(_city230, _dt230, _st230)
-                        except: _wet235, _tz235 = "", None
+                        except Exception: _wet235, _tz235 = "", None
                         if not _wet235: _wetdbg238 = _WETTER_DEBUG238 or "Unbekannt"  # V238: Debug-Grund merken!
                     if _st230 == "pre" and _dt230:
                         _today230 = datetime.now(BERLIN).date()
@@ -9137,7 +9138,7 @@ async def next_live_pick_cmd(update, ctx, league, eid, num_mid=None, expanded235
                         try:
                             from zoneinfo import ZoneInfo as _ZI235
                             try: _tz235b = _tz235 or _ZI235("America/New_York")
-                            except: _tz235b = None
+                            except Exception: _tz235b = None
                             if _tz235b is None:
                                 from datetime import timezone as _tzmod235
                                 _tz235b = _tzmod235(timedelta(hours=-5))
@@ -9145,13 +9146,13 @@ async def next_live_pick_cmd(update, ctx, league, eid, num_mid=None, expanded235
                             _abbr235 = _ko235.strftime("%Z") or "ET"
                             _day235 = f"{_day230} " if _day230 != "heute" else ""
                             _parts230.append(f"⏰ Kickoff {_day235}{_ko235.strftime('%H:%M')} {_abbr235} ({_dt230.strftime('%H:%M')} Uhr)")
-                        except:
+                        except Exception:
                             _parts230.append(f"⏰ Kickoff {_day230} {_dt230.strftime('%H:%M')} Uhr")
                     if _ven230_s: _parts230.append(f"🏟️ {_ven230_s}" + (f", {_city230}" if _city230 else ""))
                     if _bc230: _parts230.append(f"📺 {_bc230}")
                     # Jede Info eigene Zeile! Kickoff / Ort / Sender je eigene Zeile - 2 Zeilen mehr, aber endlich uebersichtlich!
                     _det230 = "\n".join(_parts230)
-                except: _det230 = ""
+                except Exception: _det230 = ""
                 # Injury-Report SCHOEN! Ein Spieler pro Zeile, Status nur als Emoji, Team als Kopfzeile mit Kurznamen! Sortiert: Out zuerst!
                 try:
                     if _st230 == "pre" and league != "NCAAF" and _teams:
@@ -9178,9 +9179,9 @@ async def next_live_pick_cmd(update, ctx, league, eid, num_mid=None, expanded235
                             _now287b = datetime.now(BERLIN)
                             _s287b = _now287b.strftime("%d.%m. %H:%M")
                             _inj274 = f"🏥 Verletzungen:\n📅 Stand: {_s287b}\n" + "\n".join(_inj_lines274)
-                except: _inj274 = ""
+                except Exception: _inj274 = ""
                 break
-    except: pass
+    except Exception: pass
     # Spiel schon vorbei? -> Keine Schalter mehr! Nur "Spiel vorbei" + Entfernen!
     if _post213:
         _rm_kb = InlineKeyboardMarkup([
@@ -9193,7 +9194,7 @@ async def next_live_pick_cmd(update, ctx, league, eid, num_mid=None, expanded235
             if num_mid and _win213 is not None and getattr(_win213, "message_id", None):
                 _uid213 = update.effective_user.id if update.effective_user else 0
                 _CLOSE_NUM_MAP[(int(_uid213), int(_win213.message_id))] = int(num_mid)
-        except: pass
+        except Exception: pass
         return
     # In Settings speichern (Name + Liga), damit live_job es findet!
     try:
@@ -9201,7 +9202,7 @@ async def next_live_pick_cmd(update, ctx, league, eid, num_mid=None, expanded235
         s[str(update.effective_user.id)]["oneoff_live"][str(eid)]["lg"] = league
         s[str(update.effective_user.id)]["oneoff_live"][str(eid)]["name"] = _name
         save_settings(s)
-    except: pass
+    except Exception: pass
     cfg = get_oneoff_live(update.effective_user.id, eid)
     # Buttons zum AUFKLAPPEN! Erst nur 1 Button - drauf tippen -> alle Schalter!
     if expanded235:
@@ -9228,14 +9229,14 @@ async def next_live_pick_cmd(update, ctx, league, eid, num_mid=None, expanded235
         if num_mid and _win210 is not None and getattr(_win210, "message_id", None):
             _uid210 = update.effective_user.id if update.effective_user else 0
             _CLOSE_NUM_MAP[(int(_uid210), int(_win210.message_id))] = int(num_mid)
-    except: pass
+    except Exception: pass
 
 _MLB_DIV={"Yankees":"AL East","Red Sox":"AL East","Rays":"AL East","Blue Jays":"AL East","Orioles":"AL East","Guardians":"AL Central","Tigers":"AL Central","Royals":"AL Central","Twins":"AL Central","White Sox":"AL Central","Astros":"AL West","Mariners":"AL West","Rangers":"AL West","Angels":"AL West","Athletics":"AL West","Braves":"NL East","Mets":"NL East","Phillies":"NL East","Marlins":"NL East","Nationals":"NL East","Brewers":"NL Central","Cubs":"NL Central","Reds":"NL Central","Pirates":"NL Central","Cardinals":"NL Central","Dodgers":"NL West","Padres":"NL West","Giants":"NL West","Diamondbacks":"NL West","Rockies":"NL West"}
 def _mlb_div_for(team_full):
     try:
         for _k,_v in _MLB_DIV.items():
             if _k.lower() in (team_full or "").lower(): return _v
-    except: pass
+    except Exception: pass
     return ""
 
 def _myweek_kb(_has_ncaaf):
@@ -9259,12 +9260,12 @@ async def myweek_cmd(update, ctx, force=False):
                 _mw250 = await _cb_edit(update, "\n".join(_lines_c), _myweek_kb(_ncaaf_c))
                 try:
                     if _mw250 is not None and getattr(_mw250, "message_id", None): _MYWEEK_MSG[int(_uid_c)] = int(_mw250.message_id)
-                except: pass
+                except Exception: pass
                 return
-    except: pass
+    except Exception: pass
     # MEINE WOCHE: Pro Liga das, was da zählt! Nur Ligen, die man als Favorit hat! + News pro Team! + Dynamische Knöpfe!
     try: _load=await _loading_start(update.callback_query.message if update.callback_query else update.message, "⏳ Ich hole deine Woche... einen Moment")
-    except: _load=None
+    except Exception: _load=None
     user=update.effective_user or (update.callback_query.from_user if update.callback_query else None)
     favs=favs_for(user.id) if user else []
     _cfg254 = get_myweek_cfg(user.id if user else 0)
@@ -9272,7 +9273,7 @@ async def myweek_cmd(update, ctx, force=False):
         _mw250 = await _cb_edit(update, "📅 Meine Woche\n\nNoch keine Favoriten!\nFüg erst Teams hinzu, dann siehst du hier alles auf einen Blick!", InlineKeyboardMarkup([[InlineKeyboardButton("➕ Favorit hinzufügen", callback_data="fav_add")],[_btn_back()]]))
         try:
             if _mw250 is not None and getattr(_mw250, "message_id", None): _MYWEEK_MSG[int(_uid_c)] = int(_mw250.message_id)
-        except: pass
+        except Exception: pass
         return
     _EMOJI={"NFL":"🏈","NHL":"🏒","NBA":"🏀","MLB":"⚾","NCAAF":"🎓"}
     lines=[f"📅 Meine Woche - Alle deine Favoriten auf einen Blick (Stand: {datetime.now(BERLIN).strftime(chr(37)+'H'+chr(58)+chr(37)+'M')})\n"]
@@ -9281,7 +9282,7 @@ async def myweek_cmd(update, ctx, force=False):
         _rows,_=_espn_cfp_top25()
         _rank={_d.lower():_i for _i,(_d,_s,_r) in enumerate(_rows,1)}
         _cfbd=_cfbd_records()
-    except:
+    except Exception:
         _rows=[]; _rank={}; _cfbd={}
     for _f in favs:
         _flg=_f.split(" (")[-1].replace(")","").strip() if " (" in _f else ""
@@ -9305,7 +9306,7 @@ async def myweek_cmd(update, ctx, force=False):
             # Pro Liga Ranking aus Tabelle! _standings_row_for = (Division, Platz in Division, W, L, T, Rows)!
             _row=None
             try: _row=_standings_row_for(_flg, _name)
-            except: _row=None
+            except Exception: _row=None
             if _row:
                 _div,_rk,_w,_l,_tt,_rows2=_row
                 # 3: MLB gibt ESPN nur Liga-Gruppen (National League #7)! Division + Divisions-Rang selbst rechnen!
@@ -9323,7 +9324,7 @@ async def myweek_cmd(update, ctx, force=False):
                                         if _r[0].lower() in _name.lower() or _name.lower() in _r[0].lower() or _r[1].lower() in _name.lower():
                                             _rk=_idx; break
                                     break
-                    except: pass
+                    except Exception: pass
                 _rec=f" {_w}-{_l}" + (f"-{_tt}" if _tt else "")
                 _extra=""
                 if _flg=="NHL": _extra=f" - {2*_w+(_tt or 0)} PTS"
@@ -9334,7 +9335,7 @@ async def myweek_cmd(update, ctx, force=False):
                         if _rk==1: _kurs=" - Playoff-Kurs! ✅"
                         elif _rk<=3: _kurs=" - noch im Rennen!"
                         else: _kurs=" - schwer!"
-                except: pass
+                except Exception: pass
                 # MLB: Season vorbei (162 Spiele) -> kein Kurs mehr!
                 if _flg=="MLB" and (_w+_l)>=162:
                     _kurs=" - Season vorbei"
@@ -9353,12 +9354,12 @@ async def myweek_cmd(update, ctx, force=False):
                 for _a in (_news_all or []):
                     try:
                         if _news_is_fresh(_a.get("published",""), 1): _fresh.append(_a)
-                    except: _fresh.append(_a)
+                    except Exception: _fresh.append(_a)
                 if _fresh:
                     lines.append(f"   📰 {len(_fresh)} neue News (24 Std.)")
                 else:
                     lines.append("   📰 Keine neuen News (24 Std.)")
-            except:
+            except Exception:
                 lines.append("   📰 Keine neuen News (24 Std.)")
         # Letztes Ergebnis (opt-in, Standard AUS)! Scoreboard-Stil: Gast Score @ Heim Score!
         if _cfg254.get("last", False):
@@ -9376,7 +9377,7 @@ async def myweek_cmd(update, ctx, force=False):
                         else: _h_ab254, _h_sc254 = _ab254, _c254.get("score", "")
                     if _a_ab254 and _h_ab254:
                         lines.append(f"   📊 Letztes: {_a_ab254} {_a_sc254} @ {_h_ab254} {_h_sc254}")
-            except: pass
+            except Exception: pass
         # Naechstes-Spiel-Zeile nur wenn in Einstellungen an!
         if _cfg254.get("next", True):
             # Naechstes Spiel des Favoriten dazu! Nur wenn es eins in den naechsten 14 Tagen gibt - sonst keine Zeile, kein Zuemllen!
@@ -9401,7 +9402,7 @@ async def myweek_cmd(update, ctx, force=False):
                         if _dt253:
                             from zoneinfo import ZoneInfo as _ZI253
                             try: _tz253 = _ZI253("America/New_York")
-                            except: _tz253 = None
+                            except Exception: _tz253 = None
                             if _tz253 is None:
                                 from datetime import timezone as _tzmod253
                                 _tz253 = _tzmod253(timedelta(hours=-5))
@@ -9411,7 +9412,7 @@ async def myweek_cmd(update, ctx, force=False):
                             _day_us253 = f"{_wd253[_ko253.weekday()]} {_ko253.strftime('%d.%m.')}"
                             _day_de253 = f"{_wd253[_dt253.weekday()]} " if _dt253.weekday() != _ko253.weekday() else ""
                             lines.append(f"   ➡️ Nächstes: {_vs253} {_opp253}, {_day_us253} {_ko253.strftime('%H:%M')} {_abbr253} ({_day_de253}{_dt253.strftime('%H:%M')} bei uns)")
-            except: pass
+            except Exception: pass
         lines.append("")
     # Verweis, was 'neu' heisst! Nur 1 Zeile, kein Knopf-Wahnsinn!
     if _cfg254.get("news", True):
@@ -9421,7 +9422,7 @@ async def myweek_cmd(update, ctx, force=False):
         lines.append(_cfp_next_text()+"\n")
     try:
         if _load: await _loading_done(ctx, user.id if user else 0, _load)
-    except: pass
+    except Exception: pass
     # KB aus Helper (mit Aktualisieren-Knopf)!
     kb=_myweek_kb(_has_ncaaf)
     # Frisch gebaut -> cachen!
@@ -9429,11 +9430,11 @@ async def myweek_cmd(update, ctx, force=False):
         import time as _time_s
         _uid_s = update.effective_user.id if update.effective_user else 0
         if _uid_s: _MYWEEK_CACHE[_uid_s]=(_time_s.time(), list(lines), _has_ncaaf, tuple(sorted(_cfg254.items())))
-    except: pass
+    except Exception: pass
     _mw250 = await _cb_edit(update, "\n".join(lines), kb)
     try:
         if _mw250 is not None and getattr(_mw250, "message_id", None): _MYWEEK_MSG[int(_uid_c)] = int(_mw250.message_id)
-    except: pass
+    except Exception: pass
 
 # ===== V214: TEAM-FENSTER + KEY SPIELER + DRAFT-VORSCHAU =====
 # Team-Fenster: Zahl in Tabellen tippen -> Detail-Fenster mit Platz, Bilanz, Punkten/GB, Heim/Auswaerts, Streak, Last 10, naechste 3, letzte 3, News-Zaehler, Key Spieler!
@@ -9496,9 +9497,9 @@ def _v214_team_standings_detail(league, team_full):
                 if not found and _v215_all_matches:
                     found = _v215_all_matches[0]
                 if found: return found
-            except: continue
+            except Exception: continue
         return {}
-    except: return {}
+    except Exception: return {}
 
 def _v214_team_next_games(league, team_full, n=3):
     # Naechste n Spiele des Teams (Scoreboard, naechste 14 Tage)!
@@ -9516,7 +9517,7 @@ def _v214_team_next_games(league, team_full, n=3):
             out.append(_ev)
             if len(out) >= n: return out
         return out
-    except: return []
+    except Exception: return []
 
 def _v214_team_last_results(league, team_full, n=3):
     # Letzte n Ergebnisse des Teams (Scoreboard, letzte 30 Tage)!
@@ -9534,7 +9535,7 @@ def _v214_team_last_results(league, team_full, n=3):
             out.append(_ev)
             if len(out) >= n: return out
         return out
-    except: return []
+    except Exception: return []
 
 _V223_LEADERS_CACHE = {}
 def _v223_parse_leaders_cats(cats, _map):
@@ -9564,7 +9565,7 @@ def _v223_parse_leaders_cats(cats, _map):
                 out.append((lbl, _ath, str(_val)))
             if len(out) >= 4: break
         return out
-    except: return []
+    except Exception: return []
 
 def _v214_team_leaders(league, team_full):
     # Key Spieler via DEDIZIERTEM Endpunkt /teams/{id}/leaders! Der liefert oft Daten, wo die
@@ -9596,7 +9597,7 @@ def _v214_team_leaders(league, team_full):
             cats = d.get("categories") or d.get("leaders") or (d.get("team") or {}).get("leaders") or []
             if isinstance(cats, dict): cats = list(cats.values())
             out = _v223_parse_leaders_cats(cats, _map)
-        except: out = []
+        except Exception: out = []
         # 2) Fallback: eingebettete leaders aus Team-Endpunkt!
         if not out:
             try:
@@ -9605,16 +9606,16 @@ def _v214_team_leaders(league, team_full):
                 leaders = ((d2.get("team") or {}).get("leaders") or [])
                 if isinstance(leaders, dict): leaders = list(leaders.values())
                 out = _v223_parse_leaders_cats(leaders, _map)
-            except: pass
+            except Exception: pass
         _V223_LEADERS_CACHE[_ck] = list(out)
         return out
-    except: return []
+    except Exception: return []
 
 def _v214_team_window_text(league, row, place, div_name, uid):
     # Baut Team-Fenster-Text + Buttons! Sync (HTTP via requests), damit Fav-Add neu rendern kann!
     try:
         disp, short, abbr, W, L, T, streak = row
-    except:
+    except Exception:
         disp, short, abbr, W, L, T, streak = (str(row), str(row), "", 0, 0, 0, "")
     _em = LEAGUES.get(league, {}).get("emoji", "🏈")
     _div_short = (div_name or "").replace("American Football Conference", "AFC").replace("National Football Conference", "NFC").replace("American Football", "AFC").replace("National Football", "NFC").strip()
@@ -9648,7 +9649,7 @@ def _v214_team_window_text(league, row, place, div_name, uid):
             lines.append(f"↔️ Rückstand: {_gb} Punkte")
         else:
             try: _gb_f = float(str(_gb).replace(",", "."))
-            except: _gb_f = 2
+            except Exception: _gb_f = 2
             _gb_w = "Spiel" if _gb_f == 1 else "Spiele"
             lines.append(f"↔️ Rückstand: {_gb} {_gb_w}")
     if _home or _away:
@@ -9690,7 +9691,7 @@ def _v214_team_window_text(league, row, place, div_name, uid):
             _my = None; _op = None; _opp2 = ""
             for _t in _teams:
                 try: _sc = int(str(_t[2])) if str(_t[2]).isdigit() else 0
-                except: _sc = 0
+                except Exception: _sc = 0
                 if disp.lower() in (_t[0] or "").lower(): _my = _sc
                 else: _opp2 = _t[0]; _op = _sc
             if _my is not None and _op is not None:
@@ -9704,10 +9705,10 @@ def _v214_team_window_text(league, row, place, div_name, uid):
         for _a in (_news_all or []):
             try:
                 if _news_is_fresh(_a.get("published", ""), 1): _fresh.append(_a)
-            except: _fresh.append(_a)
+            except Exception: _fresh.append(_a)
         if _fresh: lines.append(f"📰 {len(_fresh)} neue News (24 Std.)")
         else: lines.append("📰 Keine neuen News (24 Std.)")
-    except:
+    except Exception:
         lines.append("📰 Keine neuen News (24 Std.)")
     lines.append("")
     # Key Spieler!
@@ -9725,7 +9726,7 @@ def _v214_team_window_text(league, row, place, div_name, uid):
         _favs = favs_for(uid) if uid else []
         _favs_low = [(f.split(" (")[0].strip().lower()) for f in _favs]
         _is_fav = any((disp.lower() in fn or fn in disp.lower()) for fn in _favs_low)
-    except: pass
+    except Exception: pass
     # Callback-Daten duerfen kein ":" im Team-Namen haben - Team-Namen haben kein ":"! Sicher!
     _rows = []
     _rows.append([InlineKeyboardButton("⏭️ Alle nächsten Spiele", callback_data=f"teamnext:{league}:{disp}"),
@@ -9744,27 +9745,27 @@ async def team_window_cmd(update, ctx, league, row, place, div_name, back_cb="",
         uid = update.effective_user.id if update.effective_user else 0
         _load = None
         try: _load = await target.reply_text(f"⏳ Ich hol die Infos zu {row[0] if row else 'dem Team'}... einen Moment!")
-        except: pass
+        except Exception: pass
         _txt, _kb = _v214_team_window_text(league, row, place, div_name, uid)
         if _load:
             try: await ctx.bot.delete_message(chat_id=uid, message_id=_load.message_id)
-            except: pass
+            except Exception: pass
         _rows2 = [list(r) for r in _kb.inline_keyboard]
         if back_cb:
             _rows2.append([InlineKeyboardButton("⬅️ Zurück zur Tabelle", callback_data=back_cb)])
         _kb2 = InlineKeyboardMarkup(_rows2)
         _m = await target.reply_text(_txt, reply_markup=_with_close(_kb2))
         try: _chain_add(uid, _m.message_id)
-        except: pass
+        except Exception: pass
         if num_mid:
             try: _CLOSE_NUM_MAP[(int(uid), int(_m.message_id))] = int(num_mid)
-            except: pass
+            except Exception: pass
         return _m
     except Exception as _e:
         try:
             target = update.message or update.callback_query.message
             await target.reply_text("😅 Team-Fenster konnte grad nicht geladen werden!\nVersuch es gleich nochmal!", reply_markup=small_kb())
-        except: pass
+        except Exception: pass
         return None
 
 async def team_next_cmd(update, ctx, league, team_full):
@@ -9787,7 +9788,7 @@ async def team_next_cmd(update, ctx, league, team_full):
             out.append(_ev)
             if len(out) >= 8: break
         try: await _loading_done(ctx, uid, _load)
-        except: pass
+        except Exception: pass
         _em = LEAGUES.get(league, {}).get("emoji", "🏈")
         if not out:
             await target.reply_text(f"⏭️ Alle nächsten Spiele – {team_full}\n\nKeine kommenden Spiele gefunden.", reply_markup=InlineKeyboardMarkup([[_btn_back()]]))
@@ -9806,14 +9807,14 @@ async def team_next_cmd(update, ctx, league, team_full):
         _kb = InlineKeyboardMarkup([[_btn_back()]])
         _m = await target.reply_text("\n".join(lines), reply_markup=_with_close(_kb))
         try: _chain_add(uid, _m.message_id)
-        except: pass
+        except Exception: pass
     except Exception:
         try: await _loading_done(ctx, update.effective_user.id if update.effective_user else 0, _load)
-        except: pass
+        except Exception: pass
         try:
             target = update.message or update.callback_query.message
             await target.reply_text("😅 Nächste Spiele konnten grad nicht geladen werden!", reply_markup=small_kb())
-        except: pass
+        except Exception: pass
 
 async def team_news_cmd(update, ctx, league, team_full):
     # News fuer EIN Team (auch wenn kein Favorit)! Headline + Link, gefiltert wie ueberall!
@@ -9823,7 +9824,7 @@ async def team_news_cmd(update, ctx, league, team_full):
         _load = await _loading_start(target, "⏳ Ich hole die News... einen Moment")
         arts, _src = _team_news_all(league, team_full, limit=8)
         try: await _loading_done(ctx, update.effective_user.id if update.effective_user else 0, _load)
-        except: pass
+        except Exception: pass
         arts = [a for a in arts if not _v136_is_scam_news(a.get("headline", ""), a.get("link", ""))]
         arts = _dedupe_news(arts)
         _em = LEAGUES.get(league, {}).get("emoji", "🏈")
@@ -9850,11 +9851,11 @@ async def team_news_cmd(update, ctx, league, team_full):
             await _cb_edit(update, "\n".join([f"📰 News – {team_full}\n"] + [f"{i}. {a['headline']}" for i, a in enumerate(arts, 1)]), _kb)
     except Exception:
         try: await _loading_done(ctx, update.effective_user.id if update.effective_user else 0, _load)
-        except: pass
+        except Exception: pass
         try:
             target = update.message or update.callback_query.message
             await target.reply_text("😅 News konnten grad nicht geladen werden!", reply_markup=small_kb())
-        except: pass
+        except Exception: pass
 
 def _v215_nfl_overall_records():
     # NFL Overall-Records aus EINEM Standings-Fetch (ohne level=4-Division-Bloecke)!
@@ -9884,7 +9885,7 @@ def _v215_nfl_overall_records():
                             for n in names:
                                 if n in vals:
                                     try: return int(float(str(vals[n])))
-                                    except: pass
+                                    except Exception: pass
                             return None
                         W = _iv("overallwins", "wins")
                         L = _iv("overalllosses", "losses")
@@ -9902,7 +9903,7 @@ def _v215_nfl_overall_records():
         walk(j)
         out = dict(fallback); out.update(best)
         return out
-    except: return {}
+    except Exception: return {}
 
 
 # ===== V242: NERD-MODUS (Phase 1: NFL) - alle Fakten kuratiert & geprueft! =====
@@ -12387,7 +12388,7 @@ async def draft_preview_cmd(update, ctx):
                 _order.append((_disp, _short, "", _W, _L, 0, ""))
             # Sort: wenigste Wins zuerst, dann meiste Losses! Gleichstand = noch nicht fix!
             _order.sort(key=lambda x: (x[3], -x[4]))
-        except: _order = []
+        except Exception: _order = []
         if not _order:
             try:
                 _divs = espn_standings("NFL") or {}
@@ -12395,7 +12396,7 @@ async def draft_preview_cmd(update, ctx):
                     for _r in _rows:
                         _order.append(_r)
                 _order.sort(key=lambda x: (x[3], -x[4]))
-            except: _order = []
+            except Exception: _order = []
         if _order:
             lines.append("📋 Draft-Reihenfolge (Top 10, aktuell):")
             for i, (disp, short, abbr, W, L, T, streak) in enumerate(_order[:10], 1):
@@ -12415,7 +12416,7 @@ async def draft_preview_cmd(update, ctx):
                         if _nm.lower() in _dl or _dl in _nm.lower() or (short2 or "").lower() in _nm.lower():
                             lines.append(f"⭐ Dein Pick: {_nm} – aktuell Position {i}!")
                             break
-            except: pass
+            except Exception: pass
         else:
             lines.append("😅 Draft-Reihenfolge grad nicht verfügbar (ESPN)!")
         # Top Prospects 2027! Wer sind die heissen Namen fuer den Draft?
@@ -12427,12 +12428,12 @@ async def draft_preview_cmd(update, ctx):
         _kb = InlineKeyboardMarkup([[_btn_back()]])
         _m = await target.reply_text("\n".join(lines), reply_markup=_with_close(_kb))
         try: _chain_add(uid, _m.message_id)
-        except: pass
+        except Exception: pass
     except Exception:
         try:
             target = update.message or update.callback_query.message
             await target.reply_text("😅 Draft-Vorschau konnte grad nicht geladen werden!", reply_markup=small_kb())
-        except: pass
+        except Exception: pass
 
 
 
@@ -12441,7 +12442,7 @@ def _nerd_clear_lists(ctx):
     # Nerd-Zahlenlisten sind exklusiv! Sonst klaut eine alte Liste (Next Games etc.) die getippte Zahl!
     for _k in ("my_live_list", "next_live_list", "next_games_list", "results_list", "live_finals_list", "top10_list", "tables_team_list", "await_live_stats_pick", "nerd_teams_list", "nerd_hof_list"):
         try: ctx.user_data[_k] = None
-        except: pass
+        except Exception: pass
 
 async def _nerd_show(update, ctx, text, kb):
     # Option 1 - EIN Nerd-Fenster, das sich umbaut!
@@ -12452,7 +12453,7 @@ async def _nerd_show(update, ctx, text, kb):
             _m = await _cb_edit(update, text, kb)
             if _m is not None:
                 try: ctx.user_data["nerd_window_id"] = _m.message_id
-                except: pass
+                except Exception: pass
                 return True
             # V395: _cb_edit hat NICHTS geliefert (Edit kaputt / Inline-Nachricht) -> FRISCHE Nachricht! Nie wieder Stille!
             try:
@@ -12460,7 +12461,7 @@ async def _nerd_show(update, ctx, text, kb):
                 if _uid395:
                     _m395 = await ctx.bot.send_message(chat_id=_uid395, text=text, reply_markup=_with_close(kb))
                     try: ctx.user_data["nerd_window_id"] = _m395.message_id
-                    except: pass
+                    except Exception: pass
             except Exception: pass
             return True
     except Exception:
@@ -12470,26 +12471,26 @@ async def _nerd_show(update, ctx, text, kb):
             _uid = update.effective_user.id if update.effective_user else 0
             _wid = None
             try: _wid = ctx.user_data.get("nerd_window_id")
-            except: pass
+            except Exception: pass
             if _wid:
                 try:
                     await ctx.bot.edit_message_text(chat_id=_uid, message_id=int(_wid), text=text, reply_markup=_with_close(kb))
                     try: await ctx.bot.delete_message(chat_id=_uid, message_id=update.message.message_id)
-                    except: pass
+                    except Exception: pass
                     return True
                 except Exception as _e243:
                     if "not modified" in str(_e243).lower():
                         try: await ctx.bot.delete_message(chat_id=_uid, message_id=update.message.message_id)
-                        except: pass
+                        except Exception: pass
                         return True
             # Fallback: altes Fenster weg/geloescht -> neues Fenster + Zahl loeschen!
             try:
                 _m2 = await _cb_edit(update, text, kb)
                 try:
                     if _m2 is not None: ctx.user_data["nerd_window_id"] = _m2.message_id
-                except: pass
+                except Exception: pass
                 try: await ctx.bot.delete_message(chat_id=_uid, message_id=update.message.message_id)
-                except: pass
+                except Exception: pass
                 return True
             except Exception:
                 pass
@@ -12511,7 +12512,7 @@ async def nerd_cmd(update, ctx):
         try:
             target = update.message or update.callback_query.message
             await target.reply_text("😅 Nerd-Modus konnte grad nicht geladen werden!", reply_markup=small_kb())
-        except: pass
+        except Exception: pass
 
 async def nerd_rules_cmd(update, ctx):
     try:
@@ -12524,7 +12525,7 @@ async def nerd_rules_cmd(update, ctx):
         try:
             target = update.message or update.callback_query.message
             await target.reply_text("😅 Regeln konnten grad nicht geladen werden!", reply_markup=small_kb())
-        except: pass
+        except Exception: pass
 
 async def nerd_teams_cmd(update, ctx):
     # Alter Weg -> auch Baum! Kein Zahlen-Listen-Fallback mehr!
@@ -12534,7 +12535,7 @@ def _nerd_is_fav(name, league, uid):
     # Favorit-Check im Nerd-Modus (exakter School-Match wie im Rest vom Bot)!
     try:
         return _is_fav_team(name, favs_for(uid), league)
-    except:
+    except Exception:
         return False
 
 async def nerd_fav_toggle_cmd(update, ctx, league, key):
@@ -12554,13 +12555,13 @@ async def nerd_fav_toggle_cmd(update, ctx, league, key):
             _favs265[_uid265] = [f for f in _favs265[_uid265] if not _is_fav_team(_name265, [f], league)]
             save_favs(_favs265)
             try: await update.callback_query.answer("🗑️ Favorit entfernt!")
-            except: pass
+            except Exception: pass
         else:
             _new265 = f"{_name265} ({league})"
             if _new265 not in _favs265[_uid265]: _favs265[_uid265].append(_new265)
             save_favs(_favs265)
             try: await update.callback_query.answer("✅ Favorit gesetzt!")
-            except: pass
+            except Exception: pass
         if league == "NFL":
             await nerd_team_cmd(update, ctx, key)
         else:
@@ -12569,7 +12570,7 @@ async def nerd_fav_toggle_cmd(update, ctx, league, key):
         try:
             target = update.message or update.callback_query.message
             await target.reply_text("😅 Favorit konnte grad nicht geändert werden!", reply_markup=small_kb())
-        except: pass
+        except Exception: pass
 
 async def nerd_team_cmd(update, ctx, key):
     try:
@@ -12596,7 +12597,7 @@ async def nerd_team_cmd(update, ctx, key):
         try:
             target = update.message or update.callback_query.message
             await target.reply_text("😅 Team-Seite konnte grad nicht geladen werden!", reply_markup=small_kb())
-        except: pass
+        except Exception: pass
 
 async def nerd_hof_cmd(update, ctx, key, page=0):
     try:
@@ -12629,7 +12630,7 @@ async def nerd_hof_cmd(update, ctx, key, page=0):
         try:
             target = update.message or update.callback_query.message
             await target.reply_text("😅 HOF-Liste konnte grad nicht geladen werden!", reply_markup=small_kb())
-        except: pass
+        except Exception: pass
 
 async def nerd_hof_detail_cmd(update, ctx, key, idx, page=0):
     try:
@@ -12654,7 +12655,7 @@ async def nerd_hof_detail_cmd(update, ctx, key, idx, page=0):
         try:
             target = update.message or update.callback_query.message
             await target.reply_text("😅 Legenden-Story konnte grad nicht geladen werden!", reply_markup=small_kb())
-        except: pass
+        except Exception: pass
 
 
 
@@ -13026,7 +13027,7 @@ def _parse_roster_json(d):
                 _pos = ((_posd.get("abbreviation") if isinstance(_posd, dict) else _posd) or _a.get("positionAbbreviation") or "").strip()
                 _num = str(_a.get("jersey") or _a.get("uniform") or "").strip()
                 if _nm: _out389.append((_nm, _pos, _num))
-    except: pass
+    except Exception: pass
     return _out389
 def _parse_roster_ids(d):
     # V398: ESPN-Roster-JSON -> [Athleten-ID] in DERSELBEN Reihenfolge wie _parse_roster_json!
@@ -13040,7 +13041,7 @@ def _parse_roster_ids(d):
                 if not ((_a.get("displayName") or _a.get("fullName") or "").strip()): continue  # V401: Namenlose Items ueberspringen! Sonst verschieben sich alle IDs um eins!
                 _aid398 = _a.get("id") or ((_a.get("athlete") or {}).get("id") if isinstance(_a.get("athlete"), dict) else None)
                 _ids398.append(str(_aid398) if _aid398 else "")
-    except: pass
+    except Exception: pass
     return _ids398
 def _roster_live_fetch(league, teamkey):
     # V389: Vollen Kader LIVE von ESPN holen (53 Mann NFL)! None = Fehler -> statischer Kader bleibt!
@@ -13054,7 +13055,7 @@ def _roster_live_fetch(league, teamkey):
         _live389 = _parse_roster_json(_j389)
         if _live389: _cache_set(_ROSTER_IDS_CACHE, (league, teamkey), _parse_roster_ids(_j389))  # V398: Athleten-IDs fuer Stats mitspeichern!
         return _live389 or None
-    except: return None
+    except Exception: return None
 def _roster_ensure_live(league, teamkey):
     # V389: Live-Kader laden + 12h cachen (nur bei Cache-Miss)! Wird nur beim Oeffnen eines Kaders aufgerufen!
     if _cache_get(_ROSTER_LIVE_CACHE, (league, teamkey), 43200) is not _CACHE_MISS: return
@@ -13085,7 +13086,7 @@ def _parse_dc_st(d):
         elif isinstance(_node, list):
             for _v392 in _node: _walk392(_v392)
     try: _walk392(d)
-    except: pass
+    except Exception: pass
     return _out392
 def _roster_dc_st(league, teamkey):
     # V391: ST-Rollen (KR/PR/H) aus dem ESPN Depth Chart! Nur NFL/NCAAF! 12h gecacht, leer = nicht cachen (Fehler heilt sich)!
@@ -13100,7 +13101,7 @@ def _roster_dc_st(league, teamkey):
         if _tid391:
             _r391 = requests.get(f"https://site.api.espn.com/apis/site/v2/sports/{_sp391}/{_lg391}/teams/{_tid391}/depthcharts", timeout=8)
             _out391 = _parse_dc_st(_r391.json() or {})
-    except: _out391 = {}
+    except Exception: _out391 = {}
     if _out391: _cache_set(_ROSTER_DC_CACHE, (league, teamkey), _out391)
     return _out391
 def _parse_dc_starters405(d):
@@ -13114,7 +13115,7 @@ def _parse_dc_starters405(d):
                 _ath406 = _a406.get("athlete") if isinstance(_a406.get("athlete"), dict) else None
                 if _ath406: return (_ath406.get("displayName") or _ath406.get("fullName") or "").strip()
                 return (_a406.get("displayName") or _a406.get("fullName") or "").strip()
-        except: pass
+        except Exception: pass
         return ""
     def _walk405(_node):
         if isinstance(_node, dict):
@@ -13134,7 +13135,7 @@ def _parse_dc_starters405(d):
         elif isinstance(_node, list):
             for _v405 in _node: _walk405(_v405)
     try: _walk405(d)
-    except: pass
+    except Exception: pass
     return _out405
 _DC_SHAPE_LOGGED406 = set()
 def _dc_shape406(d, _depth=0):
@@ -13151,7 +13152,7 @@ def _dc_shape406(d, _depth=0):
             if not d: return "list[]"
             return f"list[{len(d)}] of {_dc_shape406(d[0], _depth+1)}"
         return type(d).__name__
-    except: return "?"
+    except Exception: return "?"
 def _roster_dc_starters405(league, teamkey):
     # V405: Starter-Namen aus dem ESPN Depth Chart! Nur NFL/NCAAF! 12h gecacht, leer = nicht cachen (Fehler heilt sich)!
     if league not in ("NFL", "NCAAF"): return set()
@@ -13165,7 +13166,7 @@ def _roster_dc_starters405(league, teamkey):
         if not _tid405 and (league, teamkey) not in _DC_SHAPE_LOGGED406:
             _DC_SHAPE_LOGGED406.add((league, teamkey))
             try: _log_info("dc_starters409", f"INFO {league} {teamkey} DC: Keine ESPN-Team-ID gefunden - DC + Fallback konnten gar nicht erst starten!")
-            except: pass
+            except Exception: pass
         if _tid405:
             _r405 = requests.get(f"https://site.api.espn.com/apis/site/v2/sports/{_sp405}/{_lg405}/teams/{_tid405}/depthcharts", timeout=8, headers=_HEADERS401)
             _j405 = _r405.json() or {}
@@ -13173,8 +13174,8 @@ def _roster_dc_starters405(league, teamkey):
             if not _out405 and (league, teamkey) not in _DC_SHAPE_LOGGED406:  # V407: Kein Depth-Chart bei ESPN (v.a. NCAAF wie Navy) = Datenluecke, kein Bot-Fehler! Nur 1x loggen, und als Info-Text ohne Exception-Format, damit /fehler sauber bleibt. Top-Level-Keys voll zeigen (V406 schnitt nach 400 Zeichen ab)!
                 _DC_SHAPE_LOGGED406.add((league, teamkey))
                 try: _log_info("dc_starters408", f"INFO {league} {teamkey} DC: ESPN liefert keinen Depth Chart (0 Starter, kein Fehler)! topkeys={list(_j405.keys())} teamkeys={list((_j405.get('team') or {}).keys()) if isinstance(_j405.get('team'), dict) else '?'} shape={_dc_shape406(_j405)[:800]}")
-                except: pass
-    except: _out405 = set()
+                except Exception: pass
+    except Exception: _out405 = set()
     if _out405: _cache_set(_ROSTER_DC_CACHE, (league, teamkey, "starters405"), sorted(_out405))
     return _out405
 _EINGESETZT_LOGGED409 = set()
@@ -13203,7 +13204,7 @@ def _roster_eingesetzt408(league, teamkey):
                     for _sep413 in ("/", "-"):
                         if _sep413 in _s413: _s413 = _s413.split(_sep413)[0].strip()
                     return float(_s413)
-                except: return 0.0
+                except Exception: return 0.0
             def _walk_ts413(_node):
                 try:
                     if isinstance(_node, dict):
@@ -13226,34 +13227,34 @@ def _roster_eingesetzt408(league, teamkey):
                         for _v413 in _node.values(): _walk_ts413(_v413)
                     elif isinstance(_node, list):
                         for _v413 in _node: _walk_ts413(_v413)
-                except: pass
+                except Exception: pass
             _tsj413 = {}
             for _params413 in ({}, {"season": _season_year398()}, {"season": _season_year398(), "seasonType": 2}):
                 try:
                     _r413 = requests.get(f"https://site.api.espn.com/apis/site/v2/sports/{_sp408}/{_lg408}/teams/{_tid408}/stats", params=_params413, headers=_HEADERS401, timeout=8)
                     _tsj413 = _r413.json() or {}
                     if _tsj413: break
-                except: continue
+                except Exception: continue
             _walk_ts413(_tsj413)
             if (league, teamkey) not in _EINGESETZT_LOGGED409:
                 _EINGESETZT_LOGGED409.add((league, teamkey))
                 try: _log_info("eingesetzt413", f"INFO {league} {teamkey} TeamStats V413: topkeys={list(_tsj413.keys())[:8]} athleten={_ts_ath413} stats={_ts_st413} eingesetzt={len(_ts_out413)} beispiel={_ts_sample413}")
-                except: pass
+                except Exception: pass
             if _ts_out413:
                 _cache_set(_ROSTER_DC_CACHE, (league, teamkey, "eingesetzt408"), sorted(_ts_out413))
                 return _ts_out413
-        except: pass
+        except Exception: pass
         _eids408 = []
         try:
             for _ev408 in (_sched_fetch267(league, _tid408) or []):
                 if _ev408.get("state") == "post" and not _ev408.get("pre") and _ev408.get("eid"):
                     _eids408.append(str(_ev408.get("eid")))
-        except: _eids408 = []
+        except Exception: _eids408 = []
         if not _eids408:
             if (league, teamkey) not in _EINGESETZT_LOGGED409:
                 _EINGESETZT_LOGGED409.add((league, teamkey))
                 try: _log_info("eingesetzt409", f"INFO {league} {teamkey} Fallback: Spielplan leer - keine fertigen Spiele gefunden, 0 Eingesetzte!")
-                except: pass
+                except Exception: pass
             return set()
         # V412: Letzte 3 fertige Spiele statt nur 1! Das letzte Spiel hatte leere Stats-Listen -
         # evtl. abgesagt/nicht befuellt. Erstes Spiel mit echten Stats gewinnt! Plus robustes Stat-Parsen
@@ -13271,7 +13272,7 @@ def _roster_eingesetzt408(league, teamkey):
                 for _sep412 in ("/", "-"):
                     if _sep412 in _s412: _s412 = _s412.split(_sep412)[0].strip()
                 return float(_s412)
-            except: return 0.0
+            except Exception: return 0.0
         for _eid412 in list(reversed(_eids408[-3:])):
             try:
                 _sj412 = requests.get(f"https://site.api.espn.com/apis/site/v2/sports/{_sp408}/{_lg408}/summary", params={"event": _eid412}, headers=_HEADERS401, timeout=8).json() or {}
@@ -13279,7 +13280,7 @@ def _roster_eingesetzt408(league, teamkey):
                 _ath412 = 0; _st412 = 0; _out412 = set()
                 for _pgd408 in (_box412.get("players", []) or []):
                     try: _teamids408.append(str((_pgd408.get("team", {}) or {}).get("id", "?")))
-                    except: pass
+                    except Exception: pass
                 for _pg408 in (_box412.get("players", []) or []):
                     try:
                         _tm408 = _pg408.get("team", {}) or {}
@@ -13304,21 +13305,21 @@ def _roster_eingesetzt408(league, teamkey):
                                     if "avg" in _sn408 or "pct" in _sn408 or "long" in _sn408: continue
                                     if _statval412(_s408.get("displayValue", "")) > 0: _has408 = True; break
                                 if _has408: _out412.add(_nm408.strip())
-                    except: continue
+                    except Exception: continue
                 _per_game412.append(f"{_eid412}:ath={_ath412},stats={_st412},eingesetzt={len(_out412)}")
                 _ath_seen410 += _ath412; _stats_seen410 += _st412
                 if _out412:
                     _out408 = _out412; _used_eid412 = _eid412; _box408 = _box412
                     break
-            except: continue
+            except Exception: continue
         # V409/V412: DIAGNOSE! Pro Spiel, damit /fehler zeigt, welches Spiel Stats hat!
         if (league, teamkey) not in _EINGESETZT_LOGGED409:
             _EINGESETZT_LOGGED409.add((league, teamkey))
             try: _log_info("eingesetzt412", f"INFO {league} {teamkey} Fallback V412: sched={len(_eids408)} pro_spiel={_per_game412} genommen={_used_eid412 or 'KEINS'} boxscore_keys={list(_box408.keys())} team_ids_im_boxscore={_teamids408} meine_tid={_tid408} athleten_gesehen={_ath_seen410} stats_gesehen={_stats_seen410} eingesetzt={len(_out408)} beispiel_stats={_sample410} KEYDIAG={_ath_sample411}")
-            except: pass
+            except Exception: pass
         if _out408: _cache_set(_ROSTER_DC_CACHE, (league, teamkey, "eingesetzt408"), sorted(_out408))
         return _out408
-    except: return set()
+    except Exception: return set()
 _KNOWN_STATS398 = {"passingyards", "passingtouchdowns", "interceptions", "passingcompletions", "passingattempts", "rushingyards", "rushingtouchdowns", "rushingattempts", "receptions", "receivingyards", "receivingtouchdowns", "targets", "totaltackles", "tackles", "sacks", "forcedfumbles", "passesdefended", "tacklesforloss", "fieldgoalsmade", "fieldgoalsattempted", "extrapointsmade", "extrapointsattempted", "longestfieldgoalmade", "puntaverage", "punts", "puntyards", "longestpunt", "kickreturnyards", "puntreturnyards", "kickreturntouchdowns", "puntreturntouchdowns", "gamesplayed", "gamesstarted", "yds", "td", "int", "att", "comp", "rec", "avg", "lng", "tack", "solo", "sack", "ff", "pd", "tfl", "fgm", "fga", "xpm", "xpa", "pct", "no", "gp", "gs", "tgts", "passingavg", "rushingavg", "receivingavg", "longestpass", "longestrush", "longestreception", "fieldgoalpct"}
 def _walk_stats398(_node, _cat, _out):
     # V398: ESPN-Athleten-Stats haben KEIN festes Format -> rekursiv einsammeln, Kategorie mitschleppen!
@@ -13403,7 +13404,7 @@ def _player_stats_boxscore402(league, teamkey, idx, aid=None):
             for _ev402 in (_sched_fetch267(league, _tid402) or []):
                 if _ev402.get("state") == "post" and not _ev402.get("pre") and _ev402.get("eid"):
                     _eids402.append(str(_ev402.get("eid")))
-        except: _eids402 = []
+        except Exception: _eids402 = []
         if not _eids402: return [], "Spielplan leer (keine fertigen Regular-Season-Spiele)"
         _sum402 = {}; _max402 = {}; _games402 = 0
         _summ402 = 0; _seen402 = 0; _hits402 = 0; _sample402 = []; _idfound402 = False
@@ -13435,13 +13436,13 @@ def _player_stats_boxscore402(league, teamkey, idx, aid=None):
                                 _sn402 = _norm_stat398(_s402.get("name", ""))
                                 if not _sn402: continue
                                 try: _fv402 = float(str(_s402.get("displayValue", "")).replace(",", ""))
-                                except: continue
+                                except Exception: continue
                                 if "avg" in _sn402 or "pct" in _sn402: continue
                                 _k402 = (_catk402, _sn402)
                                 if "long" in _sn402: _max402[_k402] = max(_max402.get(_k402, 0), _fv402)
                                 else: _sum402[_k402] = _sum402.get(_k402, 0) + _fv402
                 if _hit402: _games402 += 1
-            except: continue
+            except Exception: continue
         _found402 = []
         for (_c402, _n402), _v402 in _sum402.items():
             _found402.append((_c402, _n402, str(int(_v402)) if float(_v402).is_integer() else str(round(_v402, 1))))
@@ -13450,7 +13451,7 @@ def _player_stats_boxscore402(league, teamkey, idx, aid=None):
         if _games402: _found402.append(("general", "gamesplayed", str(_games402)))
         _diag402 = f"sched={len(_eids402)} summ={_summ402} spieler_gesehen={_seen402} treffer={_hits402} id_im_boxscore={_idfound402} beispiel={_sample402}"
         return _found402, _diag402
-    except: return [], "Fallback-Exception"
+    except Exception: return [], "Fallback-Exception"
 def _player_stats398(league, teamkey, idx, quiet414=False):
     # V398: Echte Saison-Stats vom ESPN-Athleten-Endpunkt! Nur NFL/NCAAF, 1h gecacht! "" = keine Stats -> Karte bleibt wie bisher!
     try:
@@ -13489,7 +13490,7 @@ def _player_stats398(league, teamkey, idx, quiet414=False):
                 _r398 = requests.get(_url398, timeout=6, headers=_HEADERS401)
                 _code398 = getattr(_r398, "status_code", 0)
                 try: _j398 = _r398.json() or {}
-                except: _j398 = {}
+                except Exception: _j398 = {}
                 if _code398 != 200:  # V401: ESPN-Fehlermeldung mitschreiben! code + message sagen genau, warum!
                     _err401 = str(_j398.get("code") or "") + "|" + str(_j398.get("message") or _j398.get("error") or "")[:100]
                     _diag398.append(f"{_name398}:{_code398}:ERRBODY[{_err401}]")
@@ -13509,7 +13510,7 @@ def _player_stats398(league, teamkey, idx, quiet414=False):
             _alle_http_fehler407 = _diag398 and all(":ERRBODY" in str(_d) or ":ERR:" in str(_d) for _d in _diag398)
             if (_gespielt407 or _alle_http_fehler407) and not quiet414:  # V414: Seiten-Fallback loggt nicht - sonst 5 Fehler pro Seite!
                 try: _log_silent("player_stats398", Exception(f"{league} aid={_aid} keine Stats in 6 Varianten! Boxscore: {_diag402} | {' | '.join(_diag398)}"))
-                except: pass
+                except Exception: pass
         _alias = {
           "passing": {"passingyards": "passYds", "yds": "passYds", "passingtouchdowns": "passTD", "td": "passTD", "interceptions": "passINT", "int": "passINT", "passingcompletions": "passComp", "comp": "passComp", "passingattempts": "passAtt", "att": "passAtt", "passingavg": "passAvg", "avg": "passAvg", "longestpass": "passLong", "lng": "passLong"},
           "rushing": {"rushingyards": "rushYds", "yds": "rushYds", "rushingtouchdowns": "rushTD", "td": "rushTD", "rushingattempts": "rushAtt", "att": "rushAtt", "rushingavg": "rushAvg", "avg": "rushAvg", "longestrush": "rushLong", "lng": "rushLong"},
@@ -13530,7 +13531,7 @@ def _player_stats398(league, teamkey, idx, quiet414=False):
         _out398 = _format_player_stats398(_players398[idx][1], _by)
         _cache_set(_PLAYER_STATS_CACHE, _aid, _out398)
         return _out398
-    except: return ""
+    except Exception: return ""
 def _player_card345(league, teamkey, idx):
     _players = _roster345(league, teamkey)
     if idx < 0 or idx >= len(_players): return None
@@ -13562,7 +13563,7 @@ async def nerd_player_cmd(update, ctx, league, teamkey, idx=0):
         try:
             target = update.message or update.callback_query.message
             await target.reply_text("😅 Spieler-Karte konnte grad nicht geladen werden!", reply_markup=small_kb())
-        except: pass
+        except Exception: pass
 # Kader-Gruppen! NFL/NCAAF: Offense/Defense/Special Teams - NBA: Guards/Forwards/Centers - NHL: Torhueter/Verteidiger/Stuermer - MLB: Pitcher/Catcher/Infield/Outfield!
 _ROSTER_GROUPS={
  "NFL":[("off","⚔️ Offense"),("def","🛡️ Defense"),("st","🎯 Special Teams")],
@@ -13615,13 +13616,13 @@ def _player_has_stats_fast419(league, teamkey, idx):
                 _r419 = requests.get(_url419, timeout=2.5, headers=_HEADERS401)
                 if getattr(_r419, "status_code", 0) != 200: continue
                 try: _j419 = _r419.json() or {}
-                except: _j419 = {}
+                except Exception: _j419 = {}
                 _tmp419 = []
                 _walk_stats398(_j419, None, _tmp419)
                 if _tmp419: return True, _name419
-            except: continue
+            except Exception: continue
         return False, "keine"
-    except: return False, "keine"
+    except Exception: return False, "keine"
 
 
 async def nerd_roster_cmd(update, ctx, league, teamkey, group=None, page=0):
@@ -13686,14 +13687,14 @@ async def nerd_roster_cmd(update, ctx, league, teamkey, group=None, page=0):
                         _hat419, _win419 = _r418 if (isinstance(_r418, tuple) and len(_r418) == 2) else (False, "keine")
                         if _hat419: _page_stars414.add(_nm414); _gewinner419.append(f"{_nm414}:{_win419}")
                         else: _page_nostats414.append(_nm414)
-                    except: _page_nostats414.append(_nm414)
+                    except Exception: _page_nostats414.append(_nm414)
                 _dauer418 = round(_time418.time() - _t0418, 1)
                 try: _cache_set(_ROSTER_DC_CACHE, (league, teamkey, group, page, "seiten417"), sorted(_page_stars414))
-                except: pass
+                except Exception: pass
             if (league, teamkey, group) not in _SEITEN_LOGGED414:
                 _SEITEN_LOGGED414.add((league, teamkey, group))
                 try: _log_info("seiten419", f"INFO {league} {teamkey} Seiten-Fallback V419-Schnellcheck: gruppe={group} seite={page+1} mit_stats={sorted(list(_page_stars414))} ohne_stats={_page_nostats414} gewinner={_gewinner419} cache={'HIT' if _hit417 is not _CACHE_MISS else 'MISS'} dauer={_dauer418}s")
-                except: pass
+                except Exception: pass
             if _page_stars414:
                 _starset408 = _page_stars414
                 _starlabel408 = "⭐ = Mit Saison-Stats"  # V414: Ehrliches Label!
@@ -13715,11 +13716,11 @@ async def nerd_roster_cmd(update, ctx, league, teamkey, group=None, page=0):
     except Exception as _e415:
         # V415: Roster-Crash landet in /fehler! Vorher: lautlos geschluckt -> /fehler leer, Kader tot, keiner weiss warum!
         try: _log_silent("nerd_roster415", _e415)
-        except: pass
+        except Exception: pass
         try:
             target = update.message or update.callback_query.message
             await target.reply_text("😅 Kader konnte grad nicht geladen werden!", reply_markup=small_kb())
-        except: pass
+        except Exception: pass
 
 
 async def inline_search_cmd(update, ctx):
@@ -13858,7 +13859,7 @@ async def nerd_league_cmd(update, ctx, league):
         try:
             target = update.message or update.callback_query.message
             await target.reply_text("😅 Liga-Seite konnte grad nicht geladen werden!", reply_markup=small_kb())
-        except: pass
+        except Exception: pass
 
 async def nerd_league_rules_cmd(update, ctx, league):
     # Regeln pro Liga!
@@ -13876,7 +13877,7 @@ async def nerd_league_rules_cmd(update, ctx, league):
         try:
             target = update.message or update.callback_query.message
             await target.reply_text("😅 Regeln konnten grad nicht geladen werden!", reply_markup=small_kb())
-        except: pass
+        except Exception: pass
 
 
 def _nerd_conf_div(div):
@@ -13913,7 +13914,7 @@ async def nerd_conf_cmd(update, ctx, league, conf):
         try:
             target = update.message or update.callback_query.message
             await target.reply_text("😅 Konnte grad nicht laden!", reply_markup=small_kb())
-        except: pass
+        except Exception: pass
 async def nerd_div_cmd(update, ctx, league, conf, div, page=0):
     # Blättern! 5 Teams pro Seite + Pfeile!
     try:
@@ -13950,7 +13951,7 @@ async def nerd_div_cmd(update, ctx, league, conf, div, page=0):
         try:
             target = update.message or update.callback_query.message
             await target.reply_text("😅 Konnte grad nicht laden!", reply_markup=small_kb())
-        except: pass
+        except Exception: pass
 async def nerd_league_teams_cmd(update, ctx, league, page=0):
     # Blättern! 5 Conferences pro Seite + Pfeile!
     try:
@@ -13978,7 +13979,7 @@ async def nerd_league_teams_cmd(update, ctx, league, page=0):
         try:
             target = update.message or update.callback_query.message
             await target.reply_text("😅 Team-Liste konnte grad nicht geladen werden!", reply_markup=small_kb())
-        except: pass
+        except Exception: pass
 RIVALEN = {
  "Alabama Crimson Tide": "Iron Bowl gegen Auburn Tigers – die größte Rivalität der SEC!",
  "Michigan Wolverines": "The Game gegen Ohio State Buckeyes – DIE Rivalität im College Football!",
@@ -14353,7 +14354,7 @@ async def nerd_stadium_cmd(update, ctx, league, key):
         try:
             target = update.message or update.callback_query.message
             await target.reply_text("😅 Stadion-Seite konnte grad nicht geladen werden!", reply_markup=small_kb())  # V393: Kein stiller Tod mehr!
-        except: pass
+        except Exception: pass
 
 async def nerd_facts_cmd(update, ctx, league, key):
     # Mehr-Fakten NEU! Stadion-Details (NUR hier!) + Zahlen & Rekorde (ausgerechnet!) + Meilensteine-Zeitleiste + Rivalität! KEINE Geschichte mehr (steht auf Team-Seite)!
@@ -14423,7 +14424,7 @@ async def nerd_facts_cmd(update, ctx, league, key):
         try:
             target = update.message or update.callback_query.message
             await target.reply_text("😅 Mehr Fakten konnten grad nicht geladen werden!", reply_markup=small_kb())  # V393: Kein stiller Tod mehr!
-        except: pass
+        except Exception: pass
 
 async def nerd_league_team_cmd(update, ctx, league, key):
     # Team-Seite pro Liga!
@@ -14452,7 +14453,7 @@ async def nerd_league_team_cmd(update, ctx, league, key):
         try:
             target = update.message or update.callback_query.message
             await target.reply_text("😅 Team-Seite konnte grad nicht geladen werden!", reply_markup=small_kb())
-        except: pass
+        except Exception: pass
 
 async def nerd_league_hof_cmd(update, ctx, league, key, page=0):
     # Hall-of-Fame-Liste pro Liga + Team! Leere Liste = ehrlicher Text (z.B. Blue Jackets, Wild – noch kein HOFer)!
@@ -14495,7 +14496,7 @@ async def nerd_league_hof_cmd(update, ctx, league, key, page=0):
         try:
             target = update.message or update.callback_query.message
             await target.reply_text("😅 HOF-Liste konnte grad nicht geladen werden!", reply_markup=small_kb())
-        except: pass
+        except Exception: pass
 
 async def nerd_league_hof_detail_cmd(update, ctx, league, key, idx, page=0):
     # Detail-Seite pro Legende!
@@ -14522,7 +14523,7 @@ async def nerd_league_hof_detail_cmd(update, ctx, league, key, idx, page=0):
         try:
             target = update.message or update.callback_query.message
             await target.reply_text("😅 Legenden-Story konnte grad nicht geladen werden!", reply_markup=small_kb())
-        except: pass
+        except Exception: pass
 
 
 async def on_cb_inner(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
@@ -14533,7 +14534,7 @@ async def on_cb_inner(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         try:
             if "too old" in str(_e352b) or "timeout" in str(_e352b).lower(): _log_info("q.answer", f"INFO Abgestandener Klick (Query too old) - Bot war zu langsam / Render schlief, kein Bug!")
             else: _log_silent("q.answer", _e352b)
-        except: pass
+        except Exception: pass
     data=q.data
     # Auto-Schliessen FIX - zentral hier, weil die meisten Listen per reply_text direkt schicken und den _cb_edit-Hook aus V248 nie sehen! Klick aus Hauptmenue -> alte Fenster zu! Klick aus Meine Woche (News/Next/Tabellen/CFP) -> alte Fenster zu, Meine Woche bleibt! Detail-Fenster per Zahl + Back bleiben unberuehrt (kein Callback aus Hauptmenue)!
     try:
@@ -14545,7 +14546,7 @@ async def on_cb_inner(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
                 await _autoclose_prev(ctx, _uid249)
             elif _qt249.startswith("📅 Meine Woche") and (data.split(":")[0] if data else "") in ("news", "next", "tables", "cfp_top25"):
                 await _autoclose_prev(ctx, _uid249, keep_mid=_qm249.message_id)
-    except: pass
+    except Exception: pass
     if data=="myweek":
         await myweek_cmd(update, ctx); return
     if data=="myweek_refresh":
@@ -14556,15 +14557,15 @@ async def on_cb_inner(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         for _k, _v in _sec_map.items():
             if data.startswith(_k): ctx.user_data["last_section"] = _v; break
         if data == "back": ctx.user_data["last_section"] = "main"
-    except: pass
+    except Exception: pass
     if data=="close_all":
         # BEWUSST alles zu! Nur aus Hauptmenue erreichbar! Hauptmenue selbst bleibt IMMER da!
         try:
             _uid_c = update.effective_user.id if update.effective_user else 0
             await _chain_delete_all(ctx, _uid_c, None)
-        except: pass
+        except Exception: pass
         try: await q.answer("🧹 Alle Fenster geschlossen!")
-        except: pass
+        except Exception: pass
         return
     if data=="close":
         # V394: Schliessen auf Inline-Nachricht (via @bot)! Kein message-Objekt -> per inline_message_id umbauen!
@@ -14572,35 +14573,35 @@ async def on_cb_inner(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
             if q.message is None and getattr(q, "inline_message_id", None):
                 await q.bot.edit_message_text(inline_message_id=q.inline_message_id, text="✖️ Fenster geschlossen!\n\nDein Hauptmenü nach /start ist noch da! 👆", reply_markup=None)
                 return
-        except: pass
+        except Exception: pass
         # Hauptmenue nach /start bleibt IMMER da - nie loeschen!
         try:
             if _is_main_msg(q.message): return
-        except: pass
+        except Exception: pass
         # NUR dieses Fenster zu! Nicht die ganze Kette!
         # Vorher: _chain_delete_all hat Next Games + Top 10 + alles dazwischen mit geloescht!
         # Jetzt: nur geklickte Nachricht loeschen, Rest bleibt offen!
         try:
             _uid_c = update.effective_user.id if update.effective_user else 0
             _chain_remove(_uid_c, q.message.message_id if q.message else None)
-        except: pass
+        except Exception: pass
         # Nerd-Fenster-ID loeschen, damit eine spaeter getippte Zahl nicht ins tote Fenster editiert!
         try:
             if ctx.user_data.get("nerd_window_id") == (q.message.message_id if q.message else None):
                 ctx.user_data["nerd_window_id"] = None
-        except: pass
+        except Exception: pass
         try: await q.message.delete()
-        except:
+        except Exception:
             try: await q.message.edit_text("✖️ Fenster geschlossen!\n\nDein Hauptmenü nach /start ist noch da! 👆", reply_markup=None)
-            except: pass
+            except Exception: pass
         # Zahl zum Fenster mitloeschen! Wenn das Fenster per Zahl geoeffnet wurde (z.B. '1' -> Final Stats), fliegt die Zahl gleich mit weg!
         try:
             _mid_c = q.message.message_id if q.message else None
             _num_mid = _CLOSE_NUM_MAP.pop((_uid_c, int(_mid_c)), None) if _mid_c else None
             if _num_mid:
                 try: await ctx.bot.delete_message(chat_id=_uid_c, message_id=int(_num_mid))
-                except: pass
-        except: pass
+                except Exception: pass
+        except Exception: pass
     elif data.startswith("finalstats:"):
         # Final Stats Button!
         try:
@@ -14610,7 +14611,7 @@ async def on_cb_inner(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
             _txt = get_final_stats_text(_eid, _lg) if _lg in LEAGUES else ""
             if _txt:
                 try: await ctx.bot.delete_message(chat_id=_uid, message_id=_load.message_id)
-                except: pass
+                except Exception: pass
                 _fs_rows = []
                 if _lg in LEAGUES:
                     _fs_rows.append([InlineKeyboardButton("🧠 Experten-Stats", callback_data=f"expert_stats:{_eid}:{_lg}")])
@@ -14622,8 +14623,8 @@ async def on_cb_inner(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
                 # Keine Stats da -> fragen, ob in 5 Min nochmal schauen!
                 _kb2 = InlineKeyboardMarkup([[InlineKeyboardButton("✅ Ja, nochmal schauen!", callback_data=f"finalstats_retry:{_eid}:{_lg}")], [InlineKeyboardButton("❌ Nein, danke!", callback_data=f"finalstats_no:{_eid}:{_lg}")]])
                 try: await ctx.bot.edit_message_text(chat_id=_uid, message_id=_load.message_id, text="😅 Grad noch keine Stats vorhanden!\nESPN ist noch langsam!\nSoll ich in 5 Min nochmal schauen?", reply_markup=_kb2)
-                except: pass
-        except: pass
+                except Exception: pass
+        except Exception: pass
     elif data.startswith("expert_stats:"):
         # Experten-Stats fuer alle Ligen!
         try:
@@ -14636,43 +14637,43 @@ async def on_cb_inner(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
                 # _ekb war in V161 versehentlich mitgeloescht worden (Nachrichten-loeschen-Zeile) -> NameError -> Lade-Nachricht weg, nix kam! Jetzt wieder definiert, nur Fenster schliessen!
                 _ekb = InlineKeyboardMarkup([[_btn_close()]])
                 try: await ctx.bot.delete_message(chat_id=_uid, message_id=_load.message_id)
-                except: pass
+                except Exception: pass
                 try:
                     _me = await ctx.bot.send_message(chat_id=_uid, text=_txt, reply_markup=_ekb)
                     # Experten-Fenster in Kette, sonst bleibt es bei 'Alle schliessen' stehen!
                     try: _chain_add(_uid, _me.message_id)
-                    except: pass
+                    except Exception: pass
                 except Exception as _e:
                     # Nie lautlos verschwinden: wenn Senden klappt nicht, Lade-Nachricht editieren statt loeschen!
                     try: await ctx.bot.edit_message_text(chat_id=_uid, message_id=_load.message_id, text=_txt, reply_markup=_ekb)
-                    except: pass
+                    except Exception: pass
                     logger.warning(f"Expert-Stats send failed: {_e}")
             else:
                 try: await ctx.bot.edit_message_text(chat_id=_uid, message_id=_load.message_id, text="😅 Grad keine Experten-Stats da!\nESPN hat noch keine Drives für das Spiel!\nVersuch es nach dem Spiel nochmal!")
-                except: pass
+                except Exception: pass
         except Exception as _e2:
             logger.warning(f"Expert-Stats handler failed: {_e2}")
             try: await ctx.bot.edit_message_text(chat_id=_uid, message_id=_load.message_id, text="😅 Experten-Stats konnten grad nicht geladen werden!\nVersuch es gleich nochmal!")
-            except: pass
+            except Exception: pass
     elif data.startswith("finalstats_retry:"):
         try:
             _parts = data.split(":"); _eid = _parts[1]; _lg = _parts[2] if len(_parts)>2 else ""
             _uid = update.effective_user.id if update.effective_user else 0
             # Alte Frage löschen!
             try: await q.message.delete()
-            except: pass
+            except Exception: pass
             _load2 = await ctx.bot.send_message(chat_id=_uid, text="⏳ Alles klar, ich schau in 5 Min nochmal!")
             # In 5 Min nochmal: Job planen!
             try:
                 if ctx.job_queue:
                     ctx.job_queue.run_once(finalstats_retry_job, 300, data={"uid": _uid, "eid": _eid, "lg": _lg, "mid": int(_load2.message_id)}, name=f"finalstats_retry_{_eid}_{_load2.message_id}")
-            except: pass
-        except: pass
+            except Exception: pass
+        except Exception: pass
     elif data.startswith("finalstats_no:"):
         try: await q.message.delete()
-        except:
+        except Exception:
             try: await q.message.edit_text("❌ Ok, keine Stats!\n\nTippe /start für ein neues Fenster!")
-            except: pass
+            except Exception: pass
     elif data.startswith("results_finalstats:"):
         try:
             _pp = data.split(":"); _lg2 = _pp[1]; _eid2 = _pp[2]
@@ -14681,7 +14682,7 @@ async def on_cb_inner(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
             _txt2 = get_final_stats_text(_eid2, _lg2) if _lg2 in LEAGUES else ""
             if _txt2:
                 try: await ctx.bot.delete_message(chat_id=_uid2, message_id=_load.message_id)
-                except: pass
+                except Exception: pass
                 _del_rows2 = []
                 if _lg2 in LEAGUES:
                     _del_rows2.append([InlineKeyboardButton("🧠 Experten-Stats", callback_data=f"expert_stats:{_eid2}:{_lg2}")])
@@ -14692,8 +14693,8 @@ async def on_cb_inner(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
             else:
                 _kb2 = InlineKeyboardMarkup([[InlineKeyboardButton("✅ Ja, nochmal schauen!", callback_data=f"finalstats_retry:{_eid2}:{_lg2}")], [InlineKeyboardButton("❌ Nein, danke!", callback_data=f"finalstats_no:{_eid2}:{_lg2}")]])
                 try: await ctx.bot.edit_message_text(chat_id=_uid2, message_id=_load.message_id, text="😅 Grad noch keine Stats vorhanden!\nESPN ist noch langsam!\nSoll ich in 5 Min nochmal schauen?", reply_markup=_kb2)
-                except: pass
-        except: pass
+                except Exception: pass
+        except Exception: pass
     # next_live_league / next_live_list RAUS - geht jetzt über Next Games Heute/Morgen + Zahl!
     elif data.startswith("next_live_pick:"):
         _pp = data.split(":"); await next_live_pick_cmd(update, ctx, _pp[1], _pp[2])
@@ -14712,9 +14713,9 @@ async def on_cb_inner(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         _pp = data.split(":"); _eid3 = _pp[2]
         try:
             _s213 = load_settings(); _s213.get(str(update.effective_user.id), {}).get("oneoff_live", {}).pop(str(_eid3), None); save_settings(_s213)
-        except: pass
+        except Exception: pass
         try: await q.message.edit_text("✅ Raus aus der Liste! 🗑️\n\nTippe /start für ein neues Fenster!")
-        except: pass
+        except Exception: pass
         # Zahl zum Fenster mitloeschen - wie bei 'close'/'back'!
         try:
             _uid237r = update.effective_user.id if update.effective_user else 0
@@ -14722,34 +14723,34 @@ async def on_cb_inner(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
             _num237r = _CLOSE_NUM_MAP.pop((_uid237r, int(_mid237r)), None) if _mid237r else None
             if _num237r:
                 try: await ctx.bot.delete_message(chat_id=_uid237r, message_id=int(_num237r))
-                except: pass
-        except: pass
+                except Exception: pass
+        except Exception: pass
     elif data.startswith("game_mute:"):
         _p295 = data.split(":", 2)
         if len(_p295) == 3:
             try: mute_game(update.effective_user.id, _p295[1])
-            except: pass
+            except Exception: pass
             try: await q.answer("🔇 Stumm! Für dieses Spiel kommen keine Benachrichtigungen mehr!")
-            except: pass
+            except Exception: pass
             try: await q.edit_message_text("🔇 Stumm für dieses Spiel!\nKeine Live- / Endstand-Benachrichtigungen mehr für dieses Spiel.\n\nIn der Spiel-Info kannst du es wieder anmachen (🔊 Stumm aus).", reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton("🔊 Stumm aus", callback_data=f"game_unmute:{_p295[1]}:{_p295[2]}")]]))
-            except: pass
+            except Exception: pass
     elif data.startswith("game_unmute:"):
         _p295 = data.split(":", 2)
         if len(_p295) == 3:
             try: unmute_game(update.effective_user.id, _p295[1])
-            except: pass
+            except Exception: pass
             try: await q.answer("🔊 Stumm aus! Benachrichtigungen kommen wieder!")
-            except: pass
+            except Exception: pass
             try: await q.edit_message_text("🔊 Stumm aus!\nBenachrichtigungen für dieses Spiel kommen wieder! 🎉", reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton("🔇 Stumm für dieses Spiel", callback_data=f"game_mute:{_p295[1]}:{_p295[2]}")]]))
-            except: pass
+            except Exception: pass
     elif data in ("dev", "dev_home"):
         _uid296 = update.effective_user.id if update.effective_user else 0
         if _is_dev(_uid296):
             try: await q.edit_message_text("🧪 Developer-Engine - Hey Boss! 😁\n\nWas willst du heute testen? Ich führ dich durch!\n\nWähl eine Kategorie 👇", reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton("🏈 Live & Endstand", callback_data="dev_cat:live")],[InlineKeyboardButton("📣 Benachrichtigungen", callback_data="dev_cat:notify")],[InlineKeyboardButton("📰 News & Breaking", callback_data="dev_cat:news")],[InlineKeyboardButton("🧠 Bot-Flows", callback_data="dev_cat:flows")],[InlineKeyboardButton("⚙️ System", callback_data="dev_cat:system")],[InlineKeyboardButton("🧹 Alle Simulationen löschen", callback_data="dev_clear")],[InlineKeyboardButton("✖️ Schließen", callback_data="close")]]))
-            except: pass
+            except Exception: pass
     elif data == "dev_noop":
         try: await q.answer("🧪 Nur Simulation - passiert nix!")
-        except: pass
+        except Exception: pass
     elif data == "professor": await professor_cmd(update, ctx)
     elif data == "dev_clear":
         _uid297 = update.effective_user.id if update.effective_user else 0
@@ -14758,12 +14759,12 @@ async def on_cb_inner(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
             _n297 = 0
             for _mid297 in _ids297:
                 try: await ctx.bot.delete_message(chat_id=_uid297, message_id=int(_mid297)); _n297 += 1
-                except: pass
+                except Exception: pass
             ctx.user_data["dev_sim_ids"] = []
             try: await q.answer(f"🧹 {_n297} Simulationen gelöscht!")
-            except: pass
+            except Exception: pass
             try: await q.edit_message_text(f"🧹 Fertig! {_n297} Simulationen gelöscht!\n\nChat ist wieder sauber! 😁", reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton("🧪 Zurück zur Engine", callback_data="dev")],[InlineKeyboardButton("✖️ Schließen", callback_data="close")]]))
-            except: pass
+            except Exception: pass
     elif data.startswith("dev_cat:"): await dev_cat_cmd(update, ctx, data.split(":",1)[1])
     elif data.startswith("dev_step:"):
         _p296 = data.split(":")
@@ -14776,68 +14777,68 @@ async def on_cb_inner(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         _ids = list(_LIVE_MSG_IDS.get((_uid, str(_eid)), []))
         for _mid in _ids:
             try: await ctx.bot.delete_message(chat_id=_uid, message_id=_mid)
-            except: pass
+            except Exception: pass
         _LIVE_MSG_IDS.pop((_uid, str(_eid)), None)
         # V421: Frage-Nachricht KOMPLETT loeschen statt editieren! Die "Chat ist sauber"-Nachricht
         # musste man sonst selbst manuell loeschen. Bestaetigung nur als Popup (verschwindet von selbst)!
         try: await q.answer("🧹 Live-Nachrichten gelöscht!")
-        except: pass
+        except Exception: pass
         try:
             if q.message: await q.message.delete()
-        except:
+        except Exception:
             try: await q.message.edit_text("✅ Live-Nachrichten gelöscht! Sauberer Chat!\n\nTippe /start für ein neues Fenster!")
-            except: pass
+            except Exception: pass
     elif data.startswith("live_clean_no:"):
         _eid = data.split(":")[1]; _uid = update.effective_user.id if update.effective_user else 0
         _LIVE_MSG_IDS.pop((_uid, str(_eid)), None)
         # V421: Auch hier Frage loeschen - die Live-Nachrichten selbst bleiben natuerlich stehen!
         try: await q.answer("Ok, bleibt alles da!")
-        except: pass
+        except Exception: pass
         try:
             if q.message: await q.message.delete()
-        except:
+        except Exception:
             try: await q.message.edit_text("❌ Ok, bleibt alles da!\n\nTippe /start für ein neues Fenster!")
-            except: pass
+            except Exception: pass
     elif data=="back":
         # V394: Zurueck auf Inline-Nachricht (via @bot)! Kein message-Objekt -> per inline_message_id umbauen!
         try:
             if q.message is None and getattr(q, "inline_message_id", None):
                 await q.bot.edit_message_text(inline_message_id=q.inline_message_id, text="⬅️ Zurück zum Hauptmenü!\n\nDein Hauptmenü nach /start ist noch da! 👆", reply_markup=None)
                 return
-        except: pass
+        except Exception: pass
         # Zurück im Fenster = Fenster loeschen, Hauptmenue nach /start bleibt oben! Nicht Hauptmenue doppelt machen!
         try:
             if _is_main_msg(q.message): return
-        except: pass
+        except Exception: pass
         # Zahl zum Fenster mitloeschen - wie bei 'close'! Vorher blieb die getippte Zahl (z.B. '6') bei Zurueck fuer immer stehen!
         try:
             _uid237 = update.effective_user.id if update.effective_user else 0
             _chain_remove(_uid237, q.message.message_id if q.message else None)
-        except: pass
+        except Exception: pass
         # Nerd-Fenster-ID loeschen, damit eine spaeter getippte Zahl nicht ins tote Fenster editiert!
         try:
             if ctx.user_data.get("nerd_window_id") == (q.message.message_id if q.message else None):
                 ctx.user_data["nerd_window_id"] = None
-        except: pass
+        except Exception: pass
         try: await q.message.delete()
-        except:
+        except Exception:
             try: await q.message.edit_text("⬅️ Zurück zum Hauptmenü!\n\nDein Hauptmenü nach /start ist noch da! 👆", reply_markup=None)
-            except: pass
+            except Exception: pass
         try:
             _mid237 = q.message.message_id if q.message else None
             _num237 = _CLOSE_NUM_MAP.pop((_uid237, int(_mid237)), None) if _mid237 else None
             if _num237:
                 try: await ctx.bot.delete_message(chat_id=_uid237, message_id=int(_num237))
-                except: pass
-        except: pass
+                except Exception: pass
+        except Exception: pass
     elif data=="help":
         _sec = ""
         try: _sec = ctx.user_data.get("last_section", "main") or "main"
-        except: _sec = "main"
+        except Exception: _sec = "main"
         # Hilfe im HAUPTMENUE = IMMER grosse Hilfe (HELP_TEXT)! Kleine Kontext-Hilfe NUR wenn man wirklich IN einem Fenster ist!
         _from_main = False
         try: _from_main = _is_main_msg(q.message)
-        except: _from_main = False
+        except Exception: _from_main = False
         if _from_main:
             # Hilfe = Kategorien, nicht mehr Batzen! Wähl nur, was du wissen willst!
             _hkb = _help_cats_kb()
@@ -14851,13 +14852,13 @@ async def on_cb_inner(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         _k=data.split(":")[1]; _txt=HELP_CATS.get(_k,"❓ Hilfe\n\nTippe eine Kategorie an!")
         _hkb2=InlineKeyboardMarkup([[InlineKeyboardButton("⬅️ Zurück zu Hilfe", callback_data="help_cats")],[_btn_close()]])
         try: await q.message.edit_text(_txt, reply_markup=_hkb2)
-        except: await q.message.reply_text(_txt, reply_markup=_hkb2)
+        except Exception: await q.message.reply_text(_txt, reply_markup=_hkb2)
     elif data in ("help_all", "help_cats"):
         # Riesen-Fenster ist weg! Ganze Hilfe = Kategorien-Menue!
         try: await q.message.edit_text("❓ Hilfe - Was willst du wissen?\n\nTippe eine Kategorie an - nur das Thema, kein Batzen Text!", reply_markup=_help_cats_kb())
-        except:
+        except Exception:
             try: await q.message.reply_text("❓ Hilfe - Was willst du wissen?\n\nTippe eine Kategorie an - nur das Thema, kein Batzen Text!", reply_markup=_help_cats_kb())
-            except: pass
+            except Exception: pass
     elif data=="top10": await top10_cmd(update, ctx)
     elif data=="news": await news_cmd(update, ctx)
     elif data=="news_league_expand":
@@ -14886,9 +14887,9 @@ async def on_cb_inner(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     elif data == "online_del":
         # Online-Nachricht loeschen (nur Owner kriegt sie je)!
         try: await q.message.delete()
-        except: pass
+        except Exception: pass
         try: await q.answer("🗑️ Gelöscht!")
-        except: pass
+        except Exception: pass
     elif data.startswith("nerd_fav:"):
         _parts265 = data.split(":", 2)
         if len(_parts265) == 3: await nerd_fav_toggle_cmd(update, ctx, _parts265[1], _parts265[2])
@@ -14929,7 +14930,7 @@ async def on_cb_inner(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     elif data.startswith("nerd_roster:"):
         _pp345=data.split(":"); _grp345=_pp345[3] if len(_pp345)>3 and _pp345[3] else None; _pg345=0
         try: _pg345=int(_pp345[4]) if len(_pp345)>4 else 0
-        except: _pg345=0
+        except Exception: _pg345=0
         await nerd_roster_cmd(update, ctx, _pp345[1], _pp345[2], _grp345, _pg345)
     elif data.startswith("nerd_hof:"):
         _parts259 = data.split(":")
@@ -14951,7 +14952,7 @@ async def on_cb_inner(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
                 if not _exists214: _favs214[_uidf214].append(_new214)
                 save_favs(_favs214)
             try: await q.answer("✅ Zu Favoriten hinzugefügt!")
-            except: pass
+            except Exception: pass
             try:
                 _old_kb214 = q.message.reply_markup
                 _new_rows214 = []
@@ -14960,8 +14961,8 @@ async def on_cb_inner(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
                     _new_rows214.append(list(_r214))
                 _new_kb214 = InlineKeyboardMarkup(_new_rows214) if _new_rows214 else None
                 await q.message.edit_text((q.message.text or "") + chr(10) + chr(10) + "⭐ Dein Favorit!", reply_markup=_new_kb214)
-            except: pass
-        except: pass
+            except Exception: pass
+        except Exception: pass
 
     elif data=="notif": await notif_cmd(update, ctx)
     elif data=="notif_master":
@@ -14990,12 +14991,12 @@ async def on_cb_inner(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     elif data.startswith("dnd_set_start:"):
         _du = update.effective_user.id if update.effective_user else 0
         try: set_dnd(_du, start=int(data.split(":")[1]))
-        except: pass
+        except Exception: pass
         await dnd_cmd(update, ctx)
     elif data.startswith("dnd_set_end:"):
         _du = update.effective_user.id if update.effective_user else 0
         try: set_dnd(_du, end=int(data.split(":")[1]))
-        except: pass
+        except Exception: pass
         await dnd_cmd(update, ctx)
     elif data=="dnd_summary": await dnd_summary_cmd(update, ctx)
     elif data.startswith("dnd_reveal:"):
@@ -15093,11 +15094,11 @@ async def on_cb_inner(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         # Teamsuche starten! Andere Zahlen-Listen aus (sonst frisst eine alte Liste die getippte Zahl)!
         for _k267 in ("nerd_teams_list", "nerd_hof_list", "tables_team_list", "next_games_list", "results_list", "top10_list", "live_finals_list", "my_live_list", "next_live_list", "fav_candidates"):
             try: ctx.user_data[_k267] = None
-            except: pass
+            except Exception: pass
         ctx.user_data["awaiting_fav"] = False; ctx.user_data["awaiting_fav_pick"] = False
         ctx.user_data["awaiting_team_search"] = False  # V388: Tippen im Chat ist raus, Suchen geht jetzt ueber @Bot-Inline!
         try: ctx.user_data["sched_prompt_msg_id"] = update.callback_query.message.message_id if update.callback_query and update.callback_query.message else None
-        except: pass
+        except Exception: pass
         # V388: Schedule-Hub! Zwei Wege: Favoriten (5 pro Seite) oder Suchen (@Bot-Inline, Vorschlaege beim Tippen)!
         await _cb_edit(update, "📅 Schedule\n\nWas willst du?\n⭐ Favoriten = deine Teams, 5 pro Seite\n🔍 Suchen = @Bot + Team tippen, Vorschläge kommen sofort!", InlineKeyboardMarkup([
             [InlineKeyboardButton("⭐ Favoriten", callback_data="sched_favs:0")],
@@ -15107,7 +15108,7 @@ async def on_cb_inner(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     elif data.startswith("sched_favs:"):
         # V388: Favoriten-Liste im Schedule-Hub, 5 pro Seite, mit Pfeilen!
         try: _pg388 = int(data.split(":")[1])
-        except: _pg388 = 0
+        except Exception: _pg388 = 0
         _uid388 = update.effective_user.id if update.effective_user else 0
         _favs388 = favs_for(_uid388) or []
         _tot388 = max(1, (len(_favs388) + 4) // 5)
@@ -15139,7 +15140,7 @@ async def on_cb_inner(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
                 _lg267 = _c267.rsplit(" (", 1)[1].rstrip(")") if " (" in _c267 else ""
                 _nm267 = _c267.rsplit(" (", 1)[0]
                 await sched_open_cmd(update, ctx, _lg267, _nm267)
-        except: pass
+        except Exception: pass
     elif data == "sched_prev":
         await sched_page_cmd(update, ctx, -1)
     elif data == "sched_next":
@@ -15167,7 +15168,7 @@ async def on_cb(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
             else:
                 # V394: Inline-Tap ohne message-Objekt -> Fehler als Alert-Popup, sonst Stille!
                 try: await update.callback_query.answer("😅 Da ist grad was schiefgelaufen - sag Bescheid!", show_alert=True)
-                except: pass
+                except Exception: pass
         except Exception as _e351b: _log_silent("on_cb_fallback", _e351b)  # V362: Auch der Fallback darf nicht still sterben!
 
 # --- Health Server fuer Render Free Web Service ---
