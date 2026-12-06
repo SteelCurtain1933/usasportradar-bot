@@ -1,4 +1,4 @@
-# USA Sport Radar - V418 FINAL
+# USA Sport Radar - V420 FINAL
 # V369: SPEED! 19 Tages-Schleifen -> Range-Abrufe (bis zu 330 Abrufe -> 32)! Playoffs 39->2, Favoriten-Spiele 75->5, Top10, Form, Ergebnisse u.v.m.! Gleiches Ergebnis, viel schneller!
 # V368: V-Nummern aus den Code-Kommentaren raus! 464 Kommentar-Zeilen entschlackt (V-Prefix weg), Erklaerungen bleiben! Code 1:1 gleich!
 # V367: DEDUP! _combine_pen 3x -> 1x + Siegquote-Helfer 3x -> 1x (Kopien waren byte-identisch)! ~32 Zeilen weniger, Logik 1:1 gleich!
@@ -57,7 +57,7 @@ for _n in ["apscheduler", "apscheduler.executors.default", "apscheduler.schedule
 # TOKEN: Auf Render kommt der Token aus der geheimen Variable BOT_TOKEN (auf der Render-Website eintragen).
 # In dieser Datei steht KEIN echter Token - so ist sie sicher fuer GitHub.
 TOKEN = os.getenv("BOT_TOKEN") or "DEIN_TOKEN_HIER_EINTRAGEN"
-BOT_VERSION = "V418"
+BOT_VERSION = "V420"
 # STILLE-FEHLER-SPEICHER! Statt except: pass -> Fehler landen hier (max 30, Ring)! Owner sieht sie per /fehler!
 _SILENT_ERRORS = []  # [(zeit, wo, fehler)]
 _SILENT_INFOS = []  # V408: Infos (keine Fehler!) - getrennt von _SILENT_ERRORS!
@@ -7757,7 +7757,19 @@ async def live_score_job(context):
                                             if _has_next:
                                                 _final_txt = f"🏁 {_short_fav} verlieren 😔 • {LEAGUES[lg]['emoji']} {_score_line_short(ev, lg)}"
                                             else:
-                                                _final_txt = f"🏁 {_short_fav} verlieren 😔 • {LEAGUES[lg]['emoji']} {_score_line_short(ev, lg)} • Jetzt erstmal Bye Week! 💪"
+                                                # V420: Kein Spiel in 7 Tagen + NCAAF + Dezember = KEINE Bye Week!
+                                                # Die CFP-Spiele (19./20.12.) sind 13 Tage weg - die 7-Tage-Pruefung
+                                                # sieht sie nicht! Stattdessen: Warten auf die CFP-Auswahl! Offseason-
+                                                # Satz im Spielplan + Bye Week sonstwo bleiben unberuehrt!
+                                                _cfp420 = False
+                                                try:
+                                                    import datetime as _dt420
+                                                    _cfp420 = (lg == "NCAAF" and _dt420.datetime.now().month == 12)
+                                                except: _cfp420 = False
+                                                if _cfp420:
+                                                    _final_txt = f"🏁 {_short_fav} verlieren 😔 • {LEAGUES[lg]['emoji']} {_score_line_short(ev, lg)} • Jetzt heißt es: Warten auf die CFP-Auswahl! 🏆"
+                                                else:
+                                                    _final_txt = f"🏁 {_short_fav} verlieren 😔 • {LEAGUES[lg]['emoji']} {_score_line_short(ev, lg)} • Jetzt erstmal Bye Week! 💪"
                             except: pass
                             # Rollend! Endstand ersetzt die letzte Live-Nachricht - nur der Endstand steht da!
                             try: await _live_delete_prev(context, uid, eid)
@@ -13497,6 +13509,40 @@ def _roster_group_label(league, gk):
     for _k,_lbl in _groups:
         if _k==gk: return _lbl
     return _groups[0][1]  # V397: Kein Auffang-Label mehr!
+def _player_has_stats_fast419(league, teamkey, idx):
+    # V419: SCHNELL-CHECK nur fuer die Seitenliste! 2 Varianten (Bio + Stats), Timeout 2,5s, KEIN Boxscore!
+    # Der volle Check (6 Varianten + Boxscore) bleibt in _player_stats398 fuer die Spielerkarte beim Antippen!
+    # WICHTIG: Schreibt NICHT in _PLAYER_STATS_CACHE - sonst wuerde die Karte spaeter faelschlich "keine Stats" zeigen!
+    try:
+        if league not in ("NFL", "NCAAF"): return False, "keine"
+        _roster_ensure_live(league, teamkey)
+        if not _roster_is_live(league, teamkey): return False, "keine"
+        _ids419 = _cache_get(_ROSTER_IDS_CACHE, (league, teamkey), 43200)
+        if _ids419 is _CACHE_MISS:
+            _live419 = _roster_live_fetch(league, teamkey)
+            if _live419: _cache_set(_ROSTER_LIVE_CACHE, (league, teamkey), _live419)
+            _ids419 = _cache_get(_ROSTER_IDS_CACHE, (league, teamkey), 43200)
+            if _ids419 is _CACHE_MISS: return False, "keine"
+        _pl419 = _roster345(league, teamkey)
+        if idx < 0 or idx >= len(_ids419) or idx >= len(_pl419): return False, "keine"
+        _aid419 = _ids419[idx]
+        if not _aid419: return False, "keine"
+        _sp419, _lg419 = _ESPN_NEWS_SPORT.get(league, ("football", "nfl"))
+        _base419 = f"https://site.api.espn.com/apis/site/v2/sports/{_sp419}/{_lg419}/athletes/{_aid419}"
+        for _name419, _url419 in [("bio", _base419), ("stats", f"{_base419}/stats")]:
+            try:
+                _r419 = requests.get(_url419, timeout=2.5, headers=_HEADERS401)
+                if getattr(_r419, "status_code", 0) != 200: continue
+                try: _j419 = _r419.json() or {}
+                except: _j419 = {}
+                _tmp419 = []
+                _walk_stats398(_j419, None, _tmp419)
+                if _tmp419: return True, _name419
+            except: continue
+        return False, "keine"
+    except: return False, "keine"
+
+
 async def nerd_roster_cmd(update, ctx, league, teamkey, group=None, page=0):
     # Erst Gruppen-Auswahl, dann 5 Spieler pro Seite mit Pfeilen! Spieler-Buttons tragen weiter den ORIGINAL-Index!
     try:
@@ -13548,12 +13594,16 @@ async def nerd_roster_cmd(update, ctx, league, teamkey, group=None, page=0):
                 import time as _time418
                 _t0418 = _time418.time()
                 _seite418 = list(_gplayers[page*_per:(page+1)*_per])
+                # V419: Schnell-Check (2 Varianten, 2,5s Timeout, kein Boxscore) statt vollem Check!
+                # Die 34,8s aus V418 kamen von Spielern OHNE Stats: 6 Varianten x 6s Timeout + Boxscore!
+                _gewinner419 = []
                 try:
-                    _res418 = await asyncio.gather(*[asyncio.to_thread(_player_stats398, league, teamkey, _i414, True) for _i414, _nm414, _pos414, _num414 in _seite418], return_exceptions=True)
+                    _res418 = await asyncio.gather(*[asyncio.to_thread(_player_has_stats_fast419, league, teamkey, _i414) for _i414, _nm414, _pos414, _num414 in _seite418], return_exceptions=True)
                 except Exception: _res418 = [None] * len(_seite418)
                 for (_i414, _nm414, _pos414, _num414), _r418 in zip(_seite418, _res418):
                     try:
-                        if _r418 and not isinstance(_r418, Exception): _page_stars414.add(_nm414)
+                        _hat419, _win419 = _r418 if (isinstance(_r418, tuple) and len(_r418) == 2) else (False, "keine")
+                        if _hat419: _page_stars414.add(_nm414); _gewinner419.append(f"{_nm414}:{_win419}")
                         else: _page_nostats414.append(_nm414)
                     except: _page_nostats414.append(_nm414)
                 _dauer418 = round(_time418.time() - _t0418, 1)
@@ -13561,7 +13611,7 @@ async def nerd_roster_cmd(update, ctx, league, teamkey, group=None, page=0):
                 except: pass
             if (league, teamkey, group) not in _SEITEN_LOGGED414:
                 _SEITEN_LOGGED414.add((league, teamkey, group))
-                try: _log_info("seiten418", f"INFO {league} {teamkey} Seiten-Fallback V418: gruppe={group} seite={page+1} mit_stats={sorted(list(_page_stars414))} ohne_stats={_page_nostats414} cache={'HIT' if _hit417 is not _CACHE_MISS else 'MISS'} dauer={_dauer418}s")
+                try: _log_info("seiten419", f"INFO {league} {teamkey} Seiten-Fallback V419-Schnellcheck: gruppe={group} seite={page+1} mit_stats={sorted(list(_page_stars414))} ohne_stats={_page_nostats414} gewinner={_gewinner419} cache={'HIT' if _hit417 is not _CACHE_MISS else 'MISS'} dauer={_dauer418}s")
                 except: pass
             if _page_stars414:
                 _starset408 = _page_stars414
