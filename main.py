@@ -1,4 +1,6 @@
-# USA Sport Radar - V433
+# USA Sport Radar - V435
+# V435: CFP-Bracket nach der Selection Show: offizielles Feld 2026 (Boise State statt USC auf #12), Freilos = Top 4 (nicht nur Conf-Champs), Hinweistexte korrigiert! Rest 1:1 gleich!
+# V434: CFP-Bracket-Text: 1. Runde 18./19.12. (vorher falsch 19./20.), "heute 18:00" nur VOR der Selection Show, danach Hinweis + Auto-Bid-Warnung! Rest 1:1 gleich!
 # V433: Endstand-Meldungen nach Redeploy abgestellt! Gemeldete Finals werden pro User in Redis gemerkt (live_final_<uid>)! Rest 1:1 gleich!
 # V432: BUGFIX live_score_job: fertiges Spiel nach Neustart liess prev=None -> Abbruch + Warnung 'NoneType has no attribute get'! Dazu Traceback im Log! Rest 1:1 gleich!
 # V431: Weitere blockierende Netzwerk-Helfer (game_line, get_final_stats_text, _yt_buttons_for_game, ...) laufen in async-Handlern per asyncio.to_thread! Rest 1:1 gleich!
@@ -66,7 +68,7 @@ for _n in ["apscheduler", "apscheduler.executors.default", "apscheduler.schedule
 # TOKEN: Auf Render kommt der Token aus der geheimen Variable BOT_TOKEN (auf der Render-Website eintragen).
 # In dieser Datei steht KEIN echter Token - so ist sie sicher fuer GitHub.
 TOKEN = os.getenv("BOT_TOKEN") or "DEIN_TOKEN_HIER_EINTRAGEN"
-BOT_VERSION = "V433"
+BOT_VERSION = "V435"
 # STILLE-FEHLER-SPEICHER! Statt except: pass -> Fehler landen hier (max 30, Ring)! Owner sieht sie per /fehler!
 _SILENT_ERRORS = []  # [(zeit, wo, fehler)]
 _SILENT_INFOS = []  # V408: Infos (keine Fehler!) - getrennt von _SILENT_ERRORS!
@@ -6599,9 +6601,20 @@ async def cfp_top25_cmd(update, ctx):
     kb=InlineKeyboardMarkup([[InlineKeyboardButton("🏆 CFP Bracket", callback_data="cfp_bracket")],[InlineKeyboardButton("🏆 CFP Playoffs", callback_data="playoffs_cfp:NCAAF")],[InlineKeyboardButton("🥣 Bowl Games", callback_data="playoffs_bowls:NCAAF")],[_btn_back("playoffs_league:NCAAF")]])
     await _cb_edit(update, "\n".join(lines), kb)
 
+def _cfp_sel_info(today):
+    # V434: Selection Sunday = Sonntag nach dem 1. Dezember-Samstag (2024: 8.12., 2025: 7.12., 2026: 6.12.)
+    # 1. Runde = Freitag + Samstag, 12/13 Tage danach (2026: 18./19.12.) - vorher stand fest "19./20.12." im Text!
+    from datetime import date as _dd, datetime as _dtm
+    d = _dd(today.year, 12, 1)
+    while d.weekday() != 5: d += timedelta(days=1)
+    sun = d + timedelta(days=1)
+    fri = sun + timedelta(days=12); sat = sun + timedelta(days=13)
+    fr_txt = f"{fri.day}./{sat.day}.{sat.month}."
+    ts = _dtm(sun.year, sun.month, sun.day, 18, 0, tzinfo=BERLIN)  # 12:00 ET = 18:00 bei uns
+    return sun, fr_txt, ts
 async def cfp_bracket_cmd(update, ctx):
     # V422: CFP BRACKET! Echte Spiele vom Scoreboard (inkl. TBD!) - kein Raten, kein Rechnen!
-    # 1. Runde 19./20.12. (Campus) -> Viertelfinale (Bowls) -> Halbfinale -> Finale 19.01.!
+    # 1. Runde Fr/Sa 12-13 Tage nach Selection Sunday (2026: 18./19.12.) -> Viertelfinale (Bowls) -> Halbfinale -> Finale 19.01.!
     target = update.message or update.callback_query.message
     _load422 = await _loading_start(target, "⏳ Ich hole den CFP-Bracket... einen Moment")
     _uid422 = update.effective_user.id if update.effective_user else 0
@@ -6640,12 +6653,46 @@ async def cfp_bracket_cmd(update, ctx):
     if not _games422:
         # Noch kein Bracket bei ESPN -> Top 12 als Projektion zeigen!
         _rows422, _lbl422 = await asyncio.to_thread(_espn_cfp_top25)  # V423-FIX: _aio352 ist nur lokal in cfp_top25_cmd importiert - hier gibt es ihn nicht!
-        _lines422 = ["🏆 CFP Bracket\n", "😅 Der Bracket steht bei ESPN noch nicht fest! (Selection Show: heute 18:00 bei uns)", "Aber so sähe er nach dem aktuellen Ranking aus:\n", "🏟️ 1. Runde (19./20.12., Campus):", "• #5 vs #12", "• #6 vs #11", "• #7 vs #10", "• #8 vs #9", "\n🎯 Viertelfinale: Freilos nur für Conference-Champions!"]
+        _sun422, _fr422, _selts422 = _cfp_sel_info(_today422)
+        _after422 = datetime.now(BERLIN) >= _selts422
+        # V435 TEMP: Offizielles Feld laut Selection Show (6.12.2026, AP) - gilt NUR bis ESPN die Spiele selbst einträgt!
+        # Seeds 1-4 = Freilos (Top 4 der Setzliste, NICHT nur Conference-Champions!). #12 = bester Gruppe-of-6-Meister (Boise State, nicht USC)!
+        _OFF435 = {2026: ["Georgia", "Utah", "Notre Dame", "Wake Forest", "Texas", "Tennessee", "Miami", "BYU", "Indiana", "Texas Tech", "Iowa", "Boise State"]}
+        _off435 = _OFF435.get(_sun422.year) if _after422 else None
+        _favset435 = set()  # Favorit -> GENAU ein Team des Feldes (laengster Treffer, damit "Texas" nicht auch "Texas Tech" markiert)
+        if _off435:
+            for _f in _favs422:
+                _c = [t for t in _off435 if _f == t.lower() or _f.startswith(t.lower() + " ")]
+                if _c: _favset435.add(max(_c, key=len))
+        def _fs435(_n):  # Favoriten-Stern fuer Teamnamen
+            return "⭐ " if _n in _favset435 else ""
+        if _off435:
+            _o = _off435
+            _lines422 = ["🏆 CFP Bracket\n",
+                "✅ Die Selection Show ist durch - das ist das offizielle Feld!",
+                "ESPN hat die Spiele noch nicht im Spielplan. Sobald sie dort stehen, zeige ich hier automatisch die echten Ansetzungen mit Uhrzeit.\n",
+                f"🏟️ 1. Runde ({_fr422}, Campus - der höhere Seed hat Heimrecht):"]
+            for _a, _b in ((5, 12), (6, 11), (7, 10), (8, 9)):
+                _lines422.append(f"• {_fs435(_o[_a-1])}#{_a} {_o[_a-1]} vs {_fs435(_o[_b-1])}#{_b} {_o[_b-1]}")
+            _lines422.append("\n🎯 Viertelfinale - Freilos für die Top 4:")
+            for _i in range(4): _lines422.append(f"{_fs435(_o[_i])}#{_i+1} {_o[_i]}")
+            _lines422.append("\n⭐ = Dein Favorit!")
+            await _loading_done(ctx, _uid422, _load422)
+            _m422 = await _send_tracked(update, target, _lines422, _kb422)
+            return
+        if not _after422:
+            _hint422 = f"😅 Der Bracket steht bei ESPN noch nicht fest! (Selection Show: {'heute' if _sun422 == _today422 else _sun422.strftime('%d.%m.')} 18:00 bei uns)"
+            _sub422 = "Aber so sähe er nach dem aktuellen Ranking aus:\n"
+        else:
+            _hint422 = "✅ Die Selection Show ist durch! ESPN hat die Spiele nur noch nicht im Spielplan - das kommt meist innerhalb von 1-2 Tagen."
+            _sub422 = "Das ist die CFP-Rangliste - das offizielle Feld kann leicht abweichen (z.B. Gruppe-of-6-Meister):\n"
+        _lines422 = ["🏆 CFP Bracket\n", _hint422, _sub422, f"🏟️ 1. Runde ({_fr422}, Campus):", "• #5 vs #12", "• #6 vs #11", "• #7 vs #10", "• #8 vs #9", "\n🎯 Viertelfinale: Freilos für die Top 4 der Setzliste!"]
         for _i422, (_disp422, _short422, _rec422) in enumerate(_rows422[:12], 1):
             _show422 = _cfp_short(_disp422, _short422)
             _star422 = "⭐ " if any(_f422 and (_f422 in _disp422.lower() or _disp422.lower() in _f422) for _f422 in _favs422) else ""
             _rec_txt422 = f" {str(_rec422).strip()}" if _rec422 and str(_rec422).strip() else ""  # V424: Leerzeichen! "Texas10-2" -> "Texas 10-2"!
             _lines422.append(f"{_star422}#{_i422} {_show422}{_rec_txt422}")
+        _lines422.append("\nℹ️ Der beste Gruppe-of-6-Meister ist garantiert dabei - dafür kann Platz 12 rausfallen!")
         await _loading_done(ctx, _uid422, _load422)
         _m422 = await _send_tracked(update, target, _lines422, _kb422)
         return
@@ -6674,7 +6721,9 @@ async def cfp_bracket_cmd(update, ctx):
         _bn_txt422 = f" — {_bowl_name(_ev422)}" if _bowl_name(_ev422) else ""
         _lines422.append(f"{_star422}{LEAGUES['NCAAF']['emoji']} {_line422}{_bn_txt422}")
     if _any_tbd422:
-        _lines422.append("\n⚠️ Noch TBD = Teams stehen erst nach der Selection Show fest (heute 18:00 bei uns)!")
+        _sun422b, _fr422b, _selts422b = _cfp_sel_info(_today422)
+        if datetime.now(BERLIN) < _selts422b: _lines422.append(f"\n⚠️ Noch TBD = Teams stehen erst nach der Selection Show fest ({'heute' if _sun422b == _today422 else _sun422b.strftime('%d.%m.')} 18:00 bei uns)!")
+        else: _lines422.append("\n⚠️ Noch TBD = ESPN hat die Teams noch nicht eingetragen (die Selection Show ist schon durch)!")
     _lines422.append("\n⭐ = Dein Favorit!")
     await _loading_done(ctx, _uid422, _load422)
     _m422 = await _send_tracked(update, target, _lines422, _kb422)
