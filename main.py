@@ -1,4 +1,13 @@
-# USA Sport Radar - V438
+# USA Sport Radar - V445
+# V445: Saison-Event-Countdown (B)! In Meine Woche steht jetzt pro favorisierter Liga eine Zeile: 'Noch X Tage bis Super Bowl / Playoffs / Draft / ...' - nur fuer Ligen, die man favorisiert hat (wie Bowls in V444)! Kein Live-Ticker, Stand = Oeffnungszeit! Rest 1:1 gleich!
+# V444:
+# V444: Bowl-Button + Bowl-Countdown NUR noch fuer User mit NCAAF-Favorit! Wer nur NHL/MLB/NFL/NBA guckt, sieht keine Bowls mehr im Hauptmenue + Meine Woche (Bowls bleiben ueber Playoffs -> NCAAF -> Bowl Games erreichbar)! Rest 1:1 gleich!
+# V443:
+# V443: Selbsttest ausgebaut (main_kb, myweek_kb, Bowl-Countdown, CFBD-Bowl-Filter) + requirements.txt! Rest 1:1 gleich!
+# V442: /start = Hauptmenue + Meine Woche direkt drunter (wenn Favoriten da) + Bowl-Countdown in Hauptmenue + Meine Woche + Bowl-Button! Rest 1:1 gleich!
+# V441: Saison-Jahr zentral! _season_year() ist jetzt die einzige Quelle - harte 2026er in CFBD-Fallbacks, ESPN-CFP-URLs und CFP-Datumslogik ersetzt (Champions-Block bleibt absichtlich 2026 = Geschichte)! Rest 1:1 gleich!
+# V440: CFBD-Bowls klickbar (Detail-Seite pro Bowl) + NHL bereinigt (Coyotes raus, Utah nur noch Mammoth, 32 Teams) + MLB: Oakland Athletics -> Athletics (mit Oakland-Alias, alte Favoriten werden automatisch gemappt)! Rest 1:1 gleich!
+# V439: CFBD-Bowl-Fallback! Wenn ESPN die Bowl-Spiele noch nicht hat (nach Selection Sunday 1-2 Tage leer), holt playoffs_bowls_cmd die Bowls aus CFBD /games?seasonType=postseason (notes = Bowl-Name)! 6h-Cache wie Records, CFP-Viertel/Halbfinale/Finale raus, Rest 1:1 gleich!
 # V438: BUGFIX "Alte Fenster auto-schliessen" (ctx fehlte in _cb_edit -> NameError) + Bowl-Text nach der Selection Show korrigiert! Rest 1:1 gleich!
 # V437: Live-Nachrichten-IDs in Redis (ueberleben Redeploy) -> alte Live-Meldungen werden auch nach einem Deploy sauber ersetzt/geloescht! Rest 1:1 gleich!
 # V436: CFP-Datum "18. und 19.12." statt "18./19.12." (Telegram faerbte "/19" als Befehl blau)! Rest 1:1 gleich!
@@ -71,7 +80,7 @@ for _n in ["apscheduler", "apscheduler.executors.default", "apscheduler.schedule
 # TOKEN: Auf Render kommt der Token aus der geheimen Variable BOT_TOKEN (auf der Render-Website eintragen).
 # In dieser Datei steht KEIN echter Token - so ist sie sicher fuer GitHub.
 TOKEN = os.getenv("BOT_TOKEN") or "DEIN_TOKEN_HIER_EINTRAGEN"
-BOT_VERSION = "V438"
+BOT_VERSION = "V445"
 # STILLE-FEHLER-SPEICHER! Statt except: pass -> Fehler landen hier (max 30, Ring)! Owner sieht sie per /fehler!
 _SILENT_ERRORS = []  # [(zeit, wo, fehler)]
 _SILENT_INFOS = []  # V408: Infos (keine Fehler!) - getrennt von _SILENT_ERRORS!
@@ -127,6 +136,8 @@ ALIASES = {
     "cowboys": ("NFL", "Dallas Cowboys"), "packers": ("NFL", "Green Bay Packers"),
     "dodgers": ("MLB", "Los Angeles Dodgers"), "yankees": ("MLB", "New York Yankees"),
     "lakers": ("NBA", "Los Angeles Lakers"), "celtics": ("NBA", "Boston Celtics"),
+    "oakland": ("MLB", "Athletics"), "oakland athletics": ("MLB", "Athletics"), "athletics": ("MLB", "Athletics"),
+    "coyotes": ("NHL", "Utah Mammoth"), "arizona coyotes": ("NHL", "Utah Mammoth"), "utah hockey club": ("NHL", "Utah Mammoth"),
 }
 
 
@@ -138,8 +149,8 @@ ALIASES = {
 TEAMS = {
  "NFL": ["Arizona Cardinals","Atlanta Falcons","Baltimore Ravens","Buffalo Bills","Carolina Panthers","Chicago Bears","Cincinnati Bengals","Cleveland Browns","Dallas Cowboys","Denver Broncos","Detroit Lions","Green Bay Packers","Houston Texans","Indianapolis Colts","Jacksonville Jaguars","Kansas City Chiefs","Las Vegas Raiders","Los Angeles Chargers","Los Angeles Rams","Miami Dolphins","Minnesota Vikings","New England Patriots","New Orleans Saints","New York Giants","New York Jets","Philadelphia Eagles","Pittsburgh Steelers","San Francisco 49ers","Seattle Seahawks","Tampa Bay Buccaneers","Tennessee Titans","Washington Commanders"],
  "NBA": ["Atlanta Hawks","Boston Celtics","Brooklyn Nets","Charlotte Hornets","Chicago Bulls","Cleveland Cavaliers","Dallas Mavericks","Denver Nuggets","Detroit Pistons","Golden State Warriors","Houston Rockets","Indiana Pacers","Los Angeles Clippers","Los Angeles Lakers","Memphis Grizzlies","Miami Heat","Milwaukee Bucks","Minnesota Timberwolves","New Orleans Pelicans","New York Knicks","Oklahoma City Thunder","Orlando Magic","Philadelphia 76ers","Phoenix Suns","Portland Trail Blazers","Sacramento Kings","San Antonio Spurs","Toronto Raptors","Utah Jazz","Washington Wizards"],
- "MLB": ["Arizona Diamondbacks","Atlanta Braves","Baltimore Orioles","Boston Red Sox","Chicago Cubs","Chicago White Sox","Cincinnati Reds","Cleveland Guardians","Colorado Rockies","Detroit Tigers","Houston Astros","Kansas City Royals","Los Angeles Angels","Los Angeles Dodgers","Miami Marlins","Milwaukee Brewers","Minnesota Twins","New York Mets","New York Yankees","Oakland Athletics","Philadelphia Phillies","Pittsburgh Pirates","San Diego Padres","San Francisco Giants","Seattle Mariners","St. Louis Cardinals","Tampa Bay Rays","Texas Rangers","Toronto Blue Jays","Washington Nationals"],
- "NHL": ["Anaheim Ducks","Arizona Coyotes","Boston Bruins","Buffalo Sabres","Calgary Flames","Carolina Hurricanes","Chicago Blackhawks","Colorado Avalanche","Columbus Blue Jackets","Dallas Stars","Detroit Red Wings","Edmonton Oilers","Florida Panthers","Los Angeles Kings","Minnesota Wild","Montreal Canadiens","Nashville Predators","New Jersey Devils","New York Islanders","New York Rangers","Ottawa Senators","Philadelphia Flyers","Pittsburgh Penguins","San Jose Sharks","Seattle Kraken","St. Louis Blues","Tampa Bay Lightning","Toronto Maple Leafs","Utah Mammoth", "Utah Hockey Club","Vancouver Canucks","Vegas Golden Knights","Washington Capitals","Winnipeg Jets"],
+ "MLB": ["Arizona Diamondbacks","Atlanta Braves","Baltimore Orioles","Boston Red Sox","Chicago Cubs","Chicago White Sox","Cincinnati Reds","Cleveland Guardians","Colorado Rockies","Detroit Tigers","Houston Astros","Kansas City Royals","Los Angeles Angels","Los Angeles Dodgers","Miami Marlins","Milwaukee Brewers","Minnesota Twins","New York Mets","New York Yankees","Athletics","Philadelphia Phillies","Pittsburgh Pirates","San Diego Padres","San Francisco Giants","Seattle Mariners","St. Louis Cardinals","Tampa Bay Rays","Texas Rangers","Toronto Blue Jays","Washington Nationals"],
+ "NHL": ["Anaheim Ducks","Boston Bruins","Buffalo Sabres","Calgary Flames","Carolina Hurricanes","Chicago Blackhawks","Colorado Avalanche","Columbus Blue Jackets","Dallas Stars","Detroit Red Wings","Edmonton Oilers","Florida Panthers","Los Angeles Kings","Minnesota Wild","Montreal Canadiens","Nashville Predators","New Jersey Devils","New York Islanders","New York Rangers","Ottawa Senators","Philadelphia Flyers","Pittsburgh Penguins","San Jose Sharks","Seattle Kraken","St. Louis Blues","Tampa Bay Lightning","Toronto Maple Leafs","Utah Mammoth","Vancouver Canucks","Vegas Golden Knights","Washington Capitals","Winnipeg Jets"],
   "NCAAF": ["Air Force Falcons","Akron Zips","Alabama Crimson Tide","Appalachian State Mountaineers","Arizona Wildcats","Arizona State Sun Devils","Arkansas Razorbacks","Arkansas State Red Wolves","Army Black Knights","Auburn Tigers","Ball State Cardinals","Baylor Bears","Boise State Broncos","Boston College Eagles","Bowling Green Falcons","Buffalo Bulls","BYU Cougars","California Bears","Central Michigan Chippewas","Charlotte 49ers","Cincinnati Bearcats","Clemson Tigers","Coastal Carolina Chanticleers","Colorado Buffaloes","Colorado State Rams","Delaware Blue Hens","Duke Blue Devils","East Carolina Pirates","Eastern Michigan Eagles","FIU Panthers","Florida Gators","Florida Atlantic Owls","Florida State Seminoles","Fresno State Bulldogs","Georgia Bulldogs","Georgia Southern Eagles","Georgia State Panthers","Georgia Tech Yellow Jackets","Hawaii Rainbow Warriors","Houston Cougars","Illinois Fighting Illini","Indiana Hoosiers","Iowa Hawkeyes","Iowa State Cyclones","Jacksonville State Gamecocks","James Madison Dukes","Kansas Jayhawks","Kansas State Wildcats","Kennesaw State Owls","Kent State Golden Flashes","Kentucky Wildcats","Liberty Flames","Louisiana Ragin' Cajuns","Louisiana Tech Bulldogs","Louisville Cardinals","LSU Tigers","Marshall Thundering Herd","Maryland Terrapins","Massachusetts Minutemen","Memphis Tigers","Miami Hurricanes","Miami (OH) RedHawks","Michigan Wolverines","Michigan State Spartans","Middle Tennessee Blue Raiders","Minnesota Golden Gophers","Mississippi State Bulldogs","Missouri Tigers","Missouri State Bears","Navy Midshipmen","NC State Wolfpack","Nebraska Cornhuskers","Nevada Wolf Pack","New Mexico Lobos","New Mexico State Aggies","North Carolina Tar Heels","North Dakota State Bison","North Texas Mean Green","Northern Illinois Huskies","Northwestern Wildcats","Notre Dame Fighting Irish","Ohio Bobcats","Ohio State Buckeyes","Oklahoma Sooners","Oklahoma State Cowboys","Old Dominion Monarchs","Ole Miss Rebels","Oregon Ducks","Oregon State Beavers","Penn State Nittany Lions","Pittsburgh Panthers","Purdue Boilermakers","Rice Owls","Rutgers Scarlet Knights","Sacramento State Hornets","Sam Houston Bearkats","San Diego State Aztecs","San Jose State Spartans","SMU Mustangs","South Alabama Jaguars","South Carolina Gamecocks","South Florida Bulls","Southern Miss Golden Eagles","Stanford Cardinal","Syracuse Orange","TCU Horned Frogs","Temple Owls","Tennessee Volunteers","Texas A&M Aggies","Texas Longhorns","Texas State Bobcats","Texas Tech Red Raiders","Toledo Rockets","Troy Trojans","Tulane Green Wave","Tulsa Golden Hurricane","UAB Blazers","UCF Knights","UCLA Bruins","UConn Huskies","UL Monroe Warhawks","UNLV Rebels","USC Trojans","Utah State Aggies","Utah Utes","UTEP Miners","UTSA Roadrunners","Vanderbilt Commodores","Virginia Cavaliers","Virginia Tech Hokies","Wake Forest Demon Deacons","Washington Huskies","Washington State Cougars","West Virginia Mountaineers","Western Kentucky Hilltoppers","Western Michigan Broncos","Wisconsin Badgers","Wyoming Cowboys"],
 }
 # Automatisch: Spitzname -> alle Teams mit diesem Spitznamen (z.B. Panthers -> 3 Teams)
@@ -235,7 +246,17 @@ def _btn_close():
     return InlineKeyboardButton("✖️ Fenster schließen", callback_data="close")  # V361: War Selbst-Aufruf!
 def _btn_help():
     return InlineKeyboardButton("❓ Hilfe", callback_data="help")  # V361: War Selbst-Aufruf!
-def favs_for(user_id): return load_favs().get(str(user_id), [])
+_LEGACY_TEAMS = {"Arizona Coyotes": "Utah Mammoth", "Utah Hockey Club": "Utah Mammoth", "Oakland Athletics": "Athletics"}
+def _resolve_legacy_team(fav):
+    # V440: Alter Favorit -> neuer Name! "Arizona Coyotes (NHL)" -> "Utah Mammoth (NHL)"!
+    try:
+        _name = fav.split(" (")[0].strip()
+        if _name in _LEGACY_TEAMS:
+            _lg = fav.split(" (")[-1].replace(")", "").strip() if " (" in fav else ""
+            return f"{_LEGACY_TEAMS[_name]} ({_lg})" if _lg else _LEGACY_TEAMS[_name]
+    except Exception: pass
+    return fav
+def favs_for(user_id): return [_resolve_legacy_team(_f) for _f in (load_favs().get(str(user_id), []) or [])]
 # Einstellungen pro User (Reminder-Zeit) - in Redis, wie Favoriten!
 def load_settings():
     return _cached_load(_SET_CACHE, "settings_all", "settings.json")
@@ -686,7 +707,7 @@ TEAM_EMOJI_SHORT = {
  "Nuggets": "⛏️", "Pistons": "🔧", "Warriors": "⚔️", "Rockets": "🚀", "Pacers": "🏎️", "Clippers": "⛵", "Lakers": "💜",
  "Grizzlies": "🐻", "Heat": "🔥", "Bucks": "🦌", "Timberwolves": "🐺", "Pelicans": "🐦", "Knicks": "🗽", "Thunder": "⚡",
  "Magic": "🪄", "76ers": "🔔", "Suns": "☀️", "Trail Blazers": "🔥", "Kings": "👑", "Spurs": "⭐", "Raptors": "🦖", "Jazz": "🎷", "Wizards": "🧙",
- "Ducks": "🦆", "Coyotes": "🐺", "Bruins": "🐻", "Sabres": "⚔️", "Flames": "🔥", "Blackhawks": "🪶", "Avalanche": "🏔️",
+ "Ducks": "🦆", "Coyotes": "🐺", "Mammoth": "🦣", "Bruins": "🐻", "Sabres": "⚔️", "Flames": "🔥", "Blackhawks": "🪶", "Avalanche": "🏔️",
  "Blue Jackets": "🐝", "Stars": "⭐", "Red Wings": "🪽", "Oilers": "🛢️", "Panthers": "🐆", "Wild": "🌲", "Predators": "🐆",
  "Devils": "😈", "Islanders": "🏝️", "Rangers": "🗽", "Senators": "🏛️", "Flyers": "🪽", "Penguins": "🐧", "Sharks": "🦈",
  "Kraken": "🐙", "Blues": "🎵", "Lightning": "⚡", "Maple Leafs": "🍁", "Canucks": "🐋", "Golden Knights": "⚔️", "Capitals": "🏛️", "Hurricanes": "🌀",
@@ -1272,6 +1293,135 @@ def _live_ticker_line(ev, league):
     except Exception:
         return ""
 
+def _has_ncaaf_fav(uid):
+    # V444: True = User hat mindestens ein College-Team als Favorit!
+    try:
+        if not uid: return False
+        for _f in (favs_for(uid) or []):
+            if " (NCAAF)" in _f or _f.strip().endswith("NCAAF"): return True
+        return False
+    except Exception: return False
+# V445: Saison-Events! (Monat, Tag, Label) - feste Anker im Kalender, gelten jedes Jahr!
+# Jan/Feb-Events (Super Bowl, Playoffs...) gehoeren zur Saison, die im Vorjahr gestartet ist - deshalb generieren wir Kandidaten fuer Vorjahr + aktuelles + naechstes Jahr und nehmen den naechsten!
+_SEASON_EVENTS = {
+    "NFL": [(9, 10, "NFL Kickoff"), (1, 10, "NFL Playoffs"), (2, 14, "Super Bowl"), (4, 29, "NFL Draft")],
+    "NCAAF": [(8, 29, "NCAAF Saisonstart"), (12, 18, "Bowl Season Start"), (1, 19, "CFP Finale")],
+    "NBA": [(10, 20, "NBA Saisonstart"), (12, 25, "NBA Christmas Games"), (2, 15, "NBA All-Star Game"), (4, 18, "NBA Playoffs"), (6, 4, "NBA Finals"), (6, 25, "NBA Draft")],
+    "NHL": [(10, 7, "NHL Saisonstart"), (1, 1, "NHL Winter Classic"), (4, 15, "NHL Playoffs"), (6, 3, "Stanley Cup Finale"), (6, 26, "NHL Draft")],
+    "MLB": [(3, 26, "MLB Opening Day"), (7, 14, "MLB All-Star Game"), (9, 29, "MLB Playoffs"), (10, 24, "World Series")],
+}
+_SEASON_EVENT_EMOJI = {"NFL": "🏈", "NCAAF": "🎓", "NBA": "🏀", "NHL": "🏒", "MLB": "⚾"}
+def _season_events_for(league, today=None):
+    # V445: Alle kommenden Saison-Events einer Liga, sortiert! NCAAF kriegt zusaetzlich die echte Selection Sunday aus _cfp_sel_info()!
+    try:
+        from datetime import date as _d445
+        _today = today or _d445.today()
+        _cands = []
+        for _y in (_today.year - 1, _today.year, _today.year + 1):
+            for _m, _d, _lbl in _SEASON_EVENTS.get(league, []):
+                try: _dt = _d445(_y, _m, _d)
+                except Exception: continue
+                if _dt >= _today: _cands.append((_dt, _lbl))
+        if league == "NCAAF":
+            # Echte Selection Sunday (Sonntag nach 1. Dez-Samstag) - dieses + naechstes Jahr!
+            for _y in (_today.year, _today.year + 1):
+                try:
+                    _sun445, _fr445, _ts445 = _cfp_sel_info(_d445(_y, 6, 1))
+                    if _sun445 >= _today: _cands.append((_sun445, "Selection Sunday"))
+                except Exception: pass
+        _cands = sorted(set(_cands))
+        return _cands
+    except Exception: return []
+def _next_season_event(league, today=None):
+    # V445: Naechstes Event einer Liga -> (Datum, Label, Tage bis dahin) oder None!
+    try:
+        from datetime import date as _d445b
+        _today = today or _d445b.today()
+        _evs = _season_events_for(league, _today)
+        if not _evs: return None
+        _dt, _lbl = _evs[0]
+        return (_dt, _lbl, (_dt - _today).days)
+    except Exception: return None
+def _season_event_line(league, today=None):
+    # V445: Eine Zeile: "🏈 NFL: ⏳ Noch 33 Tage bis NFL Playoffs (10.01.)" / "Heute: ..." / "Morgen: ..."
+    try:
+        _nxt = _next_season_event(league, today)
+        if not _nxt: return None
+        _dt, _lbl, _days = _nxt
+        _em = _SEASON_EVENT_EMOJI.get(league, "⏳")
+        if _days == 0: return f"{_em} {league}: ⏳ Heute: {_lbl}!"
+        if _days == 1: return f"{_em} {league}: ⏳ Morgen: {_lbl}!"
+        return f"{_em} {league}: ⏳ Noch {_days} Tage bis {_lbl} ({_dt.strftime('%d.%m.')})"
+    except Exception: return None
+def _season_events_lines_for_leagues(leagues, today=None):
+    # V445: Eine Zeile pro Liga, Reihenfolge NFL -> NCAAF -> NBA -> NHL -> MLB (kein Durcheinander)!
+    try:
+        _order = ["NFL", "NCAAF", "NBA", "NHL", "MLB"]
+        _out = []
+        for _lg in sorted(set(leagues or []), key=lambda x: _order.index(x) if x in _order else 99):
+            _line = _season_event_line(_lg, today)
+            if _line: _out.append(_line)
+        return _out
+    except Exception: return []
+def _season_events_lines(uid, today=None):
+    # V445: Favorisierte Ligen aus den Favoriten ablesen (gedoppelte Ligen nur 1x)!
+    try:
+        _lgs = []
+        for _f in (favs_for(uid) or []):
+            _lg = _f.split(" (")[-1].replace(")", "").strip() if " (" in _f else ""
+            if _lg and _lg not in _lgs: _lgs.append(_lg)
+        return _season_events_lines_for_leagues(_lgs, today)
+    except Exception: return []
+def _selftest_season_events():
+    # V445: Reine Datums-Logik, ohne Netz! Stand 08.12.2026: NFL -> Playoffs 10.01. (33 Tage), NCAAF -> Bowl Season 18.12. (10 Tage), NBA -> Christmas 25.12. (17 Tage)!
+    from datetime import date as _d445t
+    _today = _d445t(2026, 12, 8)
+    assert _next_season_event("NFL", _today) == (_d445t(2027, 1, 10), "NFL Playoffs", 33)
+    assert _next_season_event("NCAAF", _today) == (_d445t(2026, 12, 18), "Bowl Season Start", 10)
+    assert _next_season_event("NBA", _today) == (_d445t(2026, 12, 25), "NBA Christmas Games", 17)
+    _lines = _season_events_lines_for_leagues(["NBA", "NFL", "NBA"], _today)
+    assert len(_lines) == 2 and "NFL" in _lines[0] and "NBA" in _lines[1]  # Dedup + Reihenfolge!
+    assert _season_event_line("NHL", _today) is not None
+    return True
+def _selftest_bowl_gating():
+    # V444: Gating-Test ohne Netz! NCAAF-Fan sieht Bowl-Label in Bowl-Zeit, Nicht-Fan nie!
+    # Ausserhalb der Bowl-Zeit (Feb-Okt) sieht auch der NCAAF-Fan nix - das ist richtig so!
+    assert _bowl_countdown_label(has_ncaaf=False) is None
+    _in_season = bool(_bowl_countdown_text())
+    _lbl_fan = _bowl_countdown_label(has_ncaaf=True)
+    assert (_lbl_fan is None) == (not _in_season)
+    assert _bowl_countdown_label(uid=999999999) is None  # Fake-User ohne Favoriten!
+    return True
+def _bowl_countdown_text():
+    # V442: Bowl-Countdown! Vor Selection Sunday: Tage bis dahin. Danach bis Ende Jan: "Bowl Season laeuft!" Sonst: ""!
+    try:
+        from datetime import date as _d442
+        _today=_d442.today()
+        _sun442, _fr442, _ts442 = _cfp_sel_info(_today)
+        if _today <= _sun442:
+            _diff=(_sun442-_today).days
+            if _diff==0: return "🥣 Heute ist Selection Sunday - heute Abend stehen die Bowls fest!"
+            if _diff==1: return "🥣 Morgen ist Selection Sunday - dann stehen die Bowls fest!"
+            return f"🥣 Noch {_diff} Tage bis Selection Sunday ({_sun442.strftime('%d.%m.')}) - dann stehen die Bowls fest!"
+        if _today.month==12 or (_today.month==1 and _today.day<=31):
+            return "🥣 Bowl Season laeuft! Alle Bowls unter Playoffs -> Bowl Games!"
+        return ""
+    except Exception: return ""
+def _bowl_countdown_label(uid=None, has_ncaaf=None):
+    # V444: Bowl-Label NUR wenn NCAAF-Favorit! has_ncaaf=True/False (Meine Woche kennt es schon) ODER uid (Hauptmenue prueft Favoriten)!
+    # uid=None + has_ncaaf=None = unbekannter User -> KEIN Button (lieber einmal zu wenig als Spam fuer NHL/MLB-Fans)!
+    try:
+        if has_ncaaf is not None:
+            if not has_ncaaf: return None
+        elif uid is not None:
+            if not _has_ncaaf_fav(uid): return None
+        else:
+            return None
+        _txt=_bowl_countdown_text()
+        if not _txt: return None
+        if "laeuft" in _txt: return "🥣 Bowl Games - Bowl Season laeuft!"
+        return "🥣 Bowl Games - " + _txt.replace("🥣 ", "")
+    except Exception: return None
 def main_kb(with_close=True, uid=None):
     # Hauptmenue = KEIN Fenster-schliessen (sonst muss man jedes Mal wieder /start tippen)! Ueberall sonst = mit Fenster-schliessen!
     # 5 Reihen, logisch! Oben Inhalt, unten System! Einstellungen + Hilfe ganz unten!
@@ -1287,6 +1437,11 @@ def main_kb(with_close=True, uid=None):
         [InlineKeyboardButton("⚙️ Einstellungen", callback_data="settings"),
          _btn_help()],
     ]
+    # V442: Bowl-Reihe NUR in Bowl-Zeit einfuegen - nie eine leere Reihe (Telegram lehnt leere Reihen ab)!
+    try:
+        _bl442b=_bowl_countdown_label(uid=uid)
+        if _bl442b: rows.insert(2, [InlineKeyboardButton(_bl442b, callback_data="playoffs_bowls:NCAAF")])
+    except Exception: pass
     # Nerd-Modus - Lexikon: Regeln, Teams & Hall of Famers!
     rows.append([InlineKeyboardButton("🧠 Nerd-Modus", callback_data="nerd")])
     # NFL Draft-Vorschau - NUR vor dem Draft! Nach dem Draft (01.05.2027) verschwindet der Knopf von allein!
@@ -1406,6 +1561,12 @@ async def start(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     try: ctx.user_data['last_section'] = 'main'
     except Exception: pass
     await update.message.reply_text(START_TEXT, reply_markup=main_kb(with_close=False, uid=update.effective_user.id if update.effective_user else None))
+    # V442: /start = Hauptmenue (bleibt als Anker oben!) + direkt drunter Meine Woche, wenn Favoriten da sind!
+    try:
+        _uid442 = update.effective_user.id if update.effective_user else 0
+        if _uid442 and favs_for(_uid442):
+            await myweek_cmd(update, ctx)
+    except Exception as _e442: _log_silent("start:myweek", _e442)
 async def help_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     _hkb = _help_cats_kb()
     await update.message.reply_text("❓ Hilfe - Was willst du wissen?\n\nTippe eine Kategorie an - nur das Thema, kein Batzen Text!", reply_markup=_hkb)
@@ -3084,7 +3245,7 @@ def _ncaaf_records_from_scoreboard():
     # Saison 29.08. - 15.11. in 30-Tage-Chunks, Scoreboard mit dates=YYYYMMDD-YYYYMMDD!
     rec={}
     try: sy=_season_year("NCAAF")
-    except Exception: sy=2026
+    except Exception: sy=_season_year("NCAAF")
     from datetime import date as _date, timedelta as _td
     _start=_date(sy,8,29); _end=_date(sy,11,16)
     _chunks=[]
@@ -3174,7 +3335,7 @@ def _cfbd_records():
         if _CFBD_CACHE["data"] is not None and (_t.time()-_CFBD_CACHE["ts"])<21600:  # V145: 6h Cache! Free Tier 1000/Monat, Records ändern sich nur samstags!
             return _CFBD_CACHE["data"]
         try: sy=_season_year("NCAAF")
-        except Exception: sy=2026
+        except Exception: sy=_season_year("NCAAF")
         headers={"User-Agent":"USA-Sport-Radar/1.0"}
         _key=os.getenv("CFBD_API_KEY") or ""
         if _key: headers["Authorization"]=f"Bearer {_key}"
@@ -3226,6 +3387,78 @@ def _cfbd_overall_for(team_full, cfbd=None):
                 if k==_c: return v
         return None
     except Exception: return None
+
+_CFBD_BOWLS_CACHE={"ts":0,"data":None,"year":None}
+def _cfbd_is_bowl_game(notes):
+    # V440: Reine Filter-Logik, damit Selbsttest sie ohne API testen kann!
+    try:
+        _nl=str(notes or "").strip().lower()
+        if "bowl" not in _nl: return False
+        if "playoff" in _nl and any(k in _nl for k in ["quarterfinal","semifinal","semi-final","championship","first round","first_round"]): return False
+        if "national championship" in _nl: return False
+        return True
+    except Exception: return False
+def _selftest_cfbd_bowl_filter():
+    # V443: Mock-Test ohne Netz!
+    assert _cfbd_is_bowl_game("Valero Alamo Bowl") is True
+    assert _cfbd_is_bowl_game("Allstate Sugar Bowl") is True
+    assert _cfbd_is_bowl_game("College Football Playoff Quarterfinal at the Rose Bowl") is False
+    assert _cfbd_is_bowl_game("College Football Playoff First Round") is False
+    assert _cfbd_is_bowl_game("Regular Season Game") is False
+    assert _cfbd_is_bowl_game("") is False
+    return True
+def _cfbd_bowls():
+    # V439: Bowls aus CFBD, wenn ESPN noch leer ist! CFBD hat die Postseason-Spiele
+    # oft schon am Selection-Sunday-Abend, ESPN erst 1-2 Tage spaeter (Event-Anlage in Batches).
+    # https://api.collegefootballdata.com/games?year=2026&seasonType=postseason -> [{startDate, homeTeam, awayTeam, homePoints, awayPoints, venue, notes, completed}]
+    # notes = Bowl-Name, z.B. "Pop-Tarts Bowl" oder "College Football Playoff Quarterfinal at the Rose Bowl"!
+    # 6h-Cache wie _cfbd_records (Free Tier 1000/Monat) - NIE pro Klick abfragen!
+    import time as _t439
+    try:
+        try: sy=_season_year("NCAAF")
+        except Exception: sy=_season_year("NCAAF")
+        if _CFBD_BOWLS_CACHE["data"] is not None and _CFBD_BOWLS_CACHE["year"]==sy and (_t439.time()-_CFBD_BOWLS_CACHE["ts"])<21600:
+            return _CFBD_BOWLS_CACHE["data"]
+        headers={"User-Agent":"USA-Sport-Radar/1.0"}
+        _key=os.getenv("CFBD_API_KEY") or ""
+        if _key: headers["Authorization"]=f"Bearer {_key}"
+        _data=None
+        # 1. Versuch: nur FBS (Bowls sind FBS). 2. Versuch ohne classification (falls CFBD den Param mal anders will).
+        for _params439 in ({"year":sy,"seasonType":"postseason","classification":"fbs"}, {"year":sy,"seasonType":"postseason"}):
+            try:
+                r=requests.get("https://api.collegefootballdata.com/games", params=_params439, headers=headers, timeout=12)
+                if r.status_code==200:
+                    _data=r.json() or []
+                    break
+            except Exception as _e439:
+                _log_silent("cfbd_bowls:fetch", _e439)
+                continue
+        if _data is None: return []
+        out=[]
+        for e in _data:
+            try:
+                _notes=str(e.get("notes") or "").strip()
+                # V440: Filter zentral in _cfbd_is_bowl_game() (Selbsttest-faehig)!
+                if not _cfbd_is_bowl_game(_notes): continue
+                _home=str(e.get("homeTeam") or "TBD").strip() or "TBD"
+                _away=str(e.get("awayTeam") or "TBD").strip() or "TBD"
+                _date_s, _dt439 = fmt_dt(e.get("startDate") or "")
+                if _dt439 is None: continue
+                _hp=e.get("homePoints"); _ap=e.get("awayPoints")
+                try: _hp=int(_hp) if _hp is not None else None
+                except Exception: _hp=None
+                try: _ap=int(_ap) if _ap is not None else None
+                except Exception: _ap=None
+                out.append({"dt":_dt439, "date_s":_date_s, "bowl":_notes, "home":_home, "away":_away,
+                            "home_pts":_hp, "away_pts":_ap, "venue":str(e.get("venue") or "").strip(),
+                            "completed":bool(e.get("completed")), "tbd":bool(e.get("startTimeTBD"))})
+            except Exception: continue
+        out.sort(key=lambda x: x["dt"])
+        _CFBD_BOWLS_CACHE["data"]=out; _CFBD_BOWLS_CACHE["ts"]=_t439.time(); _CFBD_BOWLS_CACHE["year"]=sy
+        return out
+    except Exception as _e439b:
+        _log_silent("cfbd_bowls", _e439b)
+        return []
 
 _ESPN_REC_CACHE={}
 def _espn_record_fallback(league, team_full):
@@ -3479,6 +3712,38 @@ async def playoffs_bowls_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE, lea
             _, _dt = fmt_dt(ev.get("date",""))
             _bowls.append((_dt or datetime.now(BERLIN), _bn, ev))
     if not _bowls:
+        # V439: ESPN leer -> CFBD-Fallback! Bowls stehen bei CFBD oft schon am Selection-Sunday-Abend!
+        # Erst DANN "noch nicht da" sagen - vorher war ESPN die einzige Quelle!
+        _cfbd_bowls439=[]
+        try: _cfbd_bowls439=(await asyncio.to_thread(_cfbd_bowls))
+        except Exception as _e439c: _log_silent("playoffs_bowls:cfbd", _e439c); _cfbd_bowls439=[]
+        if _cfbd_bowls439:
+            # V440: Bowls klickbar! Liste in user_data merken -> Detail-Seite pro Bowl!
+            try: ctx.user_data["cfbd_bowls"]=list(_cfbd_bowls439)
+            except Exception: pass
+            _lines439=["🥣 Bowl Games - 🎓🏈 NCAAF\n", "📡 Via CollegeFootballData - ESPN hat die Bowls noch nicht im Spielplan, CFBD schon! 😎\n", "👇 Tippe auf einen Bowl für Details!\n"]
+            _last_day439=""
+            for _b439 in _cfbd_bowls439:
+                _day439=_b439["dt"].strftime("%d.%m.")
+                if _day439!=_last_day439:
+                    _lines439.append(f"\n📅 {_day439}"); _last_day439=_day439
+                if _b439["completed"] and _b439["home_pts"] is not None and _b439["away_pts"] is not None:
+                    _res439=f"✅ Final: {_b439['away']} {_b439['away_pts']} - {_b439['home_pts']} {_b439['home']}"
+                elif _b439["tbd"]:
+                    _res439=f"⏰ Zeit TBD: {_b439['away']} @ {_b439['home']}"
+                else:
+                    _res439=f"⏰ {_b439['date_s']} Uhr: {_b439['away']} @ {_b439['home']}"
+                _venue439=f" 📍 {_b439['venue']}" if _b439["venue"] else ""
+                _lines439.append(f"{LEAGUES[league]['emoji']} {_res439} — {_b439['bowl']}{_venue439}")
+            _rows439=[]
+            for _i439, _b439 in enumerate(_cfbd_bowls439):
+                _lbl439=f"{_b439['dt'].strftime('%d.%m.')} {_b439['bowl']}"[:60]
+                _rows439.append([InlineKeyboardButton(_lbl439, callback_data=f"cfbd_bowl_detail:{_i439}")])
+            _rows439.append([InlineKeyboardButton("🏆 CFP Playoffs", callback_data="playoffs_cfp:NCAAF")])
+            _rows439.append([InlineKeyboardButton("🏆 Andere Liga", callback_data="playoffs")])
+            _rows439.append([_btn_back()])
+            _kb439=InlineKeyboardMarkup(_rows439)
+            _m439=await _send_tracked(update, target, _lines439, _kb439); return
         kb = InlineKeyboardMarkup([[InlineKeyboardButton("🏆 CFP Playoffs", callback_data="playoffs_cfp:NCAAF")], [_btn_back()]])
         try:
             _sun438, _fr438, _ts438 = _cfp_sel_info(datetime.now(BERLIN).date())
@@ -3486,7 +3751,7 @@ async def playoffs_bowls_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE, lea
             _sd438 = _sun438.strftime('%d.%m.')
         except Exception: _after438, _sd438 = False, "Selection Sunday"
         if _after438:  # V438: Text war fest auf "06.12." -> nach der Selection Show falsch!
-            _txt438 = "🥣 Bowl Games - 🎓🏈 NCAAF\n\nDie Selection Show ist durch, aber ESPN hat die Bowl-Spiele noch nicht im Spielplan. 😅\nSobald sie dort stehen, erscheinen sie hier automatisch - meist innerhalb von 1-2 Tagen!"
+            _txt438 = "🥣 Bowl Games - 🎓🏈 NCAAF\n\nDie Selection Show ist durch, aber ESPN UND CFBD haben die Bowl-Spiele noch nicht im Spielplan. 😅\nSobald sie dort stehen, erscheinen sie hier automatisch - meist innerhalb von 1-2 Tagen!"
         else:
             _txt438 = f"🥣 Bowl Games - 🎓🏈 NCAAF\n\nBowl-Matchups noch nicht gesetzt — werden am Selection Sunday, {_sd438}, entschieden! 😅\nSchau dann nochmal vorbei!"
         await target.reply_text(_txt438, reply_markup=kb); return
@@ -3502,6 +3767,31 @@ async def playoffs_bowls_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE, lea
         lines.append(f"{LEAGUES[league]['emoji']} {game_line(ev, league, show_broadcast=True)}{_bn_txt}")
     kb = InlineKeyboardMarkup([[InlineKeyboardButton("🏆 CFP Playoffs", callback_data="playoffs_cfp:NCAAF")], [InlineKeyboardButton("🏆 Andere Liga", callback_data="playoffs")], [_btn_back()]])
     _m201 = await _send_tracked(update, target, lines, kb)
+async def cfbd_bowl_detail_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE, idx: int):
+    # V440: Detail-Seite fuer EINEN CFBD-Bowl! Kein ESPN-Event noetig!
+    target = update.message or update.callback_query.message
+    try: _lst440 = ctx.user_data.get("cfbd_bowls") or []
+    except Exception: _lst440=[]
+    if not _lst440 or not (0 <= idx < len(_lst440)):
+        await target.reply_text("🥣 Bowl-Liste abgelaufen - bitte Bowl Games nochmal öffnen!", reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton("🥣 Bowl Games", callback_data="playoffs_bowls:NCAAF")], [_btn_back()]])); return
+    _b=_lst440[idx]
+    _now440=datetime.now(BERLIN)
+    if _b["completed"] and _b["home_pts"] is not None and _b["away_pts"] is not None:
+        _status440=f"✅ Final: {_b['away']} {_b['away_pts']} - {_b['home_pts']} {_b['home']}"
+    elif _b["dt"]> _now440:
+        _diff440=(_b["dt"]-_now440).days
+        _cd440="Heute!" if _diff440==0 else "Morgen!" if _diff440==1 else f"in {_diff440} Tagen"
+        _status440=f"⏰ {_b['date_s']} Uhr - {_cd440}"
+    elif _b["tbd"]:
+        _status440="⏰ Anpfiff-Zeit noch TBD"
+    else:
+        _status440=f"⏰ {_b['date_s']} Uhr"
+    _lines440=[f"🥣 {_b['bowl']} - 🎓🏈 NCAAF\n", f"{_status440}", f"\n{_b['away']} @ {_b['home']}"]
+    if _b["venue"]: _lines440.append(f"📍 {_b['venue']}")
+    _lines440.append("\n📡 Quelle: CollegeFootballData (ESPN hat das Spiel noch nicht).")
+    _lines440.append("🔴 Live-Score + 🔔 Reminder kommen automatisch, sobald ESPN das Spiel hat - dann steht es bei Heute / Live / Next Games!")
+    _kb440=InlineKeyboardMarkup([[InlineKeyboardButton("🥣 Zurück zu Bowl Games", callback_data="playoffs_bowls:NCAAF")], [InlineKeyboardButton("🏆 CFP Playoffs", callback_data="playoffs_cfp:NCAAF")], [_btn_back()]])
+    await _send_tracked(update, target, _lines440, _kb440)
 async def playoffs_league_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE, league: str, force_cfp: bool = False):
     target = update.message or update.callback_query.message
     # NCAAF -> erst Auswahl! CFP Playoffs vs. Bowl Games! Bowls sind keine Playoffs!
@@ -6290,7 +6580,7 @@ def _cfp_core_fetch():
     _deadline=_tc.time()+20
     def _left(): return _tc.time() < _deadline
     _cat={}  # V351: Erst bei Bedarf laden!
-    _base="https://sports.core.api.espn.com/v2/sports/football/leagues/college-football/seasons/2026"
+    _base=f"https://sports.core.api.espn.com/v2/sports/football/leagues/college-football/seasons/{_season_year('NCAAF')}"  # V441: kein hartes 2026 mehr!
     def _parse_poll(_pd):
         _pn=str(_pd.get("name","") or _pd.get("shortName","") or _pd.get("type","") or "").lower()
         if not ("cfp" in _pn or "playoff" in _pn or "committee" in _pn): return [], ""
@@ -6386,7 +6676,7 @@ def _espn_cfp_top25_inner():
     _errs=[]
     _urls=[
         "https://site.api.espn.com/apis/site/v2/sports/football/college-football/rankings",
-        "https://site.api.espn.com/apis/site/v2/sports/football/college-football/rankings?season=2026",
+        f"https://site.api.espn.com/apis/site/v2/sports/football/college-football/rankings?season={_season_year('NCAAF')}",  # V441: kein hartes 2026 mehr!
         "https://site.web.api.espn.com/apis/site/v2/sports/football/college-football/rankings",
     ]
     _names=("cfp","playoff","college football playoff","committee","selection committee","cfp top 25","playoff rankings")
@@ -6504,8 +6794,8 @@ def _cfp_next_text():
     try:
         _now = datetime.now(BERLIN)
         for _day,_mon,_label in _CFP_DATES:
-            _rel = datetime(2026,_mon,_day,tzinfo=BERLIN) + timedelta(days=1, hours=1)  # Folgetag 01:00 bei uns!
-            if (_day,_mon)==(6,12): _rel = datetime(2026,_mon,_day,18,0,tzinfo=BERLIN)  # Selection Day: Sonntag 18:00 bei uns!
+            _rel = datetime(_season_year("NCAAF"),_mon,_day,tzinfo=BERLIN) + timedelta(days=1, hours=1)  # Folgetag 01:00 bei uns!
+            if (_day,_mon)==(6,12): _rel = datetime(_season_year("NCAAF"),_mon,_day,18,0,tzinfo=BERLIN)  # Selection Day: Sonntag 18:00 bei uns!
             if _rel > _now: return f"\n📅 Nächstes Ranking: {_label}"
         return "\n📅 Nächstes Ranking: Nächste Season (ab Anfang Nov)!"
     except Exception: return ""
@@ -6515,9 +6805,9 @@ def _cfp_stand_label():
         _now = datetime.now(BERLIN)
         _best=None
         for _day,_mon,_label in _CFP_DATES:
-            _rel = datetime(2026,_mon,_day,tzinfo=BERLIN) + timedelta(days=1, hours=1)  # Folgetag 01:00 bei uns!
-            if (_day,_mon)==(6,12): _rel = datetime(2026,_mon,_day,18,0,tzinfo=BERLIN)  # Selection Day: Sonntag 18:00 bei uns!
-            _dt = datetime(2026,_mon,_day,tzinfo=BERLIN)
+            _rel = datetime(_season_year("NCAAF"),_mon,_day,tzinfo=BERLIN) + timedelta(days=1, hours=1)  # Folgetag 01:00 bei uns!
+            if (_day,_mon)==(6,12): _rel = datetime(_season_year("NCAAF"),_mon,_day,18,0,tzinfo=BERLIN)  # Selection Day: Sonntag 18:00 bei uns!
+            _dt = datetime(_season_year("NCAAF"),_mon,_day,tzinfo=BERLIN)
             if _rel <= _now: _best=_dt
         if _best:
             _wd=["Mo","Di","Mi","Do","Fr","Sa","So"][_best.weekday()]
@@ -9386,6 +9676,10 @@ def _mlb_div_for(team_full):
 
 def _myweek_kb(_has_ncaaf):
     _rows=[[InlineKeyboardButton("⏭️ Next Games", callback_data="next"), InlineKeyboardButton("📰 News", callback_data="news")]]
+    try:
+        _bl442=_bowl_countdown_label(has_ncaaf=_has_ncaaf)
+        if _bl442: _rows.append([InlineKeyboardButton(_bl442, callback_data="playoffs_bowls:NCAAF")])
+    except Exception: pass
     if _has_ncaaf: _rows.append([InlineKeyboardButton("🏆 CFP Top 25", callback_data="cfp_top25:NCAAF")])
     _rows.append([InlineKeyboardButton("📊 Tabellen", callback_data="tables")])
     _rows.append([InlineKeyboardButton("🔄 Aktualisieren", callback_data="myweek_refresh")])
@@ -9565,6 +9859,14 @@ async def myweek_cmd(update, ctx, force=False):
     # CFP-Zeile NUR wenn NCAAF-Favorit da ist!
     if _has_ncaaf and _cfg254.get("cfp", True):
         lines.append(_cfp_next_text()+"\n")
+    # V445 (B): Saison-Event-Countdown - eine Zeile pro favorisierter Liga! Ersetzt die alte Bowl-Einzelzeile (Bowls stehen jetzt als NCAAF-Zeile mit drin: "Bowl Season Start")!
+    # Bowl-Button in Meine Woche + Hauptmenue bleibt wie in V444 (Navigation, kein Countdown)!
+    try:
+        _ev445 = _season_events_lines(user.id if user else 0)
+        if _ev445:
+            lines.append("\n⏳ Countdown - Saison-Events:")
+            lines.extend(_ev445)
+    except Exception: pass
     try:
         if _load: await _loading_done(ctx, user.id if user else 0, _load)
     except Exception: pass
@@ -15178,6 +15480,9 @@ async def on_cb_inner(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     elif data.startswith("playoffs_league:"): await playoffs_league_cmd(update, ctx, data.split(":")[1])
     elif data.startswith("playoffs_cfp:"): await playoffs_league_cmd(update, ctx, data.split(":")[1], force_cfp=True)
     elif data.startswith("playoffs_bowls:"): await playoffs_bowls_cmd(update, ctx, data.split(":")[1])
+    elif data.startswith("cfbd_bowl_detail:"):
+        try: await cfbd_bowl_detail_cmd(update, ctx, int(data.split(":")[1]))
+        except Exception: await cfbd_bowl_detail_cmd(update, ctx, 0)
     elif data.startswith("cfp_top25:"): await cfp_top25_cmd(update, ctx)
     elif data.startswith("cfp_bracket"): await cfp_bracket_cmd(update, ctx)
     elif data.startswith("top10_league:"): await top10_league_cmd(update, ctx, data.split(":")[1])
@@ -15334,7 +15639,7 @@ async def _startup_notify(app):
     # SELBSTTEST! Bot baut alle Haupt-Buttons/Menues einmal durch - kaputte Helper (wie V359!) fallen SOFORT auf, statt erst beim ersten Klick!
     global _SELFTEST362
     _fails362 = []
-    for _name362, _fn362 in [("_btn_help", _btn_help), ("_btn_close", _btn_close), ("_btn_back", _btn_back), ("small_kb", small_kb)]:
+    for _name362, _fn362 in [("_btn_help", _btn_help), ("_btn_close", _btn_close), ("_btn_back", _btn_back), ("small_kb", small_kb), ("main_kb", lambda: main_kb()), ("myweek_kb", lambda: _myweek_kb(True)), ("bowl_countdown", _bowl_countdown_text), ("cfbd_bowl_filter", _selftest_cfbd_bowl_filter), ("legacy_teams", lambda: _resolve_legacy_team("Arizona Coyotes (NHL)")), ("bowl_gating", _selftest_bowl_gating), ("season_events", _selftest_season_events)]:
         try: _fn362()
         except Exception as _e362:
             _fails362.append(f"{_name362}: {type(_e362).__name__}: {str(_e362)[:80]}")
