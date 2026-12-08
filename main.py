@@ -1,4 +1,5 @@
-# USA Sport Radar - V437
+# USA Sport Radar - V438
+# V438: BUGFIX "Alte Fenster auto-schliessen" (ctx fehlte in _cb_edit -> NameError) + Bowl-Text nach der Selection Show korrigiert! Rest 1:1 gleich!
 # V437: Live-Nachrichten-IDs in Redis (ueberleben Redeploy) -> alte Live-Meldungen werden auch nach einem Deploy sauber ersetzt/geloescht! Rest 1:1 gleich!
 # V436: CFP-Datum "18. und 19.12." statt "18./19.12." (Telegram faerbte "/19" als Befehl blau)! Rest 1:1 gleich!
 # V435: CFP-Bracket nach der Selection Show: offizielles Feld 2026 (Boise State statt USC auf #12), Freilos = Top 4 (nicht nur Conf-Champs), Hinweistexte korrigiert! Rest 1:1 gleich!
@@ -70,7 +71,7 @@ for _n in ["apscheduler", "apscheduler.executors.default", "apscheduler.schedule
 # TOKEN: Auf Render kommt der Token aus der geheimen Variable BOT_TOKEN (auf der Render-Website eintragen).
 # In dieser Datei steht KEIN echter Token - so ist sie sicher fuer GitHub.
 TOKEN = os.getenv("BOT_TOKEN") or "DEIN_TOKEN_HIER_EINTRAGEN"
-BOT_VERSION = "V437"
+BOT_VERSION = "V438"
 # STILLE-FEHLER-SPEICHER! Statt except: pass -> Fehler landen hier (max 30, Ring)! Owner sieht sie per /fehler!
 _SILENT_ERRORS = []  # [(zeit, wo, fehler)]
 _SILENT_INFOS = []  # V408: Infos (keine Fehler!) - getrennt von _SILENT_ERRORS!
@@ -3479,7 +3480,16 @@ async def playoffs_bowls_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE, lea
             _bowls.append((_dt or datetime.now(BERLIN), _bn, ev))
     if not _bowls:
         kb = InlineKeyboardMarkup([[InlineKeyboardButton("🏆 CFP Playoffs", callback_data="playoffs_cfp:NCAAF")], [_btn_back()]])
-        await target.reply_text("🥣 Bowl Games - 🎓🏈 NCAAF\n\nBowl-Matchups noch nicht gesetzt — werden am Selection Sunday, 06.12., entschieden! 😅\nSchau dann nochmal vorbei!", reply_markup=kb); return
+        try:
+            _sun438, _fr438, _ts438 = _cfp_sel_info(datetime.now(BERLIN).date())
+            _after438 = datetime.now(BERLIN) >= _ts438
+            _sd438 = _sun438.strftime('%d.%m.')
+        except Exception: _after438, _sd438 = False, "Selection Sunday"
+        if _after438:  # V438: Text war fest auf "06.12." -> nach der Selection Show falsch!
+            _txt438 = "🥣 Bowl Games - 🎓🏈 NCAAF\n\nDie Selection Show ist durch, aber ESPN hat die Bowl-Spiele noch nicht im Spielplan. 😅\nSobald sie dort stehen, erscheinen sie hier automatisch - meist innerhalb von 1-2 Tagen!"
+        else:
+            _txt438 = f"🥣 Bowl Games - 🎓🏈 NCAAF\n\nBowl-Matchups noch nicht gesetzt — werden am Selection Sunday, {_sd438}, entschieden! 😅\nSchau dann nochmal vorbei!"
+        await target.reply_text(_txt438, reply_markup=kb); return
     _bowls.sort(key=lambda x: x[0])
     lines = ["🥣 Bowl Games - 🎓🏈 NCAAF\n"]
     _last_day = ""
@@ -5876,6 +5886,10 @@ async def _send_long(target, text, kb):
         except Exception: pass
     return _m
 async def _cb_edit(update, text, kb):
+    # V438 FIX: "ctx" gab es hier nie -> _autoclose_prev(ctx, ...) warf NameError (still abgefangen) -> "Alte Fenster auto-schliessen" tat bei Klicks aus Hauptmenue/Meine Woche NIE etwas!
+    # _autoclose_prev braucht nur ctx.bot -> kleine Huelle mit dem Bot aus dem Klick reicht!
+    try: ctx = type("_CtxShim", (), {"bot": update.callback_query.bot})()
+    except Exception: ctx = None
     # /start-Hauptmenue bleibt IMMER da! Nie bearbeiten!
     # Wenn der Klick aus dem Hauptmenue kommt, NEUE Nachricht als Fenster schicken, Hauptmenue bleibt oben!
     try:
