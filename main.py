@@ -1,4 +1,6 @@
-# USA Sport Radar - V435
+# USA Sport Radar - V437
+# V437: Live-Nachrichten-IDs in Redis (ueberleben Redeploy) -> alte Live-Meldungen werden auch nach einem Deploy sauber ersetzt/geloescht! Rest 1:1 gleich!
+# V436: CFP-Datum "18. und 19.12." statt "18./19.12." (Telegram faerbte "/19" als Befehl blau)! Rest 1:1 gleich!
 # V435: CFP-Bracket nach der Selection Show: offizielles Feld 2026 (Boise State statt USC auf #12), Freilos = Top 4 (nicht nur Conf-Champs), Hinweistexte korrigiert! Rest 1:1 gleich!
 # V434: CFP-Bracket-Text: 1. Runde 18./19.12. (vorher falsch 19./20.), "heute 18:00" nur VOR der Selection Show, danach Hinweis + Auto-Bid-Warnung! Rest 1:1 gleich!
 # V433: Endstand-Meldungen nach Redeploy abgestellt! Gemeldete Finals werden pro User in Redis gemerkt (live_final_<uid>)! Rest 1:1 gleich!
@@ -68,7 +70,7 @@ for _n in ["apscheduler", "apscheduler.executors.default", "apscheduler.schedule
 # TOKEN: Auf Render kommt der Token aus der geheimen Variable BOT_TOKEN (auf der Render-Website eintragen).
 # In dieser Datei steht KEIN echter Token - so ist sie sicher fuer GitHub.
 TOKEN = os.getenv("BOT_TOKEN") or "DEIN_TOKEN_HIER_EINTRAGEN"
-BOT_VERSION = "V435"
+BOT_VERSION = "V437"
 # STILLE-FEHLER-SPEICHER! Statt except: pass -> Fehler landen hier (max 30, Ring)! Owner sieht sie per /fehler!
 _SILENT_ERRORS = []  # [(zeit, wo, fehler)]
 _SILENT_INFOS = []  # V408: Infos (keine Fehler!) - getrennt von _SILENT_ERRORS!
@@ -5988,17 +5990,36 @@ async def _live_delete_prev(context, uid, eid):
             _save_live_msg_ids()
     except Exception: pass
 _LIVE_MSG_FILE = '/tmp/live_msg_ids.json'
+# V437: Live-Nachrichten-IDs ueberleben jetzt Redeploys (Redis, Datei nur noch Backup)! Vorher lagen sie in /tmp -> nach jedem
+# Deploy blieben die alten Live-Meldungen eines laufenden Spiels im Chat stehen, statt von der neuen ersetzt zu werden!
 try:
     import json as _json_msg
-    _tmp = _json_msg.load(open(_LIVE_MSG_FILE))
+    _tmp = _redis_get("live_msg_ids")
+    if not isinstance(_tmp, dict): _tmp = _json_msg.load(open(_LIVE_MSG_FILE))
     for _k,_v in _tmp.items():
         _uid,_eid = _k.split('|',1); _LIVE_MSG_IDS[(int(_uid), _eid)] = list(_v)
 except Exception: pass
+import threading as _th437, time as _time437
+_LMI_LOCK = _th437.Lock(); _LMI_LATEST = {"d": None}; _LMI_EVT = _th437.Event()
+def _lmi_worker():
+    # Ein Hintergrund-Thread schreibt nach Redis: blockiert den Bot nicht, aelterer Stand ueberholt nie einen neueren
+    while True:
+        _LMI_EVT.wait(); _LMI_EVT.clear()
+        with _LMI_LOCK: _d = _LMI_LATEST["d"]
+        if _d is not None:
+            try: _redis_set("live_msg_ids", _d)
+            except Exception: pass
+        _time437.sleep(2)
+_th437.Thread(target=_lmi_worker, daemon=True, name="lmi-writer").start()
 def _save_live_msg_ids():
     try:
         import json as _json2
-        _d = {f"{k[0]}|{k[1]}": list(v) for k,v in _LIVE_MSG_IDS.items()}
-        open(_LIVE_MSG_FILE,'w').write(_json2.dumps(_d))
+        _items = [(k, list(v)) for k, v in _LIVE_MSG_IDS.items() if v][-400:]  # leere + uralte Eintraege nicht mitschleppen
+        _d = {f"{k[0]}|{k[1]}": v for k, v in _items}
+        try: open(_LIVE_MSG_FILE,'w').write(_json2.dumps(_d))
+        except Exception: pass
+        with _LMI_LOCK: _LMI_LATEST["d"] = _d
+        _LMI_EVT.set()
     except Exception: pass
 async def _live_send(context, uid, eid, text, lg=None, kb=None):
     # Stumm? -> nix schicken!
@@ -6609,12 +6630,12 @@ def _cfp_sel_info(today):
     while d.weekday() != 5: d += timedelta(days=1)
     sun = d + timedelta(days=1)
     fri = sun + timedelta(days=12); sat = sun + timedelta(days=13)
-    fr_txt = f"{fri.day}./{sat.day}.{sat.month}."
+    fr_txt = f"{fri.day}. und {sat.day}.{sat.month}."  # V436: "18./19.12." wurde von Telegram als Befehl blau eingefaerbt!
     ts = _dtm(sun.year, sun.month, sun.day, 18, 0, tzinfo=BERLIN)  # 12:00 ET = 18:00 bei uns
     return sun, fr_txt, ts
 async def cfp_bracket_cmd(update, ctx):
     # V422: CFP BRACKET! Echte Spiele vom Scoreboard (inkl. TBD!) - kein Raten, kein Rechnen!
-    # 1. Runde Fr/Sa 12-13 Tage nach Selection Sunday (2026: 18./19.12.) -> Viertelfinale (Bowls) -> Halbfinale -> Finale 19.01.!
+    # 1. Runde Fr/Sa 12-13 Tage nach Selection Sunday (2026: 18./19.12.) -> Viertelfinale (Bowls) -> Halbfinale -> Finale 25.01.2027 (Las Vegas)!
     target = update.message or update.callback_query.message
     _load422 = await _loading_start(target, "⏳ Ich hole den CFP-Bracket... einen Moment")
     _uid422 = update.effective_user.id if update.effective_user else 0
