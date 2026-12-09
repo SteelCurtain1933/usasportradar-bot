@@ -1,4 +1,5 @@
-# USA Sport Radar - V448
+# USA Sport Radar - V449
+# V449: Meine Woche aufgeraeumt! Vorher 6 Button-Reihen (Bowl-Button allein eine ganze Zeile mit langem "Bowl Season laeuft!"-Text). Jetzt nur noch 3 Reihen: Next+News | Bowl+CFP nebeneinander (Bowl-Text kurz: nur "Bowl Games") | Tabellen+Aktualisieren nebeneinander + Zurueck. Ohne NCAAF-Favorit fallen Bowl+CFP raus -> nur noch 2 Reihen! Rest 1:1 gleich!
 # V448: 1) /start blockiert NICHT mehr: Hauptmenue sofort da, Meine Woche laeuft im Hintergrund (create_task) - Aufklapp-Menue sofort klickbar, auch waehrend Meine Woche noch laedt! 2) ECHTE Ursache gefixt: PTB verarbeitet Updates standardmaessig NACHEINANDER - ein langes Meine Woche in /start hat ALLE weiteren Klicks blockiert. Jetzt concurrent_updates=True, Updates laufen parallel! 3) Meine-Woche-Lock: laeuft schon eine, wird ein zweiter Tap ignoriert - keine doppelten Abfragen mehr! Rest 1:1 gleich!
 # V447: 1) Aufklapp-Menue im Hauptmenue: Unter-Buttons klappen direkt unter der Kategorie auf (gleiche Nachricht, kein extra Fenster!) - nochmal tippen = zuklappen, immer nur eine Kategorie offen! 2) Variable Lade-Nachricht bei Meine Woche: Text je nach Anzahl Favoriten (1 Team vs 6 Teams)! Rest 1:1 gleich!
 # V446: 1) Meine-Woche-Cache 5 Min -> 2 Std. (Aktualisieren umgeht ihn weiter!) 2) Saison-Events einheitlich: Preseason / Spring Training + Signature-Events (NFL Thanksgiving + Christmas, NBA MLK Day, NHL Stadium Series, MLB Jackie Robinson Day + 4th of July + Little League Classic, NCAAF Rivalry Week + Army-Navy) + Draft ueberall als Countdown-Event! 3) Start-Fenster in 5 Kategorien (Meine Teams / Spiele / Playoffs & Saison / News & Wissen / Einstellungen & Hilfe) - Bowl-Gating bleibt im Untermenue! Rest 1:1 gleich!
@@ -83,7 +84,7 @@ for _n in ["apscheduler", "apscheduler.executors.default", "apscheduler.schedule
 # TOKEN: Auf Render kommt der Token aus der geheimen Variable BOT_TOKEN (auf der Render-Website eintragen).
 # In dieser Datei steht KEIN echter Token - so ist sie sicher fuer GitHub.
 TOKEN = os.getenv("BOT_TOKEN") or "DEIN_TOKEN_HIER_EINTRAGEN"
-BOT_VERSION = "V448"
+BOT_VERSION = "V449"
 # STILLE-FEHLER-SPEICHER! Statt except: pass -> Fehler landen hier (max 30, Ring)! Owner sieht sie per /fehler!
 _SILENT_ERRORS = []  # [(zeit, wo, fehler)]
 _SILENT_INFOS = []  # V408: Infos (keine Fehler!) - getrennt von _SILENT_ERRORS!
@@ -1437,6 +1438,25 @@ def _selftest_season_events():
     _lines = _season_events_lines_for_leagues(["NBA", "NFL", "NBA"], _today)
     assert len(_lines) == 2 and "NFL" in _lines[0] and "NBA" in _lines[1]  # Dedup + Reihenfolge!
     assert _season_event_line("NHL", _today) is not None
+    return True
+def _selftest_v449():
+    # V449 ohne Netz: Meine Woche max 4 Reihen (Next/News, Bowl+CFP, Tabellen+Aktualisieren, Zurueck) - vorher 6+!
+    _kb449 = _myweek_kb(True)
+    _rows449 = _kb449.inline_keyboard
+    assert len(_rows449) <= 4, f"Meine Woche zu lang: {len(_rows449)} Reihen"
+    _txt449 = [[b.text for b in _r] for _r in _rows449]
+    # Tabellen + Aktualisieren MUESSEN in einer Reihe sein!
+    assert any("Tabellen" in _t and "Aktualisieren" in _t for _r in _txt449 for _t in ["|".join(_r)])
+    # Kein langer Bowl-Text mehr!
+    assert not any("Bowl Season" in _t or "laeuft" in _t for _r in _txt449 for _t in _r)
+    # Wenn Bowl + CFP beide da, MUESSEN sie in einer Reihe sein!
+    if any("Bowl" in _t for _r in _txt449 for _t in _r) and any("CFP" in _t for _r in _txt449 for _t in _r):
+        assert any(any("Bowl" in _t for _t in _r) and any("CFP" in _t for _t in _r) for _r in _txt449)
+    # Ohne NCAAF-Favorit: kein Bowl, kein CFP, nur noch 3 Reihen!
+    _kb449b = _myweek_kb(False)
+    _txt449b = [[b.text for b in _r] for _r in _kb449b.inline_keyboard]
+    assert not any("Bowl" in _t or "CFP" in _t for _r in _txt449b for _t in _r)
+    assert len(_kb449b.inline_keyboard) == 3
     return True
 def _selftest_v448():
     # V448 ohne Netz: Lock da, /start nutzt create_task (kein await myweek), concurrent_updates an!
@@ -9830,14 +9850,16 @@ def _mlb_div_for(team_full):
     return ""
 
 def _myweek_kb(_has_ncaaf):
+    # V449: Aufgeraeumt! Vorher 6 Reihen, jetzt nur noch 3 + Zurueck! Bowl-Button war allein eine ganze Zeile mit langem "Bowl Season laeuft!"-Text (steht eh schon im Countdown oben drueber!) -> jetzt kurz "Bowl Games" + CFP nebeneinander!
     _rows=[[InlineKeyboardButton("⏭️ Next Games", callback_data="next"), InlineKeyboardButton("📰 News", callback_data="news")]]
+    _row449=[]
     try:
         _bl442=_bowl_countdown_label(has_ncaaf=_has_ncaaf)
-        if _bl442: _rows.append([InlineKeyboardButton(_bl442, callback_data="playoffs_bowls:NCAAF")])
+        if _bl442: _row449.append(InlineKeyboardButton("🥣 Bowl Games", callback_data="playoffs_bowls:NCAAF"))
     except Exception: pass
-    if _has_ncaaf: _rows.append([InlineKeyboardButton("🏆 CFP Top 25", callback_data="cfp_top25:NCAAF")])
-    _rows.append([InlineKeyboardButton("📊 Tabellen", callback_data="tables")])
-    _rows.append([InlineKeyboardButton("🔄 Aktualisieren", callback_data="myweek_refresh")])
+    if _has_ncaaf: _row449.append(InlineKeyboardButton("🏆 CFP Top 25", callback_data="cfp_top25:NCAAF"))
+    if _row449: _rows.append(_row449)  # Bowl + CFP nebeneinander! Nur einer da = allein in der Reihe, keiner da = Reihe weg!
+    _rows.append([InlineKeyboardButton("📊 Tabellen", callback_data="tables"), InlineKeyboardButton("🔄 Aktualisieren", callback_data="myweek_refresh")])  # Tabellen + Aktualisieren nebeneinander - gehoeren zusammen!
     _rows.append([_btn_back()])
     return InlineKeyboardMarkup(_rows)
 
@@ -15837,7 +15859,7 @@ async def _startup_notify(app):
     # SELBSTTEST! Bot baut alle Haupt-Buttons/Menues einmal durch - kaputte Helper (wie V359!) fallen SOFORT auf, statt erst beim ersten Klick!
     global _SELFTEST362
     _fails362 = []
-    for _name362, _fn362 in [("_btn_help", _btn_help), ("_btn_close", _btn_close), ("_btn_back", _btn_back), ("small_kb", small_kb), ("main_kb", lambda: main_kb()), ("myweek_kb", lambda: _myweek_kb(True)), ("bowl_countdown", _bowl_countdown_text), ("cfbd_bowl_filter", _selftest_cfbd_bowl_filter), ("legacy_teams", lambda: _resolve_legacy_team("Arizona Coyotes (NHL)")), ("bowl_gating", _selftest_bowl_gating), ("season_events", _selftest_season_events), ("menu_kbs", lambda: (_menu_my_teams_kb(), _menu_games_kb(), _menu_playoffs_kb(999999999), _menu_news_kb(), _menu_settings_kb())), ("menu_accordion", _selftest_menu_accordion), ("v448_nonblocking", _selftest_v448)]:
+    for _name362, _fn362 in [("_btn_help", _btn_help), ("_btn_close", _btn_close), ("_btn_back", _btn_back), ("small_kb", small_kb), ("main_kb", lambda: main_kb()), ("myweek_kb", lambda: _myweek_kb(True)), ("bowl_countdown", _bowl_countdown_text), ("cfbd_bowl_filter", _selftest_cfbd_bowl_filter), ("legacy_teams", lambda: _resolve_legacy_team("Arizona Coyotes (NHL)")), ("bowl_gating", _selftest_bowl_gating), ("season_events", _selftest_season_events), ("menu_kbs", lambda: (_menu_my_teams_kb(), _menu_games_kb(), _menu_playoffs_kb(999999999), _menu_news_kb(), _menu_settings_kb())), ("menu_accordion", _selftest_menu_accordion), ("v448_nonblocking", _selftest_v448), ("v449_myweek_buttons", _selftest_v449)]:
         try: _fn362()
         except Exception as _e362:
             _fails362.append(f"{_name362}: {type(_e362).__name__}: {str(_e362)[:80]}")
