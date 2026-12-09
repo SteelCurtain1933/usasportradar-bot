@@ -1,4 +1,5 @@
-# USA Sport Radar - V446
+# USA Sport Radar - V447
+# V447: 1) Aufklapp-Menue im Hauptmenue: Unter-Buttons klappen direkt unter der Kategorie auf (gleiche Nachricht, kein extra Fenster!) - nochmal tippen = zuklappen, immer nur eine Kategorie offen! 2) Variable Lade-Nachricht bei Meine Woche: Text je nach Anzahl Favoriten (1 Team vs 6 Teams)! Rest 1:1 gleich!
 # V446: 1) Meine-Woche-Cache 5 Min -> 2 Std. (Aktualisieren umgeht ihn weiter!) 2) Saison-Events einheitlich: Preseason / Spring Training + Signature-Events (NFL Thanksgiving + Christmas, NBA MLK Day, NHL Stadium Series, MLB Jackie Robinson Day + 4th of July + Little League Classic, NCAAF Rivalry Week + Army-Navy) + Draft ueberall als Countdown-Event! 3) Start-Fenster in 5 Kategorien (Meine Teams / Spiele / Playoffs & Saison / News & Wissen / Einstellungen & Hilfe) - Bowl-Gating bleibt im Untermenue! Rest 1:1 gleich!
 # V445: Saison-Event-Countdown (B)! In Meine Woche steht jetzt pro favorisierter Liga eine Zeile: 'Noch X Tage bis Super Bowl / Playoffs / Draft / ...' - nur fuer Ligen, die man favorisiert hat (wie Bowls in V444)! Kein Live-Ticker, Stand = Oeffnungszeit! Rest 1:1 gleich!
 # V444:
@@ -81,7 +82,7 @@ for _n in ["apscheduler", "apscheduler.executors.default", "apscheduler.schedule
 # TOKEN: Auf Render kommt der Token aus der geheimen Variable BOT_TOKEN (auf der Render-Website eintragen).
 # In dieser Datei steht KEIN echter Token - so ist sie sicher fuer GitHub.
 TOKEN = os.getenv("BOT_TOKEN") or "DEIN_TOKEN_HIER_EINTRAGEN"
-BOT_VERSION = "V446"
+BOT_VERSION = "V447"
 # STILLE-FEHLER-SPEICHER! Statt except: pass -> Fehler landen hier (max 30, Ring)! Owner sieht sie per /fehler!
 _SILENT_ERRORS = []  # [(zeit, wo, fehler)]
 _SILENT_INFOS = []  # V408: Infos (keine Fehler!) - getrennt von _SILENT_ERRORS!
@@ -1436,6 +1437,25 @@ def _selftest_season_events():
     assert len(_lines) == 2 and "NFL" in _lines[0] and "NBA" in _lines[1]  # Dedup + Reihenfolge!
     assert _season_event_line("NHL", _today) is not None
     return True
+def _selftest_menu_accordion():
+    # V447: Aufklapp-Menue ohne Netz! Zu = keine Unter-Buttons, auf = Unter-Buttons direkt unter der Kategorie, Gating bleibt!
+    _closed = main_kb(with_close=False, uid=999999999)
+    _closed_txt = [b.text for _r in _closed.inline_keyboard for b in _r]
+    assert not any("Meine Favoriten" in _t for _t in _closed_txt)
+    assert any("Meine Teams" in _t and "▼" in _t for _t in _closed_txt)
+    _open = main_kb(with_close=False, uid=999999999, expanded="my_teams")
+    _open_txt = [b.text for _r in _open.inline_keyboard for b in _r]
+    assert any("Meine Favoriten" in _t for _t in _open_txt)
+    assert any("Meine Teams" in _t and "▲" in _t for _t in _open_txt)
+    # Playoffs aufgeklappt ohne NCAAF-Favorit (Fake-UID) = kein Bowl / CFP drin!
+    _po = main_kb(with_close=False, uid=999999999, expanded="playoffs")
+    _po_txt = [b.text for _r in _po.inline_keyboard for b in _r]
+    assert not any("Bowl" in _t or "CFP" in _t for _t in _po_txt)
+    # Lade-Texte variabel!
+    assert "1 Team" in _myweek_loading_text(1)
+    assert "6 Teams" in _myweek_loading_text(6) and "alle Ligen" in _myweek_loading_text(6)
+    assert "9 Teams" in _myweek_loading_text(9)
+    return True
 def _selftest_bowl_gating():
     # V444: Gating-Test ohne Netz! NCAAF-Fan sieht Bowl-Label in Bowl-Zeit, Nicht-Fan nie!
     # Ausserhalb der Bowl-Zeit (Feb-Okt) sieht auch der NCAAF-Fan nix - das ist richtig so!
@@ -1517,16 +1537,50 @@ def _menu_news_kb():
 def _menu_settings_kb():
     # V446: Untermenue Einstellungen & Hilfe!
     return InlineKeyboardMarkup([[InlineKeyboardButton("⚙️ Einstellungen", callback_data="settings")], [_btn_help()], [_btn_back()], [_btn_close()]])
-def main_kb(with_close=True, uid=None):
-    # V446: Hauptmenue = nur noch 5 Kategorien! Kein Button-Wahnsinn mehr - Details stecken in den Untermenues!
-    # Hauptmenue = KEIN Fenster-schliessen (sonst muss man jedes Mal wieder /start tippen)! Ueberall sonst = mit Fenster-schliessen!
-    rows = [
-        [InlineKeyboardButton("⭐ Meine Teams", callback_data="menu_my_teams")],
-        [InlineKeyboardButton("🏟️ Spiele", callback_data="menu_games")],
-        [InlineKeyboardButton("🏆 Playoffs & Saison", callback_data="menu_playoffs")],
-        [InlineKeyboardButton("📰 News & Wissen", callback_data="menu_news")],
-        [InlineKeyboardButton("⚙️ Einstellungen & Hilfe", callback_data="menu_settings")],
-    ]
+def main_kb(with_close=True, uid=None, expanded=None):
+    # V447: Aufklapp-Menue! expanded = Kategorie, die gerade offen ist (None = alle zu)!
+    # Aufklappen = dieselbe Nachricht wird umgebaut, Unter-Buttons stehen DIREKT unter der Kategorie - kein extra Fenster!
+    # Nochmal tippen = zuklappen. Immer nur eine Kategorie offen, sonst wird das Menue wieder zu lang!
+    def _cat_row(_label, _key):
+        _open = (expanded == _key)
+        _arrow = " ▲" if _open else " ▼"
+        return [InlineKeyboardButton(f"{_label}{_arrow}", callback_data=f"menu_toggle:{_key}")]
+    rows = []
+    # ⭐ Meine Teams
+    rows.append(_cat_row("⭐ Meine Teams", "my_teams"))
+    if expanded == "my_teams":
+        rows.append([InlineKeyboardButton("  ↳ ⭐ Meine Favoriten", callback_data="fav_list")])
+        rows.append([InlineKeyboardButton("  ↳ 📅 Meine Woche", callback_data="myweek")])
+    # 🏟️ Spiele
+    rows.append(_cat_row("🏟️ Spiele", "games"))
+    if expanded == "games":
+        rows.append([InlineKeyboardButton("  ↳ 🔴 Live", callback_data="live"), InlineKeyboardButton("  ↳ ⏭️ Next Games", callback_data="next")])
+        rows.append([InlineKeyboardButton("  ↳ ✅ Ergebnisse", callback_data="results"), InlineKeyboardButton("  ↳ 📊 Tabellen", callback_data="tables")])
+    # 🏆 Playoffs & Saison
+    rows.append(_cat_row("🏆 Playoffs & Saison", "playoffs"))
+    if expanded == "playoffs":
+        rows.append([InlineKeyboardButton("  ↳ 🏆 Playoffs", callback_data="playoffs"), InlineKeyboardButton("  ↳ 🏆 Top 10", callback_data="top10")])
+        try:
+            if uid and _has_ncaaf_fav(uid):
+                _bl = _bowl_countdown_label(has_ncaaf=True)
+                if _bl: rows.append([InlineKeyboardButton(f"  ↳ {_bl}", callback_data="playoffs_bowls:NCAAF")])
+                else: rows.append([InlineKeyboardButton("  ↳ 🥣 Bowl Games", callback_data="playoffs_bowls:NCAAF")])
+                rows.append([InlineKeyboardButton("  ↳ 🏆 CFP Top 25", callback_data="cfp_top25:NCAAF"), InlineKeyboardButton("  ↳ 🏆 CFP Bracket", callback_data="cfp_bracket")])
+        except Exception: pass
+        try:
+            _dl = _draft_label()
+            if _dl: rows.append([InlineKeyboardButton(f"  ↳ {_dl}", callback_data="draft_preview")])
+        except Exception: pass
+    # 📰 News & Wissen
+    rows.append(_cat_row("📰 News & Wissen", "news"))
+    if expanded == "news":
+        rows.append([InlineKeyboardButton("  ↳ 📰 News", callback_data="news")])
+        rows.append([InlineKeyboardButton("  ↳ 🧠 Nerd-Modus", callback_data="nerd")])
+    # ⚙️ Einstellungen & Hilfe
+    rows.append(_cat_row("⚙️ Einstellungen & Hilfe", "settings"))
+    if expanded == "settings":
+        rows.append([InlineKeyboardButton("  ↳ ⚙️ Einstellungen", callback_data="settings")])
+        rows.append([_btn_help()])
     # 'Waehrend du weg warst' NUR wenn was auf dem Zettel steht! Zettel leer = kein Knopf = Hauptmenue bleibt sauber!
     try: _pend203 = get_pending(uid) if uid else []
     except Exception: _pend203 = []
@@ -1629,7 +1683,7 @@ Sortiert wird nach Punkten, nicht nach Siegen!"""
 
 NHL_LEGEND_SHORT = "💡 W-L-OTL = Siege - Niederlagen - Overtime-Niederlagen • PTS = Punkte"
 async def start(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
-    try: ctx.user_data['last_section'] = 'main'
+    try: ctx.user_data['last_section'] = 'main'; ctx.user_data['main_expanded'] = None
     except Exception: pass
     await update.message.reply_text(START_TEXT, reply_markup=main_kb(with_close=False, uid=update.effective_user.id if update.effective_user else None))
     # V442: /start = Hauptmenue (bleibt als Anker oben!) + direkt drunter Meine Woche, wenn Favoriten da sind!
@@ -6571,7 +6625,17 @@ def _is_fav_team(disp, favs, league=None):
         return False
     except Exception: return False
 _LOAD_TASKS={}
-async def _loading_start(target, text="⏳ Ich hole die Daten... einen Moment"):
+def _myweek_loading_text(n):
+    # V447: Variabel je nach Favoriten-Anzahl! 1 Team = schnell, 6 Teams = dauert kurz (alle Ligen abfragen)!
+    try:
+        _n = int(n or 0)
+        if _n <= 0: return "⏳ Ich hole deine Woche... einen Moment"
+        if _n == 1: return "⏳ Ich hole deine Woche für 1 Team... einen Moment"
+        if _n <= 3: return f"⏳ Ich hole deine Woche für {_n} Teams... einen Moment"
+        if _n <= 6: return f"⏳ Ich hole deine Woche für {_n} Teams... dauert kurz, ich frag gerade alle Ligen ab"
+        return f"⏳ Ich hole deine Woche für {_n} Teams... das dauert einen Moment, bleib dran"
+    except Exception: return "⏳ Ich hole deine Woche... einen Moment"
+async def _loading_start(target, text="⏳ Ich hole die Daten... einen Moment", fav_count=None):
     # Kurze Lade-Nachricht, wird nachher wieder geloescht!
     try: msg=await target.reply_text(text)
     except Exception: return None
@@ -6586,7 +6650,12 @@ async def _loading_start(target, text="⏳ Ich hole die Daten... einen Moment"):
                     _el=int(_t256.time()-_start256)
                     if _el>300: break
                     # KEINE Stoppuhr! Beruhigende Saetze statt verstrichener Zeit (Restzeit kennt der Bot nicht -> nix erfinden)!
-                    _phrases257=["⏳ Dauert nur noch einen kurzen Moment…", "⏳ Gleich da — die Daten werden noch zusammengestellt…", "⏳ Noch einen Moment, fast geschafft…", "⏳ Dauert heute etwas länger als sonst — bleib dran…"]
+                    # V447: Ticker weiss, wie viele Teams es sind - bei vielen Teams ehrlicher Text!
+                    try:
+                        _fc257 = int(fav_count or 0)
+                    except Exception: _fc257 = 0
+                    if _fc257 >= 4: _phrases257=[f"⏳ Noch dabei — {_fc257} Teams brauchen halt einen Moment…", "⏳ Gleich da — die Daten werden noch zusammengestellt…", "⏳ Noch einen Moment, fast geschafft…", f"⏳ {_fc257} Teams abfragen dauert halt kurz — bleib dran…"]
+                    else: _phrases257=["⏳ Dauert nur noch einen kurzen Moment…", "⏳ Gleich da — die Daten werden noch zusammengestellt…", "⏳ Noch einen Moment, fast geschafft…", "⏳ Dauert heute etwas länger als sonst — bleib dran…"]
                     _ph=_phrases257[min(_el//15, len(_phrases257)-1)]
                     try: await msg.edit_text(f"{text}\n{_ph}")
                     except Exception: break
@@ -9774,10 +9843,11 @@ async def myweek_cmd(update, ctx, force=False):
                 return
     except Exception: pass
     # MEINE WOCHE: Pro Liga das, was da zählt! Nur Ligen, die man als Favorit hat! + News pro Team! + Dynamische Knöpfe!
-    try: _load=await _loading_start(update.callback_query.message if update.callback_query else update.message, "⏳ Ich hole deine Woche... einen Moment")
-    except Exception: _load=None
+    # V447: Favoriten VOR der Lade-Nachricht holen - sonst weiss der Bot nicht, wie viele Teams er abfragen muss!
     user=update.effective_user or (update.callback_query.from_user if update.callback_query else None)
     favs=favs_for(user.id) if user else []
+    try: _load=await _loading_start(update.callback_query.message if update.callback_query else update.message, _myweek_loading_text(len(favs)), fav_count=len(favs))
+    except Exception: _load=None
     _cfg254 = get_myweek_cfg(user.id if user else 0)
     if not favs:
         _mw250 = await _cb_edit(update, "📅 Meine Woche\n\nNoch keine Favoriten!\nFüg erst Teams hinzu, dann siehst du hier alles auf einen Blick!", InlineKeyboardMarkup([[InlineKeyboardButton("➕ Favorit hinzufügen", callback_data="fav_add")],[_btn_back()]]))
@@ -15053,7 +15123,7 @@ async def on_cb_inner(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     data=q.data
     # Auto-Schliessen FIX - zentral hier, weil die meisten Listen per reply_text direkt schicken und den _cb_edit-Hook aus V248 nie sehen! Klick aus Hauptmenue -> alte Fenster zu! Klick aus Meine Woche (News/Next/Tabellen/CFP) -> alte Fenster zu, Meine Woche bleibt! Detail-Fenster per Zahl + Back bleiben unberuehrt (kein Callback aus Hauptmenue)!
     try:
-        if data not in ("close", "close_all", "back"):
+        if data not in ("close", "close_all", "back") and not (data or "").startswith("menu_toggle:") and (data or "") not in ("menu_my_teams", "menu_games", "menu_playoffs", "menu_news", "menu_settings"):
             _qm249 = q.message if q else None
             _qt249 = (_qm249.text or "") if _qm249 is not None and getattr(_qm249, "text", None) else ""
             _uid249 = update.effective_user.id if update.effective_user else 0
@@ -15066,15 +15136,21 @@ async def on_cb_inner(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         await myweek_cmd(update, ctx); return
     if data=="myweek_refresh":
         await myweek_cmd(update, ctx, force=True); return
-    if data in ("menu_my_teams", "menu_games", "menu_playoffs", "menu_news", "menu_settings"):
-        # V446: Kategorien-Untermenues! Selbes Fenster editieren, kein neues Fenster!
+    if (data or "").startswith("menu_toggle:") or data in ("menu_my_teams", "menu_games", "menu_playoffs", "menu_news", "menu_settings"):
+        # V447: Aufklappen = SELBE Hauptmenue-Nachricht umbauen (edit_reply_markup), KEIN neues Fenster via _cb_edit!
         try:
-            _uid446 = update.effective_user.id if update.effective_user else 0
-            if data == "menu_my_teams": await _cb_edit(update, "⭐ Meine Teams\n\nDeine Favoriten + deine Woche - alles rund um deine Teams!", _menu_my_teams_kb())
-            elif data == "menu_games": await _cb_edit(update, "🏟️ Spiele\n\nLive, was als naechstes kommt, Ergebnisse + Tabellen!", _menu_games_kb())
-            elif data == "menu_playoffs": await _cb_edit(update, "🏆 Playoffs & Saison\n\nPlayoffs, Top 10, Bowls + CFP (nur mit NCAAF-Favorit) + Draft-Vorschau!", _menu_playoffs_kb(uid=_uid446))
-            elif data == "menu_news": await _cb_edit(update, "📰 News & Wissen\n\nSchlagzeilen + Nerd-Modus (Regeln, Teams, Hall of Famer)!", _menu_news_kb())
-            elif data == "menu_settings": await _cb_edit(update, "⚙️ Einstellungen & Hilfe\n\nBenachrichtigungen, Anzeige, Hilfe - alles zum Einstellen!", _menu_settings_kb())
+            _key447 = (data.split(":", 1)[1] if data.startswith("menu_toggle:") else {"menu_my_teams": "my_teams", "menu_games": "games", "menu_playoffs": "playoffs", "menu_news": "news", "menu_settings": "settings"}.get(data, ""))
+            _prev447 = None
+            try: _prev447 = ctx.user_data.get("main_expanded")
+            except Exception: _prev447 = None
+            _new447 = None if _prev447 == _key447 else _key447
+            try: ctx.user_data["main_expanded"] = _new447
+            except Exception: pass
+            _uid447 = update.effective_user.id if update.effective_user else 0
+            try: await q.message.edit_reply_markup(reply_markup=main_kb(with_close=False, uid=_uid447, expanded=_new447))
+            except Exception:
+                # Schon gleiches Markup (Telegram meckert) oder Nachricht zu alt -> einfach ignorieren, kein neues Fenster!
+                pass
         except Exception: pass
         return
     # Merken, in welcher Funktion man grade ist - damit Hilfe passend dazu kommt!
@@ -15721,7 +15797,7 @@ async def _startup_notify(app):
     # SELBSTTEST! Bot baut alle Haupt-Buttons/Menues einmal durch - kaputte Helper (wie V359!) fallen SOFORT auf, statt erst beim ersten Klick!
     global _SELFTEST362
     _fails362 = []
-    for _name362, _fn362 in [("_btn_help", _btn_help), ("_btn_close", _btn_close), ("_btn_back", _btn_back), ("small_kb", small_kb), ("main_kb", lambda: main_kb()), ("myweek_kb", lambda: _myweek_kb(True)), ("bowl_countdown", _bowl_countdown_text), ("cfbd_bowl_filter", _selftest_cfbd_bowl_filter), ("legacy_teams", lambda: _resolve_legacy_team("Arizona Coyotes (NHL)")), ("bowl_gating", _selftest_bowl_gating), ("season_events", _selftest_season_events), ("menu_kbs", lambda: (_menu_my_teams_kb(), _menu_games_kb(), _menu_playoffs_kb(999999999), _menu_news_kb(), _menu_settings_kb()))]:
+    for _name362, _fn362 in [("_btn_help", _btn_help), ("_btn_close", _btn_close), ("_btn_back", _btn_back), ("small_kb", small_kb), ("main_kb", lambda: main_kb()), ("myweek_kb", lambda: _myweek_kb(True)), ("bowl_countdown", _bowl_countdown_text), ("cfbd_bowl_filter", _selftest_cfbd_bowl_filter), ("legacy_teams", lambda: _resolve_legacy_team("Arizona Coyotes (NHL)")), ("bowl_gating", _selftest_bowl_gating), ("season_events", _selftest_season_events), ("menu_kbs", lambda: (_menu_my_teams_kb(), _menu_games_kb(), _menu_playoffs_kb(999999999), _menu_news_kb(), _menu_settings_kb())), ("menu_accordion", _selftest_menu_accordion)]:
         try: _fn362()
         except Exception as _e362:
             _fails362.append(f"{_name362}: {type(_e362).__name__}: {str(_e362)[:80]}")
