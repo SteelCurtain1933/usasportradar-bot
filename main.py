@@ -1,4 +1,5 @@
-# USA Sport Radar - V447
+# USA Sport Radar - V448
+# V448: 1) /start blockiert NICHT mehr: Hauptmenue sofort da, Meine Woche laeuft im Hintergrund (create_task) - Aufklapp-Menue sofort klickbar, auch waehrend Meine Woche noch laedt! 2) ECHTE Ursache gefixt: PTB verarbeitet Updates standardmaessig NACHEINANDER - ein langes Meine Woche in /start hat ALLE weiteren Klicks blockiert. Jetzt concurrent_updates=True, Updates laufen parallel! 3) Meine-Woche-Lock: laeuft schon eine, wird ein zweiter Tap ignoriert - keine doppelten Abfragen mehr! Rest 1:1 gleich!
 # V447: 1) Aufklapp-Menue im Hauptmenue: Unter-Buttons klappen direkt unter der Kategorie auf (gleiche Nachricht, kein extra Fenster!) - nochmal tippen = zuklappen, immer nur eine Kategorie offen! 2) Variable Lade-Nachricht bei Meine Woche: Text je nach Anzahl Favoriten (1 Team vs 6 Teams)! Rest 1:1 gleich!
 # V446: 1) Meine-Woche-Cache 5 Min -> 2 Std. (Aktualisieren umgeht ihn weiter!) 2) Saison-Events einheitlich: Preseason / Spring Training + Signature-Events (NFL Thanksgiving + Christmas, NBA MLK Day, NHL Stadium Series, MLB Jackie Robinson Day + 4th of July + Little League Classic, NCAAF Rivalry Week + Army-Navy) + Draft ueberall als Countdown-Event! 3) Start-Fenster in 5 Kategorien (Meine Teams / Spiele / Playoffs & Saison / News & Wissen / Einstellungen & Hilfe) - Bowl-Gating bleibt im Untermenue! Rest 1:1 gleich!
 # V445: Saison-Event-Countdown (B)! In Meine Woche steht jetzt pro favorisierter Liga eine Zeile: 'Noch X Tage bis Super Bowl / Playoffs / Draft / ...' - nur fuer Ligen, die man favorisiert hat (wie Bowls in V444)! Kein Live-Ticker, Stand = Oeffnungszeit! Rest 1:1 gleich!
@@ -82,7 +83,7 @@ for _n in ["apscheduler", "apscheduler.executors.default", "apscheduler.schedule
 # TOKEN: Auf Render kommt der Token aus der geheimen Variable BOT_TOKEN (auf der Render-Website eintragen).
 # In dieser Datei steht KEIN echter Token - so ist sie sicher fuer GitHub.
 TOKEN = os.getenv("BOT_TOKEN") or "DEIN_TOKEN_HIER_EINTRAGEN"
-BOT_VERSION = "V447"
+BOT_VERSION = "V448"
 # STILLE-FEHLER-SPEICHER! Statt except: pass -> Fehler landen hier (max 30, Ring)! Owner sieht sie per /fehler!
 _SILENT_ERRORS = []  # [(zeit, wo, fehler)]
 _SILENT_INFOS = []  # V408: Infos (keine Fehler!) - getrennt von _SILENT_ERRORS!
@@ -1437,6 +1438,16 @@ def _selftest_season_events():
     assert len(_lines) == 2 and "NFL" in _lines[0] and "NBA" in _lines[1]  # Dedup + Reihenfolge!
     assert _season_event_line("NHL", _today) is not None
     return True
+def _selftest_v448():
+    # V448 ohne Netz: Lock da, /start nutzt create_task (kein await myweek), concurrent_updates an!
+    import pathlib as _pl448
+    _src448 = _pl448.Path(__file__).read_text(encoding="utf-8", errors="ignore") if "__file__" in globals() else ""
+    assert "_MYWEEK_RUNNING" in _src448 and "_BG_TASKS" in _src448
+    assert "concurrent_updates(True)" in _src448
+    assert "asyncio.create_task(myweek_cmd(update, ctx))" in _src448
+    assert "await myweek_cmd(update, ctx)" not in _src448.split("async def start")[1].split("async def help_cmd")[0]  # /start darf NICHT mehr awaiten!
+    assert "async def myweek_cmd" in _src448 and "async def _myweek_cmd_inner" in _src448
+    return True
 def _selftest_menu_accordion():
     # V447: Aufklapp-Menue ohne Netz! Zu = keine Unter-Buttons, auf = Unter-Buttons direkt unter der Kategorie, Gating bleibt!
     _closed = main_kb(with_close=False, uid=999999999)
@@ -1686,11 +1697,13 @@ async def start(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     try: ctx.user_data['last_section'] = 'main'; ctx.user_data['main_expanded'] = None
     except Exception: pass
     await update.message.reply_text(START_TEXT, reply_markup=main_kb(with_close=False, uid=update.effective_user.id if update.effective_user else None))
-    # V442: /start = Hauptmenue (bleibt als Anker oben!) + direkt drunter Meine Woche, wenn Favoriten da sind!
+    # V448: /start blockiert NICHT mehr auf Meine Woche! Vorher: await myweek_cmd() -> /start-Handler war bis zum Ende von Meine Woche beschaeftigt -> PTB (sequentiell!) hat alle weiteren Klicks (Aufklapp-Menue!) erst DANACH verarbeitet -> fuehlte sich an wie "Bot ueberfordert"!
+    # Jetzt: Hauptmenue ist schon raus (oben!), Meine Woche startet als Hintergrund-Task und /start ist SOFORT fertig -> Aufklappen geht sofort, auch waehrend Meine Woche noch laedt!
     try:
         _uid442 = update.effective_user.id if update.effective_user else 0
         if _uid442 and favs_for(_uid442):
-            await myweek_cmd(update, ctx)
+            _t448 = asyncio.create_task(myweek_cmd(update, ctx))
+            _BG_TASKS.add(_t448); _t448.add_done_callback(_BG_TASKS.discard)
     except Exception as _e442: _log_silent("start:myweek", _e442)
 async def help_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     _hkb = _help_cats_kb()
@@ -6200,6 +6213,8 @@ _CLOSE_NUM_MAP = {}  # V201: (uid, bot_fenster_mid) -> user_zahlen_mid - damit '
 _MYWEEK_SUB={}  # (uid, kind) -> message_id des Unter-Fensters aus Meine Woche (News/Next/Tabellen/CFP)
 _MYWEEK_MSG={}  # V250: uid -> message_id der AKTUELLEN Meine-Woche-Nachricht - die wird NIE auto-geschlossen (wie Hauptmenue)!
 _MYWEEK_CACHE={}  # uid -> (timestamp, lines, has_ncaaf)
+_MYWEEK_RUNNING=set()  # V448: uids, bei denen gerade eine Meine Woche laeuft - zweiter Tap wird ignoriert!
+_BG_TASKS=set()  # V448: Hintergrund-Tasks (Meine Woche aus /start) - Referenz halten, sonst killt Python sie!
 def _chain_add(uid, mid):
     try:
         if not uid or not mid: return
@@ -9826,7 +9841,7 @@ def _myweek_kb(_has_ncaaf):
     _rows.append([_btn_back()])
     return InlineKeyboardMarkup(_rows)
 
-async def myweek_cmd(update, ctx, force=False):
+async def _myweek_cmd_inner(update, ctx, force=False):
     # V446: Innerhalb von 2 Std. sofort aus Cache, ohne neu zu laden! Stand-Zeit steht in Zeile 1! force=True via Aktualisieren-Knopf!
     try:
         _uid_c = update.effective_user.id if update.effective_user else 0
@@ -10023,6 +10038,31 @@ async def myweek_cmd(update, ctx, force=False):
     try:
         if _mw250 is not None and getattr(_mw250, "message_id", None): _MYWEEK_MSG[int(_uid_c)] = int(_mw250.message_id)
     except Exception: pass
+
+async def myweek_cmd(update, ctx, force=False):
+    # V448: Lock! Laeuft schon eine Meine Woche fuer den User (z.B. Auto-Start aus /start + Tap auf Meine Woche), wird die zweite ignoriert - sonst fragt der Bot alles doppelt ab und die Klicks stauen sich!
+    # Cache-Hit ist sofort + braucht keinen Lock (steht in _myweek_cmd_inner ganz oben, laeuft vor dem Lock-Check hier? Nein - Lock hier aussen, Cache drinnen: damit ein Cache-Hit NIE blockiert wird, pruefen wir ihn hier zuerst kurz mit!
+    try:
+        _uid_w = update.effective_user.id if update.effective_user else 0
+        if not force and _uid_w in _MYWEEK_CACHE:
+            _c_w = _MYWEEK_CACHE[_uid_w]
+            import time as _t_w
+            if _t_w.time() - _c_w[0] < 7200 and _c_w[3] == tuple(sorted(get_myweek_cfg(_uid_w).items())):
+                return await _myweek_cmd_inner(update, ctx, force=force)
+        if _uid_w in _MYWEEK_RUNNING:
+            return None
+        _MYWEEK_RUNNING.add(_uid_w)
+        try:
+            return await _myweek_cmd_inner(update, ctx, force=force)
+        finally:
+            _MYWEEK_RUNNING.discard(_uid_w)
+    except Exception as _e448:
+        try: _log_silent("myweek_cmd:wrapper", _e448)
+        except Exception: pass
+        try: _MYWEEK_RUNNING.discard(update.effective_user.id if update.effective_user else 0)
+        except Exception: pass
+        return None
+
 
 # ===== V214: TEAM-FENSTER + KEY SPIELER + DRAFT-VORSCHAU =====
 # Team-Fenster: Zahl in Tabellen tippen -> Detail-Fenster mit Platz, Bilanz, Punkten/GB, Heim/Auswaerts, Streak, Last 10, naechste 3, letzte 3, News-Zaehler, Key Spieler!
@@ -15797,7 +15837,7 @@ async def _startup_notify(app):
     # SELBSTTEST! Bot baut alle Haupt-Buttons/Menues einmal durch - kaputte Helper (wie V359!) fallen SOFORT auf, statt erst beim ersten Klick!
     global _SELFTEST362
     _fails362 = []
-    for _name362, _fn362 in [("_btn_help", _btn_help), ("_btn_close", _btn_close), ("_btn_back", _btn_back), ("small_kb", small_kb), ("main_kb", lambda: main_kb()), ("myweek_kb", lambda: _myweek_kb(True)), ("bowl_countdown", _bowl_countdown_text), ("cfbd_bowl_filter", _selftest_cfbd_bowl_filter), ("legacy_teams", lambda: _resolve_legacy_team("Arizona Coyotes (NHL)")), ("bowl_gating", _selftest_bowl_gating), ("season_events", _selftest_season_events), ("menu_kbs", lambda: (_menu_my_teams_kb(), _menu_games_kb(), _menu_playoffs_kb(999999999), _menu_news_kb(), _menu_settings_kb())), ("menu_accordion", _selftest_menu_accordion)]:
+    for _name362, _fn362 in [("_btn_help", _btn_help), ("_btn_close", _btn_close), ("_btn_back", _btn_back), ("small_kb", small_kb), ("main_kb", lambda: main_kb()), ("myweek_kb", lambda: _myweek_kb(True)), ("bowl_countdown", _bowl_countdown_text), ("cfbd_bowl_filter", _selftest_cfbd_bowl_filter), ("legacy_teams", lambda: _resolve_legacy_team("Arizona Coyotes (NHL)")), ("bowl_gating", _selftest_bowl_gating), ("season_events", _selftest_season_events), ("menu_kbs", lambda: (_menu_my_teams_kb(), _menu_games_kb(), _menu_playoffs_kb(999999999), _menu_news_kb(), _menu_settings_kb())), ("menu_accordion", _selftest_menu_accordion), ("v448_nonblocking", _selftest_v448)]:
         try: _fn362()
         except Exception as _e362:
             _fails362.append(f"{_name362}: {type(_e362).__name__}: {str(_e362)[:80]}")
@@ -15829,7 +15869,7 @@ def main():
         asyncio.set_event_loop(asyncio.new_event_loop())
     except Exception as e:
         print("Loop-Fix:", e)
-    app = Application.builder().token(TOKEN).post_init(_startup_notify).build()
+    app = Application.builder().token(TOKEN).post_init(_startup_notify).concurrent_updates(True).build()  # V448: Updates PARALLEL verarbeiten! Vorher (Default: sequentiell) hat ein langes Meine Woche ALLE weiteren Klicks blockiert - Aufklappen ging erst nach Meine Woche! Jetzt laeuft Meine Woche nebenbei, Klicks werden sofort verarbeitet!
     app.add_handler(CommandHandler("start", start))
     app.add_handler(CommandHandler("myid", myid_cmd))
     app.add_handler(CommandHandler("version", version_cmd))  # V362: Nur Owner!
