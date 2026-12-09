@@ -1,4 +1,5 @@
-# USA Sport Radar - V445
+# USA Sport Radar - V446
+# V446: 1) Meine-Woche-Cache 5 Min -> 2 Std. (Aktualisieren umgeht ihn weiter!) 2) Saison-Events einheitlich: Preseason / Spring Training + Signature-Events (NFL Thanksgiving + Christmas, NBA MLK Day, NHL Stadium Series, MLB Jackie Robinson Day + 4th of July + Little League Classic, NCAAF Rivalry Week + Army-Navy) + Draft ueberall als Countdown-Event! 3) Start-Fenster in 5 Kategorien (Meine Teams / Spiele / Playoffs & Saison / News & Wissen / Einstellungen & Hilfe) - Bowl-Gating bleibt im Untermenue! Rest 1:1 gleich!
 # V445: Saison-Event-Countdown (B)! In Meine Woche steht jetzt pro favorisierter Liga eine Zeile: 'Noch X Tage bis Super Bowl / Playoffs / Draft / ...' - nur fuer Ligen, die man favorisiert hat (wie Bowls in V444)! Kein Live-Ticker, Stand = Oeffnungszeit! Rest 1:1 gleich!
 # V444:
 # V444: Bowl-Button + Bowl-Countdown NUR noch fuer User mit NCAAF-Favorit! Wer nur NHL/MLB/NFL/NBA guckt, sieht keine Bowls mehr im Hauptmenue + Meine Woche (Bowls bleiben ueber Playoffs -> NCAAF -> Bowl Games erreichbar)! Rest 1:1 gleich!
@@ -80,7 +81,7 @@ for _n in ["apscheduler", "apscheduler.executors.default", "apscheduler.schedule
 # TOKEN: Auf Render kommt der Token aus der geheimen Variable BOT_TOKEN (auf der Render-Website eintragen).
 # In dieser Datei steht KEIN echter Token - so ist sie sicher fuer GitHub.
 TOKEN = os.getenv("BOT_TOKEN") or "DEIN_TOKEN_HIER_EINTRAGEN"
-BOT_VERSION = "V445"
+BOT_VERSION = "V446"
 # STILLE-FEHLER-SPEICHER! Statt except: pass -> Fehler landen hier (max 30, Ring)! Owner sieht sie per /fehler!
 _SILENT_ERRORS = []  # [(zeit, wo, fehler)]
 _SILENT_INFOS = []  # V408: Infos (keine Fehler!) - getrennt von _SILENT_ERRORS!
@@ -1304,12 +1305,40 @@ def _has_ncaaf_fav(uid):
 # V445: Saison-Events! (Monat, Tag, Label) - feste Anker im Kalender, gelten jedes Jahr!
 # Jan/Feb-Events (Super Bowl, Playoffs...) gehoeren zur Saison, die im Vorjahr gestartet ist - deshalb generieren wir Kandidaten fuer Vorjahr + aktuelles + naechstes Jahr und nehmen den naechsten!
 _SEASON_EVENTS = {
-    "NFL": [(9, 10, "NFL Kickoff"), (1, 10, "NFL Playoffs"), (2, 14, "Super Bowl"), (4, 29, "NFL Draft")],
+    # V446: Preseason / Spring Training + Signature-Events einheitlich! Thanksgiving / Rivalry / Army-Navy werden exakt berechnet (s. _season_events_for), nicht als fester Anker!
+    "NFL": [(8, 6, "NFL Preseason"), (9, 10, "NFL Kickoff"), (12, 25, "NFL Christmas Games"), (1, 10, "NFL Playoffs"), (2, 14, "Super Bowl"), (4, 29, "NFL Draft")],
     "NCAAF": [(8, 29, "NCAAF Saisonstart"), (12, 18, "Bowl Season Start"), (1, 19, "CFP Finale")],
-    "NBA": [(10, 20, "NBA Saisonstart"), (12, 25, "NBA Christmas Games"), (2, 15, "NBA All-Star Game"), (4, 18, "NBA Playoffs"), (6, 4, "NBA Finals"), (6, 25, "NBA Draft")],
-    "NHL": [(10, 7, "NHL Saisonstart"), (1, 1, "NHL Winter Classic"), (4, 15, "NHL Playoffs"), (6, 3, "Stanley Cup Finale"), (6, 26, "NHL Draft")],
-    "MLB": [(3, 26, "MLB Opening Day"), (7, 14, "MLB All-Star Game"), (9, 29, "MLB Playoffs"), (10, 24, "World Series")],
+    "NBA": [(10, 3, "NBA Preseason"), (10, 20, "NBA Saisonstart"), (12, 25, "NBA Christmas Games"), (1, 19, "NBA MLK Day Games"), (2, 15, "NBA All-Star Game"), (4, 18, "NBA Playoffs"), (6, 4, "NBA Finals"), (6, 25, "NBA Draft")],
+    "NHL": [(9, 20, "NHL Preseason"), (10, 7, "NHL Saisonstart"), (1, 1, "NHL Winter Classic"), (2, 7, "NHL Stadium Series"), (4, 15, "NHL Playoffs"), (6, 3, "Stanley Cup Finale"), (6, 26, "NHL Draft")],
+    "MLB": [(2, 14, "MLB Spring Training"), (3, 26, "MLB Opening Day"), (4, 15, "MLB Jackie Robinson Day"), (7, 4, "MLB 4th of July Games"), (7, 14, "MLB All-Star Game"), (8, 16, "MLB Little League Classic"), (9, 29, "MLB Playoffs"), (10, 24, "World Series"), (7, 12, "MLB Draft")],
 }
+def _thanksgiving_day(year):
+    # V446: 4. Donnerstag im November!
+    try:
+        from datetime import date as _d446
+        _d = _d446(year, 11, 1)
+        # Erster Donnerstag
+        _off = (3 - _d.weekday()) % 7
+        return _d446(year, 11, 1 + _off + 21)
+    except Exception: return None
+def _last_saturday(year, month):
+    # V446: Letzter Samstag im Monat (Rivalry Week = letzter Samstag im November)!
+    try:
+        from datetime import date as _d446b, timedelta as _td446
+        import calendar as _cal446
+        _last = _cal446.monthrange(year, month)[1]
+        _d = _d446b(year, month, _last)
+        _off = (_d.weekday() - 5) % 7
+        return _d - _td446(days=_off)
+    except Exception: return None
+def _nth_saturday(year, month, n):
+    # V446: n-ter Samstag im Monat (Army-Navy = 2. Samstag im Dezember)!
+    try:
+        from datetime import date as _d446c
+        _d = _d446c(year, month, 1)
+        _off = (5 - _d.weekday()) % 7
+        return _d446c(year, month, 1 + _off + (n - 1) * 7)
+    except Exception: return None
 _SEASON_EVENT_EMOJI = {"NFL": "🏈", "NCAAF": "🎓", "NBA": "🏀", "NHL": "🏒", "MLB": "⚾"}
 def _season_events_for(league, today=None):
     # V445: Alle kommenden Saison-Events einer Liga, sortiert! NCAAF kriegt zusaetzlich die echte Selection Sunday aus _cfp_sel_info()!
@@ -1322,7 +1351,22 @@ def _season_events_for(league, today=None):
                 try: _dt = _d445(_y, _m, _d)
                 except Exception: continue
                 if _dt >= _today: _cands.append((_dt, _lbl))
+        if league == "NFL":
+            # V446: Thanksgiving exakt (4. Donnerstag Nov) - dieses + naechstes Jahr!
+            for _y in (_today.year, _today.year + 1):
+                try:
+                    _tg = _thanksgiving_day(_y)
+                    if _tg and _tg >= _today: _cands.append((_tg, "NFL Thanksgiving Games"))
+                except Exception: pass
         if league == "NCAAF":
+            # V446: Rivalry Week (letzter Samstag Nov) + Army-Navy (2. Samstag Dez) exakt!
+            for _y in (_today.year, _today.year + 1):
+                try:
+                    _rw = _last_saturday(_y, 11)
+                    if _rw and _rw >= _today: _cands.append((_rw, "NCAAF Rivalry Week"))
+                    _an = _nth_saturday(_y, 12, 2)
+                    if _an and _an >= _today: _cands.append((_an, "Army-Navy Game"))
+                except Exception: pass
             # Echte Selection Sunday (Sonntag nach 1. Dez-Samstag) - dieses + naechstes Jahr!
             for _y in (_today.year, _today.year + 1):
                 try:
@@ -1376,9 +1420,18 @@ def _selftest_season_events():
     # V445: Reine Datums-Logik, ohne Netz! Stand 08.12.2026: NFL -> Playoffs 10.01. (33 Tage), NCAAF -> Bowl Season 18.12. (10 Tage), NBA -> Christmas 25.12. (17 Tage)!
     from datetime import date as _d445t
     _today = _d445t(2026, 12, 8)
-    assert _next_season_event("NFL", _today) == (_d445t(2027, 1, 10), "NFL Playoffs", 33)
-    assert _next_season_event("NCAAF", _today) == (_d445t(2026, 12, 18), "Bowl Season Start", 10)
+    # V446: Mit Signature-Events ist das naechste Event jetzt Christmas / Army-Navy, nicht erst Playoffs / Bowl Season!
+    assert _next_season_event("NFL", _today) == (_d445t(2026, 12, 25), "NFL Christmas Games", 17)
+    assert _next_season_event("NCAAF", _today) == (_d445t(2026, 12, 12), "Army-Navy Game", 4)
     assert _next_season_event("NBA", _today) == (_d445t(2026, 12, 25), "NBA Christmas Games", 17)
+    # V446: Thanksgiving exakt (26.11.2026), Spring Training + Signature-Events da!
+    assert _thanksgiving_day(2026) == _d445t(2026, 11, 26)
+    assert _thanksgiving_day(2027) == _d445t(2027, 11, 25)
+    assert _nth_saturday(2026, 12, 2) == _d445t(2026, 12, 12)
+    _evs_mlb = _season_events_for("MLB", _d445t(2026, 2, 1))
+    assert any(_lbl == "MLB Spring Training" for _dt, _lbl in _evs_mlb)
+    _evs_nfl = _season_events_for("NFL", _d445t(2026, 11, 20))
+    assert any(_lbl == "NFL Thanksgiving Games" for _dt, _lbl in _evs_nfl)
     _lines = _season_events_lines_for_leagues(["NBA", "NFL", "NBA"], _today)
     assert len(_lines) == 2 and "NFL" in _lines[0] and "NBA" in _lines[1]  # Dedup + Reihenfolge!
     assert _season_event_line("NHL", _today) is not None
@@ -1422,40 +1475,58 @@ def _bowl_countdown_label(uid=None, has_ncaaf=None):
         if "laeuft" in _txt: return "🥣 Bowl Games - Bowl Season laeuft!"
         return "🥣 Bowl Games - " + _txt.replace("🥣 ", "")
     except Exception: return None
-def main_kb(with_close=True, uid=None):
-    # Hauptmenue = KEIN Fenster-schliessen (sonst muss man jedes Mal wieder /start tippen)! Ueberall sonst = mit Fenster-schliessen!
-    # 5 Reihen, logisch! Oben Inhalt, unten System! Einstellungen + Hilfe ganz unten!
-    rows = [
-        [InlineKeyboardButton("⭐ Meine Favoriten", callback_data="fav_list")],
-        [InlineKeyboardButton("📅 Meine Woche", callback_data="myweek")],
-        [InlineKeyboardButton("⏭️ Next Games", callback_data="next"),
-         InlineKeyboardButton("🏆 Top 10", callback_data="top10")],
-        [InlineKeyboardButton("🔴 Live", callback_data="live"),
-         InlineKeyboardButton("📊 Tabellen", callback_data="tables")],
-        [InlineKeyboardButton("📰 News", callback_data="news"),
-         InlineKeyboardButton("✅ Ergebnisse", callback_data="results")],
-        [InlineKeyboardButton("⚙️ Einstellungen", callback_data="settings"),
-         _btn_help()],
-    ]
-    # V442: Bowl-Reihe NUR in Bowl-Zeit einfuegen - nie eine leere Reihe (Telegram lehnt leere Reihen ab)!
-    try:
-        _bl442b=_bowl_countdown_label(uid=uid)
-        if _bl442b: rows.insert(2, [InlineKeyboardButton(_bl442b, callback_data="playoffs_bowls:NCAAF")])
-    except Exception: pass
-    # Nerd-Modus - Lexikon: Regeln, Teams & Hall of Famers!
-    rows.append([InlineKeyboardButton("🧠 Nerd-Modus", callback_data="nerd")])
-    # NFL Draft-Vorschau - NUR vor dem Draft! Nach dem Draft (01.05.2027) verschwindet der Knopf von allein!
+def _draft_label():
+    # V446: NFL Draft-Label (wie bisher) - wiederverwendbar in Hauptmenue + Playoffs-Untermenue!
     try:
         from datetime import date as _date214
         _t214 = _date214.today()
         if _t214 <= _date214(2027, 5, 1):
             _days214 = (_date214(2027, 4, 29) - _t214).days
-            if _days214 <= 28:
-                _lbl214 = "🏆 NFL Draft 2027"
-            else:
-                _lbl214 = f"🏆 NFL Draft-Vorschau ({_days214} Tage)"
-            rows.append([InlineKeyboardButton(_lbl214, callback_data="draft_preview")])
+            if _days214 <= 28: return "🏆 NFL Draft 2027"
+            return f"🏆 NFL Draft-Vorschau ({_days214} Tage)"
     except Exception: pass
+    return None
+def _menu_my_teams_kb():
+    # V446: Untermenue Meine Teams!
+    return InlineKeyboardMarkup([[InlineKeyboardButton("⭐ Meine Favoriten", callback_data="fav_list")], [InlineKeyboardButton("📅 Meine Woche", callback_data="myweek")], [_btn_back()], [_btn_close()]])
+def _menu_games_kb():
+    # V446: Untermenue Spiele!
+    return InlineKeyboardMarkup([[InlineKeyboardButton("🔴 Live", callback_data="live"), InlineKeyboardButton("⏭️ Next Games", callback_data="next")], [InlineKeyboardButton("✅ Ergebnisse", callback_data="results"), InlineKeyboardButton("📊 Tabellen", callback_data="tables")], [_btn_back()], [_btn_close()]])
+def _menu_playoffs_kb(uid=None):
+    # V446: Untermenue Playoffs & Saison! Bowl-Gating bleibt: Bowl + CFP nur mit NCAAF-Favorit!
+    _rows = [[InlineKeyboardButton("🏆 Playoffs", callback_data="playoffs")], [InlineKeyboardButton("🏆 Top 10", callback_data="top10")]]
+    try:
+        _has = _has_ncaaf_fav(uid) if uid else False
+        if _has:
+            _bl = _bowl_countdown_label(has_ncaaf=True)
+            if _bl: _rows.append([InlineKeyboardButton(_bl, callback_data="playoffs_bowls:NCAAF")])
+            else: _rows.append([InlineKeyboardButton("🥣 Bowl Games", callback_data="playoffs_bowls:NCAAF")])
+            _rows.append([InlineKeyboardButton("🏆 CFP Top 25", callback_data="cfp_top25:NCAAF")])
+            _rows.append([InlineKeyboardButton("🏆 CFP Bracket", callback_data="cfp_bracket")])
+    except Exception: pass
+    try:
+        _dl = _draft_label()
+        if _dl: _rows.append([InlineKeyboardButton(_dl, callback_data="draft_preview")])
+    except Exception: pass
+    _rows.append([_btn_back()])
+    _rows.append([_btn_close()])
+    return InlineKeyboardMarkup(_rows)
+def _menu_news_kb():
+    # V446: Untermenue News & Wissen!
+    return InlineKeyboardMarkup([[InlineKeyboardButton("📰 News", callback_data="news")], [InlineKeyboardButton("🧠 Nerd-Modus", callback_data="nerd")], [_btn_back()], [_btn_close()]])
+def _menu_settings_kb():
+    # V446: Untermenue Einstellungen & Hilfe!
+    return InlineKeyboardMarkup([[InlineKeyboardButton("⚙️ Einstellungen", callback_data="settings")], [_btn_help()], [_btn_back()], [_btn_close()]])
+def main_kb(with_close=True, uid=None):
+    # V446: Hauptmenue = nur noch 5 Kategorien! Kein Button-Wahnsinn mehr - Details stecken in den Untermenues!
+    # Hauptmenue = KEIN Fenster-schliessen (sonst muss man jedes Mal wieder /start tippen)! Ueberall sonst = mit Fenster-schliessen!
+    rows = [
+        [InlineKeyboardButton("⭐ Meine Teams", callback_data="menu_my_teams")],
+        [InlineKeyboardButton("🏟️ Spiele", callback_data="menu_games")],
+        [InlineKeyboardButton("🏆 Playoffs & Saison", callback_data="menu_playoffs")],
+        [InlineKeyboardButton("📰 News & Wissen", callback_data="menu_news")],
+        [InlineKeyboardButton("⚙️ Einstellungen & Hilfe", callback_data="menu_settings")],
+    ]
     # 'Waehrend du weg warst' NUR wenn was auf dem Zettel steht! Zettel leer = kein Knopf = Hauptmenue bleibt sauber!
     try: _pend203 = get_pending(uid) if uid else []
     except Exception: _pend203 = []
@@ -9687,7 +9758,7 @@ def _myweek_kb(_has_ncaaf):
     return InlineKeyboardMarkup(_rows)
 
 async def myweek_cmd(update, ctx, force=False):
-    # Innerhalb von 5 Min sofort aus Cache, ohne neu zu laden! Stand-Zeit steht in Zeile 1! force=True via Aktualisieren-Knopf!
+    # V446: Innerhalb von 2 Std. sofort aus Cache, ohne neu zu laden! Stand-Zeit steht in Zeile 1! force=True via Aktualisieren-Knopf!
     try:
         _uid_c = update.effective_user.id if update.effective_user else 0
         if not force and _uid_c in _MYWEEK_CACHE:
@@ -9695,7 +9766,7 @@ async def myweek_cmd(update, ctx, force=False):
             _ts_c, _lines_c, _ncaaf_c = _cached254[0], _cached254[1], _cached254[2]
             _cfg_sig_c = _cached254[3] if len(_cached254) > 3 else None
             import time as _time_c
-            if _time_c.time() - _ts_c < 300 and _cfg_sig_c == tuple(sorted(get_myweek_cfg(_uid_c).items())):
+            if _time_c.time() - _ts_c < 7200 and _cfg_sig_c == tuple(sorted(get_myweek_cfg(_uid_c).items())):
                 _mw250 = await _cb_edit(update, "\n".join(_lines_c), _myweek_kb(_ncaaf_c))
                 try:
                     if _mw250 is not None and getattr(_mw250, "message_id", None): _MYWEEK_MSG[int(_uid_c)] = int(_mw250.message_id)
@@ -14995,6 +15066,17 @@ async def on_cb_inner(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         await myweek_cmd(update, ctx); return
     if data=="myweek_refresh":
         await myweek_cmd(update, ctx, force=True); return
+    if data in ("menu_my_teams", "menu_games", "menu_playoffs", "menu_news", "menu_settings"):
+        # V446: Kategorien-Untermenues! Selbes Fenster editieren, kein neues Fenster!
+        try:
+            _uid446 = update.effective_user.id if update.effective_user else 0
+            if data == "menu_my_teams": await _cb_edit(update, "⭐ Meine Teams\n\nDeine Favoriten + deine Woche - alles rund um deine Teams!", _menu_my_teams_kb())
+            elif data == "menu_games": await _cb_edit(update, "🏟️ Spiele\n\nLive, was als naechstes kommt, Ergebnisse + Tabellen!", _menu_games_kb())
+            elif data == "menu_playoffs": await _cb_edit(update, "🏆 Playoffs & Saison\n\nPlayoffs, Top 10, Bowls + CFP (nur mit NCAAF-Favorit) + Draft-Vorschau!", _menu_playoffs_kb(uid=_uid446))
+            elif data == "menu_news": await _cb_edit(update, "📰 News & Wissen\n\nSchlagzeilen + Nerd-Modus (Regeln, Teams, Hall of Famer)!", _menu_news_kb())
+            elif data == "menu_settings": await _cb_edit(update, "⚙️ Einstellungen & Hilfe\n\nBenachrichtigungen, Anzeige, Hilfe - alles zum Einstellen!", _menu_settings_kb())
+        except Exception: pass
+        return
     # Merken, in welcher Funktion man grade ist - damit Hilfe passend dazu kommt!
     try:
         _sec_map = {"top10": "top10", "tables": "tables", "next": "next", "live": "live", "results": "results", "settings": "settings", "notif": "notif", "fav": "fav", "injur": "injuries", "game_info": "game_info"}
@@ -15639,7 +15721,7 @@ async def _startup_notify(app):
     # SELBSTTEST! Bot baut alle Haupt-Buttons/Menues einmal durch - kaputte Helper (wie V359!) fallen SOFORT auf, statt erst beim ersten Klick!
     global _SELFTEST362
     _fails362 = []
-    for _name362, _fn362 in [("_btn_help", _btn_help), ("_btn_close", _btn_close), ("_btn_back", _btn_back), ("small_kb", small_kb), ("main_kb", lambda: main_kb()), ("myweek_kb", lambda: _myweek_kb(True)), ("bowl_countdown", _bowl_countdown_text), ("cfbd_bowl_filter", _selftest_cfbd_bowl_filter), ("legacy_teams", lambda: _resolve_legacy_team("Arizona Coyotes (NHL)")), ("bowl_gating", _selftest_bowl_gating), ("season_events", _selftest_season_events)]:
+    for _name362, _fn362 in [("_btn_help", _btn_help), ("_btn_close", _btn_close), ("_btn_back", _btn_back), ("small_kb", small_kb), ("main_kb", lambda: main_kb()), ("myweek_kb", lambda: _myweek_kb(True)), ("bowl_countdown", _bowl_countdown_text), ("cfbd_bowl_filter", _selftest_cfbd_bowl_filter), ("legacy_teams", lambda: _resolve_legacy_team("Arizona Coyotes (NHL)")), ("bowl_gating", _selftest_bowl_gating), ("season_events", _selftest_season_events), ("menu_kbs", lambda: (_menu_my_teams_kb(), _menu_games_kb(), _menu_playoffs_kb(999999999), _menu_news_kb(), _menu_settings_kb()))]:
         try: _fn362()
         except Exception as _e362:
             _fails362.append(f"{_name362}: {type(_e362).__name__}: {str(_e362)[:80]}")
