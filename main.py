@@ -1,4 +1,5 @@
-# USA Sport Radar - V449
+# USA Sport Radar - V450
+# V450: Meine Woche Text luftiger! Vorher alles in EINE Zeile gequetscht (Team+Bilanz+Division+Status, US+DE-Zeit, Countdown doppelt) -> Umbruch mitten im Wort, 2. Haelfte fing links an. Jetzt: Team-Name eigene Zeile, Stats drunter mit •, DE-Zeit eigene eingerueckte Zeile, Countdown kurz ohne doppelte Liga/⏳, Header kurz. Gleicher Inhalt, viel besser lesbar! Rest 1:1 gleich!
 # V449: Meine Woche aufgeraeumt! Vorher 6 Button-Reihen (Bowl-Button allein eine ganze Zeile mit langem "Bowl Season laeuft!"-Text). Jetzt nur noch 3 Reihen: Next+News | Bowl+CFP nebeneinander (Bowl-Text kurz: nur "Bowl Games") | Tabellen+Aktualisieren nebeneinander + Zurueck. Ohne NCAAF-Favorit fallen Bowl+CFP raus -> nur noch 2 Reihen! Rest 1:1 gleich!
 # V448: 1) /start blockiert NICHT mehr: Hauptmenue sofort da, Meine Woche laeuft im Hintergrund (create_task) - Aufklapp-Menue sofort klickbar, auch waehrend Meine Woche noch laedt! 2) ECHTE Ursache gefixt: PTB verarbeitet Updates standardmaessig NACHEINANDER - ein langes Meine Woche in /start hat ALLE weiteren Klicks blockiert. Jetzt concurrent_updates=True, Updates laufen parallel! 3) Meine-Woche-Lock: laeuft schon eine, wird ein zweiter Tap ignoriert - keine doppelten Abfragen mehr! Rest 1:1 gleich!
 # V447: 1) Aufklapp-Menue im Hauptmenue: Unter-Buttons klappen direkt unter der Kategorie auf (gleiche Nachricht, kein extra Fenster!) - nochmal tippen = zuklappen, immer nur eine Kategorie offen! 2) Variable Lade-Nachricht bei Meine Woche: Text je nach Anzahl Favoriten (1 Team vs 6 Teams)! Rest 1:1 gleich!
@@ -84,7 +85,7 @@ for _n in ["apscheduler", "apscheduler.executors.default", "apscheduler.schedule
 # TOKEN: Auf Render kommt der Token aus der geheimen Variable BOT_TOKEN (auf der Render-Website eintragen).
 # In dieser Datei steht KEIN echter Token - so ist sie sicher fuer GitHub.
 TOKEN = os.getenv("BOT_TOKEN") or "DEIN_TOKEN_HIER_EINTRAGEN"
-BOT_VERSION = "V449"
+BOT_VERSION = "V450"
 # STILLE-FEHLER-SPEICHER! Statt except: pass -> Fehler landen hier (max 30, Ring)! Owner sieht sie per /fehler!
 _SILENT_ERRORS = []  # [(zeit, wo, fehler)]
 _SILENT_INFOS = []  # V408: Infos (keine Fehler!) - getrennt von _SILENT_ERRORS!
@@ -1390,15 +1391,16 @@ def _next_season_event(league, today=None):
         return (_dt, _lbl, (_dt - _today).days)
     except Exception: return None
 def _season_event_line(league, today=None):
-    # V445: Eine Zeile: "🏈 NFL: ⏳ Noch 33 Tage bis NFL Playoffs (10.01.)" / "Heute: ..." / "Morgen: ..."
+    # V450: Kurz + ohne doppelt! Vorher: "🏈 NFL: ⏳ Noch 33 Tage bis NFL Playoffs (10.01.)" - Liga 2x, ⏳ 2x, viel zu lang -> Umbruch! Jetzt: "🏈 Christmas Games • noch 16 Tage (25.12.)" - Emoji sagt die Liga, Event-Name ohne Liga-Praefix!
     try:
         _nxt = _next_season_event(league, today)
         if not _nxt: return None
         _dt, _lbl, _days = _nxt
         _em = _SEASON_EVENT_EMOJI.get(league, "⏳")
-        if _days == 0: return f"{_em} {league}: ⏳ Heute: {_lbl}!"
-        if _days == 1: return f"{_em} {league}: ⏳ Morgen: {_lbl}!"
-        return f"{_em} {league}: ⏳ Noch {_days} Tage bis {_lbl} ({_dt.strftime('%d.%m.')})"
+        _lbl450 = _lbl[len(league)+1:] if _lbl.startswith(league + " ") else _lbl  # "NFL Christmas Games" -> "Christmas Games"!
+        if _days == 0: return f"{_em} {_lbl450} • heute!"
+        if _days == 1: return f"{_em} {_lbl450} • morgen!"
+        return f"{_em} {_lbl450} • noch {_days} Tage ({_dt.strftime('%d.%m.')})"
     except Exception: return None
 def _season_events_lines_for_leagues(leagues, today=None):
     # V445: Eine Zeile pro Liga, Reihenfolge NFL -> NCAAF -> NBA -> NHL -> MLB (kein Durcheinander)!
@@ -1438,6 +1440,19 @@ def _selftest_season_events():
     _lines = _season_events_lines_for_leagues(["NBA", "NFL", "NBA"], _today)
     assert len(_lines) == 2 and "NFL" in _lines[0] and "NBA" in _lines[1]  # Dedup + Reihenfolge!
     assert _season_event_line("NHL", _today) is not None
+    return True
+def _selftest_v450():
+    # V450 ohne Netz: Countdown-Zeilen kurz + ohne doppelt!
+    from datetime import date as _d450
+    _l450 = _season_event_line("NFL", _d450(2026, 12, 8))
+    assert _l450 is not None
+    assert "NFL:" not in _l450 and "NFL " not in _l450, f"Liga doppelt: {_l450}"
+    assert _l450.count("⏳") == 0, f"⏳ doppelt: {_l450}"
+    assert "• noch" in _l450 and "Christmas" in _l450, f"Countdown-Format: {_l450}"
+    _l450b = _season_event_line("NCAAF", _d450(2026, 12, 8))
+    assert _l450b is not None and "Army-Navy" in _l450b and "• noch" in _l450b
+    _l450c = _season_event_line("MLB", _d450(2026, 2, 1))
+    assert _l450c is not None and "MLB" not in _l450c and "Spring Training" in _l450c
     return True
 def _selftest_v449():
     # V449 ohne Netz: Meine Woche max 4 Reihen (Next/News, Bowl+CFP, Tabellen+Aktualisieren, Zurueck) - vorher 6+!
@@ -9893,7 +9908,7 @@ async def _myweek_cmd_inner(update, ctx, force=False):
         except Exception: pass
         return
     _EMOJI={"NFL":"🏈","NHL":"🏒","NBA":"🏀","MLB":"⚾","NCAAF":"🎓"}
-    lines=[f"📅 Meine Woche - Alle deine Favoriten auf einen Blick (Stand: {datetime.now(BERLIN).strftime(chr(37)+'H'+chr(58)+chr(37)+'M')})\n"]
+    lines=[f"📅 Meine Woche (Stand: {datetime.now(BERLIN).strftime(chr(37)+'H'+chr(58)+chr(37)+'M')})\n"]  # V450: Header kurz! "Alle deine Favoriten auf einen Blick" war nur Fuelltext + hat die Zeile gesprengt!
     _has_ncaaf=False
     try:
         _rows,_=(await asyncio.to_thread(_espn_cfp_top25))
@@ -9914,11 +9929,11 @@ async def _myweek_cmd_inner(update, ctx, force=False):
             _ov=(await asyncio.to_thread(_cfbd_overall_for, _name, _cfbd))
             if _ov is None: _ov=(await asyncio.to_thread(_espn_record_fallback, "NCAAF", _name))  # V255: CFBD-Ausfall -> Bilanz aus ESPN-Scoreboard!
             _rec=f" {_ov[0]}-{_ov[1]}" if _ov else ""
-            if _r and _r<=12: lines.append(f"{_em} {_short}{_rec} - CFP #{_r} - noch drin! ✅")
-            elif _r: lines.append(f"{_em} {_short}{_rec} - CFP #{_r} - noch im Rennen!")
-            elif _ov and _ov[1]>=3: lines.append(f"{_em} {_short}{_rec} - raus 😔")
-            elif _ov: lines.append(f"{_em} {_short}{_rec} - noch im Rennen!")
-            else: lines.append(f"{_em} {_short} - Stand gerade nicht verfügbar")  # V255: KEIN Raten! Ohne Bilanz + ohne CFP-Rang kein Status!
+            if _r and _r<=12: lines.append(f"{_em} {_short}"); lines.append(f"   {(_rec.strip() + ' • ') if _rec.strip() else ''}CFP #{_r} • noch drin! ✅")
+            elif _r: lines.append(f"{_em} {_short}"); lines.append(f"   {(_rec.strip() + ' • ') if _rec.strip() else ''}CFP #{_r} • noch im Rennen!")
+            elif _ov and _ov[1]>=3: lines.append(f"{_em} {_short}"); lines.append(f"   {(_rec.strip() + ' • ') if _rec.strip() else ''}raus 😔")
+            elif _ov: lines.append(f"{_em} {_short}"); lines.append(f"   {(_rec.strip() + ' • ') if _rec.strip() else ''}noch im Rennen!")
+            else: lines.append(f"{_em} {_short}"); lines.append("   Stand gerade nicht verfügbar")  # V255: KEIN Raten! Ohne Bilanz + ohne CFP-Rang kein Status!
         else:
             # Pro Liga Ranking aus Tabelle! _standings_row_for = (Division, Platz in Division, W, L, T, Rows)!
             _row=None
@@ -9956,9 +9971,9 @@ async def _myweek_cmd_inner(update, ctx, force=False):
                 # MLB: Season vorbei (162 Spiele) -> kein Kurs mehr!
                 if _flg=="MLB" and (_w+_l)>=162:
                     _kurs=" - Season vorbei"
-                    lines.append(f"{_em} {_name}{_rec} - {_div} #{_rk}{_extra}{_kurs}")
+                    lines.append(f"{_em} {_name}"); lines.append(f"   {_rec.strip()} • {_div} #{_rk}" + (f" • {_extra[3:]}" if _extra.startswith(" - ") else _extra) + (f" • {_kurs[3:]}" if _kurs.startswith(" - ") else _kurs))  # V450: Name eigene Zeile, Stats drunter mit • statt - !
                 else:
-                    lines.append(f"{_em} {_name}{_rec} - {_div} #{_rk}{_extra}{_kurs}")
+                    lines.append(f"{_em} {_name}"); lines.append(f"   {_rec.strip()} • {_div} #{_rk}" + (f" • {_extra[3:]}" if _extra.startswith(" - ") else _extra) + (f" • {_kurs[3:]}" if _kurs.startswith(" - ") else _kurs))  # V450: Name eigene Zeile, Stats drunter mit • statt - !
             else:
                 lines.append(f"{_em} {_name} ({_flg})")
         # News-Zeile nur wenn in Einstellungen an!
@@ -9973,11 +9988,11 @@ async def _myweek_cmd_inner(update, ctx, force=False):
                         if _news_is_fresh(_a.get("published",""), 1): _fresh.append(_a)
                     except Exception: _fresh.append(_a)
                 if _fresh:
-                    lines.append(f"   📰 {len(_fresh)} neue News (24 Std.)")
+                    lines.append(f"   📰 {len(_fresh)} neue News")  # V450: "(24 Std.)" steht eh schon im Fussnoten-Hinweis unten!
                 else:
-                    lines.append("   📰 Keine neuen News (24 Std.)")
+                    lines.append("   📰 Keine neuen News")
             except Exception:
-                lines.append("   📰 Keine neuen News (24 Std.)")
+                lines.append("   📰 Keine neuen News")
         # Letztes Ergebnis (opt-in, Standard AUS)! Scoreboard-Stil: Gast Score @ Heim Score!
         if _cfg254.get("last", False):
             try:
@@ -10028,7 +10043,7 @@ async def _myweek_cmd_inner(update, ctx, force=False):
                             _wd253 = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"]
                             _day_us253 = f"{_wd253[_ko253.weekday()]} {_ko253.strftime('%d.%m.')}"
                             _day_de253 = f"{_wd253[_dt253.weekday()]} " if _dt253.weekday() != _ko253.weekday() else ""
-                            lines.append(f"   ➡️ Nächstes: {_vs253} {_opp253}, {_day_us253} {_ko253.strftime('%H:%M')} {_abbr253} ({_day_de253}{_dt253.strftime('%H:%M')} bei uns)")
+                            lines.append(f"   ➡️ Nächstes: {_vs253} {_opp253}, {_day_us253} {_ko253.strftime('%H:%M')} {_abbr253}"); lines.append(f"      ⏰ {_day_de253}{_dt253.strftime('%H:%M')} bei uns")  # V450: DE-Zeit eigene eingerueckte Zeile! Vorher hing sie in Klammern hinten dran + brach links um - sah aus wie kaputter Umbruch!
             except Exception: pass
         lines.append("")
     # Verweis, was 'neu' heisst! Nur 1 Zeile, kein Knopf-Wahnsinn!
@@ -10042,7 +10057,7 @@ async def _myweek_cmd_inner(update, ctx, force=False):
     try:
         _ev445 = _season_events_lines(user.id if user else 0)
         if _ev445:
-            lines.append("\n⏳ Countdown - Saison-Events:")
+            lines.append("\n⏳ Countdown:")  # V450: Kurz! "Saison-Events" war nur Fuelltext!
             lines.extend(_ev445)
     except Exception: pass
     try:
@@ -15859,7 +15874,7 @@ async def _startup_notify(app):
     # SELBSTTEST! Bot baut alle Haupt-Buttons/Menues einmal durch - kaputte Helper (wie V359!) fallen SOFORT auf, statt erst beim ersten Klick!
     global _SELFTEST362
     _fails362 = []
-    for _name362, _fn362 in [("_btn_help", _btn_help), ("_btn_close", _btn_close), ("_btn_back", _btn_back), ("small_kb", small_kb), ("main_kb", lambda: main_kb()), ("myweek_kb", lambda: _myweek_kb(True)), ("bowl_countdown", _bowl_countdown_text), ("cfbd_bowl_filter", _selftest_cfbd_bowl_filter), ("legacy_teams", lambda: _resolve_legacy_team("Arizona Coyotes (NHL)")), ("bowl_gating", _selftest_bowl_gating), ("season_events", _selftest_season_events), ("menu_kbs", lambda: (_menu_my_teams_kb(), _menu_games_kb(), _menu_playoffs_kb(999999999), _menu_news_kb(), _menu_settings_kb())), ("menu_accordion", _selftest_menu_accordion), ("v448_nonblocking", _selftest_v448), ("v449_myweek_buttons", _selftest_v449)]:
+    for _name362, _fn362 in [("_btn_help", _btn_help), ("_btn_close", _btn_close), ("_btn_back", _btn_back), ("small_kb", small_kb), ("main_kb", lambda: main_kb()), ("myweek_kb", lambda: _myweek_kb(True)), ("bowl_countdown", _bowl_countdown_text), ("cfbd_bowl_filter", _selftest_cfbd_bowl_filter), ("legacy_teams", lambda: _resolve_legacy_team("Arizona Coyotes (NHL)")), ("bowl_gating", _selftest_bowl_gating), ("season_events", _selftest_season_events), ("menu_kbs", lambda: (_menu_my_teams_kb(), _menu_games_kb(), _menu_playoffs_kb(999999999), _menu_news_kb(), _menu_settings_kb())), ("menu_accordion", _selftest_menu_accordion), ("v448_nonblocking", _selftest_v448), ("v449_myweek_buttons", _selftest_v449), ("v450_myweek_text", _selftest_v450)]:
         try: _fn362()
         except Exception as _e362:
             _fails362.append(f"{_name362}: {type(_e362).__name__}: {str(_e362)[:80]}")
