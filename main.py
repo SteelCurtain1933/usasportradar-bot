@@ -1,4 +1,5 @@
-# USA Sport Radar - V450
+# USA Sport Radar - V451
+# V451: HOTFIX! V450 hat das Countdown-Format gekuerzt ("🏈 Christmas Games • noch 17 Tage"), aber der alte Selbsttest hat noch auf das ALTE Format geprueft ("NFL" in der Zeile) -> Selbsttest FEHLER beim Start, obwohl der Bot selbst richtig lief! Jetzt prueft der Test das NEUE Format (kein Liga-Praefix, •-Format). Sonst 1:1 wie V450!
 # V450: Meine Woche Text luftiger! Vorher alles in EINE Zeile gequetscht (Team+Bilanz+Division+Status, US+DE-Zeit, Countdown doppelt) -> Umbruch mitten im Wort, 2. Haelfte fing links an. Jetzt: Team-Name eigene Zeile, Stats drunter mit •, DE-Zeit eigene eingerueckte Zeile, Countdown kurz ohne doppelte Liga/⏳, Header kurz. Gleicher Inhalt, viel besser lesbar! Rest 1:1 gleich!
 # V449: Meine Woche aufgeraeumt! Vorher 6 Button-Reihen (Bowl-Button allein eine ganze Zeile mit langem "Bowl Season laeuft!"-Text). Jetzt nur noch 3 Reihen: Next+News | Bowl+CFP nebeneinander (Bowl-Text kurz: nur "Bowl Games") | Tabellen+Aktualisieren nebeneinander + Zurueck. Ohne NCAAF-Favorit fallen Bowl+CFP raus -> nur noch 2 Reihen! Rest 1:1 gleich!
 # V448: 1) /start blockiert NICHT mehr: Hauptmenue sofort da, Meine Woche laeuft im Hintergrund (create_task) - Aufklapp-Menue sofort klickbar, auch waehrend Meine Woche noch laedt! 2) ECHTE Ursache gefixt: PTB verarbeitet Updates standardmaessig NACHEINANDER - ein langes Meine Woche in /start hat ALLE weiteren Klicks blockiert. Jetzt concurrent_updates=True, Updates laufen parallel! 3) Meine-Woche-Lock: laeuft schon eine, wird ein zweiter Tap ignoriert - keine doppelten Abfragen mehr! Rest 1:1 gleich!
@@ -85,7 +86,7 @@ for _n in ["apscheduler", "apscheduler.executors.default", "apscheduler.schedule
 # TOKEN: Auf Render kommt der Token aus der geheimen Variable BOT_TOKEN (auf der Render-Website eintragen).
 # In dieser Datei steht KEIN echter Token - so ist sie sicher fuer GitHub.
 TOKEN = os.getenv("BOT_TOKEN") or "DEIN_TOKEN_HIER_EINTRAGEN"
-BOT_VERSION = "V450"
+BOT_VERSION = "V451"
 # STILLE-FEHLER-SPEICHER! Statt except: pass -> Fehler landen hier (max 30, Ring)! Owner sieht sie per /fehler!
 _SILENT_ERRORS = []  # [(zeit, wo, fehler)]
 _SILENT_INFOS = []  # V408: Infos (keine Fehler!) - getrennt von _SILENT_ERRORS!
@@ -1438,8 +1439,11 @@ def _selftest_season_events():
     _evs_nfl = _season_events_for("NFL", _d445t(2026, 11, 20))
     assert any(_lbl == "NFL Thanksgiving Games" for _dt, _lbl in _evs_nfl)
     _lines = _season_events_lines_for_leagues(["NBA", "NFL", "NBA"], _today)
-    assert len(_lines) == 2 and "NFL" in _lines[0] and "NBA" in _lines[1]  # Dedup + Reihenfolge!
-    assert _season_event_line("NHL", _today) is not None
+    # V451: NEUES Format! Kein Liga-Praefix mehr ("🏈 Christmas Games • noch 17 Tage") -> auf Event-Namen pruefen, nicht auf "NFL"! (V450 hat das Format geaendert, aber dieser Test hat noch das alte erwartet -> FEHLER!)
+    assert len(_lines) == 2 and "Christmas" in _lines[0] and "Christmas" in _lines[1]  # Dedup + Reihenfolge!
+    assert all("NFL:" not in _l and "NBA:" not in _l for _l in _lines)  # Kein Liga-Praefix mehr!
+    assert all("• noch" in _l for _l in _lines)  # Neues •-Format!
+    assert _season_event_line("NHL", _today) is not None and "NHL" not in _season_event_line("NHL", _today)
     return True
 def _selftest_v450():
     # V450 ohne Netz: Countdown-Zeilen kurz + ohne doppelt!
