@@ -1,4 +1,5 @@
-# USA Sport Radar - V452
+# USA Sport Radar - V453
+# V453: "EST" aus der Naechstes-Zeile raus! Vorher: "➡️ Nächstes: @ Jaguars, Mo 14.12. 20:15 EST" - das EST ist allein auf die naechste Zeile umgebrochen (verwaistes "EST" links, sah aus wie kaputter Umbruch)! Jetzt: "➡️ Nächstes: @ Jaguars, Mo 14.12. 20:15" - passt auf eine Zeile, und die DE-Zeit drunter ("⏰ Di 02:15 bei uns") sagt eh, wann es bei uns laeuft. US-Zeitzone war doppelt gemoppelt! Rest 1:1 gleich!
 # V452: Buttons unten kompakter! Vorher: "⬅️ Zurück" + "✖️ Fenster schließen" je eine ganze Zeile (2 volle Balken unten, sah aus wie 2x dasselbe). Jetzt: _with_close legt Schliessen in dieselbe Reihe wie Zurueck, wenn Zurueck allein in der letzten Reihe steht -> [Zurueck | Fenster schliessen]! Gilt fuer ALLE Fenster (Meine Woche, News, Tabellen, ...), weil alle ueber _with_close laufen. Hauptmenue bleibt wie es ist (Alle schliessen != Fenster schliessen)! Rest 1:1 gleich!
 # V451: HOTFIX! V450 hat das Countdown-Format gekuerzt ("🏈 Christmas Games • noch 17 Tage"), aber der alte Selbsttest hat noch auf das ALTE Format geprueft ("NFL" in der Zeile) -> Selbsttest FEHLER beim Start, obwohl der Bot selbst richtig lief! Jetzt prueft der Test das NEUE Format (kein Liga-Praefix, •-Format). Sonst 1:1 wie V450!
 # V450: Meine Woche Text luftiger! Vorher alles in EINE Zeile gequetscht (Team+Bilanz+Division+Status, US+DE-Zeit, Countdown doppelt) -> Umbruch mitten im Wort, 2. Haelfte fing links an. Jetzt: Team-Name eigene Zeile, Stats drunter mit •, DE-Zeit eigene eingerueckte Zeile, Countdown kurz ohne doppelte Liga/⏳, Header kurz. Gleicher Inhalt, viel besser lesbar! Rest 1:1 gleich!
@@ -87,7 +88,7 @@ for _n in ["apscheduler", "apscheduler.executors.default", "apscheduler.schedule
 # TOKEN: Auf Render kommt der Token aus der geheimen Variable BOT_TOKEN (auf der Render-Website eintragen).
 # In dieser Datei steht KEIN echter Token - so ist sie sicher fuer GitHub.
 TOKEN = os.getenv("BOT_TOKEN") or "DEIN_TOKEN_HIER_EINTRAGEN"
-BOT_VERSION = "V452"
+BOT_VERSION = "V453"
 # STILLE-FEHLER-SPEICHER! Statt except: pass -> Fehler landen hier (max 30, Ring)! Owner sieht sie per /fehler!
 _SILENT_ERRORS = []  # [(zeit, wo, fehler)]
 _SILENT_INFOS = []  # V408: Infos (keine Fehler!) - getrennt von _SILENT_ERRORS!
@@ -1445,6 +1446,18 @@ def _selftest_season_events():
     assert all("NFL:" not in _l and "NBA:" not in _l for _l in _lines)  # Kein Liga-Praefix mehr!
     assert all("• noch" in _l for _l in _lines)  # Neues •-Format!
     assert _season_event_line("NHL", _today) is not None and "NHL" not in _season_event_line("NHL", _today)
+    return True
+def _selftest_v453():
+    # V453 ohne Netz: Naechstes-Zeile ohne EST (sonst verwaistes "EST" auf eigener Zeile)!
+    try:
+        import pathlib as _pl453
+        _src453 = _pl453.Path(__file__).read_text(encoding="utf-8", errors="ignore")
+    except Exception:
+        return True  # Kein File-Zugriff -> Test ueberspringen, nicht fehlschlagen!
+    _nxt453 = [l for l in _src453.splitlines() if "Nächstes:" in l and "_vs253" in l and "_nxt453" not in l and "_src453" not in l]  # V453-Fix: eigene Test-Zeile rausfiltern, sonst findet der Test sich selbst!
+    assert _nxt453, "V453: Naechstes-Zeile nicht gefunden!"
+    assert all("_abbr253" not in l for l in _nxt453), f"V453: EST noch in Naechstes-Zeile: {_nxt453}"
+    assert all("bei uns" in l for l in _nxt453), "V453: DE-Zeit-Zeile fehlt!"
     return True
 def _selftest_v452():
     # V452 ohne Netz: _with_close legt Schliessen neben Zurueck!
@@ -10072,7 +10085,7 @@ async def _myweek_cmd_inner(update, ctx, force=False):
                             _wd253 = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"]
                             _day_us253 = f"{_wd253[_ko253.weekday()]} {_ko253.strftime('%d.%m.')}"
                             _day_de253 = f"{_wd253[_dt253.weekday()]} " if _dt253.weekday() != _ko253.weekday() else ""
-                            lines.append(f"   ➡️ Nächstes: {_vs253} {_opp253}, {_day_us253} {_ko253.strftime('%H:%M')} {_abbr253}"); lines.append(f"      ⏰ {_day_de253}{_dt253.strftime('%H:%M')} bei uns")  # V450: DE-Zeit eigene eingerueckte Zeile! Vorher hing sie in Klammern hinten dran + brach links um - sah aus wie kaputter Umbruch!
+                            lines.append(f"   ➡️ Nächstes: {_vs253} {_opp253}, {_day_us253} {_ko253.strftime('%H:%M')}"); lines.append(f"      ⏰ {_day_de253}{_dt253.strftime('%H:%M')} bei uns")  # V453: KEIN " EST" mehr! Das EST ist allein auf die naechste Zeile umgebrochen (verwaistes "EST" links = sah kaputt aus)! DE-Zeit drunter sagt eh, wann es bei uns laeuft!
             except Exception: pass
         lines.append("")
     # Verweis, was 'neu' heisst! Nur 1 Zeile, kein Knopf-Wahnsinn!
@@ -15903,7 +15916,7 @@ async def _startup_notify(app):
     # SELBSTTEST! Bot baut alle Haupt-Buttons/Menues einmal durch - kaputte Helper (wie V359!) fallen SOFORT auf, statt erst beim ersten Klick!
     global _SELFTEST362
     _fails362 = []
-    for _name362, _fn362 in [("_btn_help", _btn_help), ("_btn_close", _btn_close), ("_btn_back", _btn_back), ("small_kb", small_kb), ("main_kb", lambda: main_kb()), ("myweek_kb", lambda: _myweek_kb(True)), ("bowl_countdown", _bowl_countdown_text), ("cfbd_bowl_filter", _selftest_cfbd_bowl_filter), ("legacy_teams", lambda: _resolve_legacy_team("Arizona Coyotes (NHL)")), ("bowl_gating", _selftest_bowl_gating), ("season_events", _selftest_season_events), ("menu_kbs", lambda: (_menu_my_teams_kb(), _menu_games_kb(), _menu_playoffs_kb(999999999), _menu_news_kb(), _menu_settings_kb())), ("menu_accordion", _selftest_menu_accordion), ("v448_nonblocking", _selftest_v448), ("v449_myweek_buttons", _selftest_v449), ("v450_myweek_text", _selftest_v450), ("v452_buttons_close", _selftest_v452)]:
+    for _name362, _fn362 in [("_btn_help", _btn_help), ("_btn_close", _btn_close), ("_btn_back", _btn_back), ("small_kb", small_kb), ("main_kb", lambda: main_kb()), ("myweek_kb", lambda: _myweek_kb(True)), ("bowl_countdown", _bowl_countdown_text), ("cfbd_bowl_filter", _selftest_cfbd_bowl_filter), ("legacy_teams", lambda: _resolve_legacy_team("Arizona Coyotes (NHL)")), ("bowl_gating", _selftest_bowl_gating), ("season_events", _selftest_season_events), ("menu_kbs", lambda: (_menu_my_teams_kb(), _menu_games_kb(), _menu_playoffs_kb(999999999), _menu_news_kb(), _menu_settings_kb())), ("menu_accordion", _selftest_menu_accordion), ("v448_nonblocking", _selftest_v448), ("v449_myweek_buttons", _selftest_v449), ("v450_myweek_text", _selftest_v450), ("v452_buttons_close", _selftest_v452), ("v453_no_est", _selftest_v453)]:
         try: _fn362()
         except Exception as _e362:
             _fails362.append(f"{_name362}: {type(_e362).__name__}: {str(_e362)[:80]}")
