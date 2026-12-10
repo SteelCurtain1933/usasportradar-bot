@@ -1,4 +1,5 @@
-# USA Sport Radar - V451
+# USA Sport Radar - V452
+# V452: Buttons unten kompakter! Vorher: "⬅️ Zurück" + "✖️ Fenster schließen" je eine ganze Zeile (2 volle Balken unten, sah aus wie 2x dasselbe). Jetzt: _with_close legt Schliessen in dieselbe Reihe wie Zurueck, wenn Zurueck allein in der letzten Reihe steht -> [Zurueck | Fenster schliessen]! Gilt fuer ALLE Fenster (Meine Woche, News, Tabellen, ...), weil alle ueber _with_close laufen. Hauptmenue bleibt wie es ist (Alle schliessen != Fenster schliessen)! Rest 1:1 gleich!
 # V451: HOTFIX! V450 hat das Countdown-Format gekuerzt ("🏈 Christmas Games • noch 17 Tage"), aber der alte Selbsttest hat noch auf das ALTE Format geprueft ("NFL" in der Zeile) -> Selbsttest FEHLER beim Start, obwohl der Bot selbst richtig lief! Jetzt prueft der Test das NEUE Format (kein Liga-Praefix, •-Format). Sonst 1:1 wie V450!
 # V450: Meine Woche Text luftiger! Vorher alles in EINE Zeile gequetscht (Team+Bilanz+Division+Status, US+DE-Zeit, Countdown doppelt) -> Umbruch mitten im Wort, 2. Haelfte fing links an. Jetzt: Team-Name eigene Zeile, Stats drunter mit •, DE-Zeit eigene eingerueckte Zeile, Countdown kurz ohne doppelte Liga/⏳, Header kurz. Gleicher Inhalt, viel besser lesbar! Rest 1:1 gleich!
 # V449: Meine Woche aufgeraeumt! Vorher 6 Button-Reihen (Bowl-Button allein eine ganze Zeile mit langem "Bowl Season laeuft!"-Text). Jetzt nur noch 3 Reihen: Next+News | Bowl+CFP nebeneinander (Bowl-Text kurz: nur "Bowl Games") | Tabellen+Aktualisieren nebeneinander + Zurueck. Ohne NCAAF-Favorit fallen Bowl+CFP raus -> nur noch 2 Reihen! Rest 1:1 gleich!
@@ -86,7 +87,7 @@ for _n in ["apscheduler", "apscheduler.executors.default", "apscheduler.schedule
 # TOKEN: Auf Render kommt der Token aus der geheimen Variable BOT_TOKEN (auf der Render-Website eintragen).
 # In dieser Datei steht KEIN echter Token - so ist sie sicher fuer GitHub.
 TOKEN = os.getenv("BOT_TOKEN") or "DEIN_TOKEN_HIER_EINTRAGEN"
-BOT_VERSION = "V451"
+BOT_VERSION = "V452"
 # STILLE-FEHLER-SPEICHER! Statt except: pass -> Fehler landen hier (max 30, Ring)! Owner sieht sie per /fehler!
 _SILENT_ERRORS = []  # [(zeit, wo, fehler)]
 _SILENT_INFOS = []  # V408: Infos (keine Fehler!) - getrennt von _SILENT_ERRORS!
@@ -1444,6 +1445,26 @@ def _selftest_season_events():
     assert all("NFL:" not in _l and "NBA:" not in _l for _l in _lines)  # Kein Liga-Praefix mehr!
     assert all("• noch" in _l for _l in _lines)  # Neues •-Format!
     assert _season_event_line("NHL", _today) is not None and "NHL" not in _season_event_line("NHL", _today)
+    return True
+def _selftest_v452():
+    # V452 ohne Netz: _with_close legt Schliessen neben Zurueck!
+    from telegram import InlineKeyboardButton as _B452, InlineKeyboardMarkup as _M452
+    _kb452 = _M452([[_B452("⏭️ Next Games", callback_data="next")], [_B452("⬅️ Zurück", callback_data="back")]])
+    _out452 = _with_close(_kb452)
+    _rows452 = _out452.inline_keyboard
+    assert len(_rows452) == 2, f"V452: sollte 2 Reihen bleiben, sind {len(_rows452)}"
+    assert [b.text for b in _rows452[-1]] == ["⬅️ Zurück", "✖️ Fenster schließen"], f"V452: letzte Reihe: {[b.text for b in _rows452[-1]]}"
+    # Ohne Zurueck: Schliessen wie bisher eigene Reihe!
+    _kb452b = _M452([[_B452("📰 News", callback_data="news")]])
+    _out452b = _with_close(_kb452b)
+    assert len(_out452b.inline_keyboard) == 2 and _out452b.inline_keyboard[-1][0].text == "✖️ Fenster schließen"
+    # Schliessen schon da: nix doppelt!
+    _kb452c = _M452([[_B452("⬅️ Zurück", callback_data="back")], [_B452("✖️ Fenster schließen", callback_data="close")]])
+    assert _with_close(_kb452c) is _kb452c
+    # Meine Woche echt: Zurueck + Schliessen in EINER Reihe!
+    _mw452 = _with_close(_myweek_kb(True))
+    _last452 = [b.text for b in _mw452.inline_keyboard[-1]]
+    assert _last452 == ["⬅️ Zurück", "✖️ Fenster schließen"], f"V452 Meine Woche: {_last452}"
     return True
 def _selftest_v450():
     # V450 ohne Netz: Countdown-Zeilen kurz + ohne doppelt!
@@ -6452,10 +6473,14 @@ def _is_main_msg(msg):
     except Exception: return False
 
 def _with_close(kb):
+    # V452: Schliessen neben Zurueck, nicht drunter! Vorher: [Zurueck] + [Fenster schliessen] = 2 volle Balken unten. Jetzt: letzte Reihe ist allein [Zurueck] -> Schliessen kommt dazu: [Zurueck | Fenster schliessen]! Sonst (kein Zurueck / Reihe schon voll) wie bisher eigene Reihe!
     try:
         rows = [list(r) for r in kb.inline_keyboard]
         if any(getattr(b, "callback_data", None) == "close" for r in rows for b in r): return kb
-        rows.append([_btn_close()])
+        if rows and len(rows[-1]) == 1 and getattr(rows[-1][0], "callback_data", None) == "back":
+            rows[-1] = rows[-1] + [_btn_close()]
+        else:
+            rows.append([_btn_close()])
         return InlineKeyboardMarkup(rows)
     except Exception: return kb
 _LIVE_MSG_IDS = {}
@@ -15878,7 +15903,7 @@ async def _startup_notify(app):
     # SELBSTTEST! Bot baut alle Haupt-Buttons/Menues einmal durch - kaputte Helper (wie V359!) fallen SOFORT auf, statt erst beim ersten Klick!
     global _SELFTEST362
     _fails362 = []
-    for _name362, _fn362 in [("_btn_help", _btn_help), ("_btn_close", _btn_close), ("_btn_back", _btn_back), ("small_kb", small_kb), ("main_kb", lambda: main_kb()), ("myweek_kb", lambda: _myweek_kb(True)), ("bowl_countdown", _bowl_countdown_text), ("cfbd_bowl_filter", _selftest_cfbd_bowl_filter), ("legacy_teams", lambda: _resolve_legacy_team("Arizona Coyotes (NHL)")), ("bowl_gating", _selftest_bowl_gating), ("season_events", _selftest_season_events), ("menu_kbs", lambda: (_menu_my_teams_kb(), _menu_games_kb(), _menu_playoffs_kb(999999999), _menu_news_kb(), _menu_settings_kb())), ("menu_accordion", _selftest_menu_accordion), ("v448_nonblocking", _selftest_v448), ("v449_myweek_buttons", _selftest_v449), ("v450_myweek_text", _selftest_v450)]:
+    for _name362, _fn362 in [("_btn_help", _btn_help), ("_btn_close", _btn_close), ("_btn_back", _btn_back), ("small_kb", small_kb), ("main_kb", lambda: main_kb()), ("myweek_kb", lambda: _myweek_kb(True)), ("bowl_countdown", _bowl_countdown_text), ("cfbd_bowl_filter", _selftest_cfbd_bowl_filter), ("legacy_teams", lambda: _resolve_legacy_team("Arizona Coyotes (NHL)")), ("bowl_gating", _selftest_bowl_gating), ("season_events", _selftest_season_events), ("menu_kbs", lambda: (_menu_my_teams_kb(), _menu_games_kb(), _menu_playoffs_kb(999999999), _menu_news_kb(), _menu_settings_kb())), ("menu_accordion", _selftest_menu_accordion), ("v448_nonblocking", _selftest_v448), ("v449_myweek_buttons", _selftest_v449), ("v450_myweek_text", _selftest_v450), ("v452_buttons_close", _selftest_v452)]:
         try: _fn362()
         except Exception as _e362:
             _fails362.append(f"{_name362}: {type(_e362).__name__}: {str(_e362)[:80]}")
