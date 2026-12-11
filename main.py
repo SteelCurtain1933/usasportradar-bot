@@ -1,4 +1,5 @@
-# USA Sport Radar - V453
+# USA Sport Radar - V454
+# V454: 1) Schliessen-Button endlich sichtbar! Vorher "✖️ Fenster schließen" - schwarzes X auf dunklem Theme = fast unsichtbar, Reihe sah schief aus! Jetzt "❌ Fenster schließen" - rotes X, sieht man auch im Dark Mode! 2) Reminder raeumen sich selbst auf! Vorher blieb "⏰ Reminder - In ca. 1h geht's los!" fuer immer stehen, musste manuell geloescht werden! Jetzt: Beim Schicken wird ein Loesch-Job geplant - Anpfiff + Spieldauer (NFL/NCAAF 3,5h, NBA/NHL 2,5h, MLB 3h) + 30 Min Puffer, dann loescht der Bot die Reminder-Nachricht von allein! Rest 1:1 gleich!
 # V453: "EST" aus der Naechstes-Zeile raus! Vorher: "➡️ Nächstes: @ Jaguars, Mo 14.12. 20:15 EST" - das EST ist allein auf die naechste Zeile umgebrochen (verwaistes "EST" links, sah aus wie kaputter Umbruch)! Jetzt: "➡️ Nächstes: @ Jaguars, Mo 14.12. 20:15" - passt auf eine Zeile, und die DE-Zeit drunter ("⏰ Di 02:15 bei uns") sagt eh, wann es bei uns laeuft. US-Zeitzone war doppelt gemoppelt! Rest 1:1 gleich!
 # V452: Buttons unten kompakter! Vorher: "⬅️ Zurück" + "✖️ Fenster schließen" je eine ganze Zeile (2 volle Balken unten, sah aus wie 2x dasselbe). Jetzt: _with_close legt Schliessen in dieselbe Reihe wie Zurueck, wenn Zurueck allein in der letzten Reihe steht -> [Zurueck | Fenster schliessen]! Gilt fuer ALLE Fenster (Meine Woche, News, Tabellen, ...), weil alle ueber _with_close laufen. Hauptmenue bleibt wie es ist (Alle schliessen != Fenster schliessen)! Rest 1:1 gleich!
 # V451: HOTFIX! V450 hat das Countdown-Format gekuerzt ("🏈 Christmas Games • noch 17 Tage"), aber der alte Selbsttest hat noch auf das ALTE Format geprueft ("NFL" in der Zeile) -> Selbsttest FEHLER beim Start, obwohl der Bot selbst richtig lief! Jetzt prueft der Test das NEUE Format (kein Liga-Praefix, •-Format). Sonst 1:1 wie V450!
@@ -88,7 +89,7 @@ for _n in ["apscheduler", "apscheduler.executors.default", "apscheduler.schedule
 # TOKEN: Auf Render kommt der Token aus der geheimen Variable BOT_TOKEN (auf der Render-Website eintragen).
 # In dieser Datei steht KEIN echter Token - so ist sie sicher fuer GitHub.
 TOKEN = os.getenv("BOT_TOKEN") or "DEIN_TOKEN_HIER_EINTRAGEN"
-BOT_VERSION = "V453"
+BOT_VERSION = "V454"
 # STILLE-FEHLER-SPEICHER! Statt except: pass -> Fehler landen hier (max 30, Ring)! Owner sieht sie per /fehler!
 _SILENT_ERRORS = []  # [(zeit, wo, fehler)]
 _SILENT_INFOS = []  # V408: Infos (keine Fehler!) - getrennt von _SILENT_ERRORS!
@@ -251,7 +252,7 @@ def save_favs(d):
 def _btn_back(cb="back"):
     return InlineKeyboardButton("⬅️ Zurück", callback_data=cb)
 def _btn_close():
-    return InlineKeyboardButton("✖️ Fenster schließen", callback_data="close")  # V361: War Selbst-Aufruf!
+    return InlineKeyboardButton("❌ Fenster schließen", callback_data="close")  # V454: ✖️ -> ❌! Schwarzes X war im Dark Mode fast unsichtbar (Reihe sah schief aus)! Rotes X sieht man!
 def _btn_help():
     return InlineKeyboardButton("❓ Hilfe", callback_data="help")  # V361: War Selbst-Aufruf!
 _LEGACY_TEAMS = {"Arizona Coyotes": "Utah Mammoth", "Utah Hockey Club": "Utah Mammoth", "Oakland Athletics": "Athletics"}
@@ -1447,6 +1448,17 @@ def _selftest_season_events():
     assert all("• noch" in _l for _l in _lines)  # Neues •-Format!
     assert _season_event_line("NHL", _today) is not None and "NHL" not in _season_event_line("NHL", _today)
     return True
+def _selftest_v454():
+    # V454 ohne Netz: Schliessen-Button rot + Reminder-Loesch-Zeit!
+    assert _btn_close().text == "❌ Fenster schließen", f"V454: Schliessen-Button: {_btn_close().text}"
+    from datetime import datetime as _dt454, timedelta as _td454
+    _now454 = _dt454(2026, 12, 11, 23, 0)
+    _ko454 = _dt454(2026, 12, 12, 1, 0)
+    assert _reminder_cleanup_delay_seconds(["NHL"], _ko454, _now454) == 2 * 3600 + 9000 + 1800  # 2h bis Anpfiff + 2,5h Spiel + 30 Min Puffer!
+    assert _reminder_cleanup_delay_seconds(["NFL", "NHL"], _ko454, _now454) == 2 * 3600 + 12600 + 1800  # Gruppe: laengste Dauer gewinnt (NFL)!
+    assert _reminder_cleanup_delay_seconds(["MLB"], _ko454, _now454) == 2 * 3600 + 10800 + 1800
+    assert _reminder_cleanup_delay_seconds(["NHL"], _now454, _now454) >= 60  # Anpfiff schon da -> mind. 60 Sek!
+    return True
 def _selftest_v453():
     # V453 ohne Netz: Naechstes-Zeile ohne EST (sonst verwaistes "EST" auf eigener Zeile)!
     try:
@@ -1466,18 +1478,18 @@ def _selftest_v452():
     _out452 = _with_close(_kb452)
     _rows452 = _out452.inline_keyboard
     assert len(_rows452) == 2, f"V452: sollte 2 Reihen bleiben, sind {len(_rows452)}"
-    assert [b.text for b in _rows452[-1]] == ["⬅️ Zurück", "✖️ Fenster schließen"], f"V452: letzte Reihe: {[b.text for b in _rows452[-1]]}"
+    assert [b.text for b in _rows452[-1]] == ["⬅️ Zurück", "❌ Fenster schließen"], f"V452: letzte Reihe: {[b.text for b in _rows452[-1]]}"
     # Ohne Zurueck: Schliessen wie bisher eigene Reihe!
     _kb452b = _M452([[_B452("📰 News", callback_data="news")]])
     _out452b = _with_close(_kb452b)
-    assert len(_out452b.inline_keyboard) == 2 and _out452b.inline_keyboard[-1][0].text == "✖️ Fenster schließen"
+    assert len(_out452b.inline_keyboard) == 2 and _out452b.inline_keyboard[-1][0].text == "❌ Fenster schließen"
     # Schliessen schon da: nix doppelt!
-    _kb452c = _M452([[_B452("⬅️ Zurück", callback_data="back")], [_B452("✖️ Fenster schließen", callback_data="close")]])
+    _kb452c = _M452([[_B452("⬅️ Zurück", callback_data="back")], [_B452("❌ Fenster schließen", callback_data="close")]])
     assert _with_close(_kb452c) is _kb452c
     # Meine Woche echt: Zurueck + Schliessen in EINER Reihe!
     _mw452 = _with_close(_myweek_kb(True))
     _last452 = [b.text for b in _mw452.inline_keyboard[-1]]
-    assert _last452 == ["⬅️ Zurück", "✖️ Fenster schließen"], f"V452 Meine Woche: {_last452}"
+    assert _last452 == ["⬅️ Zurück", "❌ Fenster schließen"], f"V452 Meine Woche: {_last452}"
     return True
 def _selftest_v450():
     # V450 ohne Netz: Countdown-Zeilen kurz + ohne doppelt!
@@ -8538,6 +8550,22 @@ async def live_score_job(context):
     except Exception as e:
         logger.warning(f"live_score_job: {e}", exc_info=True)
 _REMEMBER = None
+_REMINDER_GAME_SECS = {"NFL": 12600, "NCAAF": 12600, "NBA": 9000, "NHL": 9000, "MLB": 10800}  # V454: Spieldauer in Sek (NFL/NCAAF 3,5h, NBA/NHL 2,5h, MLB 3h) - danach + 30 Min Puffer, dann Reminder loeschen!
+def _reminder_cleanup_delay_seconds(leagues, kickoff, now):
+    # V454: Wann wird der Reminder geloescht? Anpfiff + laengste Spieldauer der Gruppe + 30 Min Puffer! Mind. 60 Sek (falls Anpfiff schon fast da)!
+    try:
+        _dur = max((_REMINDER_GAME_SECS.get(_lg, 10800) for _lg in (leagues or ["MLB"])), default=10800)
+        return max(60, int((kickoff - now).total_seconds()) + _dur + 1800)
+    except Exception: return 14400
+async def _reminder_cleanup_job(context):
+    # V454: Reminder-Nachricht nach Spielende loeschen! Job wurde beim Schicken geplant (Anpfiff + Spieldauer + Puffer)!
+    try:
+        _d = context.job.data or {}
+        _cid, _mid = int(_d.get("chat_id", 0)), int(_d.get("mid", 0))
+        if _cid and _mid:
+            try: await context.bot.delete_message(chat_id=_cid, message_id=_mid)
+            except Exception: pass  # Schon manuell geloescht? Dann nix zu tun!
+    except Exception: pass
 async def reminder_job(context):
     # Alle 15 Min laufen! Gruppiert Spiele mit gleichem Start in 1 Nachricht + Sender dazu!
     try:
@@ -8616,7 +8644,14 @@ async def reminder_job(context):
                     btxt = f" - 📺 {b}" if b else ""
                     lines.append(f"{LEAGUES[league]['emoji']} {game_line(ev, league)}{btxt}")
                 lines.append("\nViel Spaß! 🍿")
-                try: await context.bot.send_message(chat_id=uid, text="\n".join(lines))
+                try:
+                    _sent222 = await context.bot.send_message(chat_id=uid, text="\n".join(lines))
+                    # V454: Reminder raeumt sich selbst auf! Loesch-Job: Anpfiff + Spieldauer + 30 Min Puffer, dann ist die Nachricht weg - muss keiner mehr manuell loeschen!
+                    try:
+                        if _sent222 and getattr(_sent222, "message_id", None) and getattr(context, "job_queue", None):
+                            _delay454 = _reminder_cleanup_delay_seconds([_it[1] for _it in items], items[0][0], now)
+                            context.job_queue.run_once(_reminder_cleanup_job, _delay454, data={"chat_id": uid, "mid": int(_sent222.message_id)}, chat_id=uid, name=f"reminder_del_{uid}_{int(_sent222.message_id)}")
+                    except Exception: pass
                 except Exception: pass
     except Exception as e:
         logger.warning(f"reminder_job: {e}")
@@ -15916,7 +15951,7 @@ async def _startup_notify(app):
     # SELBSTTEST! Bot baut alle Haupt-Buttons/Menues einmal durch - kaputte Helper (wie V359!) fallen SOFORT auf, statt erst beim ersten Klick!
     global _SELFTEST362
     _fails362 = []
-    for _name362, _fn362 in [("_btn_help", _btn_help), ("_btn_close", _btn_close), ("_btn_back", _btn_back), ("small_kb", small_kb), ("main_kb", lambda: main_kb()), ("myweek_kb", lambda: _myweek_kb(True)), ("bowl_countdown", _bowl_countdown_text), ("cfbd_bowl_filter", _selftest_cfbd_bowl_filter), ("legacy_teams", lambda: _resolve_legacy_team("Arizona Coyotes (NHL)")), ("bowl_gating", _selftest_bowl_gating), ("season_events", _selftest_season_events), ("menu_kbs", lambda: (_menu_my_teams_kb(), _menu_games_kb(), _menu_playoffs_kb(999999999), _menu_news_kb(), _menu_settings_kb())), ("menu_accordion", _selftest_menu_accordion), ("v448_nonblocking", _selftest_v448), ("v449_myweek_buttons", _selftest_v449), ("v450_myweek_text", _selftest_v450), ("v452_buttons_close", _selftest_v452), ("v453_no_est", _selftest_v453)]:
+    for _name362, _fn362 in [("_btn_help", _btn_help), ("_btn_close", _btn_close), ("_btn_back", _btn_back), ("small_kb", small_kb), ("main_kb", lambda: main_kb()), ("myweek_kb", lambda: _myweek_kb(True)), ("bowl_countdown", _bowl_countdown_text), ("cfbd_bowl_filter", _selftest_cfbd_bowl_filter), ("legacy_teams", lambda: _resolve_legacy_team("Arizona Coyotes (NHL)")), ("bowl_gating", _selftest_bowl_gating), ("season_events", _selftest_season_events), ("menu_kbs", lambda: (_menu_my_teams_kb(), _menu_games_kb(), _menu_playoffs_kb(999999999), _menu_news_kb(), _menu_settings_kb())), ("menu_accordion", _selftest_menu_accordion), ("v448_nonblocking", _selftest_v448), ("v449_myweek_buttons", _selftest_v449), ("v450_myweek_text", _selftest_v450), ("v452_buttons_close", _selftest_v452), ("v453_no_est", _selftest_v453), ("v454_reminder_cleanup", _selftest_v454)]:
         try: _fn362()
         except Exception as _e362:
             _fails362.append(f"{_name362}: {type(_e362).__name__}: {str(_e362)[:80]}")
