@@ -1,4 +1,7 @@
-# USA Sport Radar - V454
+# USA Sport Radar - V457
+# V457: Morgen-Briefing nimmt jetzt auch NACHTSPIELE! Vorher nur Spiele mit deutschem Datum = heute - ein Spiel um 20:00 Uhr in Pittsburgh (02:00 Uhr bei uns) war in KEINEM Briefing drin (heute falsches Datum, morgen schon vorbei)! Jetzt: Fenster 08:00 Uhr bis morgen 08:00 Uhr (naechste 24h)! Nachtspiele stehen als "morgen 02:00 Uhr" drin! Rest 1:1 gleich!
+# V456: Guten-Morgen-Briefing! Um 08:00 Uhr (wenn was ist): "Heute: Penguins um 01:00" - max. 1 Nachricht, nur an Tagen mit Spielen deiner Favoriten! An/Aus in Einstellungen -> Reminder! Rest 1:1 gleich!
+# V455: Meine Woche Buttons eingeklappt! Vorher 8 Buttons in 4 Reihen (Next/News, Bowl/CFP, Tabellen/Aktualisieren, Zurueck/Schliessen) - viel zu viel fuer eine Uebersicht, die man nur ueberfliegen will! Jetzt: Zugeklappt nur noch 2 Reihen: [Aktionen unten aufklappen] + [Zurueck | Fenster schliessen]! Tippen auf Aktionen = klappt auf (gleiche Nachricht, wie im Hauptmenue!), nochmal tippen = wieder zu! Aufgeklappt alle Buttons wie bisher! Rest 1:1 gleich!
 # V454: 1) Schliessen-Button endlich sichtbar! Vorher "✖️ Fenster schließen" - schwarzes X auf dunklem Theme = fast unsichtbar, Reihe sah schief aus! Jetzt "❌ Fenster schließen" - rotes X, sieht man auch im Dark Mode! 2) Reminder raeumen sich selbst auf! Vorher blieb "⏰ Reminder - In ca. 1h geht's los!" fuer immer stehen, musste manuell geloescht werden! Jetzt: Beim Schicken wird ein Loesch-Job geplant - Anpfiff + Spieldauer (NFL/NCAAF 3,5h, NBA/NHL 2,5h, MLB 3h) + 30 Min Puffer, dann loescht der Bot die Reminder-Nachricht von allein! Rest 1:1 gleich!
 # V453: "EST" aus der Naechstes-Zeile raus! Vorher: "➡️ Nächstes: @ Jaguars, Mo 14.12. 20:15 EST" - das EST ist allein auf die naechste Zeile umgebrochen (verwaistes "EST" links, sah aus wie kaputter Umbruch)! Jetzt: "➡️ Nächstes: @ Jaguars, Mo 14.12. 20:15" - passt auf eine Zeile, und die DE-Zeit drunter ("⏰ Di 02:15 bei uns") sagt eh, wann es bei uns laeuft. US-Zeitzone war doppelt gemoppelt! Rest 1:1 gleich!
 # V452: Buttons unten kompakter! Vorher: "⬅️ Zurück" + "✖️ Fenster schließen" je eine ganze Zeile (2 volle Balken unten, sah aus wie 2x dasselbe). Jetzt: _with_close legt Schliessen in dieselbe Reihe wie Zurueck, wenn Zurueck allein in der letzten Reihe steht -> [Zurueck | Fenster schliessen]! Gilt fuer ALLE Fenster (Meine Woche, News, Tabellen, ...), weil alle ueber _with_close laufen. Hauptmenue bleibt wie es ist (Alle schliessen != Fenster schliessen)! Rest 1:1 gleich!
@@ -89,7 +92,7 @@ for _n in ["apscheduler", "apscheduler.executors.default", "apscheduler.schedule
 # TOKEN: Auf Render kommt der Token aus der geheimen Variable BOT_TOKEN (auf der Render-Website eintragen).
 # In dieser Datei steht KEIN echter Token - so ist sie sicher fuer GitHub.
 TOKEN = os.getenv("BOT_TOKEN") or "DEIN_TOKEN_HIER_EINTRAGEN"
-BOT_VERSION = "V454"
+BOT_VERSION = "V457"
 # STILLE-FEHLER-SPEICHER! Statt except: pass -> Fehler landen hier (max 30, Ring)! Owner sieht sie per /fehler!
 _SILENT_ERRORS = []  # [(zeit, wo, fehler)]
 _SILENT_INFOS = []  # V408: Infos (keine Fehler!) - getrennt von _SILENT_ERRORS!
@@ -283,6 +286,31 @@ def get_reminder_minutes(user_id):
     except Exception: return 60
 def set_reminder_minutes(user_id, minutes):
     s = load_settings(); s.setdefault(str(user_id), {})["reminder_minutes"] = minutes; save_settings(s)
+def get_morning_briefing(user_id):
+    # V456: Guten-Morgen-Briefing an/aus! Default AN - sonst merkt keiner, dass es das gibt! Aus in Einstellungen -> Reminder!
+    try: return bool(load_settings().get(str(user_id), {}).get("morning_briefing", True))
+    except Exception: return True
+def set_morning_briefing(user_id, val):
+    s = load_settings(); s.setdefault(str(user_id), {})["morning_briefing"] = bool(val); save_settings(s)
+_MORNING_SENT = set()  # V456: (uid, datum) - Briefing nur 1x pro Morgen, sonst kaeme es alle 15 Min!
+def _morning_game_in_window(dt, now):
+    # V457: Briefing-Fenster = jetzt bis morgen 08:00 Uhr (naechste 24h)! Vorher: nur deutsches Datum = heute -> US-Abendspiele (20:00 Uhr dort = 02:00 Uhr bei uns) fielen raus! -4h Puffer: Spiel, das gerade noch laeuft (z.B. West Coast bis 07:00 Uhr), steht auch noch drin!
+    try:
+        from datetime import timedelta as _td457
+        return (now - _td457(hours=4)) <= dt < (now + _td457(hours=24))
+    except Exception: return False
+def _morning_due(now, sent_key):
+    # V456 ohne Netz testbar: Nur zwischen 08:00 und 09:00 Uhr + noch nicht heute geschickt!
+    try: return now.hour == 8 and sent_key not in _MORNING_SENT
+    except Exception: return False
+def _morning_lines(games):
+    # V456: Kompakt-Format! games = [(emoji, zeile)]! Leer = None (kein Briefing an leeren Tagen)!
+    if not games: return None
+    _lines = ["☀️ Guten Morgen!", "", "Heute & heute Nacht spielen deine Teams:"]
+    for _em, _zeile in games: _lines.append(f"{_em} {_zeile}")
+    _lines.append("")
+    _lines.append("Viel Spaß! 🍿")
+    return "\n".join(_lines)
 def get_autoclose(uid):
     # Alte Fenster auto-schliessen? Default AN (User-Wunsch)! Aus in Einstellungen!
     try: return bool(load_settings().get(str(uid), {}).get("autoclose", True))
@@ -1448,6 +1476,51 @@ def _selftest_season_events():
     assert all("• noch" in _l for _l in _lines)  # Neues •-Format!
     assert _season_event_line("NHL", _today) is not None and "NHL" not in _season_event_line("NHL", _today)
     return True
+def _selftest_v457():
+    # V457 ohne Netz: Nachtspiel-Fenster! Briefing 12.12. 08:00 Uhr - Spiel 13.12. 02:00 Uhr (20:00 Uhr in Pittsburgh) MUSS drin sein!
+    from datetime import datetime as _dt457, timedelta as _td457
+    _now457 = _dt457(2026, 12, 12, 8, 0)
+    assert _morning_game_in_window(_dt457(2026, 12, 12, 19, 0), _now457) is True, "V457: Spiel heute Abend muss drin sein!"
+    assert _morning_game_in_window(_dt457(2026, 12, 13, 2, 0), _now457) is True, "V457: Nachtspiel (20:00 Uhr USA = 02:00 Uhr bei uns) MUSS drin sein!"
+    assert _morning_game_in_window(_dt457(2026, 12, 13, 7, 0), _now457) is True, "V457: Spiel morgen frueh 07:00 Uhr noch drin (Fenster bis 08:00)!"
+    assert _morning_game_in_window(_dt457(2026, 12, 13, 9, 0), _now457) is False, "V457: Spiel morgen 09:00 Uhr ist schon uebermorgen-Fenster!"
+    assert _morning_game_in_window(_dt457(2026, 12, 11, 23, 0), _now457) is False, "V457: Spiel von gestern darf nicht rein!"
+    assert _morning_game_in_window(_dt457(2026, 12, 12, 6, 0), _now457) is True, "V457: Spiel, das gerade noch laeuft (06:00 Uhr), steht noch drin!"
+    _m457 = _morning_lines([("🏒", "Penguins @ Panthers • morgen 02:00 Uhr")])
+    assert "Heute & heute Nacht" in _m457, f"V457: Header muss Nacht sagen: {_m457!r}"
+    return True
+def _selftest_v456():
+    # V456 ohne Netz: Briefing-Format + Zeit-Fenster!
+    assert _morning_lines([]) is None, "V456: Kein Spiel = kein Briefing!"
+    _m456 = _morning_lines([("🏒", "Penguins @ Panthers • 01:00 Uhr")])
+    assert _m456.startswith("☀️ Guten Morgen!") and "Penguins @ Panthers" in _m456
+    assert _m456.count("\n") <= 6, f"V456: Briefing zu lang: {_m456!r}"
+    from datetime import datetime as _dt456
+    assert _morning_due(_dt456(2026, 12, 12, 8, 5), (1, "2026-12-12")) is True
+    assert _morning_due(_dt456(2026, 12, 12, 9, 5), (1, "2026-12-12")) is False
+    assert _morning_due(_dt456(2026, 12, 12, 22, 0), (1, "2026-12-12")) is False
+    _MORNING_SENT.add((1, "2026-12-12"))
+    assert _morning_due(_dt456(2026, 12, 12, 8, 5), (1, "2026-12-12")) is False, "V456: 2x am gleichen Morgen darf nicht!"
+    _MORNING_SENT.discard((1, "2026-12-12"))
+    return True
+def _selftest_v455():
+    # V455 ohne Netz: Meine Woche zugeklappt = 2 Reihen, aufgeklappt = alles da!
+    _zu455 = _myweek_kb(True)
+    _txt455 = [[b.text for b in _r] for _r in _zu455.inline_keyboard]
+    assert len(_txt455) == 2, f"V455 zugeklappt: {_txt455}"
+    assert _txt455[0] == ["⚙️ Aktionen ▼"], f"V455 Aktionen-Zeile: {_txt455[0]}"
+    assert _txt455[1] == ["⬅️ Zurück"], f"V455 Zurueck-Zeile: {_txt455[1]}"
+    assert not any("Next Games" in _t or "Bowl" in _t for _r in _txt455 for _t in _r), "V455: Zugeklappt darf kein Aktions-Button zu sehen sein!"
+    _auf455 = _myweek_kb(True, expanded=True)
+    _txt455b = [[b.text for b in _r] for _r in _auf455.inline_keyboard]
+    assert _txt455b[0] == ["⚙️ Aktionen ▲"], f"V455 aufgeklappt: {_txt455b[0]}"
+    assert any("Next Games" in _t for _r in _txt455b for _t in _r) and any("Bowl" in _t for _r in _txt455b for _t in _r)
+    assert any("Tabellen" in _t and "Aktualisieren" in _t for _r in _txt455b for _t in ["|".join(_r)])
+    _auf455c = _myweek_kb(False, expanded=True)
+    _txt455c = [[b.text for b in _r] for _r in _auf455c.inline_keyboard]
+    assert not any("Bowl" in _t or "CFP" in _t for _r in _txt455c for _t in _r)
+    assert len(_txt455c) == 4, f"V455 ohne NCAAF aufgeklappt: {_txt455c}"  # Aktionen + Next/News + Tabellen/Aktualisieren + Zurueck!
+    return True
 def _selftest_v454():
     # V454 ohne Netz: Schliessen-Button rot + Reminder-Loesch-Zeit!
     assert _btn_close().text == "❌ Fenster schließen", f"V454: Schliessen-Button: {_btn_close().text}"
@@ -1506,9 +1579,9 @@ def _selftest_v450():
     return True
 def _selftest_v449():
     # V449 ohne Netz: Meine Woche max 4 Reihen (Next/News, Bowl+CFP, Tabellen+Aktualisieren, Zurueck) - vorher 6+!
-    _kb449 = _myweek_kb(True)
+    _kb449 = _myweek_kb(True, expanded=True)  # V455: Voll-Ansicht nur aufgeklappt!
     _rows449 = _kb449.inline_keyboard
-    assert len(_rows449) <= 4, f"Meine Woche zu lang: {len(_rows449)} Reihen"
+    assert len(_rows449) <= 5, f"Meine Woche zu lang: {len(_rows449)} Reihen"  # V455: Aufgeklappt 5 Reihen (Aktionen + 3 Aktionen-Reihen + Zurueck)!
     _txt449 = [[b.text for b in _r] for _r in _rows449]
     # Tabellen + Aktualisieren MUESSEN in einer Reihe sein!
     assert any("Tabellen" in _t and "Aktualisieren" in _t for _r in _txt449 for _t in ["|".join(_r)])
@@ -1518,10 +1591,10 @@ def _selftest_v449():
     if any("Bowl" in _t for _r in _txt449 for _t in _r) and any("CFP" in _t for _r in _txt449 for _t in _r):
         assert any(any("Bowl" in _t for _t in _r) and any("CFP" in _t for _t in _r) for _r in _txt449)
     # Ohne NCAAF-Favorit: kein Bowl, kein CFP, nur noch 3 Reihen!
-    _kb449b = _myweek_kb(False)
+    _kb449b = _myweek_kb(False, expanded=True)
     _txt449b = [[b.text for b in _r] for _r in _kb449b.inline_keyboard]
     assert not any("Bowl" in _t or "CFP" in _t for _r in _txt449b for _t in _r)
-    assert len(_kb449b.inline_keyboard) == 3
+    assert len(_kb449b.inline_keyboard) == 4  # V455: Ohne NCAAF aufgeklappt = Aktionen + Next/News + Tabellen/Aktualisieren + Zurueck!
     return True
 def _selftest_v448():
     # V448 ohne Netz: Lock da, /start nutzt create_task (kein await myweek), concurrent_updates an!
@@ -6283,9 +6356,10 @@ async def settings_reminder_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         [InlineKeyboardButton(_lbl(60), callback_data="reminder_set:60")],
         [InlineKeyboardButton(_lbl(30), callback_data="reminder_set:30")],
         [InlineKeyboardButton("🔕 Aus" if cur is not None else "✅ Aus", callback_data="reminder_set:off")],
+        [InlineKeyboardButton(f"{'✅' if get_morning_briefing(uid) else '❌'} ☀️ Guten-Morgen-Briefing", callback_data="morning_toggle")],
         [InlineKeyboardButton("⬅️ Zurück zu Einstellungen", callback_data="settings")],
     ])
-    await _cb_edit(update, "⏰ Reminder-Zeit\n\nWann soll ich dich erinnern?\nEine Zeit für alle Favoriten!\nSpielen 2 deiner Favoriten gleichzeitig, kriegst du 1 Nachricht für beide!", kb)
+    await _cb_edit(update, "⏰ Reminder-Zeit\n\nWann soll ich dich erinnern?\nEine Zeit für alle Favoriten!\nSpielen 2 deiner Favoriten gleichzeitig, kriegst du 1 Nachricht für beide!\n\n☀️ Guten-Morgen-Briefing: Um 08:00 Uhr sag ich dir, was heute ansteht - nur an Tagen mit Spielen!", kb)
 async def nhl_help_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     target = update.message or update.callback_query.message
     kb = InlineKeyboardMarkup([[InlineKeyboardButton("⬅️ Zurück zu Tabellen", callback_data="tables")]])
@@ -8566,6 +8640,52 @@ async def _reminder_cleanup_job(context):
             try: await context.bot.delete_message(chat_id=_cid, message_id=_mid)
             except Exception: pass  # Schon manuell geloescht? Dann nix zu tun!
     except Exception: pass
+async def morning_briefing_job(context):
+    # V456: Guten-Morgen-Briefing! Laeuft alle 15 Min mit, feuert aber nur 08:00-09:00 Uhr + 1x pro Tag + nur wenn heute was laeuft! DND an = nix (du schlaefst noch)!
+    try:
+        now = datetime.now(BERLIN)
+        if now.hour != 8: return
+        favs_all = load_favs()
+        if not favs_all: return
+        for uid_str, favs in favs_all.items():
+            if not favs: continue
+            try: uid = int(uid_str)
+            except Exception: continue
+            try:
+                if not get_morning_briefing(uid): continue
+                if dnd_active(uid, now): continue
+                _key456 = (uid, now.date().isoformat())
+                if _key456 in _MORNING_SENT: continue
+                _games456 = []  # (anpfiff, emoji, zeile) - sortiert nach Anpfiff, nicht nach Emoji!
+                for league in LEAGUES:
+                    _d456 = now.date().strftime("%Y%m%d")
+                    _d457 = (now.date() + timedelta(days=1)).strftime("%Y%m%d")
+                    for ev in (await asyncio.to_thread(espn_scoreboard, league, dates=f"{_d456}-{_d457}", limit=1000)):
+                        if ev.get("status", {}).get("type", {}).get("state", "") == "post": continue
+                        _, _dt456 = fmt_dt(ev.get("date", ""))
+                        if not _dt456 or not _morning_game_in_window(_dt456, now): continue  # V457: 24h-Fenster statt deutsches Datum!
+                        _teams456, _ = event_teams(ev)
+                        _txt456 = " ".join([x[0] for x in _teams456]).lower()
+                        for f in favs:
+                            _nm456 = f.split(" (")[0].strip()
+                            _lg456 = f.split(" (")[-1].replace(")", "").strip() if " (" in f else None
+                            if _lg456 and _lg456 != league: continue
+                            if _nm456.lower() in _txt456:
+                                _tag457 = "morgen " if _dt456.date() != now.date() else ""  # V457: Nachtspiel = "morgen 02:00 Uhr" - sonst weiss keiner, dass es erst nach Mitternacht ist!
+                                _games456.append((_dt456, LEAGUES[league]["emoji"], f"{game_line(ev, league)} • {_tag457}{_dt456.strftime('%H:%M')} Uhr"))
+                                break
+                _seen457 = set(); _uniq457 = []
+                for _dt457b, _em457, _zl457 in sorted(_games456, key=lambda x: x[0]):
+                    if _zl457 in _seen457: continue
+                    _seen457.add(_zl457); _uniq457.append((_em457, _zl457))
+                _msg456 = _morning_lines(_uniq457)
+                if not _msg456: continue  # Heute nix = kein Briefing! Kein "heute ist nix"-Spam!
+                _MORNING_SENT.add(_key456)
+                try: await context.bot.send_message(chat_id=uid, text=_msg456)
+                except Exception: pass
+            except Exception: pass
+    except Exception as e:
+        logger.warning(f"morning_briefing_job: {e}")
 async def reminder_job(context):
     # Alle 15 Min laufen! Gruppiert Spiele mit gleichem Start in 1 Nachricht + Sender dazu!
     try:
@@ -8948,7 +9068,7 @@ HELP_CATS = {
  "tabellen": "❓ Hilfe - Tabellen / Top 10\n\n📊 Tabellen\nW-L-OTL = Siege - Niederlagen - Overtime-Niederlagen.\nNHL: Sieg = 2 Punkte, Overtime-Niederlage = 1 Punkt!\n\n👉 Zahl tippen = Team-Fenster!\nIn der Tabelle die Zahl vom Team tippen (z.B. 1) → Platz, Bilanz, Punkte/GB, Heim/Auswärts, Streak, Letzte 10, nächste 3, letzte 3, News + Key Spieler!\n\n🏆 Top 10\nTippe Zahl 1-10 für Rating + Warum so bewertet!\nRating (z.B. ⭐ 9,9/10) steht nur im Detail!\n\n🎓 CFP Top 25\nNur NCAAF: Die besten 25 College-Teams + nächstes Ranking!",
  "benach": "❓ Hilfe - Benachrichtigungen\n\nIn ⚙️ Einstellungen → 🔔 Benachrichtigungen:\n⏰ Reminder - 3h / 2h / 1h / 30 Min / Aus. 2 Favoriten gleichzeitig = 1 Nachricht für beide, mit Sender!\n🔴 Live-Scores - Nur für Favoriten, pro Team: Jeder Score / Spielstart + Quarter-Wechsel / Endstand / Crunch-Time / Spiel-Breaking!\n🌙 DND / Nicht stören - Nachts keine Nachrichten! Danach kommt eine Zusammenfassung!\nAlles aus = kein Spam!",
  "news": "❓ Hilfe - News / Verletzungen / Breaking\n\n📰 News - Nur deine Favoriten! Nur Headline + Link!\nQuelle: ESPN! Artikel sind auf Englisch!\nKein Push-Spam - du holst dir News, wenn du willst!\n\n🌍 Liga-Breaking - In News ganz oben als Toggle! Nur große Sachen: International Series, Schedule, Super Bowl, Playoffs, Trade Deadline! Push, aber nur 1x!\n\n🚨 Spiel-Breaking - Bei Favorit / Live-Spiel: Nur OUT / RULED OUT / Ejection! Nur 1x pro Spieler!\n\n🏥 Verletzungen - Daten von Sleeper (NFL) / ESPN (NBA, NHL, MLB). Offizielle Team-Apps können bis zu 15 Min schneller sein - Bot holt alle 15 Min neu!\n\n🏥 Was heißt was?\n❌ = Out - spielt NICHT! (auch IR / PUP)\n🟡 = Doubtful - sehr unwahrscheinlich, dass er spielt!\n❓ = Questionable - fraglich, Entscheidung kurz vorm Spiel!\n✅ = Keine Meldungen - nix bekannt!\n\nSortierung: Out zuerst, dann Doubtful, dann Questionable!\nMax 4 pro Team + \u2026 +X weitere - sonst wird es zu lang!\nWo steht das? In 📋 Spiel-Informationen (Next Games / Zahl tippen), in ℹ️ Mehr Infos zu den Spielen + in 🏥 Verletzungen meiner Teams!\nNCAAF: Kein offizieller Injury Report - da zeigen wir nix an, statt zu raten!",
- "myweek": "❓ Hilfe - Meine Woche\n\n📅 Meine Woche\nAlle deine Favoriten auf einen Blick: Platz + Bilanz + neue News (24 Std.) + nächstes Spiel! Bei NCAAF auch CFP-Ranking!\n\nIn ⚙️ Einstellungen → 📅 Meine Woche anpassen stellst du ein, welche Zeilen du siehst (News / Nächstes Spiel / Letztes Ergebnis / CFP-Zeile)!\n\nKnöpfe\nNext Games / News / Tabellen / CFP Top 25 öffnen sich als Unter-Fenster - Meine Woche bleibt stehen!\n\n🔄 Aktualisieren\nHolt alles neu! Innerhalb von 5 Min kommt der Cache (Stand-Zeit steht oben)!",
+ "myweek": "❓ Hilfe - Meine Woche\n\n📅 Meine Woche\nAlle deine Favoriten auf einen Blick: Platz + Bilanz + neue News (24 Std.) + nächstes Spiel! Bei NCAAF auch CFP-Ranking!\n\nIn ⚙️ Einstellungen → 📅 Meine Woche anpassen stellst du ein, welche Zeilen du siehst (News / Nächstes Spiel / Letztes Ergebnis / CFP-Zeile)!\n\nKnöpfe\n⚙️ Aktionen aufklappen = Next Games / News / Tabellen / CFP Top 25 / Aktualisieren! Die öffnen sich als Unter-Fenster - Meine Woche bleibt stehen!\n\n🔄 Aktualisieren\nHolt alles neu! Innerhalb von 5 Min kommt der Cache (Stand-Zeit steht oben)!",
  "nerd": "❓ Hilfe - Nerd-Modus / Draft\n\n🧠 Nerd-Modus\nNFL, NBA, NHL + Hall of Famers: Pro Spieler Detail-Seite mit echten Werten (nix erfunden)! Ein Fenster, kein Stapel!\n\n🏆 NFL Draft-Vorschau\nDraft 29.04.-01.05.2027, Washington D.C.! Reihenfolge nach aktuellem Tabellenstand (schlechtestes Team zuerst) + Top-10-Prospects!",
  "fenster": "❓ Hilfe - Fenster\n\n🪟 Fenster\nAuswahl = Fenster ändert sich! Detail = neues Fenster! ✖️ = Fenster weg!\n\n🧹 Auto-Schließen\nIn ⚙️ Einstellungen → 🪟 Fenster: AN = altes Fenster schließt sich, wenn du aus dem Hauptmenü was Neues öffnest! Hauptmenü + Meine Woche bleiben immer! AUS = alles bleibt offen!\n\nEinfach auf Knöpfe drücken - kein @, kein Befehl nötig!",
 }
@@ -9941,17 +10061,20 @@ def _mlb_div_for(team_full):
     except Exception: pass
     return ""
 
-def _myweek_kb(_has_ncaaf):
-    # V449: Aufgeraeumt! Vorher 6 Reihen, jetzt nur noch 3 + Zurueck! Bowl-Button war allein eine ganze Zeile mit langem "Bowl Season laeuft!"-Text (steht eh schon im Countdown oben drueber!) -> jetzt kurz "Bowl Games" + CFP nebeneinander!
-    _rows=[[InlineKeyboardButton("⏭️ Next Games", callback_data="next"), InlineKeyboardButton("📰 News", callback_data="news")]]
-    _row449=[]
-    try:
-        _bl442=_bowl_countdown_label(has_ncaaf=_has_ncaaf)
-        if _bl442: _row449.append(InlineKeyboardButton("🥣 Bowl Games", callback_data="playoffs_bowls:NCAAF"))
-    except Exception: pass
-    if _has_ncaaf: _row449.append(InlineKeyboardButton("🏆 CFP Top 25", callback_data="cfp_top25:NCAAF"))
-    if _row449: _rows.append(_row449)  # Bowl + CFP nebeneinander! Nur einer da = allein in der Reihe, keiner da = Reihe weg!
-    _rows.append([InlineKeyboardButton("📊 Tabellen", callback_data="tables"), InlineKeyboardButton("🔄 Aktualisieren", callback_data="myweek_refresh")])  # Tabellen + Aktualisieren nebeneinander - gehoeren zusammen!
+def _myweek_kb(_has_ncaaf, expanded=False):
+    # V455: Aktionen eingeklappt! Zugeklappt nur [Aktionen unten] + [Zurueck] (2 Reihen!) - aufgeklappt alle Buttons wie bisher + [Aktionen oben]! Wie das Aufklapp-Menue im Hauptmenue (V447)!
+    _arrow455 = " ▲" if expanded else " ▼"
+    _rows = [[InlineKeyboardButton(f"⚙️ Aktionen{_arrow455}", callback_data="myweek_actions")]]
+    if expanded:
+        _rows.append([InlineKeyboardButton("⏭️ Next Games", callback_data="next"), InlineKeyboardButton("📰 News", callback_data="news")])
+        _row449 = []
+        try:
+            _bl442 = _bowl_countdown_label(has_ncaaf=_has_ncaaf)
+            if _bl442: _row449.append(InlineKeyboardButton("🥣 Bowl Games", callback_data="playoffs_bowls:NCAAF"))
+        except Exception: pass
+        if _has_ncaaf: _row449.append(InlineKeyboardButton("🏆 CFP Top 25", callback_data="cfp_top25:NCAAF"))
+        if _row449: _rows.append(_row449)  # Bowl + CFP nebeneinander! Nur einer da = allein in der Reihe, keiner da = Reihe weg!
+        _rows.append([InlineKeyboardButton("📊 Tabellen", callback_data="tables"), InlineKeyboardButton("🔄 Aktualisieren", callback_data="myweek_refresh")])  # Tabellen + Aktualisieren nebeneinander - gehoeren zusammen!
     _rows.append([_btn_back()])
     return InlineKeyboardMarkup(_rows)
 
@@ -9965,7 +10088,10 @@ async def _myweek_cmd_inner(update, ctx, force=False):
             _cfg_sig_c = _cached254[3] if len(_cached254) > 3 else None
             import time as _time_c
             if _time_c.time() - _ts_c < 7200 and _cfg_sig_c == tuple(sorted(get_myweek_cfg(_uid_c).items())):
-                _mw250 = await _cb_edit(update, "\n".join(_lines_c), _myweek_kb(_ncaaf_c))
+                _exp250 = False
+                try: _exp250 = bool(ctx.user_data.get("myweek_expanded", False))
+                except Exception: _exp250 = False
+                _mw250 = await _cb_edit(update, "\n".join(_lines_c), _myweek_kb(_ncaaf_c, expanded=_exp250))
                 try:
                     if _mw250 is not None and getattr(_mw250, "message_id", None): _MYWEEK_MSG[int(_uid_c)] = int(_mw250.message_id)
                 except Exception: pass
@@ -10141,7 +10267,9 @@ async def _myweek_cmd_inner(update, ctx, force=False):
         if _load: await _loading_done(ctx, user.id if user else 0, _load)
     except Exception: pass
     # KB aus Helper (mit Aktualisieren-Knopf)!
-    kb=_myweek_kb(_has_ncaaf)
+    try: _exp_f = bool(ctx.user_data.get("myweek_expanded", False))
+    except Exception: _exp_f = False
+    kb=_myweek_kb(_has_ncaaf, expanded=_exp_f)
     # Frisch gebaut -> cachen!
     try:
         import time as _time_s
@@ -15290,6 +15418,11 @@ async def on_cb_inner(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         await myweek_cmd(update, ctx); return
     if data=="myweek_refresh":
         await myweek_cmd(update, ctx, force=True); return
+    if data=="myweek_actions":
+        # V455: Aktionen auf-/zuklappen! Nur Flag umschalten + Meine Woche neu rendern (Cache-Hit = gleicher Text, nur Buttons neu)!
+        try: ctx.user_data["myweek_expanded"] = not bool(ctx.user_data.get("myweek_expanded", False))
+        except Exception: pass
+        await myweek_cmd(update, ctx); return
     if (data or "").startswith("menu_toggle:") or data in ("menu_my_teams", "menu_games", "menu_playoffs", "menu_news", "menu_settings"):
         # V447: Aufklappen = SELBE Hauptmenue-Nachricht umbauen (edit_reply_markup), KEIN neues Fenster via _cb_edit!
         try:
@@ -15771,6 +15904,11 @@ async def on_cb_inner(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         await notif_team_cmd(update, ctx, _idx)
     elif data=="settings": await settings_cmd(update, ctx)
     elif data=="settings_reminder": await settings_reminder_cmd(update, ctx)
+    elif data=="morning_toggle":
+        # V456: Briefing an/aus + gleiche Seite neu zeigen!
+        try: set_morning_briefing(update.effective_user.id, not get_morning_briefing(update.effective_user.id))
+        except Exception: pass
+        await settings_reminder_cmd(update, ctx)
     elif data=="settings_sender": await q.message.reply_text("📺 Sender-Anzeige: 🇺🇸 Original (CBS / FOX / ESPN ...)\n\nDeutsche Sender wechseln wir nicht - die Rechte ändern sich ständig (NFL jetzt RTL / Sky / Game Pass) und wir wollen dir nichts Falsches zeigen!", reply_markup=small_kb())
     elif data.startswith("reminder_set:"):
         _v = data.split(":")[1]
@@ -15951,7 +16089,7 @@ async def _startup_notify(app):
     # SELBSTTEST! Bot baut alle Haupt-Buttons/Menues einmal durch - kaputte Helper (wie V359!) fallen SOFORT auf, statt erst beim ersten Klick!
     global _SELFTEST362
     _fails362 = []
-    for _name362, _fn362 in [("_btn_help", _btn_help), ("_btn_close", _btn_close), ("_btn_back", _btn_back), ("small_kb", small_kb), ("main_kb", lambda: main_kb()), ("myweek_kb", lambda: _myweek_kb(True)), ("bowl_countdown", _bowl_countdown_text), ("cfbd_bowl_filter", _selftest_cfbd_bowl_filter), ("legacy_teams", lambda: _resolve_legacy_team("Arizona Coyotes (NHL)")), ("bowl_gating", _selftest_bowl_gating), ("season_events", _selftest_season_events), ("menu_kbs", lambda: (_menu_my_teams_kb(), _menu_games_kb(), _menu_playoffs_kb(999999999), _menu_news_kb(), _menu_settings_kb())), ("menu_accordion", _selftest_menu_accordion), ("v448_nonblocking", _selftest_v448), ("v449_myweek_buttons", _selftest_v449), ("v450_myweek_text", _selftest_v450), ("v452_buttons_close", _selftest_v452), ("v453_no_est", _selftest_v453), ("v454_reminder_cleanup", _selftest_v454)]:
+    for _name362, _fn362 in [("_btn_help", _btn_help), ("_btn_close", _btn_close), ("_btn_back", _btn_back), ("small_kb", small_kb), ("main_kb", lambda: main_kb()), ("myweek_kb", lambda: _myweek_kb(True)), ("bowl_countdown", _bowl_countdown_text), ("cfbd_bowl_filter", _selftest_cfbd_bowl_filter), ("legacy_teams", lambda: _resolve_legacy_team("Arizona Coyotes (NHL)")), ("bowl_gating", _selftest_bowl_gating), ("season_events", _selftest_season_events), ("menu_kbs", lambda: (_menu_my_teams_kb(), _menu_games_kb(), _menu_playoffs_kb(999999999), _menu_news_kb(), _menu_settings_kb())), ("menu_accordion", _selftest_menu_accordion), ("v448_nonblocking", _selftest_v448), ("v449_myweek_buttons", _selftest_v449), ("v450_myweek_text", _selftest_v450), ("v452_buttons_close", _selftest_v452), ("v453_no_est", _selftest_v453), ("v454_reminder_cleanup", _selftest_v454), ("v455_myweek_accordion", _selftest_v455), ("v456_morning_briefing", _selftest_v456), ("v457_morning_night_games", _selftest_v457)]:
         try: _fn362()
         except Exception as _e362:
             _fails362.append(f"{_name362}: {type(_e362).__name__}: {str(_e362)[:80]}")
@@ -16009,6 +16147,7 @@ def main():
             _jq.run_repeating(reminder_job, interval=900, first=10)
             _jq.run_repeating(live_score_job, interval=60, first=20)  # V89-FIX: 60 Sek statt 120 Sek - so schnell wie moeglich ohne ESPN-Block (429)!
             _jq.run_repeating(dnd_summary_job, interval=300, first=60)  # V203: Auto-Zusammenfassung wenn DND endet!
+            _jq.run_repeating(morning_briefing_job, interval=900, first=30)  # V456: Guten-Morgen-Briefing - checkt alle 15 Min, ob 08:00-09:00 Uhr ist!
         else:
             print("JobQueue: kein APScheduler - Reminder aus, Bot laeuft trotzdem.")
     except Exception as e:
