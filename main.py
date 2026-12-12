@@ -1,4 +1,5 @@
-# USA Sport Radar - V460
+# USA Sport Radar - V461
+# V461: Spieltag-Modus + Countdown im Hauptmenue! Spieltag = neues Fenster (Hauptmenue -> Spiele -> Spieltag): heutige Spiele deiner Favoriten mit Dual-Zeit (US + DE), Countdown ("noch 3h 12 Min"), Verletzungen + Sender! /start zeigt oben: "HEUTE SPIELTAG! Penguins @ Lightning - noch 3h 12 Min bis Anpfiff!" oder wenn nix heute: "Naechstes Spiel in X..."! Rest 1:1 gleich!
 # V460: Reminder-Zeit PRO LIGA + Verletzungen in Meine Woche! Reminder: bisher 1 globale Zeit (z.B. 1h) fuer alle - jetzt pro Liga mit Favoriten eigene Zeit (Standard / 3h / 2h / 1h / 30 Min / Aus)! Meine Woche: pro Team 1 kompakte Verletzungs-Zeile (nur wenn wer verletzt ist! "Malkin X, Crosby ?" - Out zuerst, max 2 + "+N weitere")! Abschaltbar wie News/CFP! Rest 1:1 gleich!
 # V459: Morgen-Briefing zeigt BEIDE Zeiten! Nur DE-Zeit sagt dir, wann du guckst - nur US-Zeit sagt dir, ob es ein Nachmittags- oder Primetime-Spiel ist! Jetzt: "15:00 US-Flagge -> 21:00 DE-Flagge" auf 1 Zeile! US-Zeit = Ostkueste (ET), wie in Meine Woche! Nachtspiel: "20:00 US-Flagge -> morgen 02:00 DE-Flagge"! Rest 1:1 gleich!
 # V458: Morgen-Briefing Zeit nur noch 1x! Vorher: "Navy @ Army - 12.12. 21:00 Uhr - 21:00 Uhr" - game_line baut die Zeit schon ein, Briefing hat sie nochmal drangehaengt! Jetzt: Zeit nur aus game_line, "morgen" steht direkt hinter der Uhr (z.B. "morgen 13.12. 02:00 Uhr")! Rest 1:1 gleich!
@@ -95,7 +96,7 @@ for _n in ["apscheduler", "apscheduler.executors.default", "apscheduler.schedule
 # TOKEN: Auf Render kommt der Token aus der geheimen Variable BOT_TOKEN (auf der Render-Website eintragen).
 # In dieser Datei steht KEIN echter Token - so ist sie sicher fuer GitHub.
 TOKEN = os.getenv("BOT_TOKEN") or "DEIN_TOKEN_HIER_EINTRAGEN"
-BOT_VERSION = "V460"
+BOT_VERSION = "V461"
 # STILLE-FEHLER-SPEICHER! Statt except: pass -> Fehler landen hier (max 30, Ring)! Owner sieht sie per /fehler!
 _SILENT_ERRORS = []  # [(zeit, wo, fehler)]
 _SILENT_INFOS = []  # V408: Infos (keine Fehler!) - getrennt von _SILENT_ERRORS!
@@ -884,6 +885,48 @@ def _myweek_injury_line(labels):
         if len(_items) > 2: _line += f" +{len(_items)-2} weitere"
         return _line
     except Exception: return ""
+def _countdown_str(dt, now):
+    # V461: "noch 3h 12 Min" / "noch 42 Min" / "läuft schon!" - pure, testbar!
+    try:
+        _s = int((dt - now).total_seconds())
+        if _s <= 0: return "läuft schon!"
+        _h, _m = divmod(_s // 60, 60)
+        if _h > 0: return f"noch {_h}h {_m:02d} Min"
+        return f"noch {_m} Min"
+    except Exception: return ""
+def _gameday_pre_line(teams_text, dt, now, broadcast=""):
+    # V461: Spieltag-Zeile: "Penguins @ Lightning • 15:30 🇺🇸 → 21:30 🇩🇪 • ⏳ noch 3h 30 Min"!
+    try:
+        _line = f"{teams_text} • {_morning_dual_time(dt, now)} • ⏳ {_countdown_str(dt, now)}"
+        if broadcast: _line += f" • 📺 {broadcast}"
+        return _line
+    except Exception: return teams_text
+def _gameday_today_games(uid, include_finals=False):
+    # V461: Heutige Favoriten-Spiele (Berlin-Datum)! pre + in - mit include_finals auch post (Finals von heute)!
+    try:
+        _favs = load_favs().get(str(uid), []) or []
+        if not _favs: return []
+        _now = datetime.now(BERLIN)
+        _out = []
+        for league in LEAGUES:
+            for ev in espn_scoreboard(league, dates=_now.strftime("%Y%m%d"), limit=1000):
+                _st = (ev.get("status", {}) or {}).get("type", {}).get("state", "")
+                if _st == "post" and not include_finals: continue
+                if _st not in ("pre", "in", "post"): continue
+                _, dt = fmt_dt(ev.get("date", ""))
+                if not dt: continue
+                if dt.date() != _now.date(): continue
+                teams, _ = event_teams(ev)
+                team_text = " ".join([x[0] for x in teams]).lower()
+                for f in _favs:
+                    name = f.split(" (")[0].strip()
+                    lg = f.split(" (")[-1].replace(")", "").strip() if " (" in f else None
+                    if lg and lg != league: continue
+                    if name.lower() in team_text:
+                        _out.append((dt, league, ev, name))
+                        break
+        return sorted(_out, key=lambda x: x[0])
+    except Exception: return []
 def event_teams(ev):
     comps = ev.get("competitions", [{}])[0]
     out=[]
@@ -1531,6 +1574,27 @@ def _selftest_season_events():
     assert all("• noch" in _l for _l in _lines)  # Neues •-Format!
     assert _season_event_line("NHL", _today) is not None and "NHL" not in _season_event_line("NHL", _today)
     return True
+def _selftest_v461():
+    # V461 ohne Netz: Countdown-Text + Spieltag-Zeile + Spieltag-Button im Hauptmenue!
+    from datetime import datetime as _dt461, timedelta as _td461
+    from zoneinfo import ZoneInfo as _ZI461
+    _ber461 = _ZI461("Europe/Berlin")
+    _now461 = _dt461(2026, 12, 12, 18, 0, tzinfo=_ber461)
+    assert _countdown_str(_now461 + _td461(hours=3, minutes=12), _now461) == "noch 3h 12 Min", "V461: Countdown 3h 12!"
+    assert _countdown_str(_now461 + _td461(minutes=42), _now461) == "noch 42 Min", "V461: Countdown 42 Min!"
+    assert _countdown_str(_now461 - _td461(minutes=5), _now461) == "läuft schon!", "V461: Anpfiff vorbei!"
+    _dt461b = _dt461(2026, 12, 12, 21, 30, tzinfo=_ber461)
+    _l461 = _gameday_pre_line("Penguins @ Lightning", _dt461b, _now461)
+    assert _l461 == "Penguins @ Lightning • 15:30 🇺🇸 → 21:30 🇩🇪 • ⏳ noch 3h 30 Min", f"V461: Spieltag-Zeile: {_l461!r}"
+    _l461b = _gameday_pre_line("Penguins @ Lightning", _dt461b, _now461, "ESPN+")
+    assert _l461b.endswith("• 📺 ESPN+"), f"V461: Sender in Zeile: {_l461b!r}"
+    _kb461 = main_kb(with_close=False, uid=999999999, expanded="games")
+    _cb461 = [b.callback_data for _r in _kb461.inline_keyboard for b in _r]
+    assert "gameday" in _cb461, "V461: Spieltag-Button fehlt unter Spiele!"
+    _closed461 = main_kb(with_close=False, uid=999999999)
+    _cb461c = [b.callback_data for _r in _closed461.inline_keyboard for b in _r]
+    assert "gameday" not in _cb461c, "V461: Zuklappt darf kein Spieltag-Button da sein!"
+    return True
 def _selftest_v460():
     # V460 ohne Netz: Pro-Liga-Reminder + kompakte Verletzungs-Zeile!
     assert _resolve_reminder_minutes(60, {}, "NHL") == 60, "V460: Ohne Override = global!"
@@ -1808,6 +1872,7 @@ def main_kb(with_close=True, uid=None, expanded=None):
     if expanded == "games":
         rows.append([InlineKeyboardButton("  ↳ 🔴 Live", callback_data="live"), InlineKeyboardButton("  ↳ ⏭️ Next Games", callback_data="next")])
         rows.append([InlineKeyboardButton("  ↳ ✅ Ergebnisse", callback_data="results"), InlineKeyboardButton("  ↳ 📊 Tabellen", callback_data="tables")])
+        rows.append([InlineKeyboardButton("  ↳ 🏟️ Spieltag", callback_data="gameday")])
     # 🏆 Playoffs & Saison
     rows.append(_cat_row("🏆 Playoffs & Saison", "playoffs"))
     if expanded == "playoffs":
@@ -1937,7 +2002,31 @@ NHL_LEGEND_SHORT = "💡 W-L-OTL = Siege - Niederlagen - Overtime-Niederlagen �
 async def start(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     try: ctx.user_data['last_section'] = 'main'; ctx.user_data['main_expanded'] = None
     except Exception: pass
-    await update.message.reply_text(START_TEXT, reply_markup=main_kb(with_close=False, uid=update.effective_user.id if update.effective_user else None))
+    _text461 = START_TEXT
+    # V461: Countdown im Hauptmenue! Heute Spieltag? -> "HEUTE SPIELTAG! ... noch 3h 12 Min!" Sonst -> Naechstes Spiel!
+    try:
+        _uid461 = update.effective_user.id if update.effective_user else 0
+        if _uid461:
+            _today461 = await asyncio.to_thread(_gameday_today_games, _uid461, False)
+            if _today461:
+                _first461 = _today461[0]
+                _gl461 = game_line(_first461[2], _first461[1])
+                _tm461 = _gl461.split(" • ⏰ ")[0] if " • ⏰ " in _gl461 else _gl461
+                _cd461 = _countdown_str(_first461[0], datetime.now(BERLIN))
+                if len(_today461) == 1:
+                    _text461 += f"\n\n🏟️ HEUTE SPIELTAG! {_tm461} • {_cd461} bis Anpfiff!"
+                else:
+                    _text461 += f"\n\n🏟️ HEUTE SPIELTAG! {len(_today461)} Spiele – zuerst {_tm461}, {_cd461} bis Anpfiff!"
+            else:
+                _fav_map461 = []
+                for _f461 in (load_favs().get(str(_uid461), []) or []):
+                    _n461 = _f461.split(" (")[0].strip()
+                    _l461 = _f461.split(" (")[-1].replace(")", "").strip() if " (" in _f461 else None
+                    _fav_map461.append((_l461, _n461.lower()))
+                _nx461 = (await asyncio.to_thread(_next_game_hint282, _fav_map461))
+                if _nx461: _text461 += _nx461
+    except Exception: pass
+    await update.message.reply_text(_text461, reply_markup=main_kb(with_close=False, uid=update.effective_user.id if update.effective_user else None))
     # V448: /start blockiert NICHT mehr auf Meine Woche! Vorher: await myweek_cmd() -> /start-Handler war bis zum Ende von Meine Woche beschaeftigt -> PTB (sequentiell!) hat alle weiteren Klicks (Aufklapp-Menue!) erst DANACH verarbeitet -> fuehlte sich an wie "Bot ueberfordert"!
     # Jetzt: Hauptmenue ist schon raus (oben!), Meine Woche startet als Hintergrund-Task und /start ist SOFORT fertig -> Aufklappen geht sofort, auch waehrend Meine Woche noch laedt!
     try:
@@ -5187,6 +5276,57 @@ async def next_mine_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     await _loading_done(ctx, user.id if user else 0, _load380)
     _m201 = await target.reply_text("\n".join(lines), reply_markup=_kb)
     try: _chain_add(update.effective_user.id if update.effective_user else 0, _m201.message_id)
+    except Exception: pass
+async def gameday_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
+    # V461: Spieltag-Modus! Heute spielen deine Favoriten - mit Countdown, Dual-Zeit, Verletzungen + Sender!
+    target = update.message or update.callback_query.message
+    user = update.effective_user or (update.callback_query.from_user if update.callback_query else None)
+    uid = user.id if user else 0
+    _now = datetime.now(BERLIN)
+    _games = await asyncio.to_thread(_gameday_today_games, uid, True)
+    _wd461 = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"][_now.weekday()]
+    lines = [f"🏟️ Spieltag – {_wd461}, {_now.strftime('%d.%m.')}!"]
+    if not _games:
+        lines.append("\n😴 Heute kein Spieltag – deine Favoriten machen Pause!")
+        try:
+            _fav_map461 = []
+            for _f461 in (load_favs().get(str(uid), []) or []):
+                _n461 = _f461.split(" (")[0].strip()
+                _l461 = _f461.split(" (")[-1].replace(")", "").strip() if " (" in _f461 else None
+                _fav_map461.append((_l461, _n461.lower()))
+            _nx461 = (await asyncio.to_thread(_next_game_hint282, _fav_map461))
+            if _nx461: lines.append(_nx461)
+        except Exception: pass
+    else:
+        for _dt461, _lg461, _ev461, _name461 in _games:
+            _st461 = (_ev461.get("status", {}) or {}).get("type", {}).get("state", "")
+            _teams461, _ = event_teams(_ev461)
+            lines.append("")
+            if _st461 == "pre":
+                _gl461 = game_line(_ev461, _lg461)
+                _tm461 = _gl461.split(" • ⏰ ")[0] if " • ⏰ " in _gl461 else _gl461
+                _bc461 = broadcast_line(_ev461) or ""
+                lines.append(f"{LEAGUES[_lg461]['emoji']} {_gameday_pre_line(_tm461, _dt461, _now, _bc461)}")
+                # Verletzungen beider Teams - kompakt, wie in Meine Woche!
+                try:
+                    _inj_parts461 = []
+                    for _tm2461, _, _ in _teams461:
+                        _il461, _has461 = (await asyncio.to_thread(_team_injuries_with_status, _lg461, _tm2461))
+                        if _has461 and _il461:
+                            _one461 = _myweek_injury_line(_il461).replace("🏥 ", "", 1)
+                            if _one461: _inj_parts461.append(f"{_one461} ({_tm2461.split()[-1]})")
+                    if _inj_parts461: lines.append(f"   🏥 {', '.join(_inj_parts461)}")
+                except Exception: pass
+            else:
+                # Live / Final: game_line hat schon Score + LIVE/Final-Label!
+                lines.append(f"{LEAGUES[_lg461]['emoji']} {game_line(_ev461, _lg461)}")
+    _kb461 = _with_close(InlineKeyboardMarkup([
+        [InlineKeyboardButton("🔴 Live", callback_data="live"), InlineKeyboardButton("⏭️ Next Games", callback_data="next")],
+        [InlineKeyboardButton("📅 Meine Woche", callback_data="myweek")],
+        [_btn_back()],
+    ]))
+    _m461 = await target.reply_text("\n".join(lines), reply_markup=_kb461)
+    try: _chain_add(uid, _m461.message_id)
     except Exception: pass
 async def injuries_mine_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     target = update.message or update.callback_query.message
@@ -16074,6 +16214,7 @@ async def on_cb_inner(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     elif data.startswith("next_today:"): await heute_morgen(update, ctx, False, lg_filter=data.split(":")[1], edit=True)
     elif data.startswith("next_tomorrow:"): await heute_morgen(update, ctx, True, lg_filter=data.split(":")[1], edit=True)
     elif data=="next_mine": await next_mine_cmd(update, ctx)
+    elif data == "gameday": await gameday_cmd(update, ctx)
     elif data=="injuries_mine": await injuries_mine_cmd(update, ctx)
     elif data.startswith("injuries_ir:"): _p=data.split(":"); await injuries_ir_cmd(update, ctx, _p[1], ":".join(_p[2:]))
     elif data=="game_info_leagues": await game_info_leagues_cmd(update, ctx)
@@ -16220,7 +16361,7 @@ async def _startup_notify(app):
     # SELBSTTEST! Bot baut alle Haupt-Buttons/Menues einmal durch - kaputte Helper (wie V359!) fallen SOFORT auf, statt erst beim ersten Klick!
     global _SELFTEST362
     _fails362 = []
-    for _name362, _fn362 in [("_btn_help", _btn_help), ("_btn_close", _btn_close), ("_btn_back", _btn_back), ("small_kb", small_kb), ("main_kb", lambda: main_kb()), ("myweek_kb", lambda: _myweek_kb(True)), ("bowl_countdown", _bowl_countdown_text), ("cfbd_bowl_filter", _selftest_cfbd_bowl_filter), ("legacy_teams", lambda: _resolve_legacy_team("Arizona Coyotes (NHL)")), ("bowl_gating", _selftest_bowl_gating), ("season_events", _selftest_season_events), ("menu_kbs", lambda: (_menu_my_teams_kb(), _menu_games_kb(), _menu_playoffs_kb(999999999), _menu_news_kb(), _menu_settings_kb())), ("menu_accordion", _selftest_menu_accordion), ("v448_nonblocking", _selftest_v448), ("v449_myweek_buttons", _selftest_v449), ("v450_myweek_text", _selftest_v450), ("v452_buttons_close", _selftest_v452), ("v453_no_est", _selftest_v453), ("v454_reminder_cleanup", _selftest_v454), ("v455_myweek_accordion", _selftest_v455), ("v456_morning_briefing", _selftest_v456), ("v457_morning_night_games", _selftest_v457), ("v459_morning_dual_time", _selftest_v459), ("v460_reminder_per_league_injuries", _selftest_v460)]:
+    for _name362, _fn362 in [("_btn_help", _btn_help), ("_btn_close", _btn_close), ("_btn_back", _btn_back), ("small_kb", small_kb), ("main_kb", lambda: main_kb()), ("myweek_kb", lambda: _myweek_kb(True)), ("bowl_countdown", _bowl_countdown_text), ("cfbd_bowl_filter", _selftest_cfbd_bowl_filter), ("legacy_teams", lambda: _resolve_legacy_team("Arizona Coyotes (NHL)")), ("bowl_gating", _selftest_bowl_gating), ("season_events", _selftest_season_events), ("menu_kbs", lambda: (_menu_my_teams_kb(), _menu_games_kb(), _menu_playoffs_kb(999999999), _menu_news_kb(), _menu_settings_kb())), ("menu_accordion", _selftest_menu_accordion), ("v448_nonblocking", _selftest_v448), ("v449_myweek_buttons", _selftest_v449), ("v450_myweek_text", _selftest_v450), ("v452_buttons_close", _selftest_v452), ("v453_no_est", _selftest_v453), ("v454_reminder_cleanup", _selftest_v454), ("v455_myweek_accordion", _selftest_v455), ("v456_morning_briefing", _selftest_v456), ("v457_morning_night_games", _selftest_v457), ("v459_morning_dual_time", _selftest_v459), ("v460_reminder_per_league_injuries", _selftest_v460), ("v461_gameday_countdown", _selftest_v461)]:
         try: _fn362()
         except Exception as _e362:
             _fails362.append(f"{_name362}: {type(_e362).__name__}: {str(_e362)[:80]}")
