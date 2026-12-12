@@ -1,4 +1,5 @@
-# USA Sport Radar - V465
+# USA Sport Radar - V466
+# V466: NEU! 1) Head-to-Head im Spiel-Detail (ℹ️ Mehr Infos -> Spiel): letzte 3 Duelle + Bilanz + Serie, aus den Team-Spielplaenen (aktuelle + 2 Seasons zurueck, stoppt bei 3 Duellen)! 2) Wochen-Vorschau: Sonntags 20:00 Uhr, 1x pro Woche, kompakte Vorschau auf die naechsten 7 Tage deiner Teams (gruppiert nach Tag)! Haengt am gleichen Schalter wie das Morgen-Briefing (kein neuer Schalter)! Rest 1:1 gleich!
 # V465: Spieltag-Zeile NEU! Vorher: eine 4-zeilige Wurst mit vollen Namen ("Navy Midshipmen 14 @ Army Black Knights 17") + "laeuft schon! bis Anpfiff!" + 2. Spiel unsichtbar! Jetzt: EINE Zeile pro Spiel, Kurznamen (NAVY @ ARMY), Live OHNE "bis Anpfiff", beide Spiele sichtbar! Rest 1:1 gleich!
 # V464: FIX! MLB Season vorbei = Team raus aus Meine Woche! Vorher stand die tote Pirates-Zeile ("82-80 • Season vorbei") weiter in Meine Woche, obwohl MLB mit der Woche nix mehr zu tun hat! Jetzt: MLB mit 162 Spielen durch = Block wird uebersprungen! Kommt von allein wieder, sobald Spring Training losgeht (W+L = 0)! Rest 1:1 gleich!
 # V463: FIX! Spieltag-Zeile + Spieltag-Button GANZ OBEN! Vorher hing die Zeile unten im Willkommen-Text ("...los geht's!" drueber) und ging voellig unter! Jetzt: Spieltag-Zeile ist die ERSTE Zeile im Start-Menue (+ Trennstrich) + Spieltag-Button ist die ERSTE Button-Reihe im Hauptmenue! Rest 1:1 gleich!
@@ -100,7 +101,7 @@ for _n in ["apscheduler", "apscheduler.executors.default", "apscheduler.schedule
 # TOKEN: Auf Render kommt der Token aus der geheimen Variable BOT_TOKEN (auf der Render-Website eintragen).
 # In dieser Datei steht KEIN echter Token - so ist sie sicher fuer GitHub.
 TOKEN = os.getenv("BOT_TOKEN") or "DEIN_TOKEN_HIER_EINTRAGEN"
-BOT_VERSION = "V465"
+BOT_VERSION = "V466"
 # STILLE-FEHLER-SPEICHER! Statt except: pass -> Fehler landen hier (max 30, Ring)! Owner sieht sie per /fehler!
 _SILENT_ERRORS = []  # [(zeit, wo, fehler)]
 _SILENT_INFOS = []  # V408: Infos (keine Fehler!) - getrennt von _SILENT_ERRORS!
@@ -1626,6 +1627,37 @@ def _selftest_v464():
     assert _myweek_season_over_mlb("NFL", 17, 0) is False, "V464: Nur MLB, andere Ligen nicht!"
     assert _myweek_season_over_mlb("NHL", 82, 0) is False, "V464: NHL 82 Spiele = NICHT vorbei (NHL hat 82)!"
     assert _myweek_season_over_mlb("MLB", 100, 62) is True, "V464: 100-62 = 162 Spiele = Season vorbei!"
+    return True
+def _selftest_v466():
+    # V466: H2H-Format + Wochen-Vorschau-Gruppierung!
+    assert _h2h_opp_match("Pittsburgh Penguins", "Penguins") is True, "V466: Penguins = Treffer!"
+    assert _h2h_opp_match("Pittsburgh Penguins", "Lightning") is False, "V466: Lightning = kein Treffer!"
+    assert _h2h_opp_match("Army Black Knights", "Army") is True, "V466: Army = Treffer!"
+    assert _h2h_opp_match("", "Penguins") is False, "V466: Leer = kein Treffer!"
+    _g466 = [{"iso": "2026-12-10T00:00:00Z", "my": "4", "os": "2", "wl": "W"},
+             {"iso": "2026-11-15T00:00:00Z", "my": "2", "os": "5", "wl": "L"},
+             {"iso": "2026-10-12T00:00:00Z", "my": "3", "os": "1", "wl": "W"}]
+    _l466 = _h2h_format(_g466, "PIT", "TB")
+    assert _l466[0] == "✅ 10.12.26: PIT 4 @ TB 2", f"V466 H2H 1: {_l466!r}"
+    assert _l466[1] == "❌ 15.11.26: PIT 2 @ TB 5", f"V466 H2H 2: {_l466!r}"
+    assert _l466[2] == "✅ 12.10.26: PIT 3 @ TB 1", f"V466 H2H 3: {_l466!r}"
+    assert _l466[3] == "Bilanz: 2-1 für PIT", f"V466 H2H Bilanz: {_l466!r}"
+    assert len(_l466) == 4, "V466: Serie nur ab 2 Siegen in Folge!"
+    _g466b = [{"iso": "2026-12-10T00:00:00Z", "my": "4", "os": "2", "wl": "W"},
+              {"iso": "2026-11-15T00:00:00Z", "my": "3", "os": "1", "wl": "W"},
+              {"iso": "2026-10-12T00:00:00Z", "my": "1", "os": "2", "wl": "L"}]
+    _l466b = _h2h_format(_g466b, "PIT", "TB")
+    assert _l466b[-1] == "Serie: 2 Siege in Folge für PIT", f"V466 H2H Serie: {_l466b!r}"
+    assert _h2h_format([], "PIT", "TB") == ["Noch kein Duell in den letzten 3 Seasons!"], "V466: Kein Duell = Hinweis!"
+    from datetime import datetime as _dt466
+    from zoneinfo import ZoneInfo as _ZI466
+    _ber466 = _ZI466("Europe/Berlin")
+    _w466 = _weekly_lines([(_dt466(2026, 12, 14, 20, 15, tzinfo=_ber466), "🏈", "Steelers @ Jaguars • 20:15"),
+                           (_dt466(2026, 12, 14, 22, 30, tzinfo=_ber466), "🏒", "Penguins @ Lightning • 22:30"),
+                           (_dt466(2026, 12, 15, 19, 0, tzinfo=_ber466), "🏈", "Steelers @ Jaguars • 19:00")])
+    assert "\nMo 14.12.\n" in _w466 and "\nDi 15.12.\n" in _w466, f"V466 Woche: {_w466!r}"
+    assert _w466.startswith("📅 Deine Woche!"), "V466: Wochen-Header!"
+    assert _weekly_lines([]) is None, "V466: Leer = keine Vorschau!"
     return True
 def _selftest_v465():
     # V465: Spieltag-Zeile = eine Zeile pro Spiel, Kurznamen, Live OHNE "bis Anpfiff"! + Button GANZ OBEN (V463) bleibt!
@@ -5544,6 +5576,64 @@ def _team_form(league, team_full):
             if len(_res)>=5: return "-".join(_res)
         return "-".join(_res) if _res else "Keine Daten"
     except Exception: return "Keine Daten"
+def _h2h_opp_match(opp, target):
+    # V466: Gegner-Abgleich! "Pittsburgh Penguins" vs "Penguins" = Treffer! Gleiches Muster wie ueberall im Bot!
+    try:
+        _o = (opp or "").lower().strip(); _t = (target or "").lower().strip()
+        if not _o or not _t: return False
+        return _t in _o or _o in _t
+    except Exception: return False
+def _h2h_format(games, aabbr, habbr):
+    # V466: Reine Formatierung! games = letzte Duelle, neueste zuerst! [{iso, my, os, wl}] - my = Auswärts-Team!
+    if not games: return ["Noch kein Duell in den letzten 3 Seasons!"]
+    _lines = []
+    for _g in games[:3]:
+        _, _dt = fmt_dt(_g.get("iso", ""))
+        _d = _dt.strftime("%d.%m.%y") if _dt else "?"
+        _em = "✅" if _g.get("wl") == "W" else "❌" if _g.get("wl") == "L" else "➖"
+        _lines.append(f"{_em} {_d}: {aabbr} {_g.get('my', '?')} @ {habbr} {_g.get('os', '?')}")
+    _w = sum(1 for _g in games[:3] if _g.get("wl") == "W")
+    _l = sum(1 for _g in games[:3] if _g.get("wl") == "L")
+    if _w > _l: _lines.append(f"Bilanz: {_w}-{_l} für {aabbr}")
+    elif _l > _w: _lines.append(f"Bilanz: {_l}-{_w} für {habbr}")
+    else: _lines.append(f"Bilanz: {_w}-{_l} ausgeglichen")
+    _streak = 0; _winner = None
+    for _g in games[:3]:
+        _cur = "A" if _g.get("wl") == "W" else "H" if _g.get("wl") == "L" else None
+        if _cur is None or (_winner is not None and _cur != _winner): break
+        _winner = _cur; _streak += 1
+    if _streak >= 2:
+        _lines.append(f"Serie: {_streak} Siege in Folge für {aabbr if _winner == 'A' else habbr}")
+    return _lines
+def _h2h_lines(league, away_name, home_name):
+    # V466: Head-to-Head aus den Team-Spielplaenen! Aktuelle + 2 Seasons zurueck, stoppt bei 3 Duellen! Kein Preseason!
+    try:
+        _tid_a = _espn_team_id_for(league, away_name)
+        _tid_h = _espn_team_id_for(league, home_name)
+        if not _tid_a or not _tid_h: return None
+        _sy = _season_year(league)
+        _found = {}
+        _aabbr = (away_name or "").split()[-1]
+        _habbr = (home_name or "").split()[-1]
+        for _s in (_sy, _sy - 1, _sy - 2):
+            for _g in _sched_fetch267(league, _tid_a, season=_s):
+                if _g.get("state") != "post" or _g.get("pre"): continue
+                if not _h2h_opp_match(_g.get("opp", ""), home_name): continue
+                _found.setdefault(_g["eid"], {"iso": _g["iso"], "my": _g["my"], "os": _g["os"], "wl": _g["wl"]})
+                if _g.get("abbr"): _habbr = _g["abbr"]
+            if len(_found) >= 3: break
+            for _g in _sched_fetch267(league, _tid_h, season=_s):
+                if _g.get("state") != "post" or _g.get("pre"): continue
+                if not _h2h_opp_match(_g.get("opp", ""), away_name): continue
+                if _g["eid"] in _found:
+                    if _g.get("abbr"): _aabbr = _g["abbr"]
+                else:
+                    _found[_g["eid"]] = {"iso": _g["iso"], "my": _g["os"], "os": _g["my"], "wl": "W" if _g["wl"] == "L" else "L" if _g["wl"] == "W" else _g["wl"]}
+                    if _g.get("abbr"): _aabbr = _g["abbr"]
+            if len(_found) >= 3: break
+        _games = sorted(_found.values(), key=lambda e: e.get("iso", ""), reverse=True)[:3]
+        return _h2h_format(_games, _aabbr, _habbr)
+    except Exception: return None
 async def game_info_detail_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE, eid: str):
     target=update.message or update.callback_query.message
     _ev=(ctx.user_data.get("game_info_events",{}) or {}).get(str(eid))
@@ -5580,8 +5670,10 @@ async def game_info_detail_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE, e
     lines.append("\n**Form (letzte Spiele):**")
     lines.append(f"{_away[0]}: {_team_form(_lg,_away[0])}")
     lines.append(f"{_home[0]}: {_team_form(_lg,_home[0])}")
-    lines.append("\n**Letztes Duell:**")
-    lines.append("Keine Daten — wird noch ausgebaut!")
+    lines.append("\n**Head-to-Head (letzte 3):**")
+    _h2h466 = (await asyncio.to_thread(_h2h_lines, _lg, _away[0], _home[0]))
+    if _h2h466: lines.extend(_h2h466)
+    else: lines.append("Keine Daten!")
     lines.append("\n**Was steht auf dem Spiel?**")
     lines.append("Playoffs kommen näher – jeder Sieg zählt! Keine Wetten, nur Sport! 😅")
     try: await _loading_done(ctx, update.effective_user.id if update.effective_user else 0, _load)
@@ -9063,6 +9155,76 @@ async def morning_briefing_job(context):
             except Exception: pass
     except Exception as e:
         logger.warning(f"morning_briefing_job: {e}")
+_WEEKLY_SENT = set()  # V466: (uid, iso-woche) - Vorschau nur 1x pro Woche, sonst Spam!
+def _weekly_lines(games):
+    # V466: Kompakt-Format! games = [(dt, emoji, zeile)] sortiert! Gruppiert nach Tag: "Mo 14.12." als Zwischenzeile!
+    if not games: return None
+    _lines = ["📅 Deine Woche!", "", "So sieht deine Woche aus:"]
+    _day = None
+    for _dt, _em, _zl in games:
+        _wd = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"][_dt.weekday()]
+        _dstr = f"{_wd} {_dt.strftime('%d.%m.')}"
+        if _dstr != _day:
+            _day = _dstr
+            _lines.append(f"\n{_dstr}")
+        _lines.append(f"{_em} {_zl}")
+    _lines.append("\nViel Spaß! 🍿")
+    return "\n".join(_lines)
+async def weekly_preview_job(context):
+    # V466: Wochen-Vorschau! Sonntags 20:00-21:00 Uhr, 1x pro Woche! Kompakte Vorschau auf die naechsten 7 Tage deiner Teams! Gleiches Opt-in wie Morgen-Briefing (kein neuer Schalter)! Dedup via Redis (Neustart sonntags = kein Doppel-Versand)!
+    try:
+        now = datetime.now(BERLIN)
+        if now.weekday() != 6: return  # Sonntag!
+        if now.hour != 20: return
+        favs_all = load_favs()
+        if not favs_all: return
+        for uid_str, favs in favs_all.items():
+            if not favs: continue
+            try: uid = int(uid_str)
+            except Exception: continue
+            try:
+                if not get_morning_briefing(uid): continue
+                if dnd_active(uid, now): continue
+                _wk466 = f"{now.isocalendar()[0]}-W{now.isocalendar()[1]:02d}"
+                _key466 = (uid, _wk466)
+                if _key466 in _WEEKLY_SENT: continue
+                if _redis_get(f"weekly_preview_sent_{uid}_{_wk466}"): continue
+                _games466 = []  # (anpfiff, emoji, zeile) - sortiert nach Anpfiff, nicht nach Emoji!
+                for league in LEAGUES:
+                    _d0 = now.date().strftime("%Y%m%d")
+                    _d1 = (now.date() + timedelta(days=7)).strftime("%Y%m%d")
+                    for ev in (await asyncio.to_thread(espn_scoreboard, league, dates=f"{_d0}-{_d1}", limit=1000)):
+                        if ev.get("status", {}).get("type", {}).get("state", "") == "post": continue
+                        _, _dt466 = fmt_dt(ev.get("date", ""))
+                        if not _dt466: continue
+                        if not (now < _dt466 <= now + timedelta(days=7)): continue
+                        _teams466, _ = event_teams(ev)
+                        _txt466 = " ".join([x[0] for x in _teams466]).lower()
+                        for f in favs:
+                            _nm466 = f.split(" (")[0].strip()
+                            _lg466 = f.split(" (")[-1].replace(")", "").strip() if " (" in f else None
+                            if _lg466 and _lg466 != league: continue
+                            if _nm466.lower() in _txt466:
+                                _gl466 = game_line(ev, league)
+                                if " • ⏰ " in _gl466:
+                                    _gl466 = _gl466.split(" • ⏰ ")[0] + " • " + _morning_dual_time(_dt466, now)
+                                _games466.append((_dt466, LEAGUES[league]["emoji"], _gl466))
+                                break
+                _seen466 = set(); _uniq466 = []
+                for _dt466b, _em466, _zl466 in sorted(_games466, key=lambda x: x[0]):
+                    if _zl466 in _seen466: continue
+                    _seen466.add(_zl466); _uniq466.append((_dt466b, _em466, _zl466))
+                if not _uniq466: continue  # Diese Woche nix = keine Vorschau! Kein "diese Woche ist nix"-Spam!
+                _msg466 = _weekly_lines(_uniq466)
+                if not _msg466: continue
+                _WEEKLY_SENT.add(_key466)
+                try: _redis_set(f"weekly_preview_sent_{uid}_{_wk466}", "1")
+                except Exception: pass
+                try: await context.bot.send_message(chat_id=uid, text=_msg466)
+                except Exception: pass
+            except Exception: pass
+    except Exception as e:
+        logger.warning(f"weekly_preview_job: {e}")
 async def reminder_job(context):
     # Alle 15 Min laufen! Gruppiert Spiele mit gleichem Start in 1 Nachricht + Sender dazu!
     try:
@@ -16544,6 +16706,7 @@ def main():
             _jq.run_repeating(live_score_job, interval=60, first=20)  # V89-FIX: 60 Sek statt 120 Sek - so schnell wie moeglich ohne ESPN-Block (429)!
             _jq.run_repeating(dnd_summary_job, interval=300, first=60)  # V203: Auto-Zusammenfassung wenn DND endet!
             _jq.run_repeating(morning_briefing_job, interval=900, first=30)  # V456: Guten-Morgen-Briefing - checkt alle 15 Min, ob 08:00-09:00 Uhr ist!
+            _jq.run_repeating(weekly_preview_job, interval=900, first=40)  # V466: Wochen-Vorschau - checkt alle 15 Min, ob Sonntag 20:00 Uhr ist!
         else:
             print("JobQueue: kein APScheduler - Reminder aus, Bot laeuft trotzdem.")
     except Exception as e:
