@@ -1,4 +1,7 @@
-# USA Sport Radar - V457
+# USA Sport Radar - V460
+# V460: Reminder-Zeit PRO LIGA + Verletzungen in Meine Woche! Reminder: bisher 1 globale Zeit (z.B. 1h) fuer alle - jetzt pro Liga mit Favoriten eigene Zeit (Standard / 3h / 2h / 1h / 30 Min / Aus)! Meine Woche: pro Team 1 kompakte Verletzungs-Zeile (nur wenn wer verletzt ist! "Malkin X, Crosby ?" - Out zuerst, max 2 + "+N weitere")! Abschaltbar wie News/CFP! Rest 1:1 gleich!
+# V459: Morgen-Briefing zeigt BEIDE Zeiten! Nur DE-Zeit sagt dir, wann du guckst - nur US-Zeit sagt dir, ob es ein Nachmittags- oder Primetime-Spiel ist! Jetzt: "15:00 US-Flagge -> 21:00 DE-Flagge" auf 1 Zeile! US-Zeit = Ostkueste (ET), wie in Meine Woche! Nachtspiel: "20:00 US-Flagge -> morgen 02:00 DE-Flagge"! Rest 1:1 gleich!
+# V458: Morgen-Briefing Zeit nur noch 1x! Vorher: "Navy @ Army - 12.12. 21:00 Uhr - 21:00 Uhr" - game_line baut die Zeit schon ein, Briefing hat sie nochmal drangehaengt! Jetzt: Zeit nur aus game_line, "morgen" steht direkt hinter der Uhr (z.B. "morgen 13.12. 02:00 Uhr")! Rest 1:1 gleich!
 # V457: Morgen-Briefing nimmt jetzt auch NACHTSPIELE! Vorher nur Spiele mit deutschem Datum = heute - ein Spiel um 20:00 Uhr in Pittsburgh (02:00 Uhr bei uns) war in KEINEM Briefing drin (heute falsches Datum, morgen schon vorbei)! Jetzt: Fenster 08:00 Uhr bis morgen 08:00 Uhr (naechste 24h)! Nachtspiele stehen als "morgen 02:00 Uhr" drin! Rest 1:1 gleich!
 # V456: Guten-Morgen-Briefing! Um 08:00 Uhr (wenn was ist): "Heute: Penguins um 01:00" - max. 1 Nachricht, nur an Tagen mit Spielen deiner Favoriten! An/Aus in Einstellungen -> Reminder! Rest 1:1 gleich!
 # V455: Meine Woche Buttons eingeklappt! Vorher 8 Buttons in 4 Reihen (Next/News, Bowl/CFP, Tabellen/Aktualisieren, Zurueck/Schliessen) - viel zu viel fuer eine Uebersicht, die man nur ueberfliegen will! Jetzt: Zugeklappt nur noch 2 Reihen: [Aktionen unten aufklappen] + [Zurueck | Fenster schliessen]! Tippen auf Aktionen = klappt auf (gleiche Nachricht, wie im Hauptmenue!), nochmal tippen = wieder zu! Aufgeklappt alle Buttons wie bisher! Rest 1:1 gleich!
@@ -92,7 +95,7 @@ for _n in ["apscheduler", "apscheduler.executors.default", "apscheduler.schedule
 # TOKEN: Auf Render kommt der Token aus der geheimen Variable BOT_TOKEN (auf der Render-Website eintragen).
 # In dieser Datei steht KEIN echter Token - so ist sie sicher fuer GitHub.
 TOKEN = os.getenv("BOT_TOKEN") or "DEIN_TOKEN_HIER_EINTRAGEN"
-BOT_VERSION = "V457"
+BOT_VERSION = "V460"
 # STILLE-FEHLER-SPEICHER! Statt except: pass -> Fehler landen hier (max 30, Ring)! Owner sieht sie per /fehler!
 _SILENT_ERRORS = []  # [(zeit, wo, fehler)]
 _SILENT_INFOS = []  # V408: Infos (keine Fehler!) - getrennt von _SILENT_ERRORS!
@@ -278,14 +281,34 @@ def save_settings(d):
     try:
         with open("settings.json", "w", encoding="utf-8") as f: json.dump(d, f, ensure_ascii=False, indent=2)
     except Exception: pass
-def get_reminder_minutes(user_id):
-    # None = aus, sonst 180/120/60/30. Default: 60 (wie bisher 1h)!
+def _resolve_reminder_minutes(global_mins, overrides, league):
+    # V460: Pro-Liga-Zeit! Override da -> Override (auch None = Aus)! Sonst global! Reine Logik = testbar ohne Settings!
     try:
-        v = load_settings().get(str(user_id), {}).get("reminder_minutes", 60)
-        return v
+        _ov = (overrides or {})
+        if league in _ov: return _ov.get(league)
+        return global_mins
+    except Exception: return global_mins
+def get_reminder_minutes(user_id, league=None):
+    # None = aus, sonst 180/120/60/30. Default: 60 (wie bisher 1h)! Mit Liga -> deren Override oder global!
+    try:
+        _s = load_settings().get(str(user_id), {}) or {}
+        _g = _s.get("reminder_minutes", 60)
+        if league is None: return _g
+        return _resolve_reminder_minutes(_g, _s.get("reminder_per_league", {}) or {}, league)
     except Exception: return 60
 def set_reminder_minutes(user_id, minutes):
     s = load_settings(); s.setdefault(str(user_id), {})["reminder_minutes"] = minutes; save_settings(s)
+def get_reminder_overrides(user_id):
+    # V460: Pro-Liga-Overrides! {} = keine, alle Ligen nutzen Standard!
+    try: return (load_settings().get(str(user_id), {}) or {}).get("reminder_per_league", {}) or {}
+    except Exception: return {}
+def set_reminder_minutes_league(user_id, league, minutes):
+    # V460: Pro-Liga-Zeit setzen! minutes="std" -> Override loeschen (wieder Standard)! None = Aus fuer die Liga!
+    s = load_settings(); _u = s.setdefault(str(user_id), {})
+    _ov = _u.setdefault("reminder_per_league", {})
+    if minutes == "std": _ov.pop(league, None)
+    else: _ov[league] = minutes
+    save_settings(s)
 def get_morning_briefing(user_id):
     # V456: Guten-Morgen-Briefing an/aus! Default AN - sonst merkt keiner, dass es das gibt! Aus in Einstellungen -> Reminder!
     try: return bool(load_settings().get(str(user_id), {}).get("morning_briefing", True))
@@ -299,6 +322,19 @@ def _morning_game_in_window(dt, now):
         from datetime import timedelta as _td457
         return (now - _td457(hours=4)) <= dt < (now + _td457(hours=24))
     except Exception: return False
+def _morning_dual_time(dt, now):
+    # V459: BEIDE Zeiten, 1 Zeile: "15:00 US-Flagge -> 21:00 DE-Flagge"! US-Zeit = Ostkueste (ET) wie in Meine Woche (V253)! Nachtspiel: "20:00 US-Flagge -> morgen 02:00 DE-Flagge"!
+    try:
+        from zoneinfo import ZoneInfo as _ZI459
+        try: _tz459 = _ZI459("America/New_York")
+        except Exception: _tz459 = None
+        if _tz459 is None:
+            from datetime import timezone as _tzmod459
+            _tz459 = _tzmod459(timedelta(hours=-5))
+        _us459 = dt.astimezone(_tz459)
+        _morgen459 = "morgen " if dt.date() != now.date() else ""
+        return f"{_us459.strftime('%H:%M')} 🇺🇸 → {_morgen459}{dt.strftime('%H:%M')} 🇩🇪"
+    except Exception: return dt.strftime("%H:%M") + " Uhr"
 def _morning_due(now, sent_key):
     # V456 ohne Netz testbar: Nur zwischen 08:00 und 09:00 Uhr + noch nicht heute geschickt!
     try: return now.hour == 8 and sent_key not in _MORNING_SENT
@@ -318,8 +354,8 @@ def get_autoclose(uid):
 def set_autoclose(uid, val):
     s = load_settings(); s.setdefault(str(uid), {})["autoclose"] = bool(val); save_settings(s)
 def get_myweek_cfg(uid):
-    # Meine-Woche-Anzeige: welche Zeilen zeigt Meine Woche? Defaults = wie bisher (News an, Naechstes an, Letztes aus, CFP an)!
-    _defs254 = {"news": True, "next": True, "last": False, "cfp": True}
+    # Meine-Woche-Anzeige: welche Zeilen zeigt Meine Woche? Defaults = wie bisher (News an, Naechstes an, Letztes aus, CFP an, Verletzungen an)!
+    _defs254 = {"news": True, "next": True, "last": False, "cfp": True, "inj": True}
     try:
         d = load_settings().get(str(uid), {}).get("myweek_cfg", {}) or {}
         return {k: bool(d.get(k, v)) for k, v in _defs254.items()}
@@ -829,6 +865,25 @@ def _team_injuries_with_status(league, team_full):
         return _inj, True
     except Exception:
         return [], False
+def _myweek_injury_line(labels):
+    # V460: Kompakt-Zeile: "Malkin X, Crosby ?" - Out zuerst, max 2 Namen, Rest als "+N weitere"! Leer = keine Zeile (kein Spam)!
+    try:
+        _map460 = {"Out": "❌", "IR": "❌", "PUP": "❌", "Doubtful": "🟡", "Questionable": "❓"}
+        _ord460 = {"Out": 0, "IR": 0, "PUP": 0, "Doubtful": 1, "Questionable": 2}
+        _items = []
+        for _l in (labels or []):
+            _st = _l.split(" — ")[-1].strip() if " — " in _l else ""
+            _nm = _l.split(" (")[0].split(" — ")[0].strip()
+            _last = _nm.split()[-1] if _nm else ""
+            if not _last: continue
+            _items.append((_ord460.get(_st, 3), _last, _map460.get(_st, "❓")))
+        _items.sort(key=lambda x: x[0])
+        if not _items: return ""
+        _show = _items[:2]
+        _line = "🏥 " + ", ".join(f"{_n} {_e}" for _, _n, _e in _show)
+        if len(_items) > 2: _line += f" +{len(_items)-2} weitere"
+        return _line
+    except Exception: return ""
 def event_teams(ev):
     comps = ev.get("competitions", [{}])[0]
     out=[]
@@ -1476,6 +1531,34 @@ def _selftest_season_events():
     assert all("• noch" in _l for _l in _lines)  # Neues •-Format!
     assert _season_event_line("NHL", _today) is not None and "NHL" not in _season_event_line("NHL", _today)
     return True
+def _selftest_v460():
+    # V460 ohne Netz: Pro-Liga-Reminder + kompakte Verletzungs-Zeile!
+    assert _resolve_reminder_minutes(60, {}, "NHL") == 60, "V460: Ohne Override = global!"
+    assert _resolve_reminder_minutes(60, {"NHL": 30}, "NHL") == 30, "V460: NHL-Override 30!"
+    assert _resolve_reminder_minutes(60, {"NHL": None}, "NHL") is None, "V460: NHL-Aus!"
+    assert _resolve_reminder_minutes(60, {"NFL": 120}, "NHL") == 60, "V460: Andere Liga = global!"
+    assert _resolve_reminder_minutes(None, {"NHL": 30}, "NHL") == 30, "V460: Global Aus + NHL 30 = 30!"
+    assert _resolve_reminder_minutes(None, {}, "NHL") is None, "V460: Alles aus = aus!"
+    assert get_myweek_cfg(0).get("inj") is True, "V460: Meine Woche Verletzungen Standard AN!"
+    _l460 = _myweek_injury_line(["Sidney Crosby (C) - Upper Body — Questionable", "Evgeni Malkin (C) - Lower Body — Out"])
+    assert _l460 == "🏥 Malkin ❌, Crosby ❓", f"V460: Verletzungs-Zeile (Out zuerst!): {_l460!r}"
+    _l460b = _myweek_injury_line(["A — Out", "B — Doubtful", "C — Questionable"])
+    assert _l460b == "🏥 A ❌, B 🟡 +1 weitere", f"V460: +N weitere: {_l460b!r}"
+    assert _myweek_injury_line([]) == "", "V460: Keine Verletzten = keine Zeile!"
+    assert _myweek_injury_line(["Max Mustermann (QB) - Knie — IR"]) == "🏥 Mustermann ❌", "V460: IR = ❌, nur Nachname!"
+    return True
+def _selftest_v459():
+    # V459 ohne Netz: Dual-Zeit! 12.12. 21:00 Uhr DE = 15:00 Uhr ET! Nachtspiel 13.12. 02:00 Uhr DE = 12.12. 20:00 Uhr ET + "morgen"!
+    from datetime import datetime as _dt459
+    from zoneinfo import ZoneInfo as _ZI459t
+    _ber459 = _ZI459t("Europe/Berlin")
+    _now459 = _dt459(2026, 12, 12, 8, 0, tzinfo=_ber459)  # 08:00 Berlin!
+    _t459 = _dt459(2026, 12, 12, 21, 0, tzinfo=_ber459)  # 21:00 Berlin = 15:00 ET!
+    assert _morning_dual_time(_t459, _now459) == "15:00 🇺🇸 → 21:00 🇩🇪", f"V459 Dual-Zeit: {_morning_dual_time(_t459, _now459)!r}"
+    _n459 = _dt459(2026, 12, 13, 2, 0, tzinfo=_ber459)  # 02:00 Berlin = 20:00 ET am Vortag!
+    assert _morning_dual_time(_n459, _now459) == "20:00 🇺🇸 → morgen 02:00 🇩🇪", f"V459 Nachtspiel: {_morning_dual_time(_n459, _now459)!r}"
+    assert "morgen" not in _morning_dual_time(_t459, _now459), "V459: Tagesspiel darf kein 'morgen' haben!"
+    return True
 def _selftest_v457():
     # V457 ohne Netz: Nachtspiel-Fenster! Briefing 12.12. 08:00 Uhr - Spiel 13.12. 02:00 Uhr (20:00 Uhr in Pittsburgh) MUSS drin sein!
     from datetime import datetime as _dt457, timedelta as _td457
@@ -1817,7 +1900,7 @@ In ⚙️ Einstellungen -> 🔔 Benachrichtigungen: Reminder + Live-Scores!
 Live-Scores nur fuer deine Favoriten, pro Team einzeln: Jeder Score / Perioden-Ende + Weiter / Endstand. Alles aus = kein Spam!
 
 **⏰ Reminder**
-In ⚙️ Einstellungen → 🔔 Benachrichtigungen → ⏰ Reminder stellst du ein, wann du erinnert werden willst (3h / 2h / 1h / 30 Min / Aus).
+In ⚙️ Einstellungen → 🔔 Benachrichtigungen → ⏰ Reminder stellst du ein, wann du erinnert werden willst (3h / 2h / 1h / 30 Min / Aus) - global oder pro Liga extra!
 Spielen 2 deiner Favoriten gleichzeitig, kriegst du 1 Nachricht für beide - mit Sender!
 
 🪟 Fenster
@@ -6241,7 +6324,7 @@ async def settings_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     ])
     await _cb_edit(update, "⚙️ Einstellungen\n\nWas willst du einstellen?", kb)
 async def myweek_cfg_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
-    # Meine Woche anpassen - 4 Schalter! Alles sofort gespeichert, Meine Woche baut danach neu!
+    # Meine Woche anpassen - 5 Schalter! Alles sofort gespeichert, Meine Woche baut danach neu!
     uid = update.effective_user.id if update.effective_user else 0
     cfg = get_myweek_cfg(uid)
     kb = InlineKeyboardMarkup([
@@ -6249,6 +6332,7 @@ async def myweek_cfg_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         [InlineKeyboardButton(f"➡️ Nächstes Spiel: {'✅ AN' if cfg['next'] else '❌ AUS'}", callback_data="myweek_toggle:next")],
         [InlineKeyboardButton(f"📊 Letztes Ergebnis: {'✅ AN' if cfg['last'] else '❌ AUS'}", callback_data="myweek_toggle:last")],
         [InlineKeyboardButton(f"🏆 CFP-Fußzeile: {'✅ AN' if cfg['cfp'] else '❌ AUS'}", callback_data="myweek_toggle:cfp")],
+        [InlineKeyboardButton(f"🏥 Verletzungen: {'✅ AN' if cfg['inj'] else '❌ AUS'}", callback_data="myweek_toggle:inj")],
         [InlineKeyboardButton("⬅️ Zurück zu Einstellungen", callback_data="settings")],
     ])
     await _cb_edit(update, "📅 Meine Woche anpassen\n\nWelche Zeilen soll Meine Woche pro Favorit zeigen?\n(News aus + Letztes Ergebnis an = für alle, die News nicht jucken!)", kb)
@@ -6348,18 +6432,46 @@ async def settings_reminder_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     target = update.message or update.callback_query.message
     uid = update.effective_user.id if update.effective_user else 0
     cur = get_reminder_minutes(uid)
+    _ov460 = get_reminder_overrides(uid)
     def _lbl(m):
         return f"{'✅ ' if cur==m else ''}{fmt_reminder(m)}"
-    kb = InlineKeyboardMarkup([
+    _rows460 = [
         [InlineKeyboardButton(_lbl(180), callback_data="reminder_set:180")],
         [InlineKeyboardButton(_lbl(120), callback_data="reminder_set:120")],
         [InlineKeyboardButton(_lbl(60), callback_data="reminder_set:60")],
         [InlineKeyboardButton(_lbl(30), callback_data="reminder_set:30")],
         [InlineKeyboardButton("🔕 Aus" if cur is not None else "✅ Aus", callback_data="reminder_set:off")],
-        [InlineKeyboardButton(f"{'✅' if get_morning_briefing(uid) else '❌'} ☀️ Guten-Morgen-Briefing", callback_data="morning_toggle")],
-        [InlineKeyboardButton("⬅️ Zurück zu Einstellungen", callback_data="settings")],
+    ]
+    # V460: Pro-Liga-Zeit! Nur Ligen mit Favoriten - sonst Button-Wahnsinn!
+    try:
+        _lg460 = sorted({_f.split(" (")[-1].replace(")", "").strip() for _f in (load_favs().get(str(uid), []) or []) if " (" in _f and _f.split(" (")[-1].replace(")", "").strip() in LEAGUES})
+        for _l460 in _lg460:
+            _v460 = _ov460.get(_l460, "std")
+            _t460 = f"Standard ({fmt_reminder(cur)})" if _v460 == "std" else (fmt_reminder(_v460) if _v460 is not None else "Aus")
+            _rows460.append([InlineKeyboardButton(f"{LEAGUES[_l460]['emoji']} {_l460}: {_t460}", callback_data=f"reminder_league:{_l460}")])
+    except Exception: pass
+    _rows460.append([InlineKeyboardButton(f"{'✅' if get_morning_briefing(uid) else '❌'} ☀️ Guten-Morgen-Briefing", callback_data="morning_toggle")])
+    _rows460.append([InlineKeyboardButton("⬅️ Zurück zu Einstellungen", callback_data="settings")])
+    kb = InlineKeyboardMarkup(_rows460)
+    await _cb_edit(update, "⏰ Reminder-Zeit\n\nWann soll ich dich erinnern?\nOben = Standard für alle Ligen! Tippe eine Liga an, um sie anders einzustellen!\nSpielen 2 deiner Favoriten gleichzeitig, kriegst du 1 Nachricht für beide!\n\n☀️ Guten-Morgen-Briefing: Um 08:00 Uhr sag ich dir, was heute ansteht - nur an Tagen mit Spielen!", kb)
+async def reminder_league_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE, league: str):
+    # V460: Pro-Liga-Zeit waehlen! Standard = globale Zeit, sonst eigene Zeit oder Aus nur fuer die Liga!
+    target = update.message or update.callback_query.message
+    uid = update.effective_user.id if update.effective_user else 0
+    _cur460 = (get_reminder_overrides(uid) or {}).get(league, "std")
+    _g460 = get_reminder_minutes(uid)
+    def _lbl460(m, label):
+        return f"{'✅ ' if _cur460 == m else ''}{label}"
+    kb = InlineKeyboardMarkup([
+        [InlineKeyboardButton(_lbl460("std", f"Standard ({fmt_reminder(_g460)})"), callback_data=f"reminder_league_set:{league}:std")],
+        [InlineKeyboardButton(_lbl460(180, "3h vorher"), callback_data=f"reminder_league_set:{league}:180")],
+        [InlineKeyboardButton(_lbl460(120, "2h vorher"), callback_data=f"reminder_league_set:{league}:120")],
+        [InlineKeyboardButton(_lbl460(60, "1h vorher"), callback_data=f"reminder_league_set:{league}:60")],
+        [InlineKeyboardButton(_lbl460(30, "30 Min vorher"), callback_data=f"reminder_league_set:{league}:30")],
+        [InlineKeyboardButton(_lbl460(None, "🔕 Aus"), callback_data=f"reminder_league_set:{league}:off")],
+        [InlineKeyboardButton("⬅️ Zurück zu Reminder", callback_data="settings_reminder")],
     ])
-    await _cb_edit(update, "⏰ Reminder-Zeit\n\nWann soll ich dich erinnern?\nEine Zeit für alle Favoriten!\nSpielen 2 deiner Favoriten gleichzeitig, kriegst du 1 Nachricht für beide!\n\n☀️ Guten-Morgen-Briefing: Um 08:00 Uhr sag ich dir, was heute ansteht - nur an Tagen mit Spielen!", kb)
+    await _cb_edit(update, f"⏰ Reminder - {league}\n\nWann soll ich dich bei {league}-Spielen erinnern?\nStandard = deine globale Zeit ({fmt_reminder(_g460)}).", kb)
 async def nhl_help_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     target = update.message or update.callback_query.message
     kb = InlineKeyboardMarkup([[InlineKeyboardButton("⬅️ Zurück zu Tabellen", callback_data="tables")]])
@@ -7907,9 +8019,9 @@ async def news_team_cmd(update, ctx, idx):
 async def notif_cmd(update, ctx):
     target = update.message or update.callback_query.message
     uid = update.effective_user.id if update.effective_user else 0
-    rm = get_reminder_minutes(uid); master = get_live_master(uid)
+    rm = get_reminder_minutes(uid); master = get_live_master(uid); _ov460 = get_reminder_overrides(uid)
     kb = InlineKeyboardMarkup([
-        [InlineKeyboardButton(f"⏰ Reminder - Aktuell: {fmt_reminder(rm)}", callback_data="settings_reminder")],
+        [InlineKeyboardButton(f"⏰ Reminder - {'pro Liga eingestellt' if _ov460 else fmt_reminder(rm)}", callback_data="settings_reminder")],
         [InlineKeyboardButton(f"🔴 Live-Scores: {'✅ AN' if master else '❌ AUS'}", callback_data="notif_master")],
         [InlineKeyboardButton("🔴 Live-Scores pro Team einstellen", callback_data="notif_teams")],
         [InlineKeyboardButton("⬅️ Zurück zu Einstellungen", callback_data="settings")],
@@ -8671,8 +8783,10 @@ async def morning_briefing_job(context):
                             _lg456 = f.split(" (")[-1].replace(")", "").strip() if " (" in f else None
                             if _lg456 and _lg456 != league: continue
                             if _nm456.lower() in _txt456:
-                                _tag457 = "morgen " if _dt456.date() != now.date() else ""  # V457: Nachtspiel = "morgen 02:00 Uhr" - sonst weiss keiner, dass es erst nach Mitternacht ist!
-                                _games456.append((_dt456, LEAGUES[league]["emoji"], f"{game_line(ev, league)} • {_tag457}{_dt456.strftime('%H:%M')} Uhr"))
+                                _gl459 = game_line(ev, league)
+                                if " • ⏰ " in _gl459:
+                                    _gl459 = _gl459.split(" • ⏰ ")[0] + " • " + _morning_dual_time(_dt456, now)  # V459: Teams aus game_line + BEIDE Zeiten (US + DE)! Kein doppeltes Datum, kein "Uhr"-Wort!
+                                _games456.append((_dt456, LEAGUES[league]["emoji"], _gl459))
                                 break
                 _seen457 = set(); _uniq457 = []
                 for _dt457b, _em457, _zl457 in sorted(_games456, key=lambda x: x[0]):
@@ -8696,11 +8810,11 @@ async def reminder_job(context):
             if not favs: continue
             try: uid = int(uid_str)
             except Exception: continue
-            mins = get_reminder_minutes(uid)
-            if mins is None: continue
-            # Naechste Spiele der Favoriten in den naechsten (mins+15) Min suchen
-            upcoming = []  # (start_dt, league, ev, fav_name)
+            # V460: Pro-Liga-Zeit! Kein globaler Abbruch mehr - jede Liga hat ihre eigene Zeit (oder Aus)!
+            upcoming = []  # (start_dt, league, ev, fav_name, league_mins)
             for league in LEAGUES:
+                _lm460 = get_reminder_minutes(uid, league)
+                if _lm460 is None: continue  # V460: Liga aus = keine Reminder fuer die Liga!
                 # V369 SPEED: 1 Range-Abruf pro Liga statt 3 Tages-Abrufe (Reminder-Job)! Filter bleiben!
                 _rm0 = now.date()
                 _rm1 = now.date() + timedelta(days=2)
@@ -8709,7 +8823,7 @@ async def reminder_job(context):
                     _, dt = fmt_dt(ev.get("date",""))
                     if not dt: continue
                     diff = (dt - now).total_seconds()/60
-                    if diff < 0 or diff > mins + 15: continue
+                    if diff < 0 or diff > _lm460 + 15: continue
                     teams,_ = event_teams(ev)
                     team_text = " ".join([x[0] for x in teams]).lower()
                     for f in favs:
@@ -8717,9 +8831,9 @@ async def reminder_job(context):
                         lg = f.split(" (")[-1].replace(")", "").strip() if " (" in f else None
                         if lg and lg != league: continue
                         if name.lower() in team_text:
-                            key = (uid, ev.get("id"), mins)
+                            key = (uid, ev.get("id"), _lm460)
                             if key in _REMINDER_SENT: break
-                            upcoming.append((dt, league, ev, name))
+                            upcoming.append((dt, league, ev, name, _lm460))
                             break
             # Reminder auch fuer einzelne Live-Spiele (One-Off)! Gleicher Reminder wie Favoriten!
             try:
@@ -8736,18 +8850,20 @@ async def reminder_job(context):
                         if _ev204.get("status",{}).get("type",{}).get("state","") == "post": continue
                         _, _dt204 = fmt_dt(_ev204.get("date",""))
                         if not _dt204: continue
+                        _lm204 = get_reminder_minutes(uid, _lg204)  # V460: One-Off-Reminder nutzt die Liga-Zeit!
+                        if _lm204 is None: continue
                         _diff204 = (_dt204 - now).total_seconds()/60
-                        if _diff204 < 0 or _diff204 > mins + 15: continue
-                        _key204 = (uid, _ev204.get("id"), mins)
+                        if _diff204 < 0 or _diff204 > _lm204 + 15: continue
+                        _key204 = (uid, _ev204.get("id"), _lm204)
                         if _key204 in _REMINDER_SENT: continue
-                        upcoming.append((_dt204, _lg204, _ev204, _od204.get("name","") or f"Spiel {_eid204}"))
+                        upcoming.append((_dt204, _lg204, _ev204, _od204.get("name","") or f"Spiel {_eid204}", _lm204))
             except Exception: pass
             if not upcoming: continue
             # Gruppieren nach Startzeit (gleiche Minute = gleiche Nachricht!)
             groups = {}
-            for dt, league, ev, name in sorted(upcoming, key=lambda x: x[0]):
+            for dt, league, ev, name, _lm460 in sorted(upcoming, key=lambda x: x[0]):
                 k = dt.strftime("%d.%m. %H:%M")
-                groups.setdefault(k, []).append((dt, league, ev, name))
+                groups.setdefault(k, []).append((dt, league, ev, name, _lm460))
             for k, items in groups.items():
                 if dnd_active(uid): continue  # V203: DND an = kein Reminder - Handy bleibt ruhig! Spiel wird per Live gesammelt!
                 # Echte Restzeit zum Sendezeitpunkt! Vorher: starrer Text aus der Einstellung ("1h") - aber wenn DND den Reminder verzoegert, waren es nur noch 37 Min!
@@ -8758,8 +8874,8 @@ async def reminder_job(context):
                 else:
                     _remain222 = f"In ca. {int(round(_diff_min))} Min"
                 lines = [f"⏰ Reminder - {_remain222} geht's los! ({k})\n"]
-                for dt, league, ev, name in items:
-                    _REMINDER_SENT.add((uid, ev.get("id"), mins))
+                for dt, league, ev, name, _lm460 in items:
+                    _REMINDER_SENT.add((uid, ev.get("id"), _lm460))
                     b = broadcast_line(ev)
                     btxt = f" - 📺 {b}" if b else ""
                     lines.append(f"{LEAGUES[league]['emoji']} {game_line(ev, league)}{btxt}")
@@ -10247,6 +10363,14 @@ async def _myweek_cmd_inner(update, ctx, force=False):
                             _day_us253 = f"{_wd253[_ko253.weekday()]} {_ko253.strftime('%d.%m.')}"
                             _day_de253 = f"{_wd253[_dt253.weekday()]} " if _dt253.weekday() != _ko253.weekday() else ""
                             lines.append(f"   ➡️ Nächstes: {_vs253} {_opp253}, {_day_us253} {_ko253.strftime('%H:%M')}"); lines.append(f"      ⏰ {_day_de253}{_dt253.strftime('%H:%M')} bei uns")  # V453: KEIN " EST" mehr! Das EST ist allein auf die naechste Zeile umgebrochen (verwaistes "EST" links = sah kaputt aus)! DE-Zeit drunter sagt eh, wann es bei uns laeuft!
+            except Exception: pass
+        # V460: Verletzungen kompakt! Nur wenn wer verletzt ist (kein "keine Verletzten"-Spam)! Max 2 Namen + "+N weitere"!
+        if _cfg254.get("inj", True) and _flg != "NCAAF":
+            try:
+                _inj460, _has460 = (await asyncio.to_thread(_team_injuries_with_status, _flg, _name))
+                if _has460 and _inj460:
+                    _il460 = _myweek_injury_line(_inj460)
+                    if _il460: lines.append(f"   {_il460}")
             except Exception: pass
         lines.append("")
     # Verweis, was 'neu' heisst! Nur 1 Zeile, kein Knopf-Wahnsinn!
@@ -15871,7 +15995,7 @@ async def on_cb_inner(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     elif data.startswith("myweek_toggle:"):
         _du = update.effective_user.id if update.effective_user else 0
         _key254 = data.split(":", 1)[1] if ":" in data else ""
-        if _key254 in ("news", "next", "last", "cfp"):
+        if _key254 in ("news", "next", "last", "cfp", "inj"):
             _cfg254 = get_myweek_cfg(_du)
             set_myweek_cfg(_du, _key254, not _cfg254.get(_key254, True))
         await myweek_cfg_cmd(update, ctx)
@@ -15910,6 +16034,13 @@ async def on_cb_inner(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         except Exception: pass
         await settings_reminder_cmd(update, ctx)
     elif data=="settings_sender": await q.message.reply_text("📺 Sender-Anzeige: 🇺🇸 Original (CBS / FOX / ESPN ...)\n\nDeutsche Sender wechseln wir nicht - die Rechte ändern sich ständig (NFL jetzt RTL / Sky / Game Pass) und wir wollen dir nichts Falsches zeigen!", reply_markup=small_kb())
+    elif data.startswith("reminder_league_set:"):
+        _p460 = data.split(":"); _lg460 = _p460[1]; _v460 = _p460[2]
+        _mins460 = "std" if _v460 == "std" else (None if _v460 == "off" else int(_v460))
+        set_reminder_minutes_league(update.effective_user.id, _lg460, _mins460)
+        await reminder_league_cmd(update, ctx, _lg460)
+    elif data.startswith("reminder_league:"):
+        await reminder_league_cmd(update, ctx, data.split(":", 1)[1])
     elif data.startswith("reminder_set:"):
         _v = data.split(":")[1]
         _mins = None if _v=="off" else int(_v)
@@ -16089,7 +16220,7 @@ async def _startup_notify(app):
     # SELBSTTEST! Bot baut alle Haupt-Buttons/Menues einmal durch - kaputte Helper (wie V359!) fallen SOFORT auf, statt erst beim ersten Klick!
     global _SELFTEST362
     _fails362 = []
-    for _name362, _fn362 in [("_btn_help", _btn_help), ("_btn_close", _btn_close), ("_btn_back", _btn_back), ("small_kb", small_kb), ("main_kb", lambda: main_kb()), ("myweek_kb", lambda: _myweek_kb(True)), ("bowl_countdown", _bowl_countdown_text), ("cfbd_bowl_filter", _selftest_cfbd_bowl_filter), ("legacy_teams", lambda: _resolve_legacy_team("Arizona Coyotes (NHL)")), ("bowl_gating", _selftest_bowl_gating), ("season_events", _selftest_season_events), ("menu_kbs", lambda: (_menu_my_teams_kb(), _menu_games_kb(), _menu_playoffs_kb(999999999), _menu_news_kb(), _menu_settings_kb())), ("menu_accordion", _selftest_menu_accordion), ("v448_nonblocking", _selftest_v448), ("v449_myweek_buttons", _selftest_v449), ("v450_myweek_text", _selftest_v450), ("v452_buttons_close", _selftest_v452), ("v453_no_est", _selftest_v453), ("v454_reminder_cleanup", _selftest_v454), ("v455_myweek_accordion", _selftest_v455), ("v456_morning_briefing", _selftest_v456), ("v457_morning_night_games", _selftest_v457)]:
+    for _name362, _fn362 in [("_btn_help", _btn_help), ("_btn_close", _btn_close), ("_btn_back", _btn_back), ("small_kb", small_kb), ("main_kb", lambda: main_kb()), ("myweek_kb", lambda: _myweek_kb(True)), ("bowl_countdown", _bowl_countdown_text), ("cfbd_bowl_filter", _selftest_cfbd_bowl_filter), ("legacy_teams", lambda: _resolve_legacy_team("Arizona Coyotes (NHL)")), ("bowl_gating", _selftest_bowl_gating), ("season_events", _selftest_season_events), ("menu_kbs", lambda: (_menu_my_teams_kb(), _menu_games_kb(), _menu_playoffs_kb(999999999), _menu_news_kb(), _menu_settings_kb())), ("menu_accordion", _selftest_menu_accordion), ("v448_nonblocking", _selftest_v448), ("v449_myweek_buttons", _selftest_v449), ("v450_myweek_text", _selftest_v450), ("v452_buttons_close", _selftest_v452), ("v453_no_est", _selftest_v453), ("v454_reminder_cleanup", _selftest_v454), ("v455_myweek_accordion", _selftest_v455), ("v456_morning_briefing", _selftest_v456), ("v457_morning_night_games", _selftest_v457), ("v459_morning_dual_time", _selftest_v459), ("v460_reminder_per_league_injuries", _selftest_v460)]:
         try: _fn362()
         except Exception as _e362:
             _fails362.append(f"{_name362}: {type(_e362).__name__}: {str(_e362)[:80]}")
