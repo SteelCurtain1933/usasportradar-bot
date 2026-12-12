@@ -1,4 +1,5 @@
-# USA Sport Radar - V464
+# USA Sport Radar - V465
+# V465: Spieltag-Zeile NEU! Vorher: eine 4-zeilige Wurst mit vollen Namen ("Navy Midshipmen 14 @ Army Black Knights 17") + "laeuft schon! bis Anpfiff!" + 2. Spiel unsichtbar! Jetzt: EINE Zeile pro Spiel, Kurznamen (NAVY @ ARMY), Live OHNE "bis Anpfiff", beide Spiele sichtbar! Rest 1:1 gleich!
 # V464: FIX! MLB Season vorbei = Team raus aus Meine Woche! Vorher stand die tote Pirates-Zeile ("82-80 • Season vorbei") weiter in Meine Woche, obwohl MLB mit der Woche nix mehr zu tun hat! Jetzt: MLB mit 162 Spielen durch = Block wird uebersprungen! Kommt von allein wieder, sobald Spring Training losgeht (W+L = 0)! Rest 1:1 gleich!
 # V463: FIX! Spieltag-Zeile + Spieltag-Button GANZ OBEN! Vorher hing die Zeile unten im Willkommen-Text ("...los geht's!" drueber) und ging voellig unter! Jetzt: Spieltag-Zeile ist die ERSTE Zeile im Start-Menue (+ Trennstrich) + Spieltag-Button ist die ERSTE Button-Reihe im Hauptmenue! Rest 1:1 gleich!
 # V462: FIX! Reminder ueberleben Redeploys! Vorher: _REMINDER_SENT nur im RAM -> nach jedem Redeploy waren die Reminder vergessen und kamen fuer die Spiele heute NOCHMAL! Jetzt: wie Endstaende (V433) pro User in Redis (reminder_done_{uid}) - "SpielID|Minuten"! Redeploy = kein Doppel-Reminder mehr! Rest 1:1 gleich!
@@ -99,7 +100,7 @@ for _n in ["apscheduler", "apscheduler.executors.default", "apscheduler.schedule
 # TOKEN: Auf Render kommt der Token aus der geheimen Variable BOT_TOKEN (auf der Render-Website eintragen).
 # In dieser Datei steht KEIN echter Token - so ist sie sicher fuer GitHub.
 TOKEN = os.getenv("BOT_TOKEN") or "DEIN_TOKEN_HIER_EINTRAGEN"
-BOT_VERSION = "V464"
+BOT_VERSION = "V465"
 # STILLE-FEHLER-SPEICHER! Statt except: pass -> Fehler landen hier (max 30, Ring)! Owner sieht sie per /fehler!
 _SILENT_ERRORS = []  # [(zeit, wo, fehler)]
 _SILENT_INFOS = []  # V408: Infos (keine Fehler!) - getrennt von _SILENT_ERRORS!
@@ -902,17 +903,40 @@ def _countdown_str(dt, now):
         if _h > 0: return f"noch {_h}h {_m:02d} Min"
         return f"noch {_m} Min"
     except Exception: return ""
+def _gameday_abbr_scores(ev):
+    # V465: Kurznamen + Staende aus dem Event! "NAVY 14 @ ARMY 17" statt "Navy Midshipmen 14 @ Army Black Knights 17"!
+    try:
+        _comps = (ev.get("competitions", [{}])[0] or {}).get("competitors", []) or []
+        _out = {}
+        for _c in _comps:
+            _tm = _c.get("team", {}) or {}
+            _ab = (_tm.get("abbreviation", "") or "").upper() or (_tm.get("shortDisplayName", "") or "").upper() or (_tm.get("displayName", "") or "").split()[0].upper()
+            _out[(_c.get("homeAway", "") or "").lower()] = (_ab, _c.get("score", "") or "")
+        _a, _as = _out.get("away", ("?", ""))
+        _h, _hs = _out.get("home", ("?", ""))
+        return _a, _h, _as, _hs
+    except Exception: return "?", "?", "", ""
 def _gameday_start_line(today_games, now):
-    # V463: Spieltag-Zeile fuer GANZ OBEN im Start-Menue! "HEUTE SPIELTAG! Navy @ Army - noch 29 Min bis Anpfiff!"
+    # V465: NEU! Eine Zeile pro Spiel, Kurznamen, Live OHNE "bis Anpfiff"! Vorher: eine 4-zeilige Wurst mit vollen Namen + "laeuft schon! bis Anpfiff!" + 2. Spiel unsichtbar!
     try:
         if not today_games: return ""
-        _first463 = today_games[0]
-        _gl463 = game_line(_first463[2], _first463[1])
-        _tm463 = _gl463.split(" • ⏰ ")[0] if " • ⏰ " in _gl463 else _gl463
-        _cd463 = _countdown_str(_first463[0], now)
-        if len(today_games) == 1:
-            return f"🏟️ HEUTE SPIELTAG! {_tm463} • {_cd463} bis Anpfiff!"
-        return f"🏟️ HEUTE SPIELTAG! {len(today_games)} Spiele – zuerst {_tm463}, {_cd463} bis Anpfiff!"
+        _lines465 = []
+        _live465 = 0
+        for _dt465, _lg465, _ev465, _fav465 in today_games:
+            _a465, _h465, _as465, _hs465 = _gameday_abbr_scores(_ev465)
+            _st465 = ((_ev465.get("status") or {}).get("type") or {}).get("state", "")
+            if _st465 == "in":
+                _live465 += 1
+                _clock465 = live_clock(_ev465, _lg465)
+                _lines465.append(f"🔴 {_a465} {_as465} @ {_h465} {_hs465}" + (f" • {_clock465}" if _clock465 else ""))
+            elif _st465 == "post":
+                _lines465.append(f"✅ {_a465} {_as465} @ {_h465} {_hs465} • Endstand")
+            else:
+                _cd465 = _countdown_str(_dt465, now)
+                _lines465.append(f"⏰ {_a465} @ {_h465} • {_cd465} bis Anpfiff")
+        _n465 = len(today_games)
+        _head465 = f"🏟️ HEUTE SPIELTAG! {_n465} Spiel" + ("e" if _n465 > 1 else "") + (f" • {_live465} live!" if _live465 else "")
+        return _head465 + "\n" + "\n".join(_lines465)
     except Exception: return ""
 def _gameday_pre_line(teams_text, dt, now, broadcast=""):
     # V461: Spieltag-Zeile: "Penguins @ Lightning • 15:30 🇺🇸 → 21:30 🇩🇪 • ⏳ noch 3h 30 Min"!
@@ -1603,27 +1627,35 @@ def _selftest_v464():
     assert _myweek_season_over_mlb("NHL", 82, 0) is False, "V464: NHL 82 Spiele = NICHT vorbei (NHL hat 82)!"
     assert _myweek_season_over_mlb("MLB", 100, 62) is True, "V464: 100-62 = 162 Spiele = Season vorbei!"
     return True
-def _selftest_v463():
-    # V463: Spieltag-Zeile + Button GANZ OBEN - nicht mehr unten im Text versteckt!
-    from datetime import datetime as _dt463
-    from zoneinfo import ZoneInfo as _ZI463
-    _ber463 = _ZI463("Europe/Berlin")
-    _now463 = _dt463(2026, 12, 12, 21, 1, tzinfo=_ber463)
-    assert _gameday_start_line([], _now463) == "", "V463: Kein Spiel = keine Zeile!"
-    _ev463 = {"id": "1", "date": "2026-12-12T20:30:00Z", "status": {"type": {"state": "pre", "detail": ""}},
-              "competitions": [{"competitors": [{"team": {"displayName": "Navy"}, "homeAway": "away", "score": "0"},
-                                                 {"team": {"displayName": "Army"}, "homeAway": "home", "score": "0"}]}]}
-    _l463 = _gameday_start_line([(_dt463(2026, 12, 12, 21, 30, tzinfo=_ber463), "NCAAF", _ev463, "Navy")], _now463)
-    assert _l463 == "🏟️ HEUTE SPIELTAG! Navy @ Army • noch 29 Min bis Anpfiff!", f"V463: Zeile: {_l463!r}"
-    _l463b = _gameday_start_line([(_dt463(2026, 12, 12, 21, 30, tzinfo=_ber463), "NCAAF", _ev463, "Navy"),
-                                  (_dt463(2026, 12, 12, 22, 30, tzinfo=_ber463), "NCAAF", _ev463, "Navy")], _now463)
-    assert _l463b.startswith("🏟️ HEUTE SPIELTAG! 2 Spiele – zuerst Navy @ Army"), f"V463: 2 Spiele: {_l463b!r}"
-    _kb463 = main_kb(with_close=False, uid=999999999, gameday=2)
-    _first463 = _kb463.inline_keyboard[0][0]
-    assert _first463.callback_data == "gameday" and "2" in _first463.text, f"V463: Spieltag-Button muss ERSTE Reihe sein!: {_first463.text!r}"
-    _kb463b = main_kb(with_close=False, uid=999999999)
-    _cb463 = [b.callback_data for _r in _kb463b.inline_keyboard for b in _r]
-    assert "gameday" not in _cb463, "V463: Ohne Spiele heute = kein Spieltag-Button oben!"
+def _selftest_v465():
+    # V465: Spieltag-Zeile = eine Zeile pro Spiel, Kurznamen, Live OHNE "bis Anpfiff"! + Button GANZ OBEN (V463) bleibt!
+    from datetime import datetime as _dt465
+    from zoneinfo import ZoneInfo as _ZI465
+    _ber465 = _ZI465("Europe/Berlin")
+    _now465 = _dt465(2026, 12, 12, 21, 1, tzinfo=_ber465)
+    assert _gameday_start_line([], _now465) == "", "V465: Kein Spiel = keine Zeile!"
+    _ev_pre465 = {"id": "1", "date": "2026-12-12T20:30:00Z", "status": {"type": {"state": "pre", "detail": ""}},
+                  "competitions": [{"competitors": [{"team": {"displayName": "Navy Midshipmen", "abbreviation": "NAVY", "shortDisplayName": "Navy"}, "homeAway": "away", "score": "0"},
+                                                     {"team": {"displayName": "Army Black Knights", "abbreviation": "ARMY", "shortDisplayName": "Army"}, "homeAway": "home", "score": "0"}]}]}
+    _l465 = _gameday_start_line([(_dt465(2026, 12, 12, 21, 30, tzinfo=_ber465), "NCAAF", _ev_pre465, "Navy")], _now465)
+    assert _l465 == "🏟️ HEUTE SPIELTAG! 1 Spiel\n⏰ NAVY @ ARMY • noch 29 Min bis Anpfiff", f"V465: 1 Spiel pre: {_l465!r}"
+    _ev_live465 = {"id": "2", "date": "2026-12-12T20:00:00Z", "status": {"type": {"state": "in", "detail": "1:12 - 2nd Quarter"}, "displayClock": "1:12", "period": 2},
+                   "competitions": [{"competitors": [{"team": {"displayName": "Navy Midshipmen", "abbreviation": "NAVY"}, "homeAway": "away", "score": "14"},
+                                                      {"team": {"displayName": "Army Black Knights", "abbreviation": "ARMY"}, "homeAway": "home", "score": "17"}]}]}
+    _ev_nhl465 = {"id": "3", "date": "2026-12-12T20:30:00Z", "status": {"type": {"state": "in", "detail": ""}, "displayClock": "12:34", "period": 2},
+                  "competitions": [{"competitors": [{"team": {"displayName": "Pittsburgh Penguins", "abbreviation": "PIT"}, "homeAway": "away", "score": "1"},
+                                                     {"team": {"displayName": "Tampa Bay Lightning", "abbreviation": "TB"}, "homeAway": "home", "score": "2"}]}]}
+    _l465b = _gameday_start_line([(_dt465(2026, 12, 12, 21, 0, tzinfo=_ber465), "NCAAF", _ev_live465, "Navy"),
+                                  (_dt465(2026, 12, 12, 21, 30, tzinfo=_ber465), "NHL", _ev_nhl465, "Penguins")], _dt465(2026, 12, 12, 22, 21, tzinfo=_ber465))
+    assert _l465b == "🏟️ HEUTE SPIELTAG! 2 Spiele • 2 live!\n🔴 NAVY 14 @ ARMY 17 • 1:12 Q2\n🔴 PIT 1 @ TB 2 • 12:34 P2", f"V465: 2 live: {_l465b!r}"
+    assert "bis Anpfiff" not in _l465b, "V465: Live-Spiele duerfen KEIN 'bis Anpfiff' haben!"
+    assert "Midshipmen" not in _l465b and "Black Knights" not in _l465b, "V465: Keine vollen Teamnamen mehr!"
+    _kb465 = main_kb(with_close=False, uid=999999999, gameday=2)
+    _first465 = _kb465.inline_keyboard[0][0]
+    assert _first465.callback_data == "gameday" and "2" in _first465.text, f"V465: Spieltag-Button muss ERSTE Reihe sein!: {_first465.text!r}"
+    _kb465b = main_kb(with_close=False, uid=999999999)
+    _cb465 = [b.callback_data for _r in _kb465b.inline_keyboard for b in _r]
+    assert "gameday" not in _cb465, "V465: Ohne Spiele heute = kein Spieltag-Button oben!"
     return True
 def _selftest_v462():
     # V462 ohne Netz: Reminder merken sich wie Endstaende - Redeploy = kein Doppel-Reminder!
@@ -16453,7 +16485,7 @@ async def _startup_notify(app):
     # SELBSTTEST! Bot baut alle Haupt-Buttons/Menues einmal durch - kaputte Helper (wie V359!) fallen SOFORT auf, statt erst beim ersten Klick!
     global _SELFTEST362
     _fails362 = []
-    for _name362, _fn362 in [("_btn_help", _btn_help), ("_btn_close", _btn_close), ("_btn_back", _btn_back), ("small_kb", small_kb), ("main_kb", lambda: main_kb()), ("myweek_kb", lambda: _myweek_kb(True)), ("bowl_countdown", _bowl_countdown_text), ("cfbd_bowl_filter", _selftest_cfbd_bowl_filter), ("legacy_teams", lambda: _resolve_legacy_team("Arizona Coyotes (NHL)")), ("bowl_gating", _selftest_bowl_gating), ("season_events", _selftest_season_events), ("menu_kbs", lambda: (_menu_my_teams_kb(), _menu_games_kb(), _menu_playoffs_kb(999999999), _menu_news_kb(), _menu_settings_kb())), ("menu_accordion", _selftest_menu_accordion), ("v448_nonblocking", _selftest_v448), ("v449_myweek_buttons", _selftest_v449), ("v450_myweek_text", _selftest_v450), ("v452_buttons_close", _selftest_v452), ("v453_no_est", _selftest_v453), ("v454_reminder_cleanup", _selftest_v454), ("v455_myweek_accordion", _selftest_v455), ("v456_morning_briefing", _selftest_v456), ("v457_morning_night_games", _selftest_v457), ("v459_morning_dual_time", _selftest_v459), ("v460_reminder_per_league_injuries", _selftest_v460), ("v461_gameday_countdown", _selftest_v461), ("v462_reminder_persist", _selftest_v462), ("v463_gameday_top", _selftest_v463), ("v464_mlb_season_over", _selftest_v464)]:
+    for _name362, _fn362 in [("_btn_help", _btn_help), ("_btn_close", _btn_close), ("_btn_back", _btn_back), ("small_kb", small_kb), ("main_kb", lambda: main_kb()), ("myweek_kb", lambda: _myweek_kb(True)), ("bowl_countdown", _bowl_countdown_text), ("cfbd_bowl_filter", _selftest_cfbd_bowl_filter), ("legacy_teams", lambda: _resolve_legacy_team("Arizona Coyotes (NHL)")), ("bowl_gating", _selftest_bowl_gating), ("season_events", _selftest_season_events), ("menu_kbs", lambda: (_menu_my_teams_kb(), _menu_games_kb(), _menu_playoffs_kb(999999999), _menu_news_kb(), _menu_settings_kb())), ("menu_accordion", _selftest_menu_accordion), ("v448_nonblocking", _selftest_v448), ("v449_myweek_buttons", _selftest_v449), ("v450_myweek_text", _selftest_v450), ("v452_buttons_close", _selftest_v452), ("v453_no_est", _selftest_v453), ("v454_reminder_cleanup", _selftest_v454), ("v455_myweek_accordion", _selftest_v455), ("v456_morning_briefing", _selftest_v456), ("v457_morning_night_games", _selftest_v457), ("v459_morning_dual_time", _selftest_v459), ("v460_reminder_per_league_injuries", _selftest_v460), ("v461_gameday_countdown", _selftest_v461), ("v462_reminder_persist", _selftest_v462), ("v465_gameday_lines", _selftest_v465), ("v464_mlb_season_over", _selftest_v464)]:
         try: _fn362()
         except Exception as _e362:
             _fails362.append(f"{_name362}: {type(_e362).__name__}: {str(_e362)[:80]}")
