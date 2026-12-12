@@ -1,4 +1,7 @@
-# USA Sport Radar - V461
+# USA Sport Radar - V464
+# V464: FIX! MLB Season vorbei = Team raus aus Meine Woche! Vorher stand die tote Pirates-Zeile ("82-80 • Season vorbei") weiter in Meine Woche, obwohl MLB mit der Woche nix mehr zu tun hat! Jetzt: MLB mit 162 Spielen durch = Block wird uebersprungen! Kommt von allein wieder, sobald Spring Training losgeht (W+L = 0)! Rest 1:1 gleich!
+# V463: FIX! Spieltag-Zeile + Spieltag-Button GANZ OBEN! Vorher hing die Zeile unten im Willkommen-Text ("...los geht's!" drueber) und ging voellig unter! Jetzt: Spieltag-Zeile ist die ERSTE Zeile im Start-Menue (+ Trennstrich) + Spieltag-Button ist die ERSTE Button-Reihe im Hauptmenue! Rest 1:1 gleich!
+# V462: FIX! Reminder ueberleben Redeploys! Vorher: _REMINDER_SENT nur im RAM -> nach jedem Redeploy waren die Reminder vergessen und kamen fuer die Spiele heute NOCHMAL! Jetzt: wie Endstaende (V433) pro User in Redis (reminder_done_{uid}) - "SpielID|Minuten"! Redeploy = kein Doppel-Reminder mehr! Rest 1:1 gleich!
 # V461: Spieltag-Modus + Countdown im Hauptmenue! Spieltag = neues Fenster (Hauptmenue -> Spiele -> Spieltag): heutige Spiele deiner Favoriten mit Dual-Zeit (US + DE), Countdown ("noch 3h 12 Min"), Verletzungen + Sender! /start zeigt oben: "HEUTE SPIELTAG! Penguins @ Lightning - noch 3h 12 Min bis Anpfiff!" oder wenn nix heute: "Naechstes Spiel in X..."! Rest 1:1 gleich!
 # V460: Reminder-Zeit PRO LIGA + Verletzungen in Meine Woche! Reminder: bisher 1 globale Zeit (z.B. 1h) fuer alle - jetzt pro Liga mit Favoriten eigene Zeit (Standard / 3h / 2h / 1h / 30 Min / Aus)! Meine Woche: pro Team 1 kompakte Verletzungs-Zeile (nur wenn wer verletzt ist! "Malkin X, Crosby ?" - Out zuerst, max 2 + "+N weitere")! Abschaltbar wie News/CFP! Rest 1:1 gleich!
 # V459: Morgen-Briefing zeigt BEIDE Zeiten! Nur DE-Zeit sagt dir, wann du guckst - nur US-Zeit sagt dir, ob es ein Nachmittags- oder Primetime-Spiel ist! Jetzt: "15:00 US-Flagge -> 21:00 DE-Flagge" auf 1 Zeile! US-Zeit = Ostkueste (ET), wie in Meine Woche! Nachtspiel: "20:00 US-Flagge -> morgen 02:00 DE-Flagge"! Rest 1:1 gleich!
@@ -96,7 +99,7 @@ for _n in ["apscheduler", "apscheduler.executors.default", "apscheduler.schedule
 # TOKEN: Auf Render kommt der Token aus der geheimen Variable BOT_TOKEN (auf der Render-Website eintragen).
 # In dieser Datei steht KEIN echter Token - so ist sie sicher fuer GitHub.
 TOKEN = os.getenv("BOT_TOKEN") or "DEIN_TOKEN_HIER_EINTRAGEN"
-BOT_VERSION = "V461"
+BOT_VERSION = "V464"
 # STILLE-FEHLER-SPEICHER! Statt except: pass -> Fehler landen hier (max 30, Ring)! Owner sieht sie per /fehler!
 _SILENT_ERRORS = []  # [(zeit, wo, fehler)]
 _SILENT_INFOS = []  # V408: Infos (keine Fehler!) - getrennt von _SILENT_ERRORS!
@@ -866,6 +869,11 @@ def _team_injuries_with_status(league, team_full):
         return _inj, True
     except Exception:
         return [], False
+def _myweek_season_over_mlb(league, w, l):
+    # V464: MLB Season vorbei (162 Spiele) -> Team raus aus Meine Woche! Nur MLB (NHL hat auch 82 Spiele, ist aber NICHT vorbei)!
+    try:
+        return league == "MLB" and (int(w) + int(l)) >= 162
+    except Exception: return False
 def _myweek_injury_line(labels):
     # V460: Kompakt-Zeile: "Malkin X, Crosby ?" - Out zuerst, max 2 Namen, Rest als "+N weitere"! Leer = keine Zeile (kein Spam)!
     try:
@@ -893,6 +901,18 @@ def _countdown_str(dt, now):
         _h, _m = divmod(_s // 60, 60)
         if _h > 0: return f"noch {_h}h {_m:02d} Min"
         return f"noch {_m} Min"
+    except Exception: return ""
+def _gameday_start_line(today_games, now):
+    # V463: Spieltag-Zeile fuer GANZ OBEN im Start-Menue! "HEUTE SPIELTAG! Navy @ Army - noch 29 Min bis Anpfiff!"
+    try:
+        if not today_games: return ""
+        _first463 = today_games[0]
+        _gl463 = game_line(_first463[2], _first463[1])
+        _tm463 = _gl463.split(" • ⏰ ")[0] if " • ⏰ " in _gl463 else _gl463
+        _cd463 = _countdown_str(_first463[0], now)
+        if len(today_games) == 1:
+            return f"🏟️ HEUTE SPIELTAG! {_tm463} • {_cd463} bis Anpfiff!"
+        return f"🏟️ HEUTE SPIELTAG! {len(today_games)} Spiele – zuerst {_tm463}, {_cd463} bis Anpfiff!"
     except Exception: return ""
 def _gameday_pre_line(teams_text, dt, now, broadcast=""):
     # V461: Spieltag-Zeile: "Penguins @ Lightning • 15:30 🇺🇸 → 21:30 🇩🇪 • ⏳ noch 3h 30 Min"!
@@ -1574,6 +1594,58 @@ def _selftest_season_events():
     assert all("• noch" in _l for _l in _lines)  # Neues •-Format!
     assert _season_event_line("NHL", _today) is not None and "NHL" not in _season_event_line("NHL", _today)
     return True
+def _selftest_v464():
+    # V464: MLB Season vorbei = raus aus Meine Woche! 162 Spiele durch -> nix mehr zu tun in der Woche!
+    assert _myweek_season_over_mlb("MLB", 82, 80) is True, "V464: 82-80 = 162 Spiele = Season vorbei!"
+    assert _myweek_season_over_mlb("MLB", 81, 80) is False, "V464: 81-80 = 161 Spiele = noch nicht vorbei!"
+    assert _myweek_season_over_mlb("MLB", 0, 0) is False, "V464: 0-0 = neue Season (Spring Training) = wieder dabei!"
+    assert _myweek_season_over_mlb("NFL", 17, 0) is False, "V464: Nur MLB, andere Ligen nicht!"
+    assert _myweek_season_over_mlb("NHL", 82, 0) is False, "V464: NHL 82 Spiele = NICHT vorbei (NHL hat 82)!"
+    assert _myweek_season_over_mlb("MLB", 100, 62) is True, "V464: 100-62 = 162 Spiele = Season vorbei!"
+    return True
+def _selftest_v463():
+    # V463: Spieltag-Zeile + Button GANZ OBEN - nicht mehr unten im Text versteckt!
+    from datetime import datetime as _dt463
+    from zoneinfo import ZoneInfo as _ZI463
+    _ber463 = _ZI463("Europe/Berlin")
+    _now463 = _dt463(2026, 12, 12, 21, 1, tzinfo=_ber463)
+    assert _gameday_start_line([], _now463) == "", "V463: Kein Spiel = keine Zeile!"
+    _ev463 = {"id": "1", "date": "2026-12-12T20:30:00Z", "status": {"type": {"state": "pre", "detail": ""}},
+              "competitions": [{"competitors": [{"team": {"displayName": "Navy"}, "homeAway": "away", "score": "0"},
+                                                 {"team": {"displayName": "Army"}, "homeAway": "home", "score": "0"}]}]}
+    _l463 = _gameday_start_line([(_dt463(2026, 12, 12, 21, 30, tzinfo=_ber463), "NCAAF", _ev463, "Navy")], _now463)
+    assert _l463 == "🏟️ HEUTE SPIELTAG! Navy @ Army • noch 29 Min bis Anpfiff!", f"V463: Zeile: {_l463!r}"
+    _l463b = _gameday_start_line([(_dt463(2026, 12, 12, 21, 30, tzinfo=_ber463), "NCAAF", _ev463, "Navy"),
+                                  (_dt463(2026, 12, 12, 22, 30, tzinfo=_ber463), "NCAAF", _ev463, "Navy")], _now463)
+    assert _l463b.startswith("🏟️ HEUTE SPIELTAG! 2 Spiele – zuerst Navy @ Army"), f"V463: 2 Spiele: {_l463b!r}"
+    _kb463 = main_kb(with_close=False, uid=999999999, gameday=2)
+    _first463 = _kb463.inline_keyboard[0][0]
+    assert _first463.callback_data == "gameday" and "2" in _first463.text, f"V463: Spieltag-Button muss ERSTE Reihe sein!: {_first463.text!r}"
+    _kb463b = main_kb(with_close=False, uid=999999999)
+    _cb463 = [b.callback_data for _r in _kb463b.inline_keyboard for b in _r]
+    assert "gameday" not in _cb463, "V463: Ohne Spiele heute = kein Spieltag-Button oben!"
+    return True
+def _selftest_v462():
+    # V462 ohne Netz: Reminder merken sich wie Endstaende - Redeploy = kein Doppel-Reminder!
+    assert _reminder_done_key(12345, 60) == "12345|60", "V462: Reminder-Key Format!"
+    assert _reminder_done_key(12345, 30) != _reminder_done_key(12345, 60), "V462: Andere Minute = anderer Key (neue Einstellung = neuer Reminder)!"
+    _REMINDER_DONE["999999999"] = []
+    _orig462 = globals().get("_redis_set")
+    _calls462 = []
+    globals()["_redis_set"] = lambda k, v: _calls462.append((k, v)) or True
+    try:
+        assert _reminder_done_has(999999999, 12345, 60) is False, "V462: Noch nix geschickt!"
+        _reminder_done_add(999999999, 12345, 60)
+        assert _reminder_done_has(999999999, 12345, 60) is True, "V462: Nach Add = schon geschickt!"
+        assert _reminder_done_has(999999999, 12345, 30) is False, "V462: Andere Minute = noch nicht geschickt!"
+        assert _reminder_done_has(999999999, 99999, 60) is False, "V462: Anderes Spiel = noch nicht geschickt!"
+        assert _calls462 and _calls462[0][0] == "reminder_done_999999999", f"V462: Muss in Redis (reminder_done_{{uid}})!: {_calls462}"
+        _reminder_done_add(999999999, 12345, 60)  # Doppelt adden = kein doppelter Eintrag!
+        assert _REMINDER_DONE["999999999"].count("12345|60") == 1, "V462: Kein doppelter Eintrag!"
+    finally:
+        globals()["_redis_set"] = _orig462
+        _REMINDER_DONE.pop("999999999", None)
+    return True
 def _selftest_v461():
     # V461 ohne Netz: Countdown-Text + Spieltag-Zeile + Spieltag-Button im Hauptmenue!
     from datetime import datetime as _dt461, timedelta as _td461
@@ -1853,7 +1925,7 @@ def _menu_news_kb():
 def _menu_settings_kb():
     # V446: Untermenue Einstellungen & Hilfe!
     return InlineKeyboardMarkup([[InlineKeyboardButton("⚙️ Einstellungen", callback_data="settings")], [_btn_help()], [_btn_back()], [_btn_close()]])
-def main_kb(with_close=True, uid=None, expanded=None):
+def main_kb(with_close=True, uid=None, expanded=None, gameday=0):
     # V447: Aufklapp-Menue! expanded = Kategorie, die gerade offen ist (None = alle zu)!
     # Aufklappen = dieselbe Nachricht wird umgebaut, Unter-Buttons stehen DIREKT unter der Kategorie - kein extra Fenster!
     # Nochmal tippen = zuklappen. Immer nur eine Kategorie offen, sonst wird das Menue wieder zu lang!
@@ -1862,6 +1934,9 @@ def main_kb(with_close=True, uid=None, expanded=None):
         _arrow = " ▲" if _open else " ▼"
         return [InlineKeyboardButton(f"{_label}{_arrow}", callback_data=f"menu_toggle:{_key}")]
     rows = []
+    # V463: Spieltag-Button GANZ OBEN im Hauptmenue! Vorher hing die Spieltag-Zeile unten im Text und ging unter!
+    if gameday:
+        rows.append([InlineKeyboardButton(f"🏟️ HEUTE SPIELTAG! ({gameday})", callback_data="gameday")])
     # ⭐ Meine Teams
     rows.append(_cat_row("⭐ Meine Teams", "my_teams"))
     if expanded == "my_teams":
@@ -2003,20 +2078,16 @@ async def start(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     try: ctx.user_data['last_section'] = 'main'; ctx.user_data['main_expanded'] = None
     except Exception: pass
     _text461 = START_TEXT
-    # V461: Countdown im Hauptmenue! Heute Spieltag? -> "HEUTE SPIELTAG! ... noch 3h 12 Min!" Sonst -> Naechstes Spiel!
+    # V461: Countdown im Hauptmenue! V463: Zeile GANZ OBEN (vorher unten im Text = untergegangen)!
+    _gd_count463 = 0
     try:
         _uid461 = update.effective_user.id if update.effective_user else 0
         if _uid461:
             _today461 = await asyncio.to_thread(_gameday_today_games, _uid461, False)
+            _gd_count463 = len(_today461)
             if _today461:
-                _first461 = _today461[0]
-                _gl461 = game_line(_first461[2], _first461[1])
-                _tm461 = _gl461.split(" • ⏰ ")[0] if " • ⏰ " in _gl461 else _gl461
-                _cd461 = _countdown_str(_first461[0], datetime.now(BERLIN))
-                if len(_today461) == 1:
-                    _text461 += f"\n\n🏟️ HEUTE SPIELTAG! {_tm461} • {_cd461} bis Anpfiff!"
-                else:
-                    _text461 += f"\n\n🏟️ HEUTE SPIELTAG! {len(_today461)} Spiele – zuerst {_tm461}, {_cd461} bis Anpfiff!"
+                _line463 = _gameday_start_line(_today461, datetime.now(BERLIN))
+                if _line463: _text461 = f"{_line463}\n━━━━━━━━━━━━\n\n{_text461}"
             else:
                 _fav_map461 = []
                 for _f461 in (load_favs().get(str(_uid461), []) or []):
@@ -2024,9 +2095,11 @@ async def start(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
                     _l461 = _f461.split(" (")[-1].replace(")", "").strip() if " (" in _f461 else None
                     _fav_map461.append((_l461, _n461.lower()))
                 _nx461 = (await asyncio.to_thread(_next_game_hint282, _fav_map461))
-                if _nx461: _text461 += _nx461
+                if _nx461: _text461 = f"{_nx461.strip()}\n━━━━━━━━━━━━\n\n{_text461}"
+            try: ctx.user_data['main_gameday'] = _gd_count463
+            except Exception: pass
     except Exception: pass
-    await update.message.reply_text(_text461, reply_markup=main_kb(with_close=False, uid=update.effective_user.id if update.effective_user else None))
+    await update.message.reply_text(_text461, reply_markup=main_kb(with_close=False, uid=update.effective_user.id if update.effective_user else None, gameday=_gd_count463))
     # V448: /start blockiert NICHT mehr auf Meine Woche! Vorher: await myweek_cmd() -> /start-Handler war bis zum Ende von Meine Woche beschaeftigt -> PTB (sequentiell!) hat alle weiteren Klicks (Aufklapp-Menue!) erst DANACH verarbeitet -> fuehlte sich an wie "Bot ueberfordert"!
     # Jetzt: Hauptmenue ist schon raus (oben!), Meine Woche startet als Hintergrund-Task und /start ist SOFORT fertig -> Aufklappen geht sofort, auch waehrend Meine Woche noch laedt!
     try:
@@ -6616,7 +6689,6 @@ async def nhl_help_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     target = update.message or update.callback_query.message
     kb = InlineKeyboardMarkup([[InlineKeyboardButton("⬅️ Zurück zu Tabellen", callback_data="tables")]])
     await target.reply_text(NHL_HELP_TEXT, reply_markup=kb)
-_REMINDER_SENT = set()
 # --- V89: Benachrichtigungen Hub + Live-Scores ---
 # Schließen-Kette: Fenster + deine getippten Nachrichten dazu (1en) + Listen dazwischen!
 _CLOSE_CHAIN = {}
@@ -8507,6 +8579,25 @@ def _final_done_add(uid, eid):
     lst.append(e)
     if len(lst) > 300: del lst[:len(lst) - 300]
     _redis_set(f"live_final_{uid}", lst)
+# V462: Reminder merken sich PRO USER in Redis, welche Reminder schon raus sind -> kein Doppel-Reminder nach jedem Redeploy (wie Endstaende in V433)!
+_REMINDER_DONE = {}
+def _reminder_done_key(eid, mins):
+    # V462: Reminder-Key: "SpielID|Minuten" - gleiches Spiel + gleiche Minute = schon geschickt!
+    return f"{eid}|{mins}"
+def _reminder_done_load(uid):
+    k = str(uid)
+    if k not in _REMINDER_DONE:
+        v = _redis_get(f"reminder_done_{k}")
+        _REMINDER_DONE[k] = [str(x) for x in v] if isinstance(v, list) else []
+    return _REMINDER_DONE[k]
+def _reminder_done_has(uid, eid, mins):
+    return _reminder_done_key(eid, mins) in _reminder_done_load(uid)
+def _reminder_done_add(uid, eid, mins):
+    lst = _reminder_done_load(uid); e = _reminder_done_key(eid, mins)
+    if e in lst: return
+    lst.append(e)
+    if len(lst) > 300: del lst[:len(lst) - 300]
+    _redis_set(f"reminder_done_{uid}", lst)
 async def live_score_job(context):
     try:
         favs_all = load_favs()
@@ -8951,6 +9042,8 @@ async def reminder_job(context):
             try: uid = int(uid_str)
             except Exception: continue
             # V460: Pro-Liga-Zeit! Kein globaler Abbruch mehr - jede Liga hat ihre eigene Zeit (oder Aus)!
+            # V462: Reminder schon geschickt? Aus Redis, ueberlebt Redeploys wie Endstaende!
+            _rd462 = await asyncio.to_thread(_reminder_done_load, uid)
             upcoming = []  # (start_dt, league, ev, fav_name, league_mins)
             for league in LEAGUES:
                 _lm460 = get_reminder_minutes(uid, league)
@@ -8971,8 +9064,7 @@ async def reminder_job(context):
                         lg = f.split(" (")[-1].replace(")", "").strip() if " (" in f else None
                         if lg and lg != league: continue
                         if name.lower() in team_text:
-                            key = (uid, ev.get("id"), _lm460)
-                            if key in _REMINDER_SENT: break
+                            if _reminder_done_key(ev.get("id"), _lm460) in _rd462: break  # V462: Schon geschickt (auch vor Redeploy)!
                             upcoming.append((dt, league, ev, name, _lm460))
                             break
             # Reminder auch fuer einzelne Live-Spiele (One-Off)! Gleicher Reminder wie Favoriten!
@@ -8994,8 +9086,7 @@ async def reminder_job(context):
                         if _lm204 is None: continue
                         _diff204 = (_dt204 - now).total_seconds()/60
                         if _diff204 < 0 or _diff204 > _lm204 + 15: continue
-                        _key204 = (uid, _ev204.get("id"), _lm204)
-                        if _key204 in _REMINDER_SENT: continue
+                        if _reminder_done_key(_ev204.get("id"), _lm204) in _rd462: continue  # V462: Schon geschickt (auch vor Redeploy)!
                         upcoming.append((_dt204, _lg204, _ev204, _od204.get("name","") or f"Spiel {_eid204}", _lm204))
             except Exception: pass
             if not upcoming: continue
@@ -9015,7 +9106,7 @@ async def reminder_job(context):
                     _remain222 = f"In ca. {int(round(_diff_min))} Min"
                 lines = [f"⏰ Reminder - {_remain222} geht's los! ({k})\n"]
                 for dt, league, ev, name, _lm460 in items:
-                    _REMINDER_SENT.add((uid, ev.get("id"), _lm460))
+                    await asyncio.to_thread(_reminder_done_add, uid, ev.get("id"), _lm460)  # V462: Merken, dass Reminder raus ist!
                     b = broadcast_line(ev)
                     btxt = f" - 📺 {b}" if b else ""
                     lines.append(f"{LEAGUES[league]['emoji']} {game_line(ev, league)}{btxt}")
@@ -10400,6 +10491,9 @@ async def _myweek_cmd_inner(update, ctx, force=False):
             except Exception: _row=None
             if _row:
                 _div,_rk,_w,_l,_tt,_rows2=_row
+                # V464: MLB Season vorbei (162 Spiele) -> Team raus aus Meine Woche! Hat mit der Woche nix mehr zu tun!
+                if _myweek_season_over_mlb(_flg, _w, _l):
+                    continue
                 # 3: MLB gibt ESPN nur Liga-Gruppen (National League #7)! Division + Divisions-Rang selbst rechnen!
                 if _flg=="MLB":
                     try:
@@ -10427,12 +10521,7 @@ async def _myweek_cmd_inner(update, ctx, force=False):
                         elif _rk<=3: _kurs=" - noch im Rennen!"
                         else: _kurs=" - schwer!"
                 except Exception: pass
-                # MLB: Season vorbei (162 Spiele) -> kein Kurs mehr!
-                if _flg=="MLB" and (_w+_l)>=162:
-                    _kurs=" - Season vorbei"
-                    lines.append(f"{_em} {_name}"); lines.append(f"   {_rec.strip()} • {_div} #{_rk}" + (f" • {_extra[3:]}" if _extra.startswith(" - ") else _extra) + (f" • {_kurs[3:]}" if _kurs.startswith(" - ") else _kurs))  # V450: Name eigene Zeile, Stats drunter mit • statt - !
-                else:
-                    lines.append(f"{_em} {_name}"); lines.append(f"   {_rec.strip()} • {_div} #{_rk}" + (f" • {_extra[3:]}" if _extra.startswith(" - ") else _extra) + (f" • {_kurs[3:]}" if _kurs.startswith(" - ") else _kurs))  # V450: Name eigene Zeile, Stats drunter mit • statt - !
+                lines.append(f"{_em} {_name}"); lines.append(f"   {_rec.strip()} • {_div} #{_rk}" + (f" • {_extra[3:]}" if _extra.startswith(" - ") else _extra) + (f" • {_kurs[3:]}" if _kurs.startswith(" - ") else _kurs))  # V450: Name eigene Zeile, Stats drunter mit • statt - !
             else:
                 lines.append(f"{_em} {_name} ({_flg})")
         # News-Zeile nur wenn in Einstellungen an!
@@ -15673,7 +15762,7 @@ async def on_cb_inner(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
             _qm249 = q.message if q else None
             _qt249 = (_qm249.text or "") if _qm249 is not None and getattr(_qm249, "text", None) else ""
             _uid249 = update.effective_user.id if update.effective_user else 0
-            if _qt249.startswith("Willkommen beim USA Sport Radar"):
+            if "Willkommen beim USA Sport Radar" in _qt249[:300]:  # V463: Spieltag-Zeile steht jetzt OBEN, Willkommen erst danach!
                 await _autoclose_prev(ctx, _uid249)
             elif _qt249.startswith("📅 Meine Woche") and (data.split(":")[0] if data else "") in ("news", "next", "tables", "cfp_top25"):
                 await _autoclose_prev(ctx, _uid249, keep_mid=_qm249.message_id)
@@ -15698,7 +15787,10 @@ async def on_cb_inner(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
             try: ctx.user_data["main_expanded"] = _new447
             except Exception: pass
             _uid447 = update.effective_user.id if update.effective_user else 0
-            try: await q.message.edit_reply_markup(reply_markup=main_kb(with_close=False, uid=_uid447, expanded=_new447))
+            _gd447 = 0
+            try: _gd447 = ctx.user_data.get("main_gameday", 0) or 0
+            except Exception: pass
+            try: await q.message.edit_reply_markup(reply_markup=main_kb(with_close=False, uid=_uid447, expanded=_new447, gameday=_gd447))
             except Exception:
                 # Schon gleiches Markup (Telegram meckert) oder Nachricht zu alt -> einfach ignorieren, kein neues Fenster!
                 pass
@@ -16361,7 +16453,7 @@ async def _startup_notify(app):
     # SELBSTTEST! Bot baut alle Haupt-Buttons/Menues einmal durch - kaputte Helper (wie V359!) fallen SOFORT auf, statt erst beim ersten Klick!
     global _SELFTEST362
     _fails362 = []
-    for _name362, _fn362 in [("_btn_help", _btn_help), ("_btn_close", _btn_close), ("_btn_back", _btn_back), ("small_kb", small_kb), ("main_kb", lambda: main_kb()), ("myweek_kb", lambda: _myweek_kb(True)), ("bowl_countdown", _bowl_countdown_text), ("cfbd_bowl_filter", _selftest_cfbd_bowl_filter), ("legacy_teams", lambda: _resolve_legacy_team("Arizona Coyotes (NHL)")), ("bowl_gating", _selftest_bowl_gating), ("season_events", _selftest_season_events), ("menu_kbs", lambda: (_menu_my_teams_kb(), _menu_games_kb(), _menu_playoffs_kb(999999999), _menu_news_kb(), _menu_settings_kb())), ("menu_accordion", _selftest_menu_accordion), ("v448_nonblocking", _selftest_v448), ("v449_myweek_buttons", _selftest_v449), ("v450_myweek_text", _selftest_v450), ("v452_buttons_close", _selftest_v452), ("v453_no_est", _selftest_v453), ("v454_reminder_cleanup", _selftest_v454), ("v455_myweek_accordion", _selftest_v455), ("v456_morning_briefing", _selftest_v456), ("v457_morning_night_games", _selftest_v457), ("v459_morning_dual_time", _selftest_v459), ("v460_reminder_per_league_injuries", _selftest_v460), ("v461_gameday_countdown", _selftest_v461)]:
+    for _name362, _fn362 in [("_btn_help", _btn_help), ("_btn_close", _btn_close), ("_btn_back", _btn_back), ("small_kb", small_kb), ("main_kb", lambda: main_kb()), ("myweek_kb", lambda: _myweek_kb(True)), ("bowl_countdown", _bowl_countdown_text), ("cfbd_bowl_filter", _selftest_cfbd_bowl_filter), ("legacy_teams", lambda: _resolve_legacy_team("Arizona Coyotes (NHL)")), ("bowl_gating", _selftest_bowl_gating), ("season_events", _selftest_season_events), ("menu_kbs", lambda: (_menu_my_teams_kb(), _menu_games_kb(), _menu_playoffs_kb(999999999), _menu_news_kb(), _menu_settings_kb())), ("menu_accordion", _selftest_menu_accordion), ("v448_nonblocking", _selftest_v448), ("v449_myweek_buttons", _selftest_v449), ("v450_myweek_text", _selftest_v450), ("v452_buttons_close", _selftest_v452), ("v453_no_est", _selftest_v453), ("v454_reminder_cleanup", _selftest_v454), ("v455_myweek_accordion", _selftest_v455), ("v456_morning_briefing", _selftest_v456), ("v457_morning_night_games", _selftest_v457), ("v459_morning_dual_time", _selftest_v459), ("v460_reminder_per_league_injuries", _selftest_v460), ("v461_gameday_countdown", _selftest_v461), ("v462_reminder_persist", _selftest_v462), ("v463_gameday_top", _selftest_v463), ("v464_mlb_season_over", _selftest_v464)]:
         try: _fn362()
         except Exception as _e362:
             _fails362.append(f"{_name362}: {type(_e362).__name__}: {str(_e362)[:80]}")
