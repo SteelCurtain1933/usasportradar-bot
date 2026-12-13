@@ -1,4 +1,5 @@
-# USA Sport Radar - V486
+# USA Sport Radar - V487
+# V487: Liga-Filter ueberall (Sascha sah NBA noch in Top-10-Auswahl)! Alle Liga-Auswahlen zeigen nur sichtbare Ligen: Top 10, Playoffs, Tabellen, Heute/Morgen, Ergebnisse, Nerd-Modus! Rest 1:1 gleich!
 # V486: Buttons statt Zahlen (Teil 1)! Top 10, Tabellen und Heute/Morgen haben jetzt Zahlen-Buttons unter der Liste - Tippen statt Zahl schreiben! Zahl schreiben geht weiter wie bisher! Rest 1:1 gleich!
 # V485: Meine Woche schoener + uebersichtlicher (Saschas Wunsch)! Kopf mit Datum + Trennlinie, Team + Bilanz in EINER Zeile, Hauptteam mit Krone, Letztes/Nachstes mit klaren Symbolen, US- und DE-Zeit in einer Zeile, feine Trennlinien zwischen Teams! Rest 1:1 gleich!
 # V484: Meine Woche automatisch nur noch 1x pro Woche (Saschas Wunsch: kam nach jedem Redeploy neu, weil /start sie immer mitschickt)! Redis-Marker pro User + Kalenderwoche, ueberlebt Redeploys! Manueller Meine-Woche-Button geht immer! Rest 1:1 gleich!
@@ -121,7 +122,7 @@ for _n in ["apscheduler", "apscheduler.executors.default", "apscheduler.schedule
 # TOKEN: Auf Render kommt der Token aus der geheimen Variable BOT_TOKEN (auf der Render-Website eintragen).
 # In dieser Datei steht KEIN echter Token - so ist sie sicher fuer GitHub.
 TOKEN = os.getenv("BOT_TOKEN", "").strip()  # V476: Kein Platzhalter mehr - fehlt der Token, sagt der Env-Check das klar!
-BOT_VERSION = "V486"
+BOT_VERSION = "V487"
 # STILLE-FEHLER-SPEICHER! Statt except: pass -> Fehler landen hier (max 30, Ring)! Owner sieht sie per /fehler!
 _SILENT_ERRORS = []  # [(zeit, wo, fehler)]
 _SILENT_INFOS = []  # V408: Infos (keine Fehler!) - getrennt von _SILENT_ERRORS!
@@ -424,6 +425,13 @@ def get_hidden_leagues(user_id):
 def visible_leagues(user_id):
     _hidden = set(get_hidden_leagues(user_id))
     return [lg for lg in LEAGUES if lg not in _hidden] or list(LEAGUES)
+def _league_pick_rows(uid, prefix, per=2):
+    # V487: Liga-Buttons nur fuer sichtbare Ligen!
+    _lgs487 = visible_leagues(uid)
+    _rows487 = []
+    for _i487 in range(0, len(_lgs487), per):
+        _rows487.append([InlineKeyboardButton(f"{LEAGUES[_lg487]['emoji']} {_lg487}", callback_data=f"{prefix}:{_lg487}") for _lg487 in _lgs487[_i487:_i487+per]])
+    return _rows487
 def toggle_hidden_league(user_id, league):
     # V483: Liga an/aus! Letzte sichtbare Liga kann nicht aus (sonst leerer Bot)!
     if league not in LEAGUES: return False
@@ -1794,6 +1802,12 @@ def _selftest_v470():
     finally:
         globals()["_save_live_msg_ids"] = _orig_save470
         _LIVE_MSG_IDS.pop((999999, "test470"), None); _LIVE_LAST_TXT.pop((999999, "test470"), None)
+    return True
+def _selftest_v487():
+    # V487: Liga-Auswahl-Buttons nur sichtbare Ligen (User 0 = keine ausgeblendet)!
+    _r487 = _league_pick_rows(0, "top10_league")
+    _cb487 = [b.callback_data for r in _r487 for b in r]
+    assert len(_cb487) == len(LEAGUES) and all(c.startswith("top10_league:") for c in _cb487), f"V487: Alle Ligen fuer User 0! {_cb487!r}"
     return True
 def _selftest_v486():
     # V486: Zahlen-Buttons Reihen!
@@ -4029,15 +4043,10 @@ async def fav_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
 
 async def top10_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     target = update.message or update.callback_query.message
-    kb = InlineKeyboardMarkup([
-        [InlineKeyboardButton("🏈 NFL", callback_data="top10_league:NFL"),
-         InlineKeyboardButton("🎓 NCAAF", callback_data="top10_league:NCAAF")],
-        [InlineKeyboardButton("🏒 NHL", callback_data="top10_league:NHL"),
-         InlineKeyboardButton("🏀 NBA", callback_data="top10_league:NBA")],
-        [InlineKeyboardButton("⚾ MLB", callback_data="top10_league:MLB"),
-         InlineKeyboardButton("🌎 Alle Ligen", callback_data="top10_league:ALL")],
+    kb = InlineKeyboardMarkup(_league_pick_rows(update.effective_user.id if update.effective_user else 0, "top10_league") + [
+        [InlineKeyboardButton("🌎 Alle Ligen", callback_data="top10_league:ALL")],
         [_btn_back()],
-    ])
+    ])  # V487: Nur sichtbare Ligen!
     await _cb_edit(update, "🏆 Top 10 Spiele der Woche\n\nWelche Liga?", kb)
 _DEDUP_DUP = object()
 def _dedup_ev(ev, seen):
@@ -4837,15 +4846,10 @@ async def playoffs_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     target = update.message or update.callback_query.message
     # Buttons GANZ NORMAL benannt! Kein Schloss, kein "Saison vorbei" auf dem Button!
     # Erst wenn man drauf drückt, kommt: "Noch nix fest!" / "Saison vorbei + Champion!" / Playoff-Übersicht!
-    kb = InlineKeyboardMarkup([
-        [InlineKeyboardButton("🏈 NFL", callback_data="playoffs_league:NFL"),
-         InlineKeyboardButton("🏒 NHL", callback_data="playoffs_league:NHL")],
-        [InlineKeyboardButton("🏀 NBA", callback_data="playoffs_league:NBA"),
-         InlineKeyboardButton("⚾ MLB", callback_data="playoffs_league:MLB")],
-        [InlineKeyboardButton("🎓 NCAAF", callback_data="playoffs_league:NCAAF")],  # V357: eigene Reihe unten - sonst wird das F abgeschnitten!
+    kb = InlineKeyboardMarkup(_league_pick_rows(update.effective_user.id if update.effective_user else 0, "playoffs_league") + [
         [_btn_help()],
         [_btn_back()],
-    ])
+    ])  # V487
     await target.reply_text("🏆 Playoffs\n\nWelche Liga?", reply_markup=kb)
 def _season_name(ev):
     # V371 FIX: ESPN liefert season.type bei NCAAF als INT (1=Preseason, 2=Regular, 3=Postseason, 4=Offseason), bei anderen Ligen als Dict! .get("name") auf INT = Crash!
@@ -5172,15 +5176,10 @@ async def playoffs_league_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE, le
     _m201 = await _send_tracked(update, target, lines, kb)
 async def tables_all_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     target = update.message or update.callback_query.message
-    kb = InlineKeyboardMarkup([
-        [InlineKeyboardButton("🏈 NFL", callback_data="tables_league:NFL"),
-         InlineKeyboardButton("🎓 NCAAF", callback_data="tables_league:NCAAF")],
-        [InlineKeyboardButton("🏒 NHL", callback_data="tables_league:NHL"),
-         InlineKeyboardButton("🏀 NBA", callback_data="tables_league:NBA")],
-        [InlineKeyboardButton("⚾ MLB", callback_data="tables_league:MLB")],
+    kb = InlineKeyboardMarkup(_league_pick_rows(update.effective_user.id if update.effective_user else 0, "tables_league") + [
         [InlineKeyboardButton("⭐ Nur meine Favoriten", callback_data="tables_mine")],
         [_btn_back()],
-    ])
+    ])  # V487
     await _cb_edit(update, "📊 Tabellen - Alle Ligen\n\nWelche Liga?", kb)
 async def tables_league_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE, league: str):
     target = update.message or update.callback_query.message
@@ -6749,15 +6748,10 @@ async def heute_morgen(update: Update, ctx: ContextTypes.DEFAULT_TYPE, morgen=Fa
     # Kein 'Alle' mehr! Ohne Liga -> Liga-Auswahl zeigen (College-Wand am Wochenende war zu viel)!
     if not lg_filter or lg_filter == "ALL":
         _cb210 = "next_tomorrow" if morgen else "next_today"
-        _kb210 = InlineKeyboardMarkup([
-            [InlineKeyboardButton("🏈 NFL", callback_data=f"{_cb210}:NFL"),
-             InlineKeyboardButton("🏈 NCAAF", callback_data=f"{_cb210}:NCAAF")],
-            [InlineKeyboardButton("🏀 NBA", callback_data=f"{_cb210}:NBA"),
-             InlineKeyboardButton("🏒 NHL", callback_data=f"{_cb210}:NHL")],
-            [InlineKeyboardButton("⚾ MLB", callback_data=f"{_cb210}:MLB")],
+        _kb210 = InlineKeyboardMarkup(_league_pick_rows(update.effective_user.id if update.effective_user else 0, _cb210) + [
             [_btn_back()],
             [_btn_close()],
-        ])
+        ])  # V487
         _txt210 = f"📅 {'Morgen' if morgen else 'Heute'} ({want.strftime('%d.%m.')})\n\nWelche Liga?\nTipp oben auf eine Liga! 👆"
         if edit:
             await _cb_edit(update, _txt210, _kb210)
@@ -6907,16 +6901,13 @@ async def heute_morgen(update: Update, ctx: ContextTypes.DEFAULT_TYPE, morgen=Fa
     _cb_hm = "next_tomorrow" if morgen else "next_today"
     def _flbl_hm(_lg):
         return f"{'✅ ' if lg_filter == _lg else ''}{_lg}"  # V210: Kein Emoji im Knopf mehr -> nix abgeschnitten!
-    _kb_hm = InlineKeyboardMarkup([
-        [InlineKeyboardButton(_flbl_hm("NFL"), callback_data=f"{_cb_hm}:NFL"),
-         InlineKeyboardButton(_flbl_hm("NCAAF"), callback_data=f"{_cb_hm}:NCAAF"),
-         InlineKeyboardButton(_flbl_hm("NBA"), callback_data=f"{_cb_hm}:NBA")],
-        [InlineKeyboardButton(_flbl_hm("NHL"), callback_data=f"{_cb_hm}:NHL"),
-         InlineKeyboardButton(_flbl_hm("MLB"), callback_data=f"{_cb_hm}:MLB")],  # V210: 'Alle' RAUS!
-        [InlineKeyboardButton("🔄 Aktualisieren", callback_data=f"{_cb_hm}:{lg_filter}")],  # V228: Liste neu laden! Selber Callback wie Liga-Knopf -> rendert neu (edit=True)!
+    _vis487 = visible_leagues(update.effective_user.id if update.effective_user else 0)
+    _kb_hm = InlineKeyboardMarkup(
+        [[InlineKeyboardButton(_flbl_hm(_lg487), callback_data=f"{_cb_hm}:{_lg487}") for _lg487 in _vis487[_i487:_i487+3]] for _i487 in range(0, len(_vis487), 3)] + [
+        [InlineKeyboardButton("🔄 Aktualisieren", callback_data=f"{_cb_hm}:{lg_filter}")],
         [_btn_back()],
         [_btn_close()],
-    ])
+    ])  # V487: Nur sichtbare Ligen!
     _txt_hm = "\n".join(lines)
     if len(_txt_hm) > 4000:
         _cut = []
@@ -7110,13 +7101,9 @@ async def results_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     target = update.message or update.callback_query.message
     kb = InlineKeyboardMarkup([
         [InlineKeyboardButton("⭐ Nur meine Favoriten", callback_data="results_mine")],
-        [InlineKeyboardButton("🏈 NFL", callback_data="results_league:NFL"),
-         InlineKeyboardButton("🏒 NHL", callback_data="results_league:NHL")],
-        [InlineKeyboardButton("⚾ MLB", callback_data="results_league:MLB"),
-         InlineKeyboardButton("🏀 NBA", callback_data="results_league:NBA")],
-        [InlineKeyboardButton("🏈 NCAAF", callback_data="results_league:NCAAF")],
+    ] + _league_pick_rows(update.effective_user.id if update.effective_user else 0, "results_league") + [
         [_btn_back()],
-    ])
+    ])  # V487
     await _cb_edit(update, "✅ Ergebnisse\n\nWelche Liga?", kb)
 async def results_league_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE, league: str):
     target = update.message or update.callback_query.message
@@ -15274,13 +15261,11 @@ async def _nerd_show(update, ctx, text, kb):
 
 async def nerd_cmd(update, ctx):
     try:
-        _kb = InlineKeyboardMarkup([
-            [InlineKeyboardButton("🏈 NFL", callback_data="nerd_league:NFL"), InlineKeyboardButton("🏀 NBA", callback_data="nerd_league:NBA")],
-            [InlineKeyboardButton("🏒 NHL", callback_data="nerd_league:NHL"), InlineKeyboardButton("⚾ MLB", callback_data="nerd_league:MLB")],
-            [InlineKeyboardButton("🎓 NCAAF", callback_data="nerd_league:NCAAF"), InlineKeyboardButton("🔍 Suche", switch_inline_query_current_chat="")],
+        _kb = InlineKeyboardMarkup(_league_pick_rows(update.effective_user.id if update.effective_user else 0, "nerd_league") + [
+            [InlineKeyboardButton("🔍 Suche", switch_inline_query_current_chat="")],
             [InlineKeyboardButton("🤓 Frag den Professor", callback_data="professor")],
             [_btn_back()],
-        ])
+        ])  # V487
         await _nerd_show(update, ctx, "🧠 Nerd-Modus\nDein Lexikon für US-Sport – Regeln, Teams & Legenden!\n\n🏈 NFL – Regeln, alle 32 Teams + Hall of Famers\n🏀 NBA – Regeln, alle 30 Teams + Hall of Fame\n🏒 NHL – Regeln, alle 32 Teams + Hockey Hall of Fame\n⚾ MLB – Regeln, alle 30 Teams + Baseball Hall of Fame\n🎓 NCAAF – Regeln, alle 133 Teams + Legenden", _kb)
     except Exception:
         try:
@@ -18091,7 +18076,7 @@ async def _startup_notify(app):
     # SELBSTTEST! Bot baut alle Haupt-Buttons/Menues einmal durch - kaputte Helper (wie V359!) fallen SOFORT auf, statt erst beim ersten Klick!
     global _SELFTEST362
     _fails362 = []
-    for _name362, _fn362 in [("_btn_help", _btn_help), ("_btn_close", _btn_close), ("_btn_back", _btn_back), ("small_kb", small_kb), ("main_kb", lambda: main_kb()), ("myweek_kb", lambda: _myweek_kb(True)), ("bowl_countdown", _bowl_countdown_text), ("cfbd_bowl_filter", _selftest_cfbd_bowl_filter), ("legacy_teams", lambda: _resolve_legacy_team("Arizona Coyotes (NHL)")), ("bowl_gating", _selftest_bowl_gating), ("season_events", _selftest_season_events), ("menu_kbs", lambda: (_menu_my_teams_kb(), _menu_games_kb(), _menu_playoffs_kb(999999999), _menu_news_kb(), _menu_settings_kb())), ("menu_accordion", _selftest_menu_accordion), ("v448_nonblocking", _selftest_v448), ("v449_myweek_buttons", _selftest_v449), ("v450_myweek_text", _selftest_v450), ("v452_buttons_close", _selftest_v452), ("v453_no_est", _selftest_v453), ("v454_reminder_cleanup", _selftest_v454), ("v455_myweek_accordion", _selftest_v455), ("v456_morning_briefing", _selftest_v456), ("v457_morning_night_games", _selftest_v457), ("v459_morning_dual_time", _selftest_v459), ("v460_reminder_per_league_injuries", _selftest_v460), ("v461_gameday_countdown", _selftest_v461), ("v462_reminder_persist", _selftest_v462), ("v465_gameday_lines", _selftest_v465), ("v464_mlb_season_over", _selftest_v464), ("v466_head_to_head_weekly", _selftest_v466), ("v467_tippspiel", _selftest_v467), ("v468_tippspiel_menu", _selftest_v468), ("v469_tippspiel_toggle", _selftest_v469), ("v470_live_rolling", _selftest_v470), ("v471_live_scoreboard", _selftest_v471), ("v472_live_auto_update", _selftest_v472), ("v473a_tippspiel_big", _selftest_v473a), ("v473b_per_game_live", _selftest_v473b), ("v474_tippspiel_all_games", _selftest_v474), ("v475_tippspiel_list", _selftest_v475), ("v476_stability", _selftest_v476), ("v477_main_menu_stays", _selftest_v477), ("v478_tip_scoring_steps", _selftest_v478), ("v479_tip_7day_limit", _selftest_v479), ("v480_tip_dedupe", _selftest_v480), ("v481_tip_editor_layout", _selftest_v481), ("v482_fav_star", _selftest_v482), ("v483_league_filter_main_team", _selftest_v483), ("v484_myweek_auto_once", _selftest_v484), ("v485_myweek_layout", _selftest_v485), ("v486_pick_buttons", _selftest_v486)]:  # V476: V466-V476 waren definiert, liefen aber nie beim Start!
+    for _name362, _fn362 in [("_btn_help", _btn_help), ("_btn_close", _btn_close), ("_btn_back", _btn_back), ("small_kb", small_kb), ("main_kb", lambda: main_kb()), ("myweek_kb", lambda: _myweek_kb(True)), ("bowl_countdown", _bowl_countdown_text), ("cfbd_bowl_filter", _selftest_cfbd_bowl_filter), ("legacy_teams", lambda: _resolve_legacy_team("Arizona Coyotes (NHL)")), ("bowl_gating", _selftest_bowl_gating), ("season_events", _selftest_season_events), ("menu_kbs", lambda: (_menu_my_teams_kb(), _menu_games_kb(), _menu_playoffs_kb(999999999), _menu_news_kb(), _menu_settings_kb())), ("menu_accordion", _selftest_menu_accordion), ("v448_nonblocking", _selftest_v448), ("v449_myweek_buttons", _selftest_v449), ("v450_myweek_text", _selftest_v450), ("v452_buttons_close", _selftest_v452), ("v453_no_est", _selftest_v453), ("v454_reminder_cleanup", _selftest_v454), ("v455_myweek_accordion", _selftest_v455), ("v456_morning_briefing", _selftest_v456), ("v457_morning_night_games", _selftest_v457), ("v459_morning_dual_time", _selftest_v459), ("v460_reminder_per_league_injuries", _selftest_v460), ("v461_gameday_countdown", _selftest_v461), ("v462_reminder_persist", _selftest_v462), ("v465_gameday_lines", _selftest_v465), ("v464_mlb_season_over", _selftest_v464), ("v466_head_to_head_weekly", _selftest_v466), ("v467_tippspiel", _selftest_v467), ("v468_tippspiel_menu", _selftest_v468), ("v469_tippspiel_toggle", _selftest_v469), ("v470_live_rolling", _selftest_v470), ("v471_live_scoreboard", _selftest_v471), ("v472_live_auto_update", _selftest_v472), ("v473a_tippspiel_big", _selftest_v473a), ("v473b_per_game_live", _selftest_v473b), ("v474_tippspiel_all_games", _selftest_v474), ("v475_tippspiel_list", _selftest_v475), ("v476_stability", _selftest_v476), ("v477_main_menu_stays", _selftest_v477), ("v478_tip_scoring_steps", _selftest_v478), ("v479_tip_7day_limit", _selftest_v479), ("v480_tip_dedupe", _selftest_v480), ("v481_tip_editor_layout", _selftest_v481), ("v482_fav_star", _selftest_v482), ("v483_league_filter_main_team", _selftest_v483), ("v484_myweek_auto_once", _selftest_v484), ("v485_myweek_layout", _selftest_v485), ("v486_pick_buttons", _selftest_v486), ("v487_league_filter_everywhere", _selftest_v487)]:  # V476: V466-V476 waren definiert, liefen aber nie beim Start!
         try: _fn362()
         except Exception as _e362:
             _fails362.append(f"{_name362}: {type(_e362).__name__}: {str(_e362)[:80]}")
