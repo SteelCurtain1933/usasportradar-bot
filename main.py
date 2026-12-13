@@ -1,4 +1,5 @@
-# USA Sport Radar - V509
+# USA Sport Radar - V510
+# V510: Pittsburgh-Hub repariert (Sascha: passiert nichts)! Ursache: Teams wurden nacheinander geladen, ohne Ladeanzeige sah es wie ein toter Button aus! Jetzt sofort Ladeanzeige, alle Teams parallel, langsame Daten blockieren den Hub nicht mehr! Teamseite bekommt auch Ladeanzeige! Rest 1:1 gleich!
 # V509: Mein-Team-/Pittsburgh-Hub (letzter vereinbarter Schritt)! Unter Meine Teams gibt es jetzt eine Seite pro Favorit mit Bilanz/Tabelle, naechstem Spiel inkl. Stakes, letztem Ergebnis, News und Verletzungen plus Buttons zu Spielplan/News/Verletzungen/Tabelle! Wer Pittsburgh-Teams als Favoriten hat, bekommt zusaetzlich den Pittsburgh-Hub mit lokalen Quellen! Keine Presets, alles aus den eigenen Favoriten! Rest 1:1 gleich!
 # V508: Viertelende kurz (Saschas Screenshot)! Statt "End of 3rd Quarter Q3" steht in Live-Anzeigen jetzt "Ende Q3", bei NHL "Ende P1/P2"! Rest 1:1 gleich!
 # V507: Top-10-Liste kompakt (Sascha: "sieht immernoch alles so voll aus")! Kopf nur noch 2 Zeilen, jedes Spiel nur noch 1 Zeile: live mit 🔴 Score + Spielzeit, sonst Wochentag/Uhrzeit + Sender! Zahlen-Buttons bleiben kompakt darunter! Rest 1:1 gleich!
@@ -144,7 +145,7 @@ for _n in ["apscheduler", "apscheduler.executors.default", "apscheduler.schedule
 # TOKEN: Auf Render kommt der Token aus der geheimen Variable BOT_TOKEN (auf der Render-Website eintragen).
 # In dieser Datei steht KEIN echter Token - so ist sie sicher fuer GitHub.
 TOKEN = os.getenv("BOT_TOKEN", "").strip()  # V476: Kein Platzhalter mehr - fehlt der Token, sagt der Env-Check das klar!
-BOT_VERSION = "V509"
+BOT_VERSION = "V510"
 # STILLE-FEHLER-SPEICHER! Statt except: pass -> Fehler landen hier (max 30, Ring)! Owner sieht sie per /fehler!
 _SILENT_ERRORS = []  # [(zeit, wo, fehler)]
 _SILENT_INFOS = []  # V408: Infos (keine Fehler!) - getrennt von _SILENT_ERRORS!
@@ -1943,6 +1944,16 @@ def _selftest_v491():
     assert _r491[0][0].text == "▶️ 1. PIT @ JAX" and _r491[0][0].callback_data == "pick_num:1", f"V491: {_r491[0][0].text!r}"
     _r492 = _top10_game_rows([(9.0, "NFL", _ev491, {})] * 4, 1)
     assert [len(r) for r in _r492] == [2, 2], "V492: 2 Buttons pro Reihe!"
+    return True
+def _selftest_v510():
+    # V510: Pittsburgh-Hub darf nie wie ein toter Button wirken!
+    import inspect as _insp510
+    _src510 = _insp510.getsource(team_hub_pittsburgh_cmd)
+    assert "Pittsburgh-Hub lädt" in _src510, "V510: Sofort Ladeanzeige!"
+    assert "asyncio.gather" in _src510, "V510: Teams parallel laden!"
+    assert "wait_for" in _src510, "V510: Langsame Daten blockieren nicht!"
+    _src510b = _insp510.getsource(team_hub_team_cmd)
+    assert "lädt" in _src510b, "V510: Teamseite mit Ladeanzeige!"
     return True
 def _selftest_v509():
     # V509: Mein-Team-Hub aus eigenen Favoriten, Pittsburgh nur wenn vorhanden!
@@ -12939,6 +12950,7 @@ async def team_hub_team_cmd(update, ctx, idx):
     _em509 = LEAGUES.get(_lg509, {}).get("emoji", "⭐")
     _crown509 = "👑 " if _fav509 == get_main_team(_uid509) else ""
     _lines509 = [f"{_crown509}{_em509} {_name509} ({_lg509})", ""]
+    await _cb_edit(update, f"⏳ {_name509} lädt... einen Moment!", InlineKeyboardMarkup([[InlineKeyboardButton("⬅️ Mein Team-Hub", callback_data="team_hub")], [_btn_close()]]))
     try:
         _row509, _next509, _last509, _news509, _inj509 = await asyncio.gather(
             asyncio.to_thread(_standings_row_for, _lg509, _name509),
@@ -13012,30 +13024,46 @@ async def team_hub_pittsburgh_cmd(update, ctx):
     _pit509 = _hub_pittsburgh_favs(_favs509)
     if len(_pit509) < 2:
         await team_hub_cmd(update, ctx); return
-    _lines509 = ["🖤💛 Pittsburgh-Hub", ""]
-    for _fav509 in _pit509:
-        _name509, _lg509 = _hub_fav_parts(_fav509)
-        _em509 = LEAGUES.get(_lg509, {}).get("emoji", "⭐")
-        _txt509 = f"{_em509} {_name509}"
+    # V510: Sofort Feedback + parallel laden, sonst wirkt der Button tot!
+    await _cb_edit(update, "⏳ Pittsburgh-Hub lädt... einen Moment!", InlineKeyboardMarkup([[InlineKeyboardButton("⬅️ Mein Team-Hub", callback_data="team_hub")], [_btn_close()]]))
+    async def _pit_snapshot510(_fav510):
+        _name510, _lg510 = _hub_fav_parts(_fav510)
+        _em510 = LEAGUES.get(_lg510, {}).get("emoji", "⭐")
+        _txt510 = f"{_em510} {_name510}"
         try:
-            _row509 = await asyncio.to_thread(_standings_row_for, _lg509, _name509)
-            if _row509:
-                _txt509 += f" • {_row509[2]}-{_row509[3]}" + (f"-{_row509[4]}" if _row509[4] else "") + f" • {_row509[0]} #{_row509[1]}"
-            _next509 = await asyncio.to_thread(_v214_team_next_games, _lg509, _name509, 1)
-            if _next509:
-                _ds509, _dt509 = fmt_dt(_next509[0].get("date", ""))
-                _teams509, _ = event_teams(_next509[0])
-                _opp509 = ""
-                _vs509 = "vs"
-                for _t509 in _teams509:
-                    if _name509.lower() in (_t509[0] or "").lower() or (_t509[0] or "").lower() in _name509.lower():
-                        _vs509 = "@" if (_t509[1] or "").lower() == "away" else "vs"
-                    else:
-                        _opp509 = _t509[0]
-                if _opp509: _txt509 += f"\n   ⏭️ {_vs509} {_opp509} • {_ds509}"
+            _row510, _next510 = await asyncio.gather(
+                asyncio.wait_for(asyncio.to_thread(_standings_row_for, _lg510, _name510), timeout=12),
+                asyncio.wait_for(asyncio.to_thread(_v214_team_next_games, _lg510, _name510, 1), timeout=12),
+                return_exceptions=True,
+            )
         except Exception:
-            pass
-        _lines509.append(_txt509)
+            _row510 = _next510 = None
+        if isinstance(_row510, tuple) and _row510:
+            _txt510 += f" • {_row510[2]}-{_row510[3]}" + (f"-{_row510[4]}" if _row510[4] else "") + f" • {_row510[0]} #{_row510[1]}"
+        if isinstance(_next510, list) and _next510:
+            _ds510, _dt510 = fmt_dt(_next510[0].get("date", ""))
+            _teams510, _ = event_teams(_next510[0])
+            _opp510 = ""
+            _vs510 = "vs"
+            for _t510 in _teams510:
+                if _name510.lower() in (_t510[0] or "").lower() or (_t510[0] or "").lower() in _name510.lower():
+                    _vs510 = "@" if (_t510[1] or "").lower() == "away" else "vs"
+                else:
+                    _opp510 = _t510[0]
+            if _opp510: _txt510 += f"\n   ⏭️ {_vs510} {_opp510} • {_ds510}"
+        return _txt510
+    _lines509 = ["🖤💛 Pittsburgh-Hub", ""]
+    try:
+        _snaps510 = await asyncio.gather(*[_pit_snapshot510(_f510) for _f510 in _pit509], return_exceptions=True)
+    except Exception:
+        _snaps510 = []
+    for _i510, _fav510 in enumerate(_pit509):
+        _snap510 = _snaps510[_i510] if _i510 < len(_snaps510) else None
+        if isinstance(_snap510, str) and _snap510:
+            _lines509.append(_snap510)
+        else:
+            _name510, _lg510 = _hub_fav_parts(_fav510)
+            _lines509.append(f"{LEAGUES.get(_lg510, {}).get('emoji', '⭐')} {_name510}")
     _lines509 += ["", "📡 Pittsburgh-Quellen: KDKA • WPXI • WTAE • SportsNet Pittsburgh"]
     _rows509 = []
     _btns509 = []
@@ -19234,7 +19262,7 @@ async def _startup_notify(app):
     # SELBSTTEST! Bot baut alle Haupt-Buttons/Menues einmal durch - kaputte Helper (wie V359!) fallen SOFORT auf, statt erst beim ersten Klick!
     global _SELFTEST362
     _fails362 = []
-    for _name362, _fn362 in [("_btn_help", _btn_help), ("_btn_close", _btn_close), ("_btn_back", _btn_back), ("small_kb", small_kb), ("main_kb", lambda: main_kb()), ("myweek_kb", lambda: _myweek_kb(True)), ("bowl_countdown", _bowl_countdown_text), ("cfbd_bowl_filter", _selftest_cfbd_bowl_filter), ("legacy_teams", lambda: _resolve_legacy_team("Arizona Coyotes (NHL)")), ("bowl_gating", _selftest_bowl_gating), ("season_events", _selftest_season_events), ("menu_kbs", lambda: (_menu_my_teams_kb(), _menu_games_kb(), _menu_playoffs_kb(999999999), _menu_news_kb(), _menu_settings_kb())), ("menu_accordion", _selftest_menu_accordion), ("v448_nonblocking", _selftest_v448), ("v449_myweek_buttons", _selftest_v449), ("v450_myweek_text", _selftest_v450), ("v452_buttons_close", _selftest_v452), ("v453_no_est", _selftest_v453), ("v454_reminder_cleanup", _selftest_v454), ("v455_myweek_accordion", _selftest_v455), ("v456_morning_briefing", _selftest_v456), ("v457_morning_night_games", _selftest_v457), ("v459_morning_dual_time", _selftest_v459), ("v460_reminder_per_league_injuries", _selftest_v460), ("v461_gameday_countdown", _selftest_v461), ("v462_reminder_persist", _selftest_v462), ("v465_gameday_lines", _selftest_v465), ("v464_mlb_season_over", _selftest_v464), ("v466_head_to_head_weekly", _selftest_v466), ("v467_tippspiel", _selftest_v467), ("v468_tippspiel_menu", _selftest_v468), ("v469_tippspiel_toggle", _selftest_v469), ("v470_live_rolling", _selftest_v470), ("v471_live_scoreboard", _selftest_v471), ("v472_live_auto_update", _selftest_v472), ("v473a_tippspiel_big", _selftest_v473a), ("v473b_per_game_live", _selftest_v473b), ("v474_tippspiel_all_games", _selftest_v474), ("v475_tippspiel_list", _selftest_v475), ("v476_stability", _selftest_v476), ("v477_main_menu_stays", _selftest_v477), ("v478_tip_scoring_steps", _selftest_v478), ("v479_tip_7day_limit", _selftest_v479), ("v480_tip_dedupe", _selftest_v480), ("v481_tip_editor_layout", _selftest_v481), ("v482_fav_star", _selftest_v482), ("v483_league_filter_main_team", _selftest_v483), ("v484_myweek_auto_once", _selftest_v484), ("v485_myweek_layout", _selftest_v485), ("v486_pick_buttons", _selftest_v486), ("v487_league_filter_everywhere", _selftest_v487), ("v488_top10_window", _selftest_v488), ("v489_pick_buttons2", _selftest_v489), ("v490_top10_detail_compact", _selftest_v490), ("v491_top10_game_buttons", _selftest_v491), ("v493_radar_rating_paging", _selftest_v493), ("v494_fav_star_team", _selftest_v494), ("v495_onboarding", _selftest_v495), ("v496_no_pittsburgh_preset", _selftest_v496), ("v497_onboarding_dnd_compact", _selftest_v497), ("v498_onboarding_dnd_custom", _selftest_v498), ("v499_buttons_everywhere", _selftest_v499), ("v500_live_back_navigation", _selftest_v500), ("v501_live_back_same_window", _selftest_v501), ("v502_game_stakes", _selftest_v502), ("v503_next_games_stakes", _selftest_v503), ("v504_top10_live", _selftest_v504), ("v505_weekly_times", _selftest_v505), ("v506_halftime", _selftest_v506), ("v507_top10_compact", _selftest_v507), ("v508_quarter_end", _selftest_v508), ("v509_team_hub", _selftest_v509)]:  # V476: V466-V476 waren definiert, liefen aber nie beim Start!
+    for _name362, _fn362 in [("_btn_help", _btn_help), ("_btn_close", _btn_close), ("_btn_back", _btn_back), ("small_kb", small_kb), ("main_kb", lambda: main_kb()), ("myweek_kb", lambda: _myweek_kb(True)), ("bowl_countdown", _bowl_countdown_text), ("cfbd_bowl_filter", _selftest_cfbd_bowl_filter), ("legacy_teams", lambda: _resolve_legacy_team("Arizona Coyotes (NHL)")), ("bowl_gating", _selftest_bowl_gating), ("season_events", _selftest_season_events), ("menu_kbs", lambda: (_menu_my_teams_kb(), _menu_games_kb(), _menu_playoffs_kb(999999999), _menu_news_kb(), _menu_settings_kb())), ("menu_accordion", _selftest_menu_accordion), ("v448_nonblocking", _selftest_v448), ("v449_myweek_buttons", _selftest_v449), ("v450_myweek_text", _selftest_v450), ("v452_buttons_close", _selftest_v452), ("v453_no_est", _selftest_v453), ("v454_reminder_cleanup", _selftest_v454), ("v455_myweek_accordion", _selftest_v455), ("v456_morning_briefing", _selftest_v456), ("v457_morning_night_games", _selftest_v457), ("v459_morning_dual_time", _selftest_v459), ("v460_reminder_per_league_injuries", _selftest_v460), ("v461_gameday_countdown", _selftest_v461), ("v462_reminder_persist", _selftest_v462), ("v465_gameday_lines", _selftest_v465), ("v464_mlb_season_over", _selftest_v464), ("v466_head_to_head_weekly", _selftest_v466), ("v467_tippspiel", _selftest_v467), ("v468_tippspiel_menu", _selftest_v468), ("v469_tippspiel_toggle", _selftest_v469), ("v470_live_rolling", _selftest_v470), ("v471_live_scoreboard", _selftest_v471), ("v472_live_auto_update", _selftest_v472), ("v473a_tippspiel_big", _selftest_v473a), ("v473b_per_game_live", _selftest_v473b), ("v474_tippspiel_all_games", _selftest_v474), ("v475_tippspiel_list", _selftest_v475), ("v476_stability", _selftest_v476), ("v477_main_menu_stays", _selftest_v477), ("v478_tip_scoring_steps", _selftest_v478), ("v479_tip_7day_limit", _selftest_v479), ("v480_tip_dedupe", _selftest_v480), ("v481_tip_editor_layout", _selftest_v481), ("v482_fav_star", _selftest_v482), ("v483_league_filter_main_team", _selftest_v483), ("v484_myweek_auto_once", _selftest_v484), ("v485_myweek_layout", _selftest_v485), ("v486_pick_buttons", _selftest_v486), ("v487_league_filter_everywhere", _selftest_v487), ("v488_top10_window", _selftest_v488), ("v489_pick_buttons2", _selftest_v489), ("v490_top10_detail_compact", _selftest_v490), ("v491_top10_game_buttons", _selftest_v491), ("v493_radar_rating_paging", _selftest_v493), ("v494_fav_star_team", _selftest_v494), ("v495_onboarding", _selftest_v495), ("v496_no_pittsburgh_preset", _selftest_v496), ("v497_onboarding_dnd_compact", _selftest_v497), ("v498_onboarding_dnd_custom", _selftest_v498), ("v499_buttons_everywhere", _selftest_v499), ("v500_live_back_navigation", _selftest_v500), ("v501_live_back_same_window", _selftest_v501), ("v502_game_stakes", _selftest_v502), ("v503_next_games_stakes", _selftest_v503), ("v504_top10_live", _selftest_v504), ("v505_weekly_times", _selftest_v505), ("v506_halftime", _selftest_v506), ("v507_top10_compact", _selftest_v507), ("v508_quarter_end", _selftest_v508), ("v509_team_hub", _selftest_v509), ("v510_pittsburgh_hub_loading", _selftest_v510)]:  # V476: V466-V476 waren definiert, liefen aber nie beim Start!
         try: _fn362()
         except Exception as _e362:
             _fails362.append(f"{_name362}: {type(_e362).__name__}: {str(_e362)[:80]}")
