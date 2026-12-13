@@ -1,4 +1,5 @@
-# USA Sport Radar - V489
+# USA Sport Radar - V490
+# V490: Top-10-Detail kompakt (Saschas Plan: man soll sehen, WARUM ein Spiel so im Ranking steht)! Jeder Faktor eine Zeile mit Punkten + kurzer Begruendung, Standings/Playoff/Fazit je eine Zeile, keine rohen ** mehr, Zahlen-Buttons fuer andere Spiele! Rest 1:1 gleich!
 # V489: Buttons statt Zahlen Teil 2! Zahlen-Buttons jetzt auch bei Ergebnissen (Favoriten + Liga), Spielplan, Live Alle Spiele, Live-Finals und Meine Live-Spiele! Zahl schreiben geht weiterhin! Rest 1:1 gleich!
 # V488: Top-10-Zeitfenster richtig (Saschas Frage: Sunday/Monday Night gehoeren zur NFL-Week)! NFL/NCAAF: Fenster bis Dienstag 06:00 Uhr deutscher Zeit, damit SNF + MNF drin sind! Andere Ligen wie bisher heute bis Sonntag! Alle-Ligen respektiert den Liga-Filter! Rest 1:1 gleich!
 # V487: Liga-Filter ueberall (Sascha sah NBA noch in Top-10-Auswahl)! Alle Liga-Auswahlen zeigen nur sichtbare Ligen: Top 10, Playoffs, Tabellen, Heute/Morgen, Ergebnisse, Nerd-Modus! Rest 1:1 gleich!
@@ -124,7 +125,7 @@ for _n in ["apscheduler", "apscheduler.executors.default", "apscheduler.schedule
 # TOKEN: Auf Render kommt der Token aus der geheimen Variable BOT_TOKEN (auf der Render-Website eintragen).
 # In dieser Datei steht KEIN echter Token - so ist sie sicher fuer GitHub.
 TOKEN = os.getenv("BOT_TOKEN", "").strip()  # V476: Kein Platzhalter mehr - fehlt der Token, sagt der Env-Check das klar!
-BOT_VERSION = "V489"
+BOT_VERSION = "V490"
 # STILLE-FEHLER-SPEICHER! Statt except: pass -> Fehler landen hier (max 30, Ring)! Owner sieht sie per /fehler!
 _SILENT_ERRORS = []  # [(zeit, wo, fehler)]
 _SILENT_INFOS = []  # V408: Infos (keine Fehler!) - getrennt von _SILENT_ERRORS!
@@ -1804,6 +1805,10 @@ def _selftest_v470():
     finally:
         globals()["_save_live_msg_ids"] = _orig_save470
         _LIVE_MSG_IDS.pop((999999, "test470"), None); _LIVE_LAST_TXT.pop((999999, "test470"), None)
+    return True
+def _selftest_v490():
+    # V490: Top-10-Detail ohne rohe ** und mit Begruendung pro Faktor!
+    assert [b.text for r in _pick_rows(10) for b in r] == [str(i) for i in range(1, 11)], "V490: Buttons 1-10 im Detail!"
     return True
 def _selftest_v489():
     # V489: Pick-Buttons Teil 2 (Ergebnisse/Spielplan/Live) nutzen dieselbe Logik!
@@ -4302,23 +4307,13 @@ async def top10_detail_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE, idx: 
         _top_a = _rank_a <= 2
         _top_h = _rank_h <= 2
         if _can_a or _can_h:
-            _stand_lines.append(f"\n📊 **Standings:**")
-            _stand_lines.append(f"Die {a_name} sind Platz {_rank_a} in {_div_a} ({_rec_a})")
-            _stand_lines.append(f"Die {h_name} sind Platz {_rank_h} in {_div_h} ({_rec_h})")
+            _stand_lines.append(f"📊 {a_name} {_rank_a}. {_div_a} ({_rec_a}) • {h_name} {_rank_h}. {_div_h} ({_rec_h})")  # V490: eine Zeile!
             if _top_a and _top_h and _div_a == _div_h:
-                _stand_lines.append(f"Direktes Duell um Platz 1 in der {_div_a}! Der Sieger ist Platz 1!")
-            elif _top_a and not _top_h:
-                # Unten, aber noch möglich! Nicht "um nix mehr", sondern "Noch alles möglich!"
-                _stand_lines.append(f"Die {a_name} wollen Platz {_rank_a} verteidigen, die {h_name} können noch hoch kommen - noch alles möglich, wenn die jetzt jedes Spiel gewinnen!")
-            elif _top_h and not _top_a:
-                _stand_lines.append(f"Die {h_name} wollen Platz {_rank_h} verteidigen, die {a_name} können noch hoch kommen - noch alles möglich, wenn die jetzt jedes Spiel gewinnen!")
+                _stand_lines.append(f"⚔️ Direktes Duell um Platz 1 in der {_div_a}!")
             elif _div_a == _div_h:
-                _stand_lines.append(f"Direktes Duell in der {_div_a}! Der Sieger bleibt oben dran, der Verlierer rutscht ab!")
-            else:
-                _stand_lines.append(f"Der Sieger bleibt oben dran, der Verlierer rutscht ab!")
+                _stand_lines.append(f"⚔️ Division-Duell in der {_div_a}: Sieger bleibt oben dran!")
         else:
-            # BEIDE können Platz 2 rechnerisch nicht mehr holen -> DANN erst "um nix mehr"!
-            _stand_lines.append(f"\n📊 **Standings:** Da geht's in der Tabelle um nix mehr - eher um Ehre! 😂")
+            _stand_lines.append("📊 Tabelle: Da geht es um nix mehr, eher um Ehre! 😂")
     # Slot-Top: Ist das das beste Spiel im gleichen Slot (gleicher Tag + gleiche Slot-Zeit)?
     _slot = _slot_label(dt)
     _slot_line = ""
@@ -4332,23 +4327,24 @@ async def top10_detail_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE, idx: 
         if len(_same_slot) > 1:
             _best = max(_same_slot, key=lambda x: x[0])[0]
             if score >= _best - 0.01:
-                _slot_line = f"\n🏆 **Top-Spiel für den {_slot}!**"
+                _slot_line = f"\n🏆 Top-Spiel für den {_slot}!"  # V490
             else:
-                _slot_line = f"\nEs laufen {len(_same_slot)} Spiele im {_slot} - das hier ist nicht das Top-Spiel im Slot, aber trotzdem stark!"
+                _slot_line = f"\nℹ️ {len(_same_slot)} Spiele im {_slot}, nicht das Top-Spiel im Slot."  # V490
     except Exception:
         pass
     # Playoff: Nur SPAET in der Saison! Einfach gedacht: Beide im Rennen, kein Tiebreaker!
     _playoff_lines = []
     if (await asyncio.to_thread(_playoff_mode, lg)):
-        _playoff_lines.append(f"\n🔥 **Playoff-Rennen:**")
-        _playoff_lines.append(f"Beide Teams sind im Playoff-Rennen! Mit Sieg: Bleiben oben dran! Mit Niederlage: Rutschen ab - da ist jedes Spiel wichtig!")
-    lines=[f"🏆 {a_name} @ {h_name} • {LEAGUES[lg]['emoji']} {lg} • ⭐ {score:.1f}/10\n📅 {time_s}{bc_suf}{_ven_line}{_slot_line}\n\n**Warum {score:.1f}/10?**\n",
-        f"🏅 **Top-Teams:** +{bd['tabelle']:.1f} - Bekannte Top-Teams dabei - grosses Spiel mit viel Gewicht.",
-        f"🔥 **Rivalität:** +{bd['rival']:.1f} - " + ("Historische Rivalität! Die beiden haben sich schon oft in großen Spielen getroffen." if bd['rival']>=2.5 else "Division-Duell / zwei starke Teams - da ist Feuer drin." if bd['rival']>=1.5 else "Kein großes Rivalitäts-Spiel, aber beide wollen gewinnen."),
-        f"⭐ **Stars:** +{bd['stars']:.1f} - Viele bekannte Stars auf dem Feld, die das Spiel entscheiden können.",
-        f"📺 **Primetime:** +{bd['prime']:.1f} - " + ("Primetime-Spiel! Läuft zur besten Zeit, wo alle zugucken." if bd['prime']>=1.0 else "Kein Primetime-Spiel, läuft neben anderen Spielen."),
-        f"📊 **Tabellenstand:** +{bd.get('stand',0):.1f} - " + ("Beide Teams haben eine Winning Record - das Spiel zählt für die Tabelle." if bd.get('stand',0)>=1.0 else ("Beide Teams stehen um .500 - noch alles drin." if bd.get('stand',0)>=0.5 else "Tabellenstand gibt hier keine Extrapunkte - ein Team steht unter .500.")),
-        f"\n**Fazit:** {fazit}"]
+        _playoff_lines.append("🔥 Playoff-Rennen: Sieg = oben dran, Niederlage = abrutschen!")  # V490: eine Zeile!
+    # V490: Kompakte Karte! Jeder Faktor: Punkte + kurze Begruendung in einer Zeile!
+    lines=[f"🏆 {a_name} @ {h_name} • {LEAGUES[lg]['emoji']} {lg} • ⭐ {score:.1f}/10\n📅 {time_s}{bc_suf}{_ven_line}{_slot_line}\n━━━━━━━━━━━━━━━\nWarum {score:.1f}/10?",
+        f"🏅 Top-Teams +{bd['tabelle']:.1f} – bekannte Teams, großes Gewicht",
+        f"🔥 Rivalität +{bd['rival']:.1f} – " + ("historische Rivalität, viele große Duelle" if bd['rival']>=2.5 else "Division-Duell, da ist Feuer drin" if bd['rival']>=1.5 else "keine große Rivalität"),
+        f"⭐ Stars +{bd['stars']:.1f} – viele bekannte Spieler auf dem Feld",
+        f"📺 Primetime +{bd['prime']:.1f} – " + ("beste Sendezeit, alle gucken zu" if bd['prime']>=1.0 else "läuft neben anderen Spielen"),
+        f"📊 Tabelle +{bd.get('stand',0):.1f} – " + ("beide mit Winning Record" if bd.get('stand',0)>=1.0 else "beide um .500, noch alles drin" if bd.get('stand',0)>=0.5 else "ein Team unter .500"),
+        "━━━━━━━━━━━━━━━",
+        f"💡 Fazit: {fazit}"]
     # Standings + Playoff nach den Warum-Zeilen, vor Fazit? Nein: Nach Warum, vor Fazit ist unübersichtlich - wir hängen sie vor Fazit an!
     # Einfach: Wir fügen sie als eigene Zeilen nach der Warum-Liste ein, Fazit bleibt letzte Zeile!
     # Dafür: Fazit-Zeile rausnehmen, Standings+Playoff einfügen, Fazit wieder dran!
@@ -4357,12 +4353,12 @@ async def top10_detail_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE, idx: 
         lines.extend(_stand_lines)
         lines.extend(_playoff_lines)
         lines.append(_fazit_line)
-    # Keine Zahlen-Buttons mehr, nur Zahl in den Chat schreiben!
-    kb = InlineKeyboardMarkup([
+    # V490: Zahlen-Buttons fuer die anderen Spiele!
+    kb = InlineKeyboardMarkup(_pick_rows(len(lst)) + [
         [InlineKeyboardButton("🏆 Top 10", callback_data="top10")],
         [_btn_back()],
     ])
-    lines.append("\n💡 Schreib eine andere Zahl (z.B. 5) in den Chat für ein anderes Spiel!")
+    lines.append("\n💡 Button tippen für ein anderes Spiel!")
     _m201 = await _send_tracked(update, target, lines, kb)
 # --- Tabellen / Standings via ESPN ---
 STANDINGS_URL = {
@@ -18113,7 +18109,7 @@ async def _startup_notify(app):
     # SELBSTTEST! Bot baut alle Haupt-Buttons/Menues einmal durch - kaputte Helper (wie V359!) fallen SOFORT auf, statt erst beim ersten Klick!
     global _SELFTEST362
     _fails362 = []
-    for _name362, _fn362 in [("_btn_help", _btn_help), ("_btn_close", _btn_close), ("_btn_back", _btn_back), ("small_kb", small_kb), ("main_kb", lambda: main_kb()), ("myweek_kb", lambda: _myweek_kb(True)), ("bowl_countdown", _bowl_countdown_text), ("cfbd_bowl_filter", _selftest_cfbd_bowl_filter), ("legacy_teams", lambda: _resolve_legacy_team("Arizona Coyotes (NHL)")), ("bowl_gating", _selftest_bowl_gating), ("season_events", _selftest_season_events), ("menu_kbs", lambda: (_menu_my_teams_kb(), _menu_games_kb(), _menu_playoffs_kb(999999999), _menu_news_kb(), _menu_settings_kb())), ("menu_accordion", _selftest_menu_accordion), ("v448_nonblocking", _selftest_v448), ("v449_myweek_buttons", _selftest_v449), ("v450_myweek_text", _selftest_v450), ("v452_buttons_close", _selftest_v452), ("v453_no_est", _selftest_v453), ("v454_reminder_cleanup", _selftest_v454), ("v455_myweek_accordion", _selftest_v455), ("v456_morning_briefing", _selftest_v456), ("v457_morning_night_games", _selftest_v457), ("v459_morning_dual_time", _selftest_v459), ("v460_reminder_per_league_injuries", _selftest_v460), ("v461_gameday_countdown", _selftest_v461), ("v462_reminder_persist", _selftest_v462), ("v465_gameday_lines", _selftest_v465), ("v464_mlb_season_over", _selftest_v464), ("v466_head_to_head_weekly", _selftest_v466), ("v467_tippspiel", _selftest_v467), ("v468_tippspiel_menu", _selftest_v468), ("v469_tippspiel_toggle", _selftest_v469), ("v470_live_rolling", _selftest_v470), ("v471_live_scoreboard", _selftest_v471), ("v472_live_auto_update", _selftest_v472), ("v473a_tippspiel_big", _selftest_v473a), ("v473b_per_game_live", _selftest_v473b), ("v474_tippspiel_all_games", _selftest_v474), ("v475_tippspiel_list", _selftest_v475), ("v476_stability", _selftest_v476), ("v477_main_menu_stays", _selftest_v477), ("v478_tip_scoring_steps", _selftest_v478), ("v479_tip_7day_limit", _selftest_v479), ("v480_tip_dedupe", _selftest_v480), ("v481_tip_editor_layout", _selftest_v481), ("v482_fav_star", _selftest_v482), ("v483_league_filter_main_team", _selftest_v483), ("v484_myweek_auto_once", _selftest_v484), ("v485_myweek_layout", _selftest_v485), ("v486_pick_buttons", _selftest_v486), ("v487_league_filter_everywhere", _selftest_v487), ("v488_top10_window", _selftest_v488), ("v489_pick_buttons2", _selftest_v489)]:  # V476: V466-V476 waren definiert, liefen aber nie beim Start!
+    for _name362, _fn362 in [("_btn_help", _btn_help), ("_btn_close", _btn_close), ("_btn_back", _btn_back), ("small_kb", small_kb), ("main_kb", lambda: main_kb()), ("myweek_kb", lambda: _myweek_kb(True)), ("bowl_countdown", _bowl_countdown_text), ("cfbd_bowl_filter", _selftest_cfbd_bowl_filter), ("legacy_teams", lambda: _resolve_legacy_team("Arizona Coyotes (NHL)")), ("bowl_gating", _selftest_bowl_gating), ("season_events", _selftest_season_events), ("menu_kbs", lambda: (_menu_my_teams_kb(), _menu_games_kb(), _menu_playoffs_kb(999999999), _menu_news_kb(), _menu_settings_kb())), ("menu_accordion", _selftest_menu_accordion), ("v448_nonblocking", _selftest_v448), ("v449_myweek_buttons", _selftest_v449), ("v450_myweek_text", _selftest_v450), ("v452_buttons_close", _selftest_v452), ("v453_no_est", _selftest_v453), ("v454_reminder_cleanup", _selftest_v454), ("v455_myweek_accordion", _selftest_v455), ("v456_morning_briefing", _selftest_v456), ("v457_morning_night_games", _selftest_v457), ("v459_morning_dual_time", _selftest_v459), ("v460_reminder_per_league_injuries", _selftest_v460), ("v461_gameday_countdown", _selftest_v461), ("v462_reminder_persist", _selftest_v462), ("v465_gameday_lines", _selftest_v465), ("v464_mlb_season_over", _selftest_v464), ("v466_head_to_head_weekly", _selftest_v466), ("v467_tippspiel", _selftest_v467), ("v468_tippspiel_menu", _selftest_v468), ("v469_tippspiel_toggle", _selftest_v469), ("v470_live_rolling", _selftest_v470), ("v471_live_scoreboard", _selftest_v471), ("v472_live_auto_update", _selftest_v472), ("v473a_tippspiel_big", _selftest_v473a), ("v473b_per_game_live", _selftest_v473b), ("v474_tippspiel_all_games", _selftest_v474), ("v475_tippspiel_list", _selftest_v475), ("v476_stability", _selftest_v476), ("v477_main_menu_stays", _selftest_v477), ("v478_tip_scoring_steps", _selftest_v478), ("v479_tip_7day_limit", _selftest_v479), ("v480_tip_dedupe", _selftest_v480), ("v481_tip_editor_layout", _selftest_v481), ("v482_fav_star", _selftest_v482), ("v483_league_filter_main_team", _selftest_v483), ("v484_myweek_auto_once", _selftest_v484), ("v485_myweek_layout", _selftest_v485), ("v486_pick_buttons", _selftest_v486), ("v487_league_filter_everywhere", _selftest_v487), ("v488_top10_window", _selftest_v488), ("v489_pick_buttons2", _selftest_v489), ("v490_top10_detail_compact", _selftest_v490)]:  # V476: V466-V476 waren definiert, liefen aber nie beim Start!
         try: _fn362()
         except Exception as _e362:
             _fails362.append(f"{_name362}: {type(_e362).__name__}: {str(_e362)[:80]}")
