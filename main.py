@@ -1,4 +1,5 @@
-# USA Sport Radar - V511
+# USA Sport Radar - V512
+# V512: Deutsche News-Kurzfassung! Team- und Liga-News zeigen unter der englischen Headline eine kurze deutsche Zusammenfassung aus der Artikelbeschreibung, Original-Link bleibt! Uebersetzung mit Cache und Fallback, keine doppelte Ansicht! Rest 1:1 gleich!
 # V511: Mein-Team-/Pittsburgh-Hub komplett entfernt (Sascha: Funktionen gibt es schon anderswo, KDKA etc. braucht er im Bot nicht)! Meine Teams hat wieder nur Meine Favoriten + Meine Woche! Keine doppelten Ansichten! Rest 1:1 gleich!
 # V510: Pittsburgh-Hub repariert (Sascha: passiert nichts)! Ursache: Teams wurden nacheinander geladen, ohne Ladeanzeige sah es wie ein toter Button aus! Jetzt sofort Ladeanzeige, alle Teams parallel, langsame Daten blockieren den Hub nicht mehr! Teamseite bekommt auch Ladeanzeige! Rest 1:1 gleich!
 # V509: Mein-Team-/Pittsburgh-Hub (letzter vereinbarter Schritt)! Unter Meine Teams gibt es jetzt eine Seite pro Favorit mit Bilanz/Tabelle, naechstem Spiel inkl. Stakes, letztem Ergebnis, News und Verletzungen plus Buttons zu Spielplan/News/Verletzungen/Tabelle! Wer Pittsburgh-Teams als Favoriten hat, bekommt zusaetzlich den Pittsburgh-Hub mit lokalen Quellen! Keine Presets, alles aus den eigenen Favoriten! Rest 1:1 gleich!
@@ -146,7 +147,7 @@ for _n in ["apscheduler", "apscheduler.executors.default", "apscheduler.schedule
 # TOKEN: Auf Render kommt der Token aus der geheimen Variable BOT_TOKEN (auf der Render-Website eintragen).
 # In dieser Datei steht KEIN echter Token - so ist sie sicher fuer GitHub.
 TOKEN = os.getenv("BOT_TOKEN", "").strip()  # V476: Kein Platzhalter mehr - fehlt der Token, sagt der Env-Check das klar!
-BOT_VERSION = "V511"
+BOT_VERSION = "V512"
 # STILLE-FEHLER-SPEICHER! Statt except: pass -> Fehler landen hier (max 30, Ring)! Owner sieht sie per /fehler!
 _SILENT_ERRORS = []  # [(zeit, wo, fehler)]
 _SILENT_INFOS = []  # V408: Infos (keine Fehler!) - getrennt von _SILENT_ERRORS!
@@ -1945,6 +1946,15 @@ def _selftest_v491():
     assert _r491[0][0].text == "▶️ 1. PIT @ JAX" and _r491[0][0].callback_data == "pick_num:1", f"V491: {_r491[0][0].text!r}"
     _r492 = _top10_game_rows([(9.0, "NFL", _ev491, {})] * 4, 1)
     assert [len(r) for r in _r492] == [2, 2], "V492: 2 Buttons pro Reihe!"
+    return True
+def _selftest_v512():
+    # V512: Deutsche Kurzfassung sauber kuerzen und anzeigen!
+    _txt512 = _news_summary_text("— Caleb Williams threw two touchdown passes on Sunday. The Bears held off the Dolphins in a close game. Extra sentence here.")
+    assert _txt512.startswith("Caleb Williams"), "V512: Gedankenstrich raus!"
+    assert "Extra sentence" not in _txt512, "V512: Max 2 Saetze!"
+    _line512 = _news_line(1, {"headline": "Steelers win", "link": "https://example.com", "summary_de": "Die Steelers gewinnen knapp."}, lambda x: x)
+    assert "🇩🇪 Die Steelers gewinnen knapp." in _line512, "V512: Deutsche Zeile!"
+    assert _news_summary_text("") == "", "V512: Leer bleibt leer!"
     return True
 def _selftest_v511():
     # V511: Kein Hub mehr in Menues, Hilfe oder Callbacks!
@@ -10103,7 +10113,7 @@ def _espn_team_news(league, team_full, limit=8):
                     lk=a.get("links") or []
                     if isinstance(lk,list) and lk: link=lk[0].get("href","") or ""
                 except Exception: pass
-            if hl and not _v136_is_scam_news(hl, link) and not _news_is_filler(hl): out.append({"headline":hl,"link":link,"published":a.get("published","")})
+            if hl and not _v136_is_scam_news(hl, link) and not _news_is_filler(hl): out.append({"headline":hl,"link":link,"published":a.get("published",""),"description":(a.get("description") or "").strip()})
         if out: return out
         # Versuch 2: Liga-News-API mit team-Param
         try:
@@ -10116,7 +10126,7 @@ def _espn_team_news(league, team_full, limit=8):
                 link=""
                 try: link=(a.get("links",{}) or {}).get("web",{}).get("href","") or ""
                 except Exception: pass
-                if hl and not _v136_is_scam_news(hl, link): out2.append({"headline":hl,"link":link,"published":a.get("published","")})
+                if hl and not _v136_is_scam_news(hl, link): out2.append({"headline":hl,"link":link,"published":a.get("published",""),"description":(a.get("description") or "").strip()})
                 if len(out2)>=limit: break
             if out2: return out2
         except Exception: pass
@@ -10253,11 +10263,79 @@ def _news_age_txt(pub_raw):
         _t=_h//24
         return f"vor {_t} Tag" + ("en" if _t!=1 else "")
     except Exception: return ""
+_NEWS_DE_CACHE512 = {}
+def _news_summary_text(desc, max_chars=240):
+    # V512: Artikelbeschreibung auf 1-2 Saetze kuerzen!
+    try:
+        import re as _re512
+        _t512 = _re512.sub(r"<[^>]+>", " ", desc or "")
+        _t512 = _re512.sub(r"\s+", " ", _t512).strip(" —–-")
+        if not _t512: return ""
+        _parts512 = _re512.split(r"(?<=[.!?])\s+", _t512)
+        _out512 = " ".join(_parts512[:2]).strip()
+        if len(_out512) > max_chars:
+            _out512 = _out512[:max_chars].rsplit(" ", 1)[0].rstrip(" ,;:") + "…"
+        return _out512
+    except Exception:
+        return ""
+def _translate_de512(text):
+    # V512: Uebersetzung mit Cache + Fallback-Kette, nie den News-Flow blockieren!
+    _src512 = _news_summary_text(text)
+    if not _src512: return ""
+    _hit512 = _NEWS_DE_CACHE512.get(_src512)
+    if _hit512: return _hit512
+    _out512 = ""
+    try:
+        _r512 = requests.get("https://translate.googleapis.com/translate_a/single", params={"client": "gtx", "sl": "en", "tl": "de", "dt": "t", "q": _src512}, timeout=6, headers={"User-Agent": "Mozilla/5.0"})
+        if _r512.status_code == 200:
+            _d512 = _r512.json() or []
+            _out512 = "".join((_seg512[0] or "") for _seg512 in (_d512[0] or []) if _seg512).strip()
+    except Exception:
+        _out512 = ""
+    if not _out512:
+        try:
+            _params512 = {"q": _src512, "langpair": "en|de"}
+            _email512 = os.getenv("TRANSLATE_EMAIL", "").strip()
+            if _email512: _params512["de"] = _email512
+            _r512 = requests.get("https://api.mymemory.translated.net/get", params=_params512, timeout=6)
+            if _r512.status_code == 200:
+                _cand512 = (((_r512.json() or {}).get("responseData") or {}).get("translatedText") or "").strip()
+                if _cand512 and "MYMEMORY WARNING" not in _cand512.upper():
+                    _out512 = _cand512
+        except Exception:
+            _out512 = ""
+    if _out512 and _out512.lower() != _src512.lower():
+        if len(_NEWS_DE_CACHE512) > 300: _NEWS_DE_CACHE512.clear()
+        _NEWS_DE_CACHE512[_src512] = _out512
+        return _out512
+    return ""
+def _news_add_german512(arts):
+    # V512: Alle Artikel parallel uebersetzen, Fehler lassen Headline unveraendert!
+    try:
+        from concurrent.futures import ThreadPoolExecutor as _TPE512
+        def _one512(_a512):
+            try:
+                _desc512 = _news_summary_text(_a512.get("description", ""))
+                if _desc512:
+                    _de512 = _translate_de512(_desc512)
+                    if _de512: _a512["summary_de"] = _de512
+            except Exception:
+                pass
+            return _a512
+        with _TPE512(max_workers=5) as _ex512:
+            return list(_ex512.map(_one512, list(arts or [])))
+    except Exception:
+        return list(arts or [])
 def _news_line(i, a, esc):
     # V430: Headline IST der Link (kein extra "Lesen"), dahinter das Alter
+    # V512: Darunter deutsche Kurzfassung, wenn vorhanden!
     _hl=esc(a.get("headline","") or ""); _link=(a.get("link") or "").replace('"','')
     _age=_news_age_txt(a.get("published","")); _tail=f" · {_age}" if _age else ""
-    return f'{i}. <a href="{_link}">{_hl}</a>{_tail}' if _link else f"{i}. {_hl}{_tail}"
+    _line512 = f'{i}. <a href="{_link}">{_hl}</a>{_tail}' if _link else f"{i}. {_hl}{_tail}"
+    _sum512 = (a.get("summary_de") or "").strip()
+    if _sum512:
+        _line512 += f"\n   🇩🇪 {esc(_sum512)}"
+    return _line512
 def _dedupe_news(arts):
     # Gleiche Story nicht zweimal! z.B. 2x Gaudreau-Statue mit anderer Formulierung.
     # Wenn 60% der wichtigen Woerter gleich sind -> zweite raus!
@@ -10300,7 +10378,7 @@ def _espn_rss_league_news(league, team_full="", limit=8):
                         link=""
                         try: link=(a.get("links",{}) or {}).get("web",{}).get("href","") or ""
                         except Exception: pass
-                        if hl and not _v136_is_scam_news(hl, link): out.append({"headline":hl,"link":link,"published":a.get("published","")})
+                        if hl and not _v136_is_scam_news(hl, link): out.append({"headline":hl,"link":link,"published":a.get("published",""),"description":(a.get("description") or "").strip()})
                     if out: return out
                     continue
                 except Exception: pass
@@ -10444,7 +10522,7 @@ def espn_news(league, limit=8):
             if not link:
                 try: link=(a.get("links") or [{}])[0].get("href","") if isinstance(a.get("links"), list) else ""
                 except Exception: link=""
-            if hl: out.append({"headline": hl, "link": link, "published": a.get("published","")})
+            if hl: out.append({"headline": hl, "link": link, "published": a.get("published",""), "description": (a.get("description") or "").strip()})
         return out
     except Exception: return []
 def get_league_breaking(uid):
@@ -10462,7 +10540,7 @@ async def news_league_menu_cmd(update, ctx):
     for _lg in ["NFL","NBA","NHL","MLB","NCAAF"]:
         rows.append([InlineKeyboardButton(f"{_em.get(_lg,'📰')} Liga-News: {_lg}", callback_data=f"news_league:{_lg}")])
     rows.append([InlineKeyboardButton("⬅️ Zurück zu News", callback_data="news")])
-    await _cb_edit(update, "📰 Liga-News\n\nTippe eine Liga an - nur zum Reingucken, kein Push!\nNur Headline + Link, Artikel auf Englisch.", InlineKeyboardMarkup(rows))
+    await _cb_edit(update, "📰 Liga-News\n\nTippe eine Liga an - nur zum Reingucken, kein Push!\nEnglische Headline mit deutscher Kurzfassung darunter, Original-Link bleibt.", InlineKeyboardMarkup(rows))
 async def news_league_cmd(update, ctx, league):
     # Liga-News on-demand, gleiche Filter wie Team-News!
     try:
@@ -10498,10 +10576,11 @@ async def news_league_cmd(update, ctx, league):
             arts=_merged
             _src="ESPN + Google" if _keep and len(arts)>len(_keep) else ("Google News (ESPN leer)" if arts else "ESPN")
         arts=_dedupe_news(arts)
+        arts=await asyncio.to_thread(_news_add_german512, arts)
         if not arts:
             await _cb_edit(update, f"📰 Liga-News - {league}\n\nGerade keine neuen {league}-News.\nCheck später nochmal!", InlineKeyboardMarkup([[InlineKeyboardButton("⬅️ Zurück zu Liga-News", callback_data="news_league_menu")]])); return
         import html as _html2
-        lines=[f"📰 Liga-News - {league}\n", f"Tippe auf die Headline · Englisch · Quelle: {_src}\n"]
+        lines=[f"📰 Liga-News - {league}\n", f"Tippe auf die Headline · 🇩🇪 Kurzfassung darunter · Quelle: {_src}\n"]
         for i,a in enumerate(arts,1):
             lines.append(_news_line(i, a, _html2.escape))
         _kb=InlineKeyboardMarkup([[InlineKeyboardButton("⬅️ Zurück zu Liga-News", callback_data="news_league_menu")]])
@@ -10536,7 +10615,7 @@ async def news_cmd(update, ctx):
         rows.append([InlineKeyboardButton("✖️ Zuklappen", callback_data="news_league_expand")])
     for i,f in enumerate(favs): rows.append([InlineKeyboardButton(f"📰 {f}", callback_data=f"news_team:{i}")])
     rows.append([_btn_back()])
-    await _cb_edit(update, "📰 News - Nur deine Favoriten!\n\n🌍 Liga-Breaking oben = Push für große Sachen (International Series, Schedule, Super Bowl, Playoffs, Trade Deadline)!\n\nTippe ein Team an, dann kriegst du nur Headline + Link! Artikel sind auf Englisch, Quelle: ESPN!\n📰 Liga-News = Ligen zum Reingucken, kein Push!\nKein Push-Spam - News holst du dir, wenn du willst!", InlineKeyboardMarkup(rows))
+    await _cb_edit(update, "📰 News - Nur deine Favoriten!\n\n🌍 Liga-Breaking oben = Push für große Sachen (International Series, Schedule, Super Bowl, Playoffs, Trade Deadline)!\n\nTippe ein Team an, dann kriegst du die englische Headline mit deutscher Kurzfassung darunter! Quelle: ESPN!\n📰 Liga-News = Ligen zum Reingucken, kein Push!\nKein Push-Spam - News holst du dir, wenn du willst!", InlineKeyboardMarkup(rows))
 async def news_team_cmd(update, ctx, idx):
     uid=update.effective_user.id if update.effective_user else 0
     favs=favs_for(uid)
@@ -10547,10 +10626,11 @@ async def news_team_cmd(update, ctx, idx):
     # 3. Layer - Scam auch beim Anzeigen raus, falls Liste schon alt/cached war!
     arts=[a for a in arts if not _v136_is_scam_news(a.get("headline",""), a.get("link",""))]
     arts=_dedupe_news(arts)
+    arts=await asyncio.to_thread(_news_add_german512, arts)
     if not arts:
         await _cb_edit(update, f"📰 News - {f}\n\nGerade keine neuen {_full}-News.\nCheck später nochmal!", InlineKeyboardMarkup([[InlineKeyboardButton("⬅️ Zurück zu News", callback_data="news")]])); return
     import html as _html
-    lines=[f"📰 News - {f}\n", f"Tippe auf die Headline · Englisch · Quelle: {_src}\n"]
+    lines=[f"📰 News - {f}\n", f"Tippe auf die Headline · 🇩🇪 Kurzfassung darunter · Quelle: {_src}\n"]
     for i,a in enumerate(arts,1):
         lines.append(_news_line(i, a, _html.escape))
     _kb = InlineKeyboardMarkup([[InlineKeyboardButton("⬅️ Zurück zu News", callback_data="news")]])
@@ -11888,7 +11968,7 @@ HELP_CATS = {
  "spiele": "❓ Hilfe - Spiele / Live / Next Games\n\n🔴 Live\nLäuft gerade! Scoreboard: Kürzel + Punktestand + Zeit! Scorer rollt rein, wenn einer punktet! Nach Spielende: Fenster schließen reicht!\n\n⏭️ Next Games\nHeute / Morgen = alle Spiele! Nur Favoriten = nur deine Teams! Spiel-Button antippen = Details + Spiel-Stakes + Benachrichtigungen!\n\n✅ Ergebnisse\nWie die letzten Spiele ausgingen, mit Final Stats!\n\n🏥 Verletzungen im Spiel: ❌ = Out, 🟡 = Doubtful, ❓ = Questionable - Details in 📰 News / Verletzungen / Breaking!\n\nℹ️ Mehr Infos zum Spiel\nSpiel-Informationen: Kickoff (US-Zeit zuerst, dann DE-Zeit), Wetter, Ort + Sender als eigene Zeilen! Spiel antippen = Benachrichtigungen für das Spiel!",
  "tabellen": "❓ Hilfe - Tabellen / Top 10\n\n📊 Tabellen\nW-L-OTL = Siege - Niederlagen - Overtime-Niederlagen.\nNHL: Sieg = 2 Punkte, Overtime-Niederlage = 1 Punkt!\n\n👉 Zahlen-Button antippen = Team-Fenster!\nIn der Tabelle den Button mit der Platznummer antippen → Platz, Bilanz, Punkte/GB, Heim/Auswärts, Streak, Letzte 10, nächste 3, letzte 3, News + Key Spieler!\n\n🏆 Top 10\nSpiel-Button tippen für Radar-Rating + Warum so bewertet! ⭐ vor einem Team = dein Favorit. 🔴 LIVE = Spiel läuft gerade, mit Score + Spielzeit!\nRadar-Rating (z.B. ⭐ 8,5/10) steht nur im Detail und ist unsere Einschätzung, kein offizielles Liga-Rating!\n\n🎓 CFP Top 25\nNur NCAAF: Die besten 25 College-Teams + nächstes Ranking!",
  "benach": "❓ Hilfe - Benachrichtigungen\n\nIn ⚙️ Einstellungen → 🔔 Benachrichtigungen:\n⏰ Reminder - 3h / 2h / 1h / 30 Min / Aus. 2 Favoriten gleichzeitig = 1 Nachricht für beide, mit Sender!\n🔴 Live-Scores - Nur für Favoriten, pro Team: Jeder Score / Spielstart + Quarter-Wechsel / Endstand / Crunch-Time / Spiel-Breaking!\n🌙 DND / Nicht stören - Nachts keine Nachrichten! Danach kommt eine Zusammenfassung!\nAlles aus = kein Spam!",
- "news": "❓ Hilfe - News / Verletzungen / Breaking\n\n📰 News - Nur deine Favoriten! Nur Headline + Link!\nQuelle: ESPN! Artikel sind auf Englisch!\nKein Push-Spam - du holst dir News, wenn du willst!\n\n🌍 Liga-Breaking - In News ganz oben als Toggle! Nur große Sachen: International Series, Schedule, Super Bowl, Playoffs, Trade Deadline! Push, aber nur 1x!\n\n🚨 Spiel-Breaking - Bei Favorit / Live-Spiel: Nur OUT / RULED OUT / Ejection! Nur 1x pro Spieler!\n\n🏥 Verletzungen - Daten von Sleeper (NFL) / ESPN (NBA, NHL, MLB). Offizielle Team-Apps können bis zu 15 Min schneller sein - Bot holt alle 15 Min neu!\n\n🏥 Was heißt was?\n❌ = Out - spielt NICHT! (auch IR / PUP)\n🟡 = Doubtful - sehr unwahrscheinlich, dass er spielt!\n❓ = Questionable - fraglich, Entscheidung kurz vorm Spiel!\n✅ = Keine Meldungen - nix bekannt!\n\nSortierung: Out zuerst, dann Doubtful, dann Questionable!\nMax 4 pro Team + \u2026 +X weitere - sonst wird es zu lang!\nWo steht das? In 📋 Spiel-Informationen (Next Games / Spiel antippen), in ℹ️ Mehr Infos zu den Spielen + in 🏥 Verletzungen meiner Teams!\nNCAAF: Kein offizieller Injury Report - da zeigen wir nix an, statt zu raten!",
+ "news": "❓ Hilfe - News / Verletzungen / Breaking\n\n📰 News - Nur deine Favoriten! Englische Headline mit deutscher Kurzfassung darunter, Original-Link bleibt.\nQuelle: ESPN!\nKein Push-Spam - du holst dir News, wenn du willst!\n\n🌍 Liga-Breaking - In News ganz oben als Toggle! Nur große Sachen: International Series, Schedule, Super Bowl, Playoffs, Trade Deadline! Push, aber nur 1x!\n\n🚨 Spiel-Breaking - Bei Favorit / Live-Spiel: Nur OUT / RULED OUT / Ejection! Nur 1x pro Spieler!\n\n🏥 Verletzungen - Daten von Sleeper (NFL) / ESPN (NBA, NHL, MLB). Offizielle Team-Apps können bis zu 15 Min schneller sein - Bot holt alle 15 Min neu!\n\n🏥 Was heißt was?\n❌ = Out - spielt NICHT! (auch IR / PUP)\n🟡 = Doubtful - sehr unwahrscheinlich, dass er spielt!\n❓ = Questionable - fraglich, Entscheidung kurz vorm Spiel!\n✅ = Keine Meldungen - nix bekannt!\n\nSortierung: Out zuerst, dann Doubtful, dann Questionable!\nMax 4 pro Team + \u2026 +X weitere - sonst wird es zu lang!\nWo steht das? In 📋 Spiel-Informationen (Next Games / Spiel antippen), in ℹ️ Mehr Infos zu den Spielen + in 🏥 Verletzungen meiner Teams!\nNCAAF: Kein offizieller Injury Report - da zeigen wir nix an, statt zu raten!",
  "myweek": "❓ Hilfe - Meine Woche\n\n📅 Meine Woche\nAlle deine Favoriten auf einen Blick: Platz + Bilanz + neue News (24 Std.) + nächstes Spiel! Bei NCAAF auch CFP-Ranking!\n\nIn ⚙️ Einstellungen → 📅 Meine Woche anpassen stellst du ein, welche Zeilen du siehst (News / Nächstes Spiel / Letztes Ergebnis / CFP-Zeile)!\n\nKnöpfe\n⚙️ Aktionen aufklappen = Next Games / News / Tabellen / CFP Top 25 / Aktualisieren! Die öffnen sich als Unter-Fenster - Meine Woche bleibt stehen!\n\n🔄 Aktualisieren\nHolt alles neu! Innerhalb von 5 Min kommt der Cache (Stand-Zeit steht oben)!",
  "nerd": "❓ Hilfe - Nerd-Modus / Draft\n\n🧠 Nerd-Modus\nNFL, NBA, NHL + Hall of Famers: Pro Spieler Detail-Seite mit echten Werten (nix erfunden)! Ein Fenster, kein Stapel!\n\n🏆 NFL Draft-Vorschau\nDraft 29.04.-01.05.2027, Washington D.C.! Reihenfolge nach aktuellem Tabellenstand (schlechtestes Team zuerst) + Top-10-Prospects!",
  "fenster": "❓ Hilfe - Fenster\n\n🪟 Fenster\nAuswahl = Fenster ändert sich! Detail = neues Fenster! ✖️ = Fenster weg!\n\n🧹 Auto-Schließen\nIn ⚙️ Einstellungen → 🪟 Fenster: AN = altes Fenster schließt sich, wenn du aus dem Hauptmenü was Neues öffnest! Hauptmenü + Meine Woche bleiben immer! AUS = alles bleibt offen!\n\nEinfach auf Knöpfe drücken - kein @, kein Befehl nötig!",
@@ -13560,12 +13640,13 @@ async def team_news_cmd(update, ctx, league, team_full):
         except Exception: pass
         arts = [a for a in arts if not _v136_is_scam_news(a.get("headline", ""), a.get("link", ""))]
         arts = _dedupe_news(arts)
+        arts = await asyncio.to_thread(_news_add_german512, arts)
         _em = LEAGUES.get(league, {}).get("emoji", "🏈")
         if not arts:
             await target.reply_text(f"📰 News – {team_full}\n\nGerade keine neuen {team_full}-News.\nCheck später nochmal!", reply_markup=InlineKeyboardMarkup([[_btn_back()]]))
             return
         import html as _html
-        lines = [f"📰 News – {_em} {team_full}\n", f"Tippe auf die Headline · Englisch · Quelle: {_src}\n"]
+        lines = [f"📰 News – {_em} {team_full}\n", f"Tippe auf die Headline · 🇩🇪 Kurzfassung darunter · Quelle: {_src}\n"]
         for i, a in enumerate(arts, 1):
             lines.append(_news_line(i, a, _html.escape))
         _kb = InlineKeyboardMarkup([[_btn_back()]])
@@ -19056,7 +19137,7 @@ async def _startup_notify(app):
     # SELBSTTEST! Bot baut alle Haupt-Buttons/Menues einmal durch - kaputte Helper (wie V359!) fallen SOFORT auf, statt erst beim ersten Klick!
     global _SELFTEST362
     _fails362 = []
-    for _name362, _fn362 in [("_btn_help", _btn_help), ("_btn_close", _btn_close), ("_btn_back", _btn_back), ("small_kb", small_kb), ("main_kb", lambda: main_kb()), ("myweek_kb", lambda: _myweek_kb(True)), ("bowl_countdown", _bowl_countdown_text), ("cfbd_bowl_filter", _selftest_cfbd_bowl_filter), ("legacy_teams", lambda: _resolve_legacy_team("Arizona Coyotes (NHL)")), ("bowl_gating", _selftest_bowl_gating), ("season_events", _selftest_season_events), ("menu_kbs", lambda: (_menu_my_teams_kb(), _menu_games_kb(), _menu_playoffs_kb(999999999), _menu_news_kb(), _menu_settings_kb())), ("menu_accordion", _selftest_menu_accordion), ("v448_nonblocking", _selftest_v448), ("v449_myweek_buttons", _selftest_v449), ("v450_myweek_text", _selftest_v450), ("v452_buttons_close", _selftest_v452), ("v453_no_est", _selftest_v453), ("v454_reminder_cleanup", _selftest_v454), ("v455_myweek_accordion", _selftest_v455), ("v456_morning_briefing", _selftest_v456), ("v457_morning_night_games", _selftest_v457), ("v459_morning_dual_time", _selftest_v459), ("v460_reminder_per_league_injuries", _selftest_v460), ("v461_gameday_countdown", _selftest_v461), ("v462_reminder_persist", _selftest_v462), ("v465_gameday_lines", _selftest_v465), ("v464_mlb_season_over", _selftest_v464), ("v466_head_to_head_weekly", _selftest_v466), ("v467_tippspiel", _selftest_v467), ("v468_tippspiel_menu", _selftest_v468), ("v469_tippspiel_toggle", _selftest_v469), ("v470_live_rolling", _selftest_v470), ("v471_live_scoreboard", _selftest_v471), ("v472_live_auto_update", _selftest_v472), ("v473a_tippspiel_big", _selftest_v473a), ("v473b_per_game_live", _selftest_v473b), ("v474_tippspiel_all_games", _selftest_v474), ("v475_tippspiel_list", _selftest_v475), ("v476_stability", _selftest_v476), ("v477_main_menu_stays", _selftest_v477), ("v478_tip_scoring_steps", _selftest_v478), ("v479_tip_7day_limit", _selftest_v479), ("v480_tip_dedupe", _selftest_v480), ("v481_tip_editor_layout", _selftest_v481), ("v482_fav_star", _selftest_v482), ("v483_league_filter_main_team", _selftest_v483), ("v484_myweek_auto_once", _selftest_v484), ("v485_myweek_layout", _selftest_v485), ("v486_pick_buttons", _selftest_v486), ("v487_league_filter_everywhere", _selftest_v487), ("v488_top10_window", _selftest_v488), ("v489_pick_buttons2", _selftest_v489), ("v490_top10_detail_compact", _selftest_v490), ("v491_top10_game_buttons", _selftest_v491), ("v493_radar_rating_paging", _selftest_v493), ("v494_fav_star_team", _selftest_v494), ("v495_onboarding", _selftest_v495), ("v496_no_pittsburgh_preset", _selftest_v496), ("v497_onboarding_dnd_compact", _selftest_v497), ("v498_onboarding_dnd_custom", _selftest_v498), ("v499_buttons_everywhere", _selftest_v499), ("v500_live_back_navigation", _selftest_v500), ("v501_live_back_same_window", _selftest_v501), ("v502_game_stakes", _selftest_v502), ("v503_next_games_stakes", _selftest_v503), ("v504_top10_live", _selftest_v504), ("v505_weekly_times", _selftest_v505), ("v506_halftime", _selftest_v506), ("v507_top10_compact", _selftest_v507), ("v508_quarter_end", _selftest_v508), ("v511_no_team_hub", _selftest_v511)]:  # V476: V466-V476 waren definiert, liefen aber nie beim Start!
+    for _name362, _fn362 in [("_btn_help", _btn_help), ("_btn_close", _btn_close), ("_btn_back", _btn_back), ("small_kb", small_kb), ("main_kb", lambda: main_kb()), ("myweek_kb", lambda: _myweek_kb(True)), ("bowl_countdown", _bowl_countdown_text), ("cfbd_bowl_filter", _selftest_cfbd_bowl_filter), ("legacy_teams", lambda: _resolve_legacy_team("Arizona Coyotes (NHL)")), ("bowl_gating", _selftest_bowl_gating), ("season_events", _selftest_season_events), ("menu_kbs", lambda: (_menu_my_teams_kb(), _menu_games_kb(), _menu_playoffs_kb(999999999), _menu_news_kb(), _menu_settings_kb())), ("menu_accordion", _selftest_menu_accordion), ("v448_nonblocking", _selftest_v448), ("v449_myweek_buttons", _selftest_v449), ("v450_myweek_text", _selftest_v450), ("v452_buttons_close", _selftest_v452), ("v453_no_est", _selftest_v453), ("v454_reminder_cleanup", _selftest_v454), ("v455_myweek_accordion", _selftest_v455), ("v456_morning_briefing", _selftest_v456), ("v457_morning_night_games", _selftest_v457), ("v459_morning_dual_time", _selftest_v459), ("v460_reminder_per_league_injuries", _selftest_v460), ("v461_gameday_countdown", _selftest_v461), ("v462_reminder_persist", _selftest_v462), ("v465_gameday_lines", _selftest_v465), ("v464_mlb_season_over", _selftest_v464), ("v466_head_to_head_weekly", _selftest_v466), ("v467_tippspiel", _selftest_v467), ("v468_tippspiel_menu", _selftest_v468), ("v469_tippspiel_toggle", _selftest_v469), ("v470_live_rolling", _selftest_v470), ("v471_live_scoreboard", _selftest_v471), ("v472_live_auto_update", _selftest_v472), ("v473a_tippspiel_big", _selftest_v473a), ("v473b_per_game_live", _selftest_v473b), ("v474_tippspiel_all_games", _selftest_v474), ("v475_tippspiel_list", _selftest_v475), ("v476_stability", _selftest_v476), ("v477_main_menu_stays", _selftest_v477), ("v478_tip_scoring_steps", _selftest_v478), ("v479_tip_7day_limit", _selftest_v479), ("v480_tip_dedupe", _selftest_v480), ("v481_tip_editor_layout", _selftest_v481), ("v482_fav_star", _selftest_v482), ("v483_league_filter_main_team", _selftest_v483), ("v484_myweek_auto_once", _selftest_v484), ("v485_myweek_layout", _selftest_v485), ("v486_pick_buttons", _selftest_v486), ("v487_league_filter_everywhere", _selftest_v487), ("v488_top10_window", _selftest_v488), ("v489_pick_buttons2", _selftest_v489), ("v490_top10_detail_compact", _selftest_v490), ("v491_top10_game_buttons", _selftest_v491), ("v493_radar_rating_paging", _selftest_v493), ("v494_fav_star_team", _selftest_v494), ("v495_onboarding", _selftest_v495), ("v496_no_pittsburgh_preset", _selftest_v496), ("v497_onboarding_dnd_compact", _selftest_v497), ("v498_onboarding_dnd_custom", _selftest_v498), ("v499_buttons_everywhere", _selftest_v499), ("v500_live_back_navigation", _selftest_v500), ("v501_live_back_same_window", _selftest_v501), ("v502_game_stakes", _selftest_v502), ("v503_next_games_stakes", _selftest_v503), ("v504_top10_live", _selftest_v504), ("v505_weekly_times", _selftest_v505), ("v506_halftime", _selftest_v506), ("v507_top10_compact", _selftest_v507), ("v508_quarter_end", _selftest_v508), ("v511_no_team_hub", _selftest_v511), ("v512_german_news", _selftest_v512)]:  # V476: V466-V476 waren definiert, liefen aber nie beim Start!
         try: _fn362()
         except Exception as _e362:
             _fails362.append(f"{_name362}: {type(_e362).__name__}: {str(_e362)[:80]}")
