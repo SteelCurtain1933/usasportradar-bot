@@ -1,4 +1,5 @@
-# USA Sport Radar - V498
+# USA Sport Radar - V499
+# V499: Buttons statt Zahlen Teil 3 / fertig (Sascha: alles nacheinander)! Live Alle Spiele hat jetzt Spielname-Buttons 2 pro Reihe direkt zum Live-Spielstand plus Live-Stats-Button statt Spielstand-Zahl-tippen; Favoriten-/Spielplan-Kandidaten und Live-Stats-Auswahl stehen 2 pro Reihe; alle sichtbaren Zahl-schreiben-Texte und Hilfe auf Button antippen umgestellt! Zahl schreiben geht als versteckter Fallback weiter! Rest 1:1 gleich!
 # V498: Eigene Ruhezeit im Onboarding (Saschas Wunsch)! In Schritt 3 bleibt 22-08 Uhr als Standard-Button, daneben steht Eigene Zeit: erst Startstunde, dann Endstunde per Stunden-Buttons auswaehlen, danach geht es zurueck zu Schritt 3! 23-07-Preset raus, aktive Auswahl mit Haekchen! Rest 1:1 gleich!
 # V497: Onboarding Schritt 3 kompakter (Saschas Screenshot)! Nicht-Stoeren/Spoiler-Buttons jetzt 2 pro Reihe statt 7 volle Reihen, aktive Ruhezeit mit Haekchen, Ueberspringen + Schliessen nebeneinander und Tippfehler antipps -> antippst gefixt! Rest 1:1 gleich!
 # V496: Pittsburgh-Preset aus dem Onboarding entfernt (Sascha: keiner ist so ein Pittsburgh-Hardcore-Fan wie er)! Neue Nutzer waehlen nur noch ihre eigenen Teams pro Liga oder per Teamname, ohne vorgefertigte Pittsburgh-Auswahl! Rest 1:1 gleich!
@@ -133,7 +134,7 @@ for _n in ["apscheduler", "apscheduler.executors.default", "apscheduler.schedule
 # TOKEN: Auf Render kommt der Token aus der geheimen Variable BOT_TOKEN (auf der Render-Website eintragen).
 # In dieser Datei steht KEIN echter Token - so ist sie sicher fuer GitHub.
 TOKEN = os.getenv("BOT_TOKEN", "").strip()  # V476: Kein Platzhalter mehr - fehlt der Token, sagt der Env-Check das klar!
-BOT_VERSION = "V498"
+BOT_VERSION = "V499"
 # STILLE-FEHLER-SPEICHER! Statt except: pass -> Fehler landen hier (max 30, Ring)! Owner sieht sie per /fehler!
 _SILENT_ERRORS = []  # [(zeit, wo, fehler)]
 _SILENT_INFOS = []  # V408: Infos (keine Fehler!) - getrennt von _SILENT_ERRORS!
@@ -1908,6 +1909,20 @@ def _selftest_v491():
     assert _r491[0][0].text == "▶️ 1. PIT @ JAX" and _r491[0][0].callback_data == "pick_num:1", f"V491: {_r491[0][0].text!r}"
     _r492 = _top10_game_rows([(9.0, "NFL", _ev491, {})] * 4, 1)
     assert [len(r) for r in _r492] == [2, 2], "V492: 2 Buttons pro Reihe!"
+    return True
+def _selftest_v499():
+    # V499: Kandidaten + Live-Spiele als Namens-Buttons, 2 pro Reihe!
+    _cands499 = _candidate_rows(["Pittsburgh Steelers (NFL)", "Pittsburgh Penguins (NHL)", "Pittsburgh Pirates (MLB)"], "fav_pick")
+    assert [len(_r499) for _r499 in _cands499] == [2, 1], "V499: Kandidaten 2 pro Reihe!"
+    assert _cands499[0][0].text == "Steelers (NFL)" and _cands499[0][0].callback_data == "fav_pick:0", "V499: Kandidaten-Button kurz + Callback!"
+    _ev499 = {"competitions": [{"competitors": [
+        {"homeAway": "away", "team": {"abbreviation": "PIT", "displayName": "Pittsburgh Steelers"}, "score": "7"},
+        {"homeAway": "home", "team": {"abbreviation": "JAX", "displayName": "Jacksonville Jaguars"}, "score": "3"}]}]}
+    _live499 = _live_game_rows([("NFL", "123", _ev499), ("NFL", "456", _ev499), ("NFL", "789", _ev499)])
+    assert [len(_r499) for _r499 in _live499] == [2, 1], "V499: Live-Spiele 2 pro Reihe!"
+    assert _live499[0][0].text == "📺 PIT @ JAX" and _live499[0][0].callback_data == "live_one:123:NFL", "V499: Live-Button direkt zum Spielstand!"
+    _stats499 = _live_game_rows([("NFL", "123", _ev499)], stats=True)
+    assert _stats499[0][0].text == "📊 PIT @ JAX" and _stats499[0][0].callback_data == "live_stats_one:0", "V499: Live-Stats-Button direkt zum Spiel!"
     return True
 def _selftest_v498():
     # V498: 22-08 bleibt, daneben Eigene Zeit mit Start-/Endstunden-Auswahl!
@@ -5968,7 +5983,7 @@ async def sched_search_cmd(update, ctx):
             if len(cands) == 1:
                 _c = cands[0]; await sched_open_cmd(update, ctx, _c.rsplit(" (", 1)[1].rstrip(")") if " (" in _c else "", _c.rsplit(" (", 1)[0]); return
             ctx.user_data["sched_candidates"] = cands
-            kb = InlineKeyboardMarkup([[InlineKeyboardButton(f"{i+1}. {m}", callback_data=f"sched_pick:{i}")] for i, m in enumerate(cands[:12])])
+            kb = InlineKeyboardMarkup(_candidate_rows(cands, "sched_pick"))
             _cm271 = await update.message.reply_text("Welches Team meinst du? Tippe auf ein Team:", reply_markup=kb)
             try: ctx.user_data["sched_candidates_msg_id"] = _cm271.message_id
             except Exception: pass
@@ -5976,7 +5991,7 @@ async def sched_search_cmd(update, ctx):
         city_cands = _find_by_city_or_state(low)
         if len(city_cands) > 1:
             ctx.user_data["sched_candidates"] = city_cands
-            kb = InlineKeyboardMarkup([[InlineKeyboardButton(f"{i+1}. {m}", callback_data=f"sched_pick:{i}")] for i, m in enumerate(city_cands[:12])])
+            kb = InlineKeyboardMarkup(_candidate_rows(city_cands, "sched_pick"))
             _cm271 = await update.message.reply_text("Welches Team meinst du? Tippe auf ein Team:", reply_markup=kb)
             try: ctx.user_data["sched_candidates_msg_id"] = _cm271.message_id
             except Exception: pass
@@ -5989,7 +6004,7 @@ async def sched_search_cmd(update, ctx):
                 if low in full.lower(): partial.append(f"{full} ({lg})")
         if len(partial) > 1:
             ctx.user_data["sched_candidates"] = partial
-            kb = InlineKeyboardMarkup([[InlineKeyboardButton(f"{i+1}. {m}", callback_data=f"sched_pick:{i}")] for i, m in enumerate(partial[:12])])
+            kb = InlineKeyboardMarkup(_candidate_rows(partial, "sched_pick"))
             _cm271 = await update.message.reply_text("Welches Team meinst du? Tippe auf ein Team:", reply_markup=kb)
             try: ctx.user_data["sched_candidates_msg_id"] = _cm271.message_id
             except Exception: pass
@@ -6053,7 +6068,7 @@ async def next_hub_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         [_btn_help()],  # V227: "Live für ein Spiel"-Button RAUS! Geht jetzt über Heute/Morgen + Zahl!
         [_btn_back()],
     ])
-    await _cb_edit(update, "⏭️ Next Games\n\nWas willst du sehen?\n📅 Heute / Morgen = alle Spiele, auch ohne Favoriten!\n⭐ Nur meine Favoriten = wann spielen DEINE Teams als Nächstes?\n📅 Schedule = Favoriten + Suchen: vergangene Spiele mit Ergebnis + W/L, kommende Spiele, mit ⬅️ ➡️ blättern!\n✍️ In Heute/Morgen: Zahl vom Spiel schreiben = Details + Benachrichtigungen!", kb)  # V227: Zahlen-Weg!
+    await _cb_edit(update, "⏭️ Next Games\n\nWas willst du sehen?\n📅 Heute / Morgen = alle Spiele, auch ohne Favoriten!\n⭐ Nur meine Favoriten = wann spielen DEINE Teams als Nächstes?\n📅 Schedule = Favoriten + Suchen: vergangene Spiele mit Ergebnis + W/L, kommende Spiele, mit ⬅️ ➡️ blättern!\n👉 In Heute/Morgen: Spiel-Button antippen = Details + Benachrichtigungen!", kb)  # V227: Zahlen-Weg!
 async def next_mine_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     target = update.message or update.callback_query.message
     user = update.effective_user or (update.callback_query.from_user if update.callback_query else None)
@@ -7250,7 +7265,7 @@ async def heute_morgen(update: Update, ctx: ContextTypes.DEFAULT_TYPE, morgen=Fa
             _shown227 = sum(1 for _ln in _cut if _ln and _ln.split(". ", 1)[0].isdigit())
             ctx.user_data["next_games_list"] = _ng227[:_shown227]; ctx.user_data["await_live_stats_pick"] = False  # V246: Live-Flag aus! Diese Liste gewinnt jetzt!
             if _shown227 < len(_ng227):
-                _cut.append("✍️ Zahl schreiben für Details + Benachrichtigungen!")
+                _cut.append("👉 Spiel-Button antippen für Details + Benachrichtigungen!")
         except Exception: pass
         _txt_hm = "\n".join(_cut)
     try: _kb_hm = InlineKeyboardMarkup(_pick_rows(len(ctx.user_data.get("next_games_list") or [])) + list(_kb_hm.inline_keyboard))  # V486: Zahlen-Buttons!
@@ -7944,11 +7959,10 @@ async def live_stats_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         await live_stats_one_cmd(update, ctx, 0); return
     # Mehrere live: Zahlen-Liste + Buttons + „Tippe die Zahl ein"!
     lines=["📊 Live-Stats - Welches Spiel?\n"]
-    rows=[]
     for i,(lg,eid,ev) in enumerate(_live,1):
         lines.append(f"{i}. {LEAGUES[lg]['emoji']} {_live_ticker_line(ev, lg) or game_line(ev, lg, show_broadcast=False)}")
-        rows.append([InlineKeyboardButton(f"{i}. {_live_ticker_line(ev, lg)}", callback_data=f"live_stats_one:{i-1}")])
-    lines.append("\nTippe die Zahl ein (z.B. 1) oder tippe auf das Spiel!")
+    rows=_live_game_rows(_live, stats=True)
+    lines.append("\nTippe einfach auf das Spiel!")
     ctx.user_data["await_live_stats_pick"]=True
     rows.append([_btn_close()])
     # Bei Button-Klick bearbeiten, nicht neue Nachricht!
@@ -8124,15 +8138,15 @@ async def live_all_cmd(update, ctx):
                 lines.append(f"{_i}. {LEAGUES[_lg]['emoji']} {_tl}")
             else:
                 lines.append(f"{_i}. {game_line(_ev, _lg, show_broadcast=False)}")
-        lines.append("\nTippe den Button für die Details (Sender + aktuelle Stats)!")  # V489
+        lines.append("\nTippe auf ein Spiel für den Live-Spielstand oder auf Live-Stats für Details!")  # V499
     await _loading_done(ctx, update.effective_user.id if update.effective_user else 0, _load_live)
     # Zahlen-Weiterleitung! Liste = dieselbe wie bei Live-Stats, Zahl oeffnet die Detail-Ansicht!
     try:
         ctx.user_data["live_events_v147"] = _all
-        ctx.user_data["await_live_stats_pick"] = bool(_all)
+        ctx.user_data["await_live_stats_pick"] = False  # V499: Buttons statt Zahl!
     except Exception: pass
     if _all:
-        _kb=InlineKeyboardMarkup(_pick_rows(len(_all)) + [[InlineKeyboardButton("📺 Spielstand: Zahl tippen", callback_data="live_one_pick")],[_btn_close()]])  # V489
+        _kb=InlineKeyboardMarkup(_live_game_rows(_all) + [[InlineKeyboardButton("📊 Live-Stats", callback_data="live_stats")],[_btn_close()]])  # V499
     else:
         _kb=InlineKeyboardMarkup([[_btn_close()]])
     _m206 = await target.reply_text("\n".join(lines), reply_markup=_kb)
@@ -10344,7 +10358,7 @@ async def my_live_games_cmd(update, ctx):
         if not d: continue
         if any([d.get("score"), d.get("period"), d.get("final"), d.get("crunch"), d.get("start"), d.get("reminder")]): active.append((str(eid), d.get("lg",""), d.get("name","") or f"Spiel {eid}", d))
     if not active:
-        await _cb_edit(update, "🔴 Meine Live-Spiele\n\nNoch keine einzelnen Spiele angemacht.\nGeh zu Next Games → Heute/Morgen → Zahl vom Spiel schreiben, dann tauchen sie hier auf!", InlineKeyboardMarkup([[InlineKeyboardButton("⬅️ Zurück zu Teams", callback_data="notif_teams")]])); return
+        await _cb_edit(update, "🔴 Meine Live-Spiele\n\nNoch keine einzelnen Spiele angemacht.\nGeh zu Next Games → Heute/Morgen → Spiel antippen, dann tauchen sie hier auf!", InlineKeyboardMarkup([[InlineKeyboardButton("⬅️ Zurück zu Teams", callback_data="notif_teams")]])); return
     lines = ["🔴 Meine Live-Spiele\n"]
     _shown209 = []; _to_delete209 = []; _any_data209 = False; _num209 = 0
     for eid, lg, nm, d in active:
@@ -10412,7 +10426,7 @@ async def my_live_games_cmd(update, ctx):
     try: ctx.user_data["my_live_list"] = _shown209; ctx.user_data["await_live_stats_pick"] = False  # V246: Live-Flag aus! Diese Liste gewinnt jetzt!
     except Exception: pass
     if not _shown209:
-        await _cb_edit(update, "🔴 Meine Live-Spiele\n\nKeine einzelnen Spiele mehr - die fertigen sind automatisch rausgeflogen! 🧹\nGeh zu Next Games → Heute/Morgen → Zahl vom Spiel schreiben, dann tauchen sie hier auf!", InlineKeyboardMarkup([[InlineKeyboardButton("⬅️ Zurück zu Teams", callback_data="notif_teams")]])); return
+        await _cb_edit(update, "🔴 Meine Live-Spiele\n\nKeine einzelnen Spiele mehr - die fertigen sind automatisch rausgeflogen! 🧹\nGeh zu Next Games → Heute/Morgen → Spiel antippen, dann tauchen sie hier auf!", InlineKeyboardMarkup([[InlineKeyboardButton("⬅️ Zurück zu Teams", callback_data="notif_teams")]])); return
     lines.append("\n💡 Button tippen bei dem Spiel, wo du was ändern willst!")  # V489
     lines.append("Dann ploppt genau das Fenster auf und du kannst nachträglich was an / aus machen!")
     await _cb_edit(update, "\n".join(lines), InlineKeyboardMarkup(_pick_rows(len(_shown209)) + [[InlineKeyboardButton("⬅️ Zurück zu Teams", callback_data="notif_teams")]]))
@@ -11293,6 +11307,35 @@ def _pick_rows(n, per=5):
     for _i486 in range(1, min(int(n or 0), 25) + 1, per):
         _rows486.append([InlineKeyboardButton(str(_j486), callback_data=f"pick_num:{_j486}") for _j486 in range(_i486, min(_i486 + per, min(int(n or 0), 25) + 1))])
     return _rows486
+def _candidate_rows(cands, prefix, per=2):
+    # V499: Team-Kandidaten als kurze Buttons, 2 pro Reihe statt voller Reihen!
+    _items499 = list(cands or [])[:12]
+    _rows499 = []
+    for _s499 in range(0, len(_items499), per):
+        _row499 = []
+        for _i499 in range(_s499, min(_s499 + per, len(_items499))):
+            _name499 = str(_items499[_i499])
+            _league499 = _name499.rsplit(" (", 1)[1].rstrip(")") if " (" in _name499 else ""
+            _team499 = _name499.rsplit(" (", 1)[0]
+            _short499 = _team499.split()[-1] if _team499.split() else _team499
+            _label499 = f"{_short499} ({_league499})" if _league499 else _team499
+            _row499.append(InlineKeyboardButton(_label499, callback_data=f"{prefix}:{_i499}"))
+        _rows499.append(_row499)
+    return _rows499
+def _live_game_rows(events, stats=False, per=2):
+    # V499: Live-Spiele als Spielname-Buttons, 2 pro Reihe!
+    _rows499 = []
+    _items499 = list(events or [])
+    for _s499 in range(0, len(_items499), per):
+        _row499 = []
+        for _i499 in range(_s499, min(_s499 + per, len(_items499))):
+            _lg499, _eid499, _ev499 = _items499[_i499]
+            _a499, _h499, _, _ = _gameday_abbr_scores(_ev499)
+            _label499 = f"{'📊' if stats else '📺'} {_a499} @ {_h499}"
+            _cb499 = f"live_stats_one:{_i499}" if stats else f"live_one:{_eid499}:{_lg499}"
+            _row499.append(InlineKeyboardButton(_label499, callback_data=_cb499))
+        _rows499.append(_row499)
+    return _rows499
 class _PickMsg486:
     # V486: Nachrichten-Huelle mit Zahlen-Text, Rest wie die echte Nachricht!
     def __init__(self, msg, text): self._msg486 = msg; self.text = text
@@ -11542,16 +11585,16 @@ async def on_text(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
             return
         else:
             ctx.user_data["fav_candidates"]=cands
-            kb = InlineKeyboardMarkup([[InlineKeyboardButton(f"{i+1}. {m}", callback_data=f"fav_pick:{i}")] for i,m in enumerate(cands)])
-            await update.message.reply_text("Welches Team meinst du? Bitte nur die Zahl schicken:", reply_markup=kb)
+            kb = InlineKeyboardMarkup(_candidate_rows(cands, "fav_pick"))
+            await update.message.reply_text("Welches Team meinst du? Tippe einfach drauf:", reply_markup=kb)
             ctx.user_data["awaiting_fav_pick"]=True
             return
     # 3) Stadt / Bundesstaat? z.B. "Texas", "New York", "Los Angeles", "Pittsburgh"
     city_cands = _find_by_city_or_state(low)
     if len(city_cands)>1:
         ctx.user_data["fav_candidates"]=city_cands
-        kb = InlineKeyboardMarkup([[InlineKeyboardButton(f"{i+1}. {m}", callback_data=f"fav_pick:{i}")] for i,m in enumerate(city_cands[:12])])
-        await update.message.reply_text("Welches Team meinst du? Bitte nur die Zahl schicken:", reply_markup=kb)
+        kb = InlineKeyboardMarkup(_candidate_rows(city_cands, "fav_pick"))
+        await update.message.reply_text("Welches Team meinst du? Tippe einfach drauf:", reply_markup=kb)
         ctx.user_data["awaiting_fav_pick"]=True
         return
     elif len(city_cands)==1:
@@ -11568,8 +11611,8 @@ async def on_text(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
             if low in full.lower(): partial.append(f"{full} ({lg})")
     if len(partial)>1:
         ctx.user_data["fav_candidates"]=partial
-        kb = InlineKeyboardMarkup([[InlineKeyboardButton(f"{i+1}. {m}", callback_data=f"fav_pick:{i}")] for i,m in enumerate(partial[:12])])
-        await update.message.reply_text("Welches Team meinst du? Bitte nur die Zahl schicken:", reply_markup=kb)
+        kb = InlineKeyboardMarkup(_candidate_rows(partial, "fav_pick"))
+        await update.message.reply_text("Welches Team meinst du? Tippe einfach drauf:", reply_markup=kb)
         ctx.user_data["awaiting_fav_pick"]=True
         return
     elif len(partial)==1:
@@ -11599,18 +11642,18 @@ async def on_text(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
 # Hilfe in Kategorien - nicht mehr ein Batzen Text!
 HELP_CATS = {
  "grund": "❓ Hilfe - Grundlagen\n\nGast @ Heim\nErstes Team = Auswärts, zweites = Heim!\nZ.B. Vikings @ Packers = Vikings spielt bei den Packers!\n\n⭐ = Dein Team\nDas ist einer deiner Favoriten!\n\n📺 = US-Sender\nSender in den USA (CBS / FOX / ESPN...). Deutsche Sender zeigen wir nicht, Rechte ändern sich ständig!\n\n📍 / 🏟️ = Stadion / Ort\nWo das Spiel stattfindet!\n\nKürzel in Listen\nSF = 49ers, MIN = Vikings, DAL = Cowboys - kurz + schnell! Volle Namen stehen im Detail!",
- "spiele": "❓ Hilfe - Spiele / Live / Next Games\n\n🔴 Live\nLäuft gerade! Scoreboard: Kürzel + Punktestand + Zeit! Scorer rollt rein, wenn einer punktet! Nach Spielende: Fenster schließen reicht!\n\n⏭️ Next Games\nHeute / Morgen = alle Spiele! Nur Favoriten = nur deine Teams! Zahl vom Spiel schreiben = Details + Benachrichtigungen!\n\n✅ Ergebnisse\nWie die letzten Spiele ausgingen, mit Final Stats!\n\n🏥 Verletzungen im Spiel: ❌ = Out, 🟡 = Doubtful, ❓ = Questionable - Details in 📰 News / Verletzungen / Breaking!\n\nℹ️ Mehr Infos zum Spiel\nSpiel-Informationen: Kickoff (US-Zeit zuerst, dann DE-Zeit), Wetter, Ort + Sender als eigene Zeilen! Zahl = Benachrichtigungen für das Spiel!",
- "tabellen": "❓ Hilfe - Tabellen / Top 10\n\n📊 Tabellen\nW-L-OTL = Siege - Niederlagen - Overtime-Niederlagen.\nNHL: Sieg = 2 Punkte, Overtime-Niederlage = 1 Punkt!\n\n👉 Zahl tippen = Team-Fenster!\nIn der Tabelle die Zahl vom Team tippen (z.B. 1) → Platz, Bilanz, Punkte/GB, Heim/Auswärts, Streak, Letzte 10, nächste 3, letzte 3, News + Key Spieler!\n\n🏆 Top 10\nSpiel-Button tippen für Radar-Rating + Warum so bewertet! ⭐ vor einem Team = dein Favorit.\nRadar-Rating (z.B. ⭐ 8,5/10) steht nur im Detail und ist unsere Einschätzung, kein offizielles Liga-Rating!\n\n🎓 CFP Top 25\nNur NCAAF: Die besten 25 College-Teams + nächstes Ranking!",
+ "spiele": "❓ Hilfe - Spiele / Live / Next Games\n\n🔴 Live\nLäuft gerade! Scoreboard: Kürzel + Punktestand + Zeit! Scorer rollt rein, wenn einer punktet! Nach Spielende: Fenster schließen reicht!\n\n⏭️ Next Games\nHeute / Morgen = alle Spiele! Nur Favoriten = nur deine Teams! Spiel-Button antippen = Details + Benachrichtigungen!\n\n✅ Ergebnisse\nWie die letzten Spiele ausgingen, mit Final Stats!\n\n🏥 Verletzungen im Spiel: ❌ = Out, 🟡 = Doubtful, ❓ = Questionable - Details in 📰 News / Verletzungen / Breaking!\n\nℹ️ Mehr Infos zum Spiel\nSpiel-Informationen: Kickoff (US-Zeit zuerst, dann DE-Zeit), Wetter, Ort + Sender als eigene Zeilen! Spiel antippen = Benachrichtigungen für das Spiel!",
+ "tabellen": "❓ Hilfe - Tabellen / Top 10\n\n📊 Tabellen\nW-L-OTL = Siege - Niederlagen - Overtime-Niederlagen.\nNHL: Sieg = 2 Punkte, Overtime-Niederlage = 1 Punkt!\n\n👉 Zahlen-Button antippen = Team-Fenster!\nIn der Tabelle den Button mit der Platznummer antippen → Platz, Bilanz, Punkte/GB, Heim/Auswärts, Streak, Letzte 10, nächste 3, letzte 3, News + Key Spieler!\n\n🏆 Top 10\nSpiel-Button tippen für Radar-Rating + Warum so bewertet! ⭐ vor einem Team = dein Favorit.\nRadar-Rating (z.B. ⭐ 8,5/10) steht nur im Detail und ist unsere Einschätzung, kein offizielles Liga-Rating!\n\n🎓 CFP Top 25\nNur NCAAF: Die besten 25 College-Teams + nächstes Ranking!",
  "benach": "❓ Hilfe - Benachrichtigungen\n\nIn ⚙️ Einstellungen → 🔔 Benachrichtigungen:\n⏰ Reminder - 3h / 2h / 1h / 30 Min / Aus. 2 Favoriten gleichzeitig = 1 Nachricht für beide, mit Sender!\n🔴 Live-Scores - Nur für Favoriten, pro Team: Jeder Score / Spielstart + Quarter-Wechsel / Endstand / Crunch-Time / Spiel-Breaking!\n🌙 DND / Nicht stören - Nachts keine Nachrichten! Danach kommt eine Zusammenfassung!\nAlles aus = kein Spam!",
- "news": "❓ Hilfe - News / Verletzungen / Breaking\n\n📰 News - Nur deine Favoriten! Nur Headline + Link!\nQuelle: ESPN! Artikel sind auf Englisch!\nKein Push-Spam - du holst dir News, wenn du willst!\n\n🌍 Liga-Breaking - In News ganz oben als Toggle! Nur große Sachen: International Series, Schedule, Super Bowl, Playoffs, Trade Deadline! Push, aber nur 1x!\n\n🚨 Spiel-Breaking - Bei Favorit / Live-Spiel: Nur OUT / RULED OUT / Ejection! Nur 1x pro Spieler!\n\n🏥 Verletzungen - Daten von Sleeper (NFL) / ESPN (NBA, NHL, MLB). Offizielle Team-Apps können bis zu 15 Min schneller sein - Bot holt alle 15 Min neu!\n\n🏥 Was heißt was?\n❌ = Out - spielt NICHT! (auch IR / PUP)\n🟡 = Doubtful - sehr unwahrscheinlich, dass er spielt!\n❓ = Questionable - fraglich, Entscheidung kurz vorm Spiel!\n✅ = Keine Meldungen - nix bekannt!\n\nSortierung: Out zuerst, dann Doubtful, dann Questionable!\nMax 4 pro Team + \u2026 +X weitere - sonst wird es zu lang!\nWo steht das? In 📋 Spiel-Informationen (Next Games / Zahl tippen), in ℹ️ Mehr Infos zu den Spielen + in 🏥 Verletzungen meiner Teams!\nNCAAF: Kein offizieller Injury Report - da zeigen wir nix an, statt zu raten!",
+ "news": "❓ Hilfe - News / Verletzungen / Breaking\n\n📰 News - Nur deine Favoriten! Nur Headline + Link!\nQuelle: ESPN! Artikel sind auf Englisch!\nKein Push-Spam - du holst dir News, wenn du willst!\n\n🌍 Liga-Breaking - In News ganz oben als Toggle! Nur große Sachen: International Series, Schedule, Super Bowl, Playoffs, Trade Deadline! Push, aber nur 1x!\n\n🚨 Spiel-Breaking - Bei Favorit / Live-Spiel: Nur OUT / RULED OUT / Ejection! Nur 1x pro Spieler!\n\n🏥 Verletzungen - Daten von Sleeper (NFL) / ESPN (NBA, NHL, MLB). Offizielle Team-Apps können bis zu 15 Min schneller sein - Bot holt alle 15 Min neu!\n\n🏥 Was heißt was?\n❌ = Out - spielt NICHT! (auch IR / PUP)\n🟡 = Doubtful - sehr unwahrscheinlich, dass er spielt!\n❓ = Questionable - fraglich, Entscheidung kurz vorm Spiel!\n✅ = Keine Meldungen - nix bekannt!\n\nSortierung: Out zuerst, dann Doubtful, dann Questionable!\nMax 4 pro Team + \u2026 +X weitere - sonst wird es zu lang!\nWo steht das? In 📋 Spiel-Informationen (Next Games / Spiel antippen), in ℹ️ Mehr Infos zu den Spielen + in 🏥 Verletzungen meiner Teams!\nNCAAF: Kein offizieller Injury Report - da zeigen wir nix an, statt zu raten!",
  "myweek": "❓ Hilfe - Meine Woche\n\n📅 Meine Woche\nAlle deine Favoriten auf einen Blick: Platz + Bilanz + neue News (24 Std.) + nächstes Spiel! Bei NCAAF auch CFP-Ranking!\n\nIn ⚙️ Einstellungen → 📅 Meine Woche anpassen stellst du ein, welche Zeilen du siehst (News / Nächstes Spiel / Letztes Ergebnis / CFP-Zeile)!\n\nKnöpfe\n⚙️ Aktionen aufklappen = Next Games / News / Tabellen / CFP Top 25 / Aktualisieren! Die öffnen sich als Unter-Fenster - Meine Woche bleibt stehen!\n\n🔄 Aktualisieren\nHolt alles neu! Innerhalb von 5 Min kommt der Cache (Stand-Zeit steht oben)!",
  "nerd": "❓ Hilfe - Nerd-Modus / Draft\n\n🧠 Nerd-Modus\nNFL, NBA, NHL + Hall of Famers: Pro Spieler Detail-Seite mit echten Werten (nix erfunden)! Ein Fenster, kein Stapel!\n\n🏆 NFL Draft-Vorschau\nDraft 29.04.-01.05.2027, Washington D.C.! Reihenfolge nach aktuellem Tabellenstand (schlechtestes Team zuerst) + Top-10-Prospects!",
  "fenster": "❓ Hilfe - Fenster\n\n🪟 Fenster\nAuswahl = Fenster ändert sich! Detail = neues Fenster! ✖️ = Fenster weg!\n\n🧹 Auto-Schließen\nIn ⚙️ Einstellungen → 🪟 Fenster: AN = altes Fenster schließt sich, wenn du aus dem Hauptmenü was Neues öffnest! Hauptmenü + Meine Woche bleiben immer! AUS = alles bleibt offen!\n\nEinfach auf Knöpfe drücken - kein @, kein Befehl nötig!",
 }
 HELP_SHORT = {
     "top10": "❓ Hilfe - Top 10\n\nSpiel-Button tippen für Radar-Rating + Warum! ⭐ vor einem Team = dein Favorit.\nRadar-Rating steht nur im Detail, nicht in der Übersicht. Es ist unsere Einschätzung, kein offizielles Liga-Rating: Teamstärke/Form (max. 3), Rivalität (max. 2), Tabelle/Playoff (max. 2), Stars (max. 1,5) und Sendezeit (max. 1,5).\nIm Detail siehst du 4 Spiele auf einmal, mit ◀️ ▶️ blätterst du weiter.\n\n📅 NFL/NCAAF-Top-10 nimmt die ganze Week bis Dienstag 06:00 Uhr deutscher Zeit mit, also auch Sunday/Monday Night!",
-    "tables": "❓ Hilfe - Tabellen\n\nW-L-OTL = Siege - Niederlagen - Overtime-Niederlagen.\nBei NHL: Sieg = 2 Punkte, Overtime-Niederlage = 1 Punkt!\n\n💡 Zahl tippen = Team-Fenster! (z.B. 1 für Platz 1)",
-    "next": "❓ Hilfe - Next Games\n\nHeute / Morgen = alle Spiele!\nNur Favoriten = nur deine Teams!\n📅 Schedule = Favoriten + Suchen: vergangene Spiele mit Ergebnis + W/L, kommende Spiele, mit ⬅️ ➡️ blättern!\n✍️ In Heute/Morgen: Zahl vom Spiel schreiben = Details + Benachrichtigungen!",
+    "tables": "❓ Hilfe - Tabellen\n\nW-L-OTL = Siege - Niederlagen - Overtime-Niederlagen.\nBei NHL: Sieg = 2 Punkte, Overtime-Niederlage = 1 Punkt!\n\n💡 Zahlen-Button antippen = Team-Fenster! (z.B. 1 für Platz 1)",
+    "next": "❓ Hilfe - Next Games\n\nHeute / Morgen = alle Spiele!\nNur Favoriten = nur deine Teams!\n📅 Schedule = Favoriten + Suchen: vergangene Spiele mit Ergebnis + W/L, kommende Spiele, mit ⬅️ ➡️ blättern!\n👉 In Heute/Morgen: Spiel-Button antippen = Details + Benachrichtigungen!",
     "live": "❓ Hilfe - Live\n\nLäuft gerade! Scorer rollt rein, wenn einer punktet!\nNach Spielende: Fenster schließen reicht!",
     "results": "❓ Hilfe - Ergebnisse\n\nWelche Liga? Dann siehst du, wie die letzten Spiele ausgingen!",
     "settings": "❓ Hilfe - Einstellungen\n\nHier: Einrichtung + Favoriten + Benachrichtigungen + Fenster!\n🚀 Einrichtung führt dich in 4 Schritten durch Teams, Reminder, Nicht stören/Spoiler und Ligen/Hauptteam. Geht auch mit /onboarding.\nReminder + Live-Scores sind unter Benachrichtigungen!\nAuto-Schließen ist unter Fenster!",
@@ -16041,7 +16084,7 @@ async def nerd_hof_cmd(update, ctx, key, page=0):
         _page337 = max(0, min(page, (len(_names) - 1) // 5))
         _pages337 = max(1, (len(_names) + 4) // 5)
         _chunk337 = _names[_page337 * 5:(_page337 + 1) * 5]
-        lines = [f"⭐ Hall of Famers – {_t['name']}", f"Seite {_page337 + 1} von {_pages337} – tippe auf einen Namen für die Story! (Zahl geht auch noch)", ""]
+        lines = [f"⭐ Hall of Famers – {_t['name']}", f"Seite {_page337 + 1} von {_pages337} – tippe auf einen Namen für die Story!", ""]
         _rows337 = []
         _items338 = [(_gi338, (f"{_nm338} ({_pos338})" if len(f"{_nm338} ({_pos338})") <= 26 else _nm338)) for _gi338, (_nm338, _pos338) in enumerate(_chunk337, start=_page337 * 5)]
         for _s338 in range(0, len(_items338), 2):
@@ -16156,8 +16199,8 @@ async def nerd_search_do_cmd(update, ctx, query):
         ctx.user_data["nerd_search_candidates"] = _cands
         _show342 = _cands[:10]
         _lines = [f"🔍 Suche: \"{query}\" — {len(_cands)} Treffer!", "Einfach draufdrücken! 👇"]
-        if len(_cands) > 10: _lines.append(f"(+{len(_cands) - 10} mehr — tippe genauer oder die Zahl 1–{len(_cands)})")
-        else: _lines.append("(Zahl tippen geht auch noch!)")
+        if len(_cands) > 10: _lines.append(f"(+{len(_cands) - 10} mehr — tippe genauer, dann werden es weniger Treffer)")
+        else: pass  # V499: Nur noch Buttons anzeigen!
         _rows342 = []
         for _s342 in range(0, len(_show342), 2):
             _row342 = []
@@ -17907,7 +17950,7 @@ async def nerd_league_hof_cmd(update, ctx, league, key, page=0):
         _page337 = max(0, min(page, (len(_names) - 1) // 5))
         _pages337 = max(1, (len(_names) + 4) // 5)
         _chunk337 = _names[_page337 * 5:(_page337 + 1) * 5]
-        lines = [f"⭐ {_m['hof']} – {_t['name']}", f"Seite {_page337 + 1} von {_pages337} – tippe auf einen Namen für die Story! (Zahl geht auch noch)", ""]
+        lines = [f"⭐ {_m['hof']} – {_t['name']}", f"Seite {_page337 + 1} von {_pages337} – tippe auf einen Namen für die Story!", ""]
         _rows337 = []
         _items338 = [(_gi338, (f"{_nm338} ({_pos338})" if len(f"{_nm338} ({_pos338})") <= 26 else _nm338)) for _gi338, (_nm338, _pos338) in enumerate(_chunk337, start=_page337 * 5)]
         for _s338 in range(0, len(_items338), 2):
@@ -18753,7 +18796,7 @@ async def _startup_notify(app):
     # SELBSTTEST! Bot baut alle Haupt-Buttons/Menues einmal durch - kaputte Helper (wie V359!) fallen SOFORT auf, statt erst beim ersten Klick!
     global _SELFTEST362
     _fails362 = []
-    for _name362, _fn362 in [("_btn_help", _btn_help), ("_btn_close", _btn_close), ("_btn_back", _btn_back), ("small_kb", small_kb), ("main_kb", lambda: main_kb()), ("myweek_kb", lambda: _myweek_kb(True)), ("bowl_countdown", _bowl_countdown_text), ("cfbd_bowl_filter", _selftest_cfbd_bowl_filter), ("legacy_teams", lambda: _resolve_legacy_team("Arizona Coyotes (NHL)")), ("bowl_gating", _selftest_bowl_gating), ("season_events", _selftest_season_events), ("menu_kbs", lambda: (_menu_my_teams_kb(), _menu_games_kb(), _menu_playoffs_kb(999999999), _menu_news_kb(), _menu_settings_kb())), ("menu_accordion", _selftest_menu_accordion), ("v448_nonblocking", _selftest_v448), ("v449_myweek_buttons", _selftest_v449), ("v450_myweek_text", _selftest_v450), ("v452_buttons_close", _selftest_v452), ("v453_no_est", _selftest_v453), ("v454_reminder_cleanup", _selftest_v454), ("v455_myweek_accordion", _selftest_v455), ("v456_morning_briefing", _selftest_v456), ("v457_morning_night_games", _selftest_v457), ("v459_morning_dual_time", _selftest_v459), ("v460_reminder_per_league_injuries", _selftest_v460), ("v461_gameday_countdown", _selftest_v461), ("v462_reminder_persist", _selftest_v462), ("v465_gameday_lines", _selftest_v465), ("v464_mlb_season_over", _selftest_v464), ("v466_head_to_head_weekly", _selftest_v466), ("v467_tippspiel", _selftest_v467), ("v468_tippspiel_menu", _selftest_v468), ("v469_tippspiel_toggle", _selftest_v469), ("v470_live_rolling", _selftest_v470), ("v471_live_scoreboard", _selftest_v471), ("v472_live_auto_update", _selftest_v472), ("v473a_tippspiel_big", _selftest_v473a), ("v473b_per_game_live", _selftest_v473b), ("v474_tippspiel_all_games", _selftest_v474), ("v475_tippspiel_list", _selftest_v475), ("v476_stability", _selftest_v476), ("v477_main_menu_stays", _selftest_v477), ("v478_tip_scoring_steps", _selftest_v478), ("v479_tip_7day_limit", _selftest_v479), ("v480_tip_dedupe", _selftest_v480), ("v481_tip_editor_layout", _selftest_v481), ("v482_fav_star", _selftest_v482), ("v483_league_filter_main_team", _selftest_v483), ("v484_myweek_auto_once", _selftest_v484), ("v485_myweek_layout", _selftest_v485), ("v486_pick_buttons", _selftest_v486), ("v487_league_filter_everywhere", _selftest_v487), ("v488_top10_window", _selftest_v488), ("v489_pick_buttons2", _selftest_v489), ("v490_top10_detail_compact", _selftest_v490), ("v491_top10_game_buttons", _selftest_v491), ("v493_radar_rating_paging", _selftest_v493), ("v494_fav_star_team", _selftest_v494), ("v495_onboarding", _selftest_v495), ("v496_no_pittsburgh_preset", _selftest_v496), ("v497_onboarding_dnd_compact", _selftest_v497), ("v498_onboarding_dnd_custom", _selftest_v498)]:  # V476: V466-V476 waren definiert, liefen aber nie beim Start!
+    for _name362, _fn362 in [("_btn_help", _btn_help), ("_btn_close", _btn_close), ("_btn_back", _btn_back), ("small_kb", small_kb), ("main_kb", lambda: main_kb()), ("myweek_kb", lambda: _myweek_kb(True)), ("bowl_countdown", _bowl_countdown_text), ("cfbd_bowl_filter", _selftest_cfbd_bowl_filter), ("legacy_teams", lambda: _resolve_legacy_team("Arizona Coyotes (NHL)")), ("bowl_gating", _selftest_bowl_gating), ("season_events", _selftest_season_events), ("menu_kbs", lambda: (_menu_my_teams_kb(), _menu_games_kb(), _menu_playoffs_kb(999999999), _menu_news_kb(), _menu_settings_kb())), ("menu_accordion", _selftest_menu_accordion), ("v448_nonblocking", _selftest_v448), ("v449_myweek_buttons", _selftest_v449), ("v450_myweek_text", _selftest_v450), ("v452_buttons_close", _selftest_v452), ("v453_no_est", _selftest_v453), ("v454_reminder_cleanup", _selftest_v454), ("v455_myweek_accordion", _selftest_v455), ("v456_morning_briefing", _selftest_v456), ("v457_morning_night_games", _selftest_v457), ("v459_morning_dual_time", _selftest_v459), ("v460_reminder_per_league_injuries", _selftest_v460), ("v461_gameday_countdown", _selftest_v461), ("v462_reminder_persist", _selftest_v462), ("v465_gameday_lines", _selftest_v465), ("v464_mlb_season_over", _selftest_v464), ("v466_head_to_head_weekly", _selftest_v466), ("v467_tippspiel", _selftest_v467), ("v468_tippspiel_menu", _selftest_v468), ("v469_tippspiel_toggle", _selftest_v469), ("v470_live_rolling", _selftest_v470), ("v471_live_scoreboard", _selftest_v471), ("v472_live_auto_update", _selftest_v472), ("v473a_tippspiel_big", _selftest_v473a), ("v473b_per_game_live", _selftest_v473b), ("v474_tippspiel_all_games", _selftest_v474), ("v475_tippspiel_list", _selftest_v475), ("v476_stability", _selftest_v476), ("v477_main_menu_stays", _selftest_v477), ("v478_tip_scoring_steps", _selftest_v478), ("v479_tip_7day_limit", _selftest_v479), ("v480_tip_dedupe", _selftest_v480), ("v481_tip_editor_layout", _selftest_v481), ("v482_fav_star", _selftest_v482), ("v483_league_filter_main_team", _selftest_v483), ("v484_myweek_auto_once", _selftest_v484), ("v485_myweek_layout", _selftest_v485), ("v486_pick_buttons", _selftest_v486), ("v487_league_filter_everywhere", _selftest_v487), ("v488_top10_window", _selftest_v488), ("v489_pick_buttons2", _selftest_v489), ("v490_top10_detail_compact", _selftest_v490), ("v491_top10_game_buttons", _selftest_v491), ("v493_radar_rating_paging", _selftest_v493), ("v494_fav_star_team", _selftest_v494), ("v495_onboarding", _selftest_v495), ("v496_no_pittsburgh_preset", _selftest_v496), ("v497_onboarding_dnd_compact", _selftest_v497), ("v498_onboarding_dnd_custom", _selftest_v498), ("v499_buttons_everywhere", _selftest_v499)]:  # V476: V466-V476 waren definiert, liefen aber nie beim Start!
         try: _fn362()
         except Exception as _e362:
             _fails362.append(f"{_name362}: {type(_e362).__name__}: {str(_e362)[:80]}")
