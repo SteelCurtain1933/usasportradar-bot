@@ -1,4 +1,10 @@
-# USA Sport Radar - V466
+# USA Sport Radar - V472
+# V472: Live-Spielstand AKTUALISIERT SICH JETZT SELBST! Alle 60 Sek editiert ein Auto-Job das Scoreboard (Uhr laeuft weiter, Score + Ballbesitz + Down & Distance frisch)! Kein Spiel mehr live = letzte Edit + "Auto-Update aus" + Job aus! Fenster zu / Zurueck = Job aus (kein Edit ins Leere)! Neustart = Scoreboard friert ein, 1x Aktualisieren startet es neu! Rest 1:1 gleich!
+# V471: NEU! Live-Spielstand-Funktion! 📺 Spielstände in 🏟️ Spiele! Scoreboard-Look pro Liga: NFL/NCAAF = Score + Uhr + Ballbesitz + Down & Distance + Feldposition, NBA = Score + Uhr + Ballbesitz, NHL = Score + Uhr + Power Play, MLB = Score + Inning + Outs + Count + Runner! 🔄 Aktualisieren-Button = frischer Stand! V470-Fenster-Edit ZURUECKGEDREHT: Benachrichtigungen bleiben Benachrichtigungen (1 Nachricht pro Score/Halbzeit, rollend) - das Scoreboard ist jetzt eine eigene Funktion, die man aufmacht wenn man will! Scorer-Guard bleibt (verhindert Edit auf ersetzte Nachricht)! Rest 1:1 gleich!
+# V470: NEU! Gameday-Live-Fenster! 1 Nachricht pro Spiel, die sich per Edit selbst aktualisiert - statt loeschen + neu schicken bei jedem Score (kein Flackern, kein Ping-Stapel mehr)! Erster Score/Spielstart = 1x Ping, danach still aktualisiert! Endstand editiert das gleiche Fenster! Scorer-Job editiert nur noch, wenn das Fenster noch beim alten Stand ist (sonst wuerde er einen neueren Stand mit altem Text ueberschreiben)! Rest 1:1 gleich!
+# V469: NEU! Tippspiel an/aus! In ⚙️ Einstellungen: "🏆 Tippspiel: ✅ AN / ❌ AUS"! Default AN (sonst findet es keiner)! AUS = Tippspiel-Button im Startmenue weg + Mehr-Infos-Button weg + Tipp-Buttons im Spiel-Detail weg! Wer es nicht mag, sieht es nirgends mehr! Rest 1:1 gleich!
+# V468: Tippspiel ins STARTMENUE! Unter Mehr Infos hat es keine Sau gefunden! Jetzt: eigener Button ganz oben im Startmenue (direkt unter Spieltag) - 1 Tap -> Mini-Tabelle! Label zeigt live Punkte + offene Tipps ("🏆 Tippspiel (3 Pkt • 2 offen)")! Zurueck aus dem Tippspiel fuehrt zum Start (wenn man vom Start kam) oder zu Mehr Infos (wenn man von da kam)! Rest 1:1 gleich!
+# V467: NEU! Tippspiel / Pick'em! In ℹ️ Mehr Infos -> Spiel -> Detail: 2 Tipp-Buttons (🎯 Tipp: PIT / 🎯 Tipp: TB) - 1 Tipp pro Spiel, nur vor Anpfiff, nochmal tippen = Tipp wechseln, gleichen Tipp nochmal = Tipp weg! 1 Punkt pro richtigem Tipp! Mini-Tabelle in Mehr Infos (🏆 Mein Tippspiel): Punkte, Quote, Serie, pro Liga, letzte 5 Tipps! Auswertung automatisch, wenn Spiel vorbei (kein Push, kein Spam)! Rest 1:1 gleich!
 # V466: NEU! 1) Head-to-Head im Spiel-Detail (ℹ️ Mehr Infos -> Spiel): letzte 3 Duelle + Bilanz + Serie, aus den Team-Spielplaenen (aktuelle + 2 Seasons zurueck, stoppt bei 3 Duellen)! 2) Wochen-Vorschau: Sonntags 20:00 Uhr, 1x pro Woche, kompakte Vorschau auf die naechsten 7 Tage deiner Teams (gruppiert nach Tag)! Haengt am gleichen Schalter wie das Morgen-Briefing (kein neuer Schalter)! Rest 1:1 gleich!
 # V465: Spieltag-Zeile NEU! Vorher: eine 4-zeilige Wurst mit vollen Namen ("Navy Midshipmen 14 @ Army Black Knights 17") + "laeuft schon! bis Anpfiff!" + 2. Spiel unsichtbar! Jetzt: EINE Zeile pro Spiel, Kurznamen (NAVY @ ARMY), Live OHNE "bis Anpfiff", beide Spiele sichtbar! Rest 1:1 gleich!
 # V464: FIX! MLB Season vorbei = Team raus aus Meine Woche! Vorher stand die tote Pirates-Zeile ("82-80 • Season vorbei") weiter in Meine Woche, obwohl MLB mit der Woche nix mehr zu tun hat! Jetzt: MLB mit 162 Spielen durch = Block wird uebersprungen! Kommt von allein wieder, sobald Spring Training losgeht (W+L = 0)! Rest 1:1 gleich!
@@ -101,7 +107,7 @@ for _n in ["apscheduler", "apscheduler.executors.default", "apscheduler.schedule
 # TOKEN: Auf Render kommt der Token aus der geheimen Variable BOT_TOKEN (auf der Render-Website eintragen).
 # In dieser Datei steht KEIN echter Token - so ist sie sicher fuer GitHub.
 TOKEN = os.getenv("BOT_TOKEN") or "DEIN_TOKEN_HIER_EINTRAGEN"
-BOT_VERSION = "V466"
+BOT_VERSION = "V472"
 # STILLE-FEHLER-SPEICHER! Statt except: pass -> Fehler landen hier (max 30, Ring)! Owner sieht sie per /fehler!
 _SILENT_ERRORS = []  # [(zeit, wo, fehler)]
 _SILENT_INFOS = []  # V408: Infos (keine Fehler!) - getrennt von _SILENT_ERRORS!
@@ -321,6 +327,12 @@ def get_morning_briefing(user_id):
     except Exception: return True
 def set_morning_briefing(user_id, val):
     s = load_settings(); s.setdefault(str(user_id), {})["morning_briefing"] = bool(val); save_settings(s)
+def get_tippspiel(user_id):
+    # V469: Tippspiel an/aus! Default AN - sonst findet es keiner! Aus in Einstellungen!
+    try: return bool(load_settings().get(str(user_id), {}).get("tippspiel", True))
+    except Exception: return True
+def set_tippspiel(user_id, val):
+    s = load_settings(); s.setdefault(str(user_id), {})["tippspiel"] = bool(val); save_settings(s)
 _MORNING_SENT = set()  # V456: (uid, datum) - Briefing nur 1x pro Morgen, sonst kaeme es alle 15 Min!
 def _morning_game_in_window(dt, now):
     # V457: Briefing-Fenster = jetzt bis morgen 08:00 Uhr (naechste 24h)! Vorher: nur deutsches Datum = heute -> US-Abendspiele (20:00 Uhr dort = 02:00 Uhr bei uns) fielen raus! -4h Puffer: Spiel, das gerade noch laeuft (z.B. West Coast bis 07:00 Uhr), steht auch noch drin!
@@ -1628,6 +1640,188 @@ def _selftest_v464():
     assert _myweek_season_over_mlb("NHL", 82, 0) is False, "V464: NHL 82 Spiele = NICHT vorbei (NHL hat 82)!"
     assert _myweek_season_over_mlb("MLB", 100, 62) is True, "V464: 100-62 = 162 Spiele = Season vorbei!"
     return True
+def _selftest_v470():
+    # V470/V471: Scorer-Guard + rollende Benachrichtigung (loeschen + neu schicken = Ping)! Fake-Bot-Test im eigenen Thread (loop laeuft schon)!
+    import threading as _th470, asyncio as _aio470
+    assert _window_is_current(999999, "test470", "X") is False, "V470: Keine Nachricht = nicht aktuell!"
+    _LIVE_LAST_TXT[(999999, "test470")] = "TOR! 1 : 0"
+    assert _window_is_current(999999, "test470", "TOR! 1 : 0") is True, "V470: Nachricht beim alten Stand!"
+    assert _window_is_current(999999, "test470", "TOR! 2 : 0") is False, "V470: Nachricht weiter = nicht mehr aktuell!"
+    del _LIVE_LAST_TXT[(999999, "test470")]
+    class _Msg470t:
+        def __init__(self, mid): self.message_id = mid
+    class _FakeBot470:
+        def __init__(self): self.sent = []; self.deleted = []; self._next = 1
+        async def send_message(self, chat_id, text, reply_markup=None):
+            _m = _Msg470t(self._next); self._next += 1; self.sent.append(text); return _m
+        async def delete_message(self, chat_id, message_id): self.deleted.append(message_id)
+    class _Ctx470:
+        def __init__(self, bot): self.bot = bot
+    _bot470 = _FakeBot470(); _ctx470 = _Ctx470(_bot470)
+    _orig_save470 = globals().get("_save_live_msg_ids")
+    try:
+        globals()["_save_live_msg_ids"] = lambda: None
+        _LIVE_MSG_IDS.pop((999999, "test470"), None); _LIVE_LAST_TXT.pop((999999, "test470"), None)
+        def _run470(_txt):
+            def _go():
+                try: _aio470.run(_live_send(_ctx470, 999999, "test470", _txt, lg="NHL"))
+                except Exception: pass
+            _t = _th470.Thread(target=_go); _t.start(); _t.join(timeout=10)
+        _run470("🚨 Es geht los! PIT @ TB")
+        assert len(_bot470.sent) == 1 and _bot470.deleted == [], f"V471: 1. Event = schicken! sent={len(_bot470.sent)} deleted={_bot470.deleted!r}"
+        _run470("🏒 TOR! PIT • PIT 1 : 0 TB")
+        assert len(_bot470.sent) == 2 and _bot470.deleted == [1], f"V471: 2. Event = alte loeschen + neue schicken (Ping)! sent={len(_bot470.sent)} deleted={_bot470.deleted!r}"
+        assert _LIVE_LAST_TXT.get((999999, "test470")) == "🏒 TOR! PIT • PIT 1 : 0 TB", "V471: Letzter Text gemerkt!"
+    finally:
+        globals()["_save_live_msg_ids"] = _orig_save470
+        _LIVE_MSG_IDS.pop((999999, "test470"), None); _LIVE_LAST_TXT.pop((999999, "test470"), None)
+    return True
+def _selftest_v472():
+    # V472: Scoreboard aktualisiert sich selbst! Auto-Job editiert alle 60 Sek, stoppt wenn kein Spiel mehr live! Fake-Bot + Fake-Job!
+    import threading as _th472, asyncio as _aio472
+    _ev472 = {"id": "1", "status": {"displayClock": "05:12", "period": 3, "type": {"state": "in", "detail": ""}},
+        "competitions": [{"competitors": [
+            {"homeAway": "away", "score": "21", "team": {"id": "23", "abbreviation": "PIT", "displayName": "Pittsburgh Steelers", "shortDisplayName": "Steelers"}},
+            {"homeAway": "home", "score": "14", "team": {"id": "33", "abbreviation": "TB", "displayName": "Tampa Bay Buccaneers", "shortDisplayName": "Buccaneers"}}],
+            "situation": {"downDistanceText": "2nd & 7", "possessionText": "TB 42", "possession": "23"}}]}
+    _orig_favs472 = globals().get("load_favs"); _orig_sd472 = globals().get("_scoreboard_dates"); _orig_data472 = globals().get("_scoreboard_live_data")
+    try:
+        globals()["load_favs"] = lambda: {"999999": ["Pittsburgh Steelers (NFL)"]}
+        globals()["_scoreboard_dates"] = lambda lg: [_ev472]
+        _t472, _h472 = _scoreboard_live_data(999999)
+        assert _h472 is True and "Steelers 21 : 14 Buccaneers" in _t472 and "Ball: PIT" in _t472, f"V472: Live-Daten! {_t472!r}"
+        globals()["_scoreboard_dates"] = lambda lg: []
+        _t472b, _h472b = _scoreboard_live_data(999999)
+        assert _h472b is False and "kein Spiel" in _t472b, f"V472: Kein Live-Spiel! {_t472b!r}"
+        # Auto-Job: 1x editieren bei Live-Spiel, stoppen wenn keins mehr live!
+        class _FakeBot472:
+            def __init__(self): self.edits = []; self.removed = False
+            async def edit_message_text(self, chat_id, message_id, text, reply_markup=None): self.edits.append(text); return None
+        class _FakeJob472:
+            def __init__(self, data): self.data = data; self.removed = False
+            def schedule_removal(self): self.removed = True
+        class _FakeCtx472:
+            def __init__(self, bot, job): self.bot = bot; self.job = job
+        _bot472 = _FakeBot472()
+        globals()["_scoreboard_dates"] = lambda lg: [_ev472]
+        _SCOREBOARD_MSG[999999] = 77
+        _job472 = _FakeJob472({"uid": 999999, "mid": 77})
+        def _run472():
+            try: _aio472.run(_scoreboard_update_job(_FakeCtx472(_bot472, _job472)))
+            except Exception: pass
+        _th472.Thread(target=_run472).start()
+        import time as _time472; _time472.sleep(0.5)
+        assert len(_bot472.edits) == 1 and "Steelers 21 : 14 Buccaneers" in _bot472.edits[0] and not _job472.removed, f"V472: Job editiert bei Live-Spiel! edits={len(_bot472.edits)} removed={_job472.removed}"
+        globals()["_scoreboard_dates"] = lambda lg: []
+        _SCOREBOARD_MSG[999999] = 77
+        _job472b = _FakeJob472({"uid": 999999, "mid": 77})
+        _SCOREBOARD_JOBS[999999] = _job472b  # Wie _scoreboard_start es in echt macht!
+        def _run472b():
+            try: _aio472.run(_scoreboard_update_job(_FakeCtx472(_bot472, _job472b)))
+            except Exception: pass
+        _th472.Thread(target=_run472b).start(); _time472.sleep(0.5)
+        assert _job472b.removed and "Auto-Update aus" in _bot472.edits[-1], f"V472: Job stoppt wenn kein Spiel mehr live! removed={_job472b.removed} last={_bot472.edits[-1][:60]!r}"
+    finally:
+        globals()["load_favs"] = _orig_favs472; globals()["_scoreboard_dates"] = _orig_sd472; globals()["_scoreboard_live_data"] = _orig_data472
+        _SCOREBOARD_MSG.pop(999999, None); _SCOREBOARD_JOBS.pop(999999, None)
+    return True
+def _selftest_v471():
+    # V471: Scoreboard-Block pro Liga! NFL = Score + Uhr + Ball + Down & Distance + Feldposition! MLB = Score + Inning + Outs + Count + Runner! NHL = Score + Uhr + Power Play!
+    _ev471 = {"id": "1", "status": {"displayClock": "05:12", "period": 3, "type": {"state": "in", "detail": ""}},
+        "competitions": [{"competitors": [
+            {"homeAway": "away", "score": "21", "team": {"id": "23", "abbreviation": "PIT", "displayName": "Pittsburgh Steelers", "shortDisplayName": "Steelers"}},
+            {"homeAway": "home", "score": "14", "team": {"id": "33", "abbreviation": "TB", "displayName": "Tampa Bay Buccaneers", "shortDisplayName": "Buccaneers"}}],
+            "situation": {"downDistanceText": "2nd & 7", "possessionText": "TB 42", "possession": "23"}}]}
+    _b471 = _scoreboard_game_block(_ev471, "NFL")
+    assert "Steelers 21 : 14 Buccaneers" in _b471, f"V471: NFL-Score! {_b471!r}"
+    assert "Ball: PIT" in _b471, f"V471: NFL-Ballbesitz! {_b471!r}"
+    assert "2nd & 7" in _b471 and "TB 42" in _b471, f"V471: NFL Down & Distance + Feldposition! {_b471!r}"
+    assert "05:12" in _b471, f"V471: NFL-Uhr! {_b471!r}"
+    _ev471m = {"id": "2", "status": {"displayClock": "", "period": 5, "type": {"state": "in", "detail": "Top 5th"}},
+        "competitions": [{"competitors": [
+            {"homeAway": "away", "score": "3", "team": {"id": "21", "abbreviation": "PIT", "displayName": "Pittsburgh Pirates", "shortDisplayName": "Pirates"}},
+            {"homeAway": "home", "score": "2", "team": {"id": "28", "abbreviation": "STL", "displayName": "St. Louis Cardinals", "shortDisplayName": "Cardinals"}}],
+            "situation": {"outs": 1, "balls": 2, "strikes": 1, "onFirst": True}}]}
+    _bm471 = _scoreboard_game_block(_ev471m, "MLB")
+    assert "Pirates 3 : 2 Cardinals" in _bm471, f"V471: MLB-Score! {_bm471!r}"
+    assert "Top 5th" in _bm471, f"V471: MLB-Inning! {_bm471!r}"
+    assert "1 Out" in _bm471 and "Count 2-1" in _bm471 and "1st" in _bm471, f"V471: MLB Outs + Count + Runner! {_bm471!r}"
+    _ev471n = {"id": "3", "status": {"displayClock": "12:34", "period": 2, "type": {"state": "in", "detail": ""}},
+        "competitions": [{"competitors": [
+            {"homeAway": "away", "score": "2", "team": {"id": "23", "abbreviation": "PIT", "displayName": "Pittsburgh Penguins", "shortDisplayName": "Penguins"}},
+            {"homeAway": "home", "score": "1", "team": {"id": "33", "abbreviation": "TB", "displayName": "Tampa Bay Lightning", "shortDisplayName": "Lightning"}}],
+            "situation": {"powerPlay": True, "possession": "23"}}]}
+    _bn471 = _scoreboard_game_block(_ev471n, "NHL")
+    assert "Penguins 2 : 1 Lightning" in _bn471 and "12:34 P2" in _bn471 and "Power Play: PIT" in _bn471, f"V471: NHL-Block! {_bn471!r}"
+    return True
+def _selftest_v469():
+    # V469: Tippspiel an/aus! Default AN, Schalter in Einstellungen, AUS = alle Buttons weg!
+    assert get_tippspiel(123) is True, "V469: Default AN!"
+    _kb469 = _game_detail_kb("1", "NHL", False, "PIT", None, "PIT", "TB", "pre", tippspiel=False)
+    _txt469 = [b.text for _r in _kb469.inline_keyboard for b in _r]
+    assert not any("Tipp:" in _t for _t in _txt469), "V469: AUS = keine Tipp-Buttons im Detail!"
+    assert any("Stumm" in _t for _t in _txt469), "V469: AUS = Stumm-Button bleibt!"
+    _kb469b = _game_detail_kb("1", "NHL", False, "PIT", None, "PIT", "TB", "pre", tippspiel=True)
+    assert any("Tipp:" in b.text for _r in _kb469b.inline_keyboard for b in _r), "V469: AN = Tipp-Buttons da!"
+    _orig469 = get_tippspiel
+    try:
+        globals()["get_tippspiel"] = lambda uid: False
+        _kb469c = main_kb(with_close=True, uid=123, expanded=None, gameday=0)
+        assert not any("Tippspiel" in b.text for _r in _kb469c.inline_keyboard for b in _r), "V469: AUS = kein Tippspiel im Startmenue!"
+    finally:
+        globals()["get_tippspiel"] = _orig469
+    _kb469d = main_kb(with_close=True, uid=123, expanded=None, gameday=0)
+    assert any("Tippspiel" in b.text for _r in _kb469d.inline_keyboard for b in _r), "V469: AN = Tippspiel im Startmenue!"
+    return True
+def _selftest_v468():
+    # V468: Tippspiel im Startmenue! Label-Format + Button ganz oben!
+    assert _tippspiel_label({}) == "🏆 Tippspiel (0 Pkt)", "V468: Leer = 0 Pkt!"
+    assert _tippspiel_label({"1": {"settled": True, "correct": True}, "2": {"settled": False}}) == "🏆 Tippspiel (1 Pkt • 1 offen)", "V468: Punkte + offen!"
+    assert _tippspiel_label({"1": {"settled": True, "correct": True}, "2": {"settled": True, "correct": False}}) == "🏆 Tippspiel (1 Pkt)", "V468: Keine offenen = kein offen-Zusatz!"
+    assert _tippspiel_label({"1": {"settled": False}, "2": {"settled": False}}) == "🏆 Tippspiel (0 Pkt • 2 offen)", "V468: Nur offene!"
+    _kb468 = main_kb(with_close=True, uid=123, expanded=None, gameday=0)
+    _txt468 = [b.text for _r in _kb468.inline_keyboard for b in _r]
+    assert any("Tippspiel" in _t for _t in _txt468), "V468: Tippspiel-Button im Startmenue!"
+    assert _txt468[0].startswith("🏆 Tippspiel"), f"V468: Tippspiel ganz oben! {_txt468[:3]!r}"
+    _cb468 = [b.callback_data for _r in _kb468.inline_keyboard for b in _r if "Tippspiel" in b.text]
+    assert _cb468 and _cb468[0] == "tip_standings:menu", f"V468: Tippspiel-Callback = tip_standings:menu! {_cb468!r}"
+    return True
+def _selftest_v467():
+    # V467: Tippspiel! Toggle, Auswertung, Mini-Tabelle, Detail-Tastatur!
+    _t467 = {}
+    _t467 = _tips_toggle(_t467, "1", "PIT", "NHL", "PIT @ TB", "2026-12-12T20:30:00Z")
+    assert _t467["1"]["pick"] == "PIT" and _t467["1"]["settled"] is False, "V467: Tipp PIT!"
+    _t467 = _tips_toggle(_t467, "1", "TB", "NHL", "PIT @ TB", "2026-12-12T20:30:00Z")
+    assert _t467["1"]["pick"] == "TB", "V467: Tipp wechseln zu TB!"
+    _t467 = _tips_toggle(_t467, "1", "TB", "NHL", "PIT @ TB", "2026-12-12T20:30:00Z")
+    assert "1" not in _t467, "V467: Gleicher Tipp nochmal = Tipp weg!"
+    _ev467 = {"id": "1", "date": "2026-12-12T20:30:00Z", "status": {"type": {"state": "post", "detail": "Final"}, "displayClock": "", "period": 3},
+              "competitions": [{"competitors": [{"team": {"displayName": "Pittsburgh Penguins", "abbreviation": "PIT"}, "homeAway": "away", "score": "4"},
+                                                 {"team": {"displayName": "Tampa Bay Lightning", "abbreviation": "TB"}, "homeAway": "home", "score": "2"}]}]}
+    _r467 = _tips_settle_one({"pick": "PIT", "settled": False, "correct": None}, _ev467)
+    assert _r467["settled"] is True and _r467["correct"] is True, "V467: PIT 4-2 = Tipp PIT richtig!"
+    _r467b = _tips_settle_one({"pick": "TB", "settled": False, "correct": None}, _ev467)
+    assert _r467b["settled"] is True and _r467b["correct"] is False, "V467: PIT 4-2 = Tipp TB falsch!"
+    _ev467c = dict(_ev467); _ev467c["status"] = {"type": {"state": "in", "detail": ""}, "displayClock": "12:34", "period": 2}
+    assert _tips_settle_one({"pick": "PIT", "settled": False, "correct": None}, _ev467c)["settled"] is False, "V467: Live = noch nicht auswerten!"
+    _tips467 = {"1": {"pick": "PIT", "lg": "NHL", "game": "PIT @ TB", "date": "2026-12-10T00:00:00Z", "settled": True, "correct": True},
+                "2": {"pick": "NAVY", "lg": "NCAAF", "game": "NAVY @ ARMY", "date": "2026-12-11T00:00:00Z", "settled": True, "correct": False},
+                "3": {"pick": "PIT", "lg": "NHL", "game": "PIT @ TB", "date": "2026-12-20T00:00:00Z", "settled": False, "correct": None}}
+    _st467 = _tips_stats(_tips467)
+    assert _st467["points"] == 1 and _st467["correct"] == 1 and _st467["total"] == 2, f"V467: Stats: {_st467!r}"
+    assert _st467["per_league"]["NHL"] == (1, 1) and _st467["per_league"]["NCAAF"] == (0, 1), f"V467: pro Liga: {_st467!r}"
+    assert _st467["streak"] == 0, "V467: Letzter Tipp falsch = keine Serie!"
+    _l467 = _tips_lines(_tips467)
+    assert _l467[0] == "🏆 Mein Tippspiel" and "Punkte: 1 • 1/2 richtig (50%)" in _l467[1], f"V467: Linien: {_l467!r}"
+    assert any("⏳ PIT @ TB → PIT" in _x for _x in _l467), "V467: Offener Tipp mit ⏳!"
+    assert _tips_lines({})[1].startswith("\nNoch keine Tipps!"), "V467: Leer = Hinweis!"
+    _kb467 = _game_detail_kb("1", "NHL", False, "PIT", None, "PIT", "TB", "pre")
+    _txt467 = [b.text for _r in _kb467.inline_keyboard for b in _r]
+    assert "✅ Tipp: PIT" in _txt467 and "🎯 Tipp: TB" in _txt467, f"V467: Detail-KB pre: {_txt467!r}"
+    _kb467b = _game_detail_kb("1", "NHL", False, "PIT", "✅", "PIT", "TB", "post")
+    _txt467b = [b.text for _r in _kb467b.inline_keyboard for b in _r]
+    assert "🏆 Tipp: PIT ✅" in _txt467b, f"V467: Detail-KB post: {_txt467b!r}"
+    return True
 def _selftest_v466():
     # V466: H2H-Format + Wochen-Vorschau-Gruppierung!
     assert _h2h_opp_match("Pittsburgh Penguins", "Penguins") is True, "V466: Penguins = Treffer!"
@@ -2001,6 +2195,13 @@ def main_kb(with_close=True, uid=None, expanded=None, gameday=0):
     # V463: Spieltag-Button GANZ OBEN im Hauptmenue! Vorher hing die Spieltag-Zeile unten im Text und ging unter!
     if gameday:
         rows.append([InlineKeyboardButton(f"🏟️ HEUTE SPIELTAG! ({gameday})", callback_data="gameday")])
+    # V468: Tippspiel DIREKT im Startmenue! Unter Mehr Infos hat es keine Sau gefunden (da bleibt es nur als 2. Weg)! 1 Tap -> Mini-Tabelle! Label zeigt Punkte + offene Tipps!
+    try: _show469 = True if uid is None else get_tippspiel(uid)
+    except Exception: _show469 = True
+    if _show469:
+        try: _lbl468 = _tippspiel_label(_tips_get(uid)) if uid else "🏆 Tippspiel"
+        except Exception: _lbl468 = "🏆 Tippspiel"
+        rows.append([InlineKeyboardButton(_lbl468, callback_data="tip_standings:menu")])
     # ⭐ Meine Teams
     rows.append(_cat_row("⭐ Meine Teams", "my_teams"))
     if expanded == "my_teams":
@@ -2011,7 +2212,7 @@ def main_kb(with_close=True, uid=None, expanded=None, gameday=0):
     if expanded == "games":
         rows.append([InlineKeyboardButton("  ↳ 🔴 Live", callback_data="live"), InlineKeyboardButton("  ↳ ⏭️ Next Games", callback_data="next")])
         rows.append([InlineKeyboardButton("  ↳ ✅ Ergebnisse", callback_data="results"), InlineKeyboardButton("  ↳ 📊 Tabellen", callback_data="tables")])
-        rows.append([InlineKeyboardButton("  ↳ 🏟️ Spieltag", callback_data="gameday")])
+        rows.append([InlineKeyboardButton("  ↳ 📺 Spielstände", callback_data="live_scoreboard"), InlineKeyboardButton("  ↳ 🏟️ Spieltag", callback_data="gameday")])
     # 🏆 Playoffs & Saison
     rows.append(_cat_row("🏆 Playoffs & Saison", "playoffs"))
     if expanded == "playoffs":
@@ -5544,6 +5745,10 @@ async def game_info_leagues_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     _by={}
     for _dt,_lg,_ev,_f in _games: _by.setdefault(_lg,[]).append(_ev)
     _rows=[[InlineKeyboardButton(f"{LEAGUES[_lg]['emoji']} {_lg} ({len(_v)})", callback_data=f"game_info_games:{_lg}")] for _lg,_v in _by.items()]
+    try: _show469b = get_tippspiel(user.id) if user else True
+    except Exception: _show469b = True
+    if _show469b:
+        _rows.append([InlineKeyboardButton("🏆 Mein Tippspiel", callback_data="tip_standings")])
     _rows.append([_btn_back()])
     await _cb_edit(update, "ℹ️ Mehr Infos zu den Spielen\n\nWelche Liga?", InlineKeyboardMarkup(_rows))
 async def game_info_games_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE, league: str):
@@ -5634,6 +5839,163 @@ def _h2h_lines(league, away_name, home_name):
         _games = sorted(_found.values(), key=lambda e: e.get("iso", ""), reverse=True)[:3]
         return _h2h_format(_games, _aabbr, _habbr)
     except Exception: return None
+def _tips_get(uid):
+    # V467: Tipps aus Redis! {eid: {pick, lg, game, date, settled, correct}}!
+    try: return _redis_get(f"tips_{uid}") or {}
+    except Exception: return {}
+def _tips_set(uid, tips):
+    # V467: Tipps in Redis speichern!
+    try: _redis_set(f"tips_{uid}", tips or {})
+    except Exception: pass
+def _tips_toggle(tips, eid, abbr, lg, game, date):
+    # V467: Reine Toggle-Logik! Gleicher Tipp nochmal = Tipp weg! Anderer Tipp = wechseln!
+    _t = dict(tips or {})
+    _cur = (_t.get(str(eid)) or {}).get("pick")
+    if _cur == abbr:
+        _t.pop(str(eid), None)
+    else:
+        _t[str(eid)] = {"pick": abbr, "lg": lg, "game": game, "date": date, "settled": False, "correct": None}
+    return _t
+def _tips_settle_one(tip, ev):
+    # V467: Ein Tipp auswerten! Nur wenn Spiel vorbei! Gewinner = mehr Punkte!
+    try:
+        _t = dict(tip or {})
+        if _t.get("settled"): return _t
+        _st = ((ev.get("status", {}) or {}).get("type", {}) or {}).get("state", "") or (((ev.get("competitions", [{}]) or [{}])[0].get("status", {}) or {}).get("type", {}) or {}).get("state", "")
+        if _st != "post": return _t
+        _a, _h, _as, _hs = _gameday_abbr_scores(ev)
+        if _as == "" or _hs == "": return _t
+        try: _winner = _a if int(_as) > int(_hs) else _h if int(_hs) > int(_as) else None
+        except Exception: return _t
+        if _winner is None: return _t
+        _t["settled"] = True
+        _t["correct"] = (_t.get("pick") == _winner)
+        return _t
+    except Exception: return tip
+def _tips_settle(uid, tips):
+    # V467: Offene Tipps auswerten! Gruppiert nach (Liga, Tag) - 1 Scoreboard-Call pro Tag!
+    try:
+        _t = dict(tips or {})
+        _open = {k: v for k, v in _t.items() if not v.get("settled")}
+        if not _open: return _t
+        _by = {}
+        for _k, _v in _open.items():
+            _, _dt = fmt_dt(_v.get("date", ""))
+            if not _dt: continue
+            _by.setdefault((_v.get("lg"), _dt.strftime("%Y%m%d")), []).append(_k)
+        _changed = False
+        for (_lg, _day), _keys in _by.items():
+            try: _evs = espn_scoreboard(_lg, dates=_day, limit=1000) or []
+            except Exception: _evs = []
+            _map = {str(_e.get("id")): _e for _e in _evs}
+            for _k in _keys:
+                _ev = _map.get(str(_k))
+                if not _ev: continue
+                _new = _tips_settle_one(dict(_t[_k]), _ev)
+                if _new.get("settled") and not _t[_k].get("settled"):
+                    _t[_k] = _new; _changed = True
+        if _changed:
+            try: _tips_set(uid, _t)
+            except Exception: pass
+        return _t
+    except Exception: return tips
+def _tips_stats(tips):
+    # V467: Reine Auswertung! Punkte = richtige Tipps! Serie = richtige in Folge (neueste zuerst)!
+    _settled = [v for v in (tips or {}).values() if v.get("settled")]
+    _correct = sum(1 for v in _settled if v.get("correct"))
+    _per = {}
+    for _v in _settled:
+        _lg = _v.get("lg", "?")
+        _pp, _tt = _per.get(_lg, (0, 0))
+        _per[_lg] = (_pp + (1 if _v.get("correct") else 0), _tt + 1)
+    _streak = 0
+    for _v in sorted(_settled, key=lambda x: x.get("date", ""), reverse=True):
+        if _v.get("correct"): _streak += 1
+        else: break
+    return {"points": _correct, "correct": _correct, "total": len(_settled), "per_league": _per, "streak": _streak}
+def _tips_lines(tips):
+    # V467: Mini-Tabelle! Punkte, Quote, Serie, pro Liga, letzte 5 Tipps!
+    _st = _tips_stats(tips)
+    _lines = ["🏆 Mein Tippspiel"]
+    if not (tips or {}):
+        _lines.append("\nNoch keine Tipps! Tippe in ℹ️ Mehr Infos → Spiel → Detail auf deinen Sieger! 🎯")
+        return _lines
+    _q = round(100 * _st["correct"] / _st["total"]) if _st["total"] else 0
+    _lines.append(f"\nPunkte: {_st['points']} • {_st['correct']}/{_st['total']} richtig ({_q}%)")
+    if _st["streak"] >= 2: _lines.append(f"🔥 Serie: {_st['streak']} richtig in Folge!")
+    if _st["per_league"]:
+        _lines.append("\nNach Liga:")
+        for _lg in sorted(_st["per_league"]):
+            _pp, _tt = _st["per_league"][_lg]
+            _lines.append(f"{LEAGUES.get(_lg, {}).get('emoji', '🏅')} {_lg}: {_pp} Pkt ({_pp}/{_tt})")
+    _lines.append("\nLetzte Tipps:")
+    for _v in sorted((tips or {}).values(), key=lambda x: x.get("date", ""), reverse=True)[:5]:
+        _em = "✅" if _v.get("settled") and _v.get("correct") else "❌" if _v.get("settled") else "⏳"
+        _lines.append(f"{_em} {_v.get('game', '?')} → {_v.get('pick', '?')}")
+    return _lines
+def _tippspiel_label(tips):
+    # V468: Startmenue-Label! "🏆 Tippspiel (3 Pkt • 2 offen)" - Punkte + offene Tipps!
+    _t = tips or {}
+    _open = sum(1 for _v in _t.values() if not _v.get("settled"))
+    _pts = sum(1 for _v in _t.values() if _v.get("settled") and _v.get("correct"))
+    return f"🏆 Tippspiel ({_pts} Pkt" + (f" • {_open} offen" if _open else "") + ")"
+def _game_detail_kb(eid, lg, muted, tip_pick, tip_result, aabbr, habbr, state, tippspiel=True):
+    # V467: Tipp-Zeile + Stumm-Zeile + Zurueck + Schliessen! Vor Anpfiff: 2 Tipp-Buttons (✅ = dein Tipp)! Danach: nur Anzeige! V469: tippspiel=False = Tipp-Zeile komplett weg (AUS in Einstellungen)!
+    _rows = []
+    if tippspiel:
+        if state == "pre":
+            _rows.append([InlineKeyboardButton(f"{'✅' if tip_pick == aabbr else '🎯'} Tipp: {aabbr}", callback_data=f"tip_pick:{eid}:{lg}:{aabbr}"),
+                          InlineKeyboardButton(f"{'✅' if tip_pick == habbr else '🎯'} Tipp: {habbr}", callback_data=f"tip_pick:{eid}:{lg}:{habbr}")])
+        elif tip_pick:
+            _lbl = f"🏆 Tipp: {tip_pick}" + (f" {tip_result}" if tip_result else "")
+            _rows.append([InlineKeyboardButton(_lbl, callback_data=f"tip_pick:{eid}:{lg}:show")])
+    _mute = [InlineKeyboardButton("🔊 Stumm aus", callback_data=f"game_unmute:{eid}:{lg}")] if muted else [InlineKeyboardButton("🔇 Stumm für dieses Spiel", callback_data=f"game_mute:{eid}:{lg}")]
+    _rows.append(_mute)
+    _rows.append([InlineKeyboardButton("⬅️ Zurück zu den Spielen", callback_data="game_info_leagues")])
+    _rows.append([_btn_close()])
+    return InlineKeyboardMarkup(_rows)
+async def tip_pick_cmd(update, ctx, eid, lg, abbr):
+    # V467: Tipp toggeln! Gleiches Team nochmal = Tipp weg! Nur vor Anpfiff! Nur Buttons neu bauen - Text bleibt!
+    try:
+        _q = update.callback_query
+        _uid = update.effective_user.id if update.effective_user else 0
+        if not get_tippspiel(_uid):
+            await _q.answer("Tippspiel ist aus! An in ⚙️ Einstellungen!", show_alert=True); return
+        _ev = (ctx.user_data.get("game_info_events", {}) or {}).get(str(eid))
+        if not _ev:
+            await _q.answer("Spiel nicht mehr gefunden!", show_alert=False); return
+        if abbr == "show":
+            await _q.answer("Tipp steht schon – Spiel läuft / ist vorbei!", show_alert=False); return
+        _, _dt = fmt_dt(_ev.get("date", ""))
+        if not _dt or datetime.now(BERLIN) >= _dt:
+            await _q.answer("Zu spät – Spiel läuft schon!", show_alert=True); return
+        _a, _h, _, _ = _gameday_abbr_scores(_ev)
+        if abbr not in (_a, _h):
+            await _q.answer("Ungültiger Tipp!", show_alert=False); return
+        _tips = await asyncio.to_thread(_tips_get, _uid)
+        _tips = _tips_toggle(_tips, str(eid), abbr, lg, f"{_a} @ {_h}", _ev.get("date", ""))
+        await asyncio.to_thread(_tips_set, _uid, _tips)
+        _new = (_tips.get(str(eid)) or {}).get("pick")
+        await _q.answer(f"✅ Tipp: {abbr} gespeichert!" if _new else "Tipp entfernt!", show_alert=False)
+        _muted = is_game_muted(_uid, eid)
+        try: await _q.edit_message_reply_markup(reply_markup=_game_detail_kb(eid, lg, _muted, _new, None, _a, _h, "pre"))
+        except Exception: pass
+    except Exception as e:
+        logger.warning(f"tip_pick: {e}")
+async def tip_standings_cmd(update, ctx, origin="info"):
+    # V467: Mini-Tabelle! Offene Tipps erst auswerten, dann zeigen! V468: origin="menu" = vom Startmenue -> Zurueck geht zum Start, sonst zu Mehr Infos!
+    try:
+        _uid = update.effective_user.id if update.effective_user else 0
+        _back468 = [_btn_back()] if origin == "menu" else [InlineKeyboardButton("⬅️ Zurück zu Mehr Infos", callback_data="game_info_leagues")]
+        if not get_tippspiel(_uid):
+            await _cb_edit(update, "🏆 Tippspiel ist aus!\n\nSchalte es in ⚙️ Einstellungen wieder an, wenn du mitmachen willst!", InlineKeyboardMarkup([_back468, [_btn_close()]]))
+            return
+        _tips = await asyncio.to_thread(_tips_get, _uid)
+        if _tips:
+            _tips = await asyncio.to_thread(_tips_settle, _uid, _tips)
+        await _cb_edit(update, "\n".join(_tips_lines(_tips)), InlineKeyboardMarkup([_back468, [_btn_close()]]))
+    except Exception as e:
+        logger.warning(f"tip_standings: {e}")
 async def game_info_detail_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE, eid: str):
     target=update.message or update.callback_query.message
     _ev=(ctx.user_data.get("game_info_events",{}) or {}).get(str(eid))
@@ -5680,8 +6042,16 @@ async def game_info_detail_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE, e
     except Exception: pass
     _uid295 = update.effective_user.id if update.effective_user else 0
     _muted295 = is_game_muted(_uid295, eid)
-    _mute_row295 = [InlineKeyboardButton("🔊 Stumm aus", callback_data=f"game_unmute:{eid}:{_lg}")] if _muted295 else [InlineKeyboardButton("🔇 Stumm für dieses Spiel", callback_data=f"game_mute:{eid}:{_lg}")]
-    await target.reply_text("\n".join(lines), reply_markup=InlineKeyboardMarkup([_mute_row295, [InlineKeyboardButton("⬅️ Zurück zu den Spielen", callback_data="game_info_leagues")], [_btn_close()]]))
+    _a467, _h467, _, _ = _gameday_abbr_scores(_ev)
+    _st467 = ((_ev.get("status") or {}).get("type") or {}).get("state", "")
+    _tips467 = (await asyncio.to_thread(_tips_get, _uid295))
+    _tip467 = (_tips467.get(str(eid)) or {}).get("pick")
+    _res467 = None
+    if _tip467 and _st467 == "post":
+        _res467 = "✅" if _tips_settle_one(dict(_tips467[str(eid)]), _ev).get("correct") else "❌"
+    elif _tip467:
+        _res467 = "⏳"
+    await target.reply_text("\n".join(lines), reply_markup=_game_detail_kb(eid, _lg, _muted295, _tip467, _res467, _a467, _h467, _st467, get_tippspiel(_uid295)))
 async def fav_remove_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     target=update.message or update.callback_query.message
     _favs=favs_for(update.effective_user.id)
@@ -6345,6 +6715,108 @@ def _live_situation_line(lg, ev, _poss_override=""):
     except Exception:
         return ""
 
+def _scoreboard_game_block(ev, lg):
+    # V471: 1 Spiel als Scoreboard-Block! NFL/NCAAF: Score + Situation (Uhr + Ball + Down & Distance + Feldposition steckt schon in _live_situation_line)! NBA/NHL/MLB: Score + Uhr + Situation (Ball / Power Play / Outs + Count + Runner)!
+    try:
+        _sc = _score_line_short(ev, lg) or ""
+        _sit = _live_situation_line(lg, ev) or ""
+        if lg in ("NFL", "NCAAF"):
+            return f"{_sc}\n{_sit}" if (_sc and _sit) else (_sc or _sit)
+        _clk = live_clock(ev, lg) or ""
+        _line1 = f"{_sc} • {_clk}" if (_sc and _clk) else (_sc or _clk)
+        return f"{_line1}\n{_sit}" if (_line1 and _sit) else _line1
+    except Exception: return ""
+def _scoreboard_kb():
+    # V472: Scoreboard-Tastatur - cmd + Auto-Job nehmen die gleiche (sonst wuerde der Auto-Edit die Buttons wegnehmen)!
+    return InlineKeyboardMarkup([[InlineKeyboardButton("🔄 Aktualisieren", callback_data="live_scoreboard")], [_btn_back()], [_btn_close()]])
+def _scoreboard_live_data(uid):
+    # V472: Live-Spiele der Favoriten holen + Scoreboard-Text bauen! Sync - cmd + Auto-Job rufen es per to_thread auf (1 Code-Pfad)!
+    _favs = load_favs().get(str(uid), []) or []
+    _live = []
+    try:
+        _lgs = sorted({_f.split(" (")[-1].replace(")", "").strip() for _f in _favs if " (" in _f and _f.split(" (")[-1].replace(")", "").strip() in LEAGUES})
+        for _lg in _lgs:
+            for _ev in _scoreboard_dates(_lg):
+                _st = ((_ev.get("status", {}) or {}).get("type", {}) or {}).get("state", "")
+                if _st != "in": continue
+                _teams, _ = event_teams(_ev)
+                _tt = " ".join([x[0] for x in _teams]).lower()
+                for _f in _favs:
+                    if _f.split(" (")[-1].replace(")", "").strip() != _lg: continue
+                    _nm = _f.split(" (")[0].strip()
+                    if _nm.lower() in _tt:
+                        _live.append((_lg, _ev)); break
+    except Exception: pass
+    _seen472 = set(); _live2 = []
+    for _lg, _ev in _live:
+        _eid472 = str(_ev.get("id", ""))
+        if _eid472 in _seen472: continue
+        _seen472.add(_eid472); _live2.append((_lg, _ev))
+    if not _live2:
+        return ("📺 Live-Spielstände\n\nGerade ist kein Spiel deiner Favoriten live! 🔕\n\nSobald eins laeuft, steht hier der Spielstand mit Ballbesitz + Zeit!\nTipp auf 🔄 Aktualisieren, wenn eins angefangen hat!", False)
+    _lines472 = [f"📺 Live-Spielstände • {datetime.now(BERLIN).strftime('%H:%M')} Uhr", ""]
+    _cur472 = None
+    for _lg, _ev in sorted(_live2, key=lambda x: x[0]):
+        if _lg != _cur472:
+            _cur472 = _lg; _lines472.append(f"{LEAGUES[_lg]['emoji']} {_lg}")
+        _lines472.append(_scoreboard_game_block(_ev, _lg))
+        _lines472.append("")
+    return ("\n".join(_lines472).rstrip(), True)
+_SCOREBOARD_JOBS = {}  # V472: uid -> Auto-Job (1 Scoreboard pro User)!
+_SCOREBOARD_MSG = {}  # V472: uid -> Scoreboard-Nachrichten-ID!
+def _scoreboard_start(uid, mid, ctx):
+    # V472: Auto-Update an! Alter Job weg, neuer alle 60 Sek (ESPN-Cache 30 Sek -> jedes Mal frisch)!
+    try:
+        _old472 = _SCOREBOARD_JOBS.get(uid)
+        if _old472:
+            try: _old472.schedule_removal()
+            except Exception: pass
+        _SCOREBOARD_MSG[uid] = mid
+        if ctx is not None and getattr(ctx, "job_queue", None):
+            _SCOREBOARD_JOBS[uid] = ctx.job_queue.run_repeating(_scoreboard_update_job, 60, data={"uid": uid, "mid": mid}, name=f"scoreboard_{uid}")
+    except Exception: pass
+def _scoreboard_stop(uid):
+    # V472: Auto-Update aus! Fenster zu / Zurueck / kein Spiel mehr live!
+    try:
+        _j472 = _SCOREBOARD_JOBS.pop(uid, None)
+        if _j472:
+            try: _j472.schedule_removal()
+            except Exception: pass
+        _SCOREBOARD_MSG.pop(uid, None)
+    except Exception: pass
+async def _scoreboard_update_job(context):
+    # V472: Auto-Update! Alle 60 Sek Scoreboard neu bauen + editieren! Kein Spiel mehr live = letzte Edit + Job aus! Nachricht weg (geloescht) = Job aus!
+    try:
+        _d472 = context.job.data or {}
+        _uid472 = int(_d472.get("uid", 0)); _mid472 = int(_d472.get("mid", 0))
+        if not _uid472 or not _mid472: return
+        if _SCOREBOARD_MSG.get(_uid472) != _mid472:
+            try: context.job.schedule_removal()
+            except Exception: pass
+            return  # Schon ein neueres Scoreboard offen!
+        _txt472, _has472 = await asyncio.to_thread(_scoreboard_live_data, _uid472)
+        if not _has472:
+            try: await context.bot.edit_message_text(chat_id=_uid472, message_id=_mid472, text=_txt472 + "\n\n(Auto-Update aus – alle Spiele vorbei!)", reply_markup=_scoreboard_kb())
+            except Exception: pass
+            _scoreboard_stop(_uid472)
+            return
+        try: await context.bot.edit_message_text(chat_id=_uid472, message_id=_mid472, text=_txt472, reply_markup=_scoreboard_kb())
+        except Exception as _e472:
+            if "not modified" in str(_e472).lower(): return  # Gleicher Stand (gleiche Minute) = nix zu tun!
+            _scoreboard_stop(_uid472)  # Nachricht weg = Job aus!
+    except Exception as _e472b:
+        try: logger.warning(f"scoreboard_job: {_e472b}")
+        except Exception: pass
+async def live_scoreboard_cmd(update, ctx):
+    # V471: Live-Spielstand-Funktion! V472: + Auto-Update (alle 60 Sek von allein)! Alle LIVE-Spiele der Favoriten als Scoreboard - pro Liga im eigenen Look! Benachrichtigungen bleiben extra (Nachricht pro Score/Halbzeit)!
+    uid = update.effective_user.id if update.effective_user else 0
+    _txt472, _has472 = await asyncio.to_thread(_scoreboard_live_data, uid)
+    _m472 = await _cb_edit(update, _txt472, _scoreboard_kb())
+    _mid472 = getattr(_m472, "message_id", None)
+    if _mid472 and _has472:
+        _scoreboard_start(uid, int(_mid472), ctx)
+    else:
+        _scoreboard_stop(uid)
 async def live_stats_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     # Live-Stats Button aus Live-Ansicht!
     target=update.message or update.callback_query.message
@@ -6655,6 +7127,7 @@ async def settings_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         [InlineKeyboardButton("🔔 Benachrichtigungen", callback_data="notif")],
         [InlineKeyboardButton("🔕 Nicht stören", callback_data="dnd")],
         [InlineKeyboardButton(f"🧹 Alte Fenster auto-schließen: {'✅ AN' if get_autoclose(uid) else '❌ AUS'}", callback_data="autoclose_toggle")],
+        [InlineKeyboardButton(f"🏆 Tippspiel: {'✅ AN' if get_tippspiel(uid) else '❌ AUS'}", callback_data="tippspiel_toggle")],
         [InlineKeyboardButton("📅 Meine Woche anpassen", callback_data="myweek_cfg")],
         [InlineKeyboardButton("❓ Allgemeine Hilfe", callback_data="help")],
         [_btn_back()],
@@ -7076,8 +7549,12 @@ def _save_live_msg_ids():
         with _LMI_LOCK: _LMI_LATEST["d"] = _d
         _LMI_EVT.set()
     except Exception: pass
+def _window_is_current(uid, eid, orig):
+    # V470/V471: Ist die letzte Live-Nachricht noch beim Stand von orig? Scorer-Job darf nur dann editieren - sonst wuerde er eine schon ersetzte Nachricht (geloescht!) editieren!
+    try: return _LIVE_LAST_TXT.get((uid, str(eid))) == orig
+    except Exception: return False
 async def _live_send(context, uid, eid, text, lg=None, kb=None):
-    # Stumm? -> nix schicken!
+    # V471: Benachrichtigungen bleiben Benachrichtigungen! Rollend: alte Nachricht loeschen, neue schicken = Ping bei jedem Score/Halbzeit! (V470-Fenster-Edit zurueckgedreht - Scoreboard ist jetzt eigene Funktion!) Stumm? -> nix schicken!
     try:
         if is_game_muted(uid, eid): return None
     except Exception: pass
@@ -8548,8 +9025,10 @@ async def _scorer_update_job(context):
                 else:
                     _new_txt228 = _new_txt228.replace("TOUCHDOWN!", "TOUCHDOWN + 2-POINT!")
                     _new_txt228 = _new_txt228.replace("Touchdown...", "Touchdown + 2-Point...")
-                if _new_txt228 != orig:
-                    try: await context.bot.edit_message_text(chat_id=uid, message_id=mid, text=_new_txt228)
+                if _new_txt228 != orig and _window_is_current(uid, eid, orig):
+                    try:
+                        await context.bot.edit_message_text(chat_id=uid, message_id=mid, text=_new_txt228)
+                        _LIVE_LAST_TXT[(uid, str(eid))] = _new_txt228
                     except Exception: pass
             except Exception: pass
         # Summary-Details holen (da steht der Scorer wirklich drin!)
@@ -8565,8 +9044,10 @@ async def _scorer_update_job(context):
                         _sc = last_scorer(_ev2, lg) or ""
                         break
             except Exception: pass
-            if _sc.strip() and _sc.strip() not in orig:
-                try: await context.bot.edit_message_text(chat_id=uid, message_id=mid, text=orig + "\n" + _sc.strip())
+            if _sc.strip() and _sc.strip() not in orig and _window_is_current(uid, eid, orig):
+                try:
+                    await context.bot.edit_message_text(chat_id=uid, message_id=mid, text=orig + "\n" + _sc.strip())
+                    _LIVE_LAST_TXT[(uid, str(eid))] = orig + "\n" + _sc.strip()
                 except Exception: pass
             else:
                 # Auch ohne Scorer den XP reinholen! (TCU-Fall: 13 statt 14!)
@@ -8682,8 +9163,11 @@ async def _scorer_update_job(context):
                         _final_txt = _final_txt.replace("Touchdown...", "Touchdown + 2-Point...")
                         _final_txt = _final_txt + "\n" + _sc.strip()
         except Exception: _final_txt = orig + "\n" + _sc.strip()
-        try: await context.bot.edit_message_text(chat_id=uid, message_id=mid, text=_final_txt)
-        except Exception: pass
+        if _window_is_current(uid, eid, orig):
+            try:
+                await context.bot.edit_message_text(chat_id=uid, message_id=mid, text=_final_txt)
+                _LIVE_LAST_TXT[(uid, str(eid))] = _final_txt
+            except Exception: pass
     except Exception as e:
         try: logger.warning(f"scorer_update: {e}")
         except Exception: pass
@@ -16007,6 +16491,9 @@ async def on_cb_inner(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         except Exception: pass
         return
     if data=="close":
+        # V472: Scoreboard-Auto-Update aus! (Fenster wird geloescht!)
+        try: _scoreboard_stop(update.effective_user.id if update.effective_user else 0)
+        except Exception: pass
         # V394: Schliessen auf Inline-Nachricht (via @bot)! Kein message-Objekt -> per inline_message_id umbauen!
         try:
             if q.message is None and getattr(q, "inline_message_id", None):
@@ -16239,6 +16726,9 @@ async def on_cb_inner(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
             try: await q.message.edit_text("❌ Ok, bleibt alles da!\n\nTippe /start für ein neues Fenster!")
             except Exception: pass
     elif data=="back":
+        # V472: Scoreboard-Auto-Update aus! (Fenster wird geloescht!)
+        try: _scoreboard_stop(update.effective_user.id if update.effective_user else 0)
+        except Exception: pass
         # V394: Zurueck auf Inline-Nachricht (via @bot)! Kein message-Objekt -> per inline_message_id umbauen!
         try:
             if q.message is None and getattr(q, "inline_message_id", None):
@@ -16459,6 +16949,11 @@ async def on_cb_inner(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         try: set_morning_briefing(update.effective_user.id, not get_morning_briefing(update.effective_user.id))
         except Exception: pass
         await settings_reminder_cmd(update, ctx)
+    elif data=="tippspiel_toggle":
+        # V469: Tippspiel an/aus + gleiche Seite neu zeigen!
+        try: set_tippspiel(update.effective_user.id, not get_tippspiel(update.effective_user.id))
+        except Exception: pass
+        await settings_cmd(update, ctx)
     elif data=="settings_sender": await q.message.reply_text("📺 Sender-Anzeige: 🇺🇸 Original (CBS / FOX / ESPN ...)\n\nDeutsche Sender wechseln wir nicht - die Rechte ändern sich ständig (NFL jetzt RTL / Sky / Game Pass) und wir wollen dir nichts Falsches zeigen!", reply_markup=small_kb())
     elif data.startswith("reminder_league_set:"):
         _p460 = data.split(":"); _lg460 = _p460[1]; _v460 = _p460[2]
@@ -16506,6 +17001,10 @@ async def on_cb_inner(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     elif data=="game_info_leagues": await game_info_leagues_cmd(update, ctx)
     elif data.startswith("game_info_games:"): await game_info_games_cmd(update, ctx, data.split(":")[1])
     elif data.startswith("game_info_detail:"): await game_info_detail_cmd(update, ctx, data.split(":")[1])
+    elif data == "tip_standings" or data.startswith("tip_standings:"): await tip_standings_cmd(update, ctx, data.split(":")[1] if ":" in data else "info")
+    elif data.startswith("tip_pick:"):
+        _p467 = data.split(":")
+        if len(_p467) == 4: await tip_pick_cmd(update, ctx, _p467[1], _p467[2], _p467[3])
     elif data=="fav_remove": await fav_remove_cmd(update, ctx)
     elif data.startswith("fav_del:"):
         _idx=int(data.split(":")[1]); _d=load_favs(); _uid=str(update.effective_user.id); _lst=_d.get(_uid,[])
@@ -16521,6 +17020,7 @@ async def on_cb_inner(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     elif data=="live_all": await live_all_cmd(update, ctx)
     elif data=="live_mine": await live_mine_cmd(update, ctx)
     elif data=="live_stats": await live_stats_cmd(update, ctx)
+    elif data=="live_scoreboard": await live_scoreboard_cmd(update, ctx)
     elif data.startswith("live_stats_one:"): await live_stats_one_cmd(update, ctx, int(data.split(":")[1]))
     elif data=="remind": await remind_cmd(update, ctx)
     elif data=="fav_add":
