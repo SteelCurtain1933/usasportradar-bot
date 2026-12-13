@@ -1,4 +1,5 @@
-# USA Sport Radar - V482
+# USA Sport Radar - V483
+# V483: Liga-Filter + Hauptteam! In Einstellungen -> Ligen & Hauptteam: Ligen ausblenden (z.B. NBA fuer Sascha) - weg aus Tippspiel-Auswahl, Nur-Favoriten und Meine Woche! Hauptteam markieren = steht in Meine Woche immer oben! Mindestens 1 Liga bleibt sichtbar! Rest 1:1 gleich!
 # V482: Stern fuer Favoriten-Spiele in der Tippspiel-Liste (Saschas Idee: BOIS @ TEX mit Stern, weil Texas Favorit ist)! Auch Tages-Buttons zeigen einen Stern, wenn an dem Tag ein Favorit spielt! Rest 1:1 gleich!
 # V481: Tipp-Editor Layout besser (Saschas Screenshot: Buttons zu eng, Teamname abgeschnitten)! Jetzt 2 Reihen pro Team: Team + Score gross (Tippen = Reset), darunter -1 und Scoring-Schritte in Ruhe! Rest 1:1 gleich!
 # V480: Bugfix Tippspiel-Duplikate! NCAAF zeigte nach V479 immer noch 88 Spiele in 7 Tagen - ESPN-Range + Tages-Fallback liefern dieselben Spiele mehrfach, der Filter hat nicht dedupliziert! Jetzt Dedupe per Event-ID! Rest 1:1 gleich!
@@ -117,7 +118,7 @@ for _n in ["apscheduler", "apscheduler.executors.default", "apscheduler.schedule
 # TOKEN: Auf Render kommt der Token aus der geheimen Variable BOT_TOKEN (auf der Render-Website eintragen).
 # In dieser Datei steht KEIN echter Token - so ist sie sicher fuer GitHub.
 TOKEN = os.getenv("BOT_TOKEN", "").strip()  # V476: Kein Platzhalter mehr - fehlt der Token, sagt der Env-Check das klar!
-BOT_VERSION = "V482"
+BOT_VERSION = "V483"
 # STILLE-FEHLER-SPEICHER! Statt except: pass -> Fehler landen hier (max 30, Ring)! Owner sieht sie per /fehler!
 _SILENT_ERRORS = []  # [(zeit, wo, fehler)]
 _SILENT_INFOS = []  # V408: Infos (keine Fehler!) - getrennt von _SILENT_ERRORS!
@@ -413,6 +414,33 @@ def get_tippspiel(user_id):
     except Exception: return True
 def set_tippspiel(user_id, val):
     s = load_settings(); s.setdefault(str(user_id), {})["tippspiel"] = bool(val); save_settings(s)
+def get_hidden_leagues(user_id):
+    # V483: Ausgeblendete Ligen pro User! Default: keine!
+    try: return [x for x in (load_settings().get(str(user_id), {}).get("hidden_leagues", []) or []) if x in LEAGUES]
+    except Exception: return []
+def visible_leagues(user_id):
+    _hidden = set(get_hidden_leagues(user_id))
+    return [lg for lg in LEAGUES if lg not in _hidden] or list(LEAGUES)
+def toggle_hidden_league(user_id, league):
+    # V483: Liga an/aus! Letzte sichtbare Liga kann nicht aus (sonst leerer Bot)!
+    if league not in LEAGUES: return False
+    _hidden = get_hidden_leagues(user_id)
+    if league in _hidden: _hidden.remove(league)
+    else:
+        if len(_hidden) >= len(LEAGUES) - 1: return False
+        _hidden.append(league)
+    s = load_settings(); s.setdefault(str(user_id), {})["hidden_leagues"] = _hidden; save_settings(s)
+    return True
+def get_main_team(user_id):
+    # V483: Hauptteam (Nr. 1) pro User! "" = keins!
+    try: return str(load_settings().get(str(user_id), {}).get("main_team", "") or "")
+    except Exception: return ""
+def set_main_team(user_id, team):
+    s = load_settings(); s.setdefault(str(user_id), {})["main_team"] = str(team or ""); save_settings(s)
+def sort_favs_main_first(favs, main_team):
+    # V483: Hauptteam nach vorne, Rest bleibt in Reihenfolge!
+    if not main_team: return list(favs or [])
+    return sorted(list(favs or []), key=lambda f: 0 if f == main_team else 1)
 _MORNING_SENT = set()  # V456: (uid, datum) - Briefing nur 1x pro Morgen, sonst kaeme es alle 15 Min!
 def _morning_sent_redis_key(uid, day):
     # V476: Versand-Marker in Redis (wie Wochen-Vorschau V466) -> kein Doppel-Briefing nach Redeploy um 08:xx!
@@ -1763,6 +1791,14 @@ def _selftest_v470():
     finally:
         globals()["_save_live_msg_ids"] = _orig_save470
         _LIVE_MSG_IDS.pop((999999, "test470"), None); _LIVE_LAST_TXT.pop((999999, "test470"), None)
+    return True
+def _selftest_v483():
+    # V483: Liga-Filter + Hauptteam Logik (ohne Settings schreiben)!
+    assert sort_favs_main_first(["A (NFL)", "B (NHL)", "C (MLB)"], "B (NHL)") == ["B (NHL)", "A (NFL)", "C (MLB)"], "V483: Hauptteam vorne!"
+    assert sort_favs_main_first(["A (NFL)"], "") == ["A (NFL)"], "V483: Kein Hauptteam = Reihenfolge bleibt!"
+    assert sort_favs_main_first([], "B (NHL)") == [], "V483: Leer bleibt leer!"
+    _vis483 = visible_leagues(0)
+    assert _vis483 and all(x in LEAGUES for x in _vis483), f"V483: Sichtbare Ligen gueltig! {_vis483!r}"
     return True
 def _selftest_v482():
     # V482: Favoriten-Stern Erkennung!
@@ -6399,7 +6435,7 @@ async def tip_games_cmd(update, ctx, lg_filter=None, day=None, page=0):
             # Liga-Auswahl! Pro Liga: Anzahl kommender Spiele (7 Tage)!
             _rows = []
             _lines = ["🏆 Tippspiel → ✏️ Tippen\n", "Welche Liga willst du tippen? ALLE Spiele, nicht nur deine Favoriten! 🎯"]
-            for _lg in LEAGUES:
+            for _lg in visible_leagues(_uid):  # V483: Ausgeblendete Ligen weg!
                 try: _evs = await asyncio.to_thread(espn_scoreboard, _lg, dates=f"{_today.strftime('%Y%m%d')}-{_end.strftime('%Y%m%d')}", limit=1000) or []
                 except Exception: _evs = []
                 _n = len(_tip_filter_upcoming(_evs, _lg, None))
@@ -6423,7 +6459,7 @@ async def tip_games_cmd(update, ctx, lg_filter=None, day=None, page=0):
                 await _cb_edit(update, "🏆 Tippspiel\n\nDu hast noch keine Favoriten! Tippe einfach eine Liga an, da kannst du ALLE Spiele tippen! ⭐", InlineKeyboardMarkup([[InlineKeyboardButton("⬅️ Zurück zur Liga-Auswahl", callback_data="tip_games")], [_btn_close()]])); return
             _fav_map = _fav_map_for(_uid)  # V482: Gemeinsamer Helfer!
             _games = []
-            for _lg in LEAGUES:
+            for _lg in visible_leagues(_uid):  # V483: Ausgeblendete Ligen weg!
                 try: _evs = await asyncio.to_thread(espn_scoreboard, _lg, dates=f"{_today.strftime('%Y%m%d')}-{_end.strftime('%Y%m%d')}", limit=1000) or []
                 except Exception: _evs = []
                 _games.extend(_tip_filter_upcoming(_evs, _lg, _fav_map))
@@ -7874,11 +7910,26 @@ async def settings_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         [InlineKeyboardButton("🔕 Nicht stören", callback_data="dnd")],
         [InlineKeyboardButton(f"🧹 Alte Fenster auto-schließen: {'✅ AN' if get_autoclose(uid) else '❌ AUS'}", callback_data="autoclose_toggle")],
         [InlineKeyboardButton(f"🏆 Tippspiel: {'✅ AN' if get_tippspiel(uid) else '❌ AUS'}", callback_data="tippspiel_toggle")],
+        [InlineKeyboardButton("🎛️ Ligen & Hauptteam", callback_data="leagues_cfg")],
         [InlineKeyboardButton("📅 Meine Woche anpassen", callback_data="myweek_cfg")],
         [InlineKeyboardButton("❓ Allgemeine Hilfe", callback_data="help")],
         [_btn_back()],
     ])
     await _cb_edit(update, "⚙️ Einstellungen\n\nWas willst du einstellen?", kb)
+async def leagues_cfg_cmd(update, ctx):
+    # V483: Ligen ein-/ausblenden + Hauptteam waehlen!
+    uid = update.effective_user.id if update.effective_user else 0
+    _hidden = set(get_hidden_leagues(uid)); _main = get_main_team(uid); _favs = favs_for(uid)
+    _rows = []
+    for _lg in LEAGUES:
+        _on = _lg not in _hidden
+        _rows.append([InlineKeyboardButton(f"{LEAGUES[_lg]['emoji']} {_lg}: {'✅ sichtbar' if _on else '🙈 ausgeblendet'}", callback_data=f"league_toggle:{_lg}")])
+    _rows.append([InlineKeyboardButton("👑 Hauptteam wählen (steht in Meine Woche oben):", callback_data="leagues_cfg")])
+    for _i, _f in enumerate(_favs):
+        _rows.append([InlineKeyboardButton(f"{'👑 ' if _f == _main else ''}{_f}", callback_data=f"main_team_set:{_i}")])
+    if _main: _rows.append([InlineKeyboardButton("👑 Hauptteam entfernen", callback_data="main_team_clear")])
+    _rows.append([InlineKeyboardButton("⬅️ Zurück zu Einstellungen", callback_data="settings")])
+    await _cb_edit(update, "🎛️ Ligen & Hauptteam\n\nTippe eine Liga an, um sie ein- oder auszublenden. Ausgeblendete Ligen verschwinden aus Tippspiel und Meine Woche.\n\nDein Hauptteam steht in Meine Woche immer ganz oben.", InlineKeyboardMarkup(_rows))
 async def myweek_cfg_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     # Meine Woche anpassen - 5 Schalter! Alles sofort gespeichert, Meine Woche baut danach neu!
     uid = update.effective_user.id if update.effective_user else 0
@@ -11865,7 +11916,7 @@ async def _myweek_cmd_inner(update, ctx, force=False):
             _ts_c, _lines_c, _ncaaf_c = _cached254[0], _cached254[1], _cached254[2]
             _cfg_sig_c = _cached254[3] if len(_cached254) > 3 else None
             import time as _time_c
-            if _time_c.time() - _ts_c < 7200 and _cfg_sig_c == tuple(sorted(get_myweek_cfg(_uid_c).items())):
+            if _time_c.time() - _ts_c < 7200 and _cfg_sig_c == (tuple(sorted(get_myweek_cfg(_uid_c).items())), tuple(get_hidden_leagues(_uid_c)), get_main_team(_uid_c)):  # V483: Cache-Signatur kennt Filter + Hauptteam!
                 _exp250 = False
                 try: _exp250 = bool(ctx.user_data.get("myweek_expanded", False))
                 except Exception: _exp250 = False
@@ -11878,7 +11929,7 @@ async def _myweek_cmd_inner(update, ctx, force=False):
     # MEINE WOCHE: Pro Liga das, was da zählt! Nur Ligen, die man als Favorit hat! + News pro Team! + Dynamische Knöpfe!
     # V447: Favoriten VOR der Lade-Nachricht holen - sonst weiss der Bot nicht, wie viele Teams er abfragen muss!
     user=update.effective_user or (update.callback_query.from_user if update.callback_query else None)
-    favs=favs_for(user.id) if user else []
+    favs=sort_favs_main_first([_f for _f in (favs_for(user.id) if user else []) if (_f.split(' (')[-1].replace(')','').strip() if ' (' in _f else '') not in set(get_hidden_leagues(user.id if user else 0))], get_main_team(user.id if user else 0))  # V483: Hauptteam oben, ausgeblendete Ligen raus!
     try: _load=await _loading_start(update.callback_query.message if update.callback_query else update.message, _myweek_loading_text(len(favs)), fav_count=len(favs))
     except Exception: _load=None
     _cfg254 = get_myweek_cfg(user.id if user else 0)
@@ -12058,7 +12109,7 @@ async def _myweek_cmd_inner(update, ctx, force=False):
     try:
         import time as _time_s
         _uid_s = update.effective_user.id if update.effective_user else 0
-        if _uid_s: _MYWEEK_CACHE[_uid_s]=(_time_s.time(), list(lines), _has_ncaaf, tuple(sorted(_cfg254.items())))
+        if _uid_s: _MYWEEK_CACHE[_uid_s]=(_time_s.time(), list(lines), _has_ncaaf, (tuple(sorted(_cfg254.items())), tuple(get_hidden_leagues(_uid_s)), get_main_team(_uid_s)))  # V483
     except Exception: pass
     _mw250 = await _cb_edit(update, "\n".join(lines), kb)
     try:
@@ -17702,6 +17753,21 @@ async def on_cb_inner(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
             set_live_team_toggle(update.effective_user.id, _favs[_idx], _kind)
         await notif_team_cmd(update, ctx, _idx)
     elif data=="settings": await settings_cmd(update, ctx)
+    elif data=="leagues_cfg": await leagues_cfg_cmd(update, ctx)
+    elif data.startswith("league_toggle:"):
+        _lg483 = data.split(":", 1)[1]
+        if not toggle_hidden_league(update.effective_user.id, _lg483):
+            try: await q.answer("Eine Liga muss sichtbar bleiben! 😅", show_alert=True)
+            except Exception: pass
+        await leagues_cfg_cmd(update, ctx)
+    elif data.startswith("main_team_set:"):
+        _favs483 = favs_for(update.effective_user.id)
+        _idx483 = int(data.split(":", 1)[1])
+        if 0 <= _idx483 < len(_favs483): set_main_team(update.effective_user.id, _favs483[_idx483])
+        await leagues_cfg_cmd(update, ctx)
+    elif data=="main_team_clear":
+        set_main_team(update.effective_user.id, "")
+        await leagues_cfg_cmd(update, ctx)
     elif data=="settings_reminder": await settings_reminder_cmd(update, ctx)
     elif data=="morning_toggle":
         # V456: Briefing an/aus + gleiche Seite neu zeigen!
@@ -17951,7 +18017,7 @@ async def _startup_notify(app):
     # SELBSTTEST! Bot baut alle Haupt-Buttons/Menues einmal durch - kaputte Helper (wie V359!) fallen SOFORT auf, statt erst beim ersten Klick!
     global _SELFTEST362
     _fails362 = []
-    for _name362, _fn362 in [("_btn_help", _btn_help), ("_btn_close", _btn_close), ("_btn_back", _btn_back), ("small_kb", small_kb), ("main_kb", lambda: main_kb()), ("myweek_kb", lambda: _myweek_kb(True)), ("bowl_countdown", _bowl_countdown_text), ("cfbd_bowl_filter", _selftest_cfbd_bowl_filter), ("legacy_teams", lambda: _resolve_legacy_team("Arizona Coyotes (NHL)")), ("bowl_gating", _selftest_bowl_gating), ("season_events", _selftest_season_events), ("menu_kbs", lambda: (_menu_my_teams_kb(), _menu_games_kb(), _menu_playoffs_kb(999999999), _menu_news_kb(), _menu_settings_kb())), ("menu_accordion", _selftest_menu_accordion), ("v448_nonblocking", _selftest_v448), ("v449_myweek_buttons", _selftest_v449), ("v450_myweek_text", _selftest_v450), ("v452_buttons_close", _selftest_v452), ("v453_no_est", _selftest_v453), ("v454_reminder_cleanup", _selftest_v454), ("v455_myweek_accordion", _selftest_v455), ("v456_morning_briefing", _selftest_v456), ("v457_morning_night_games", _selftest_v457), ("v459_morning_dual_time", _selftest_v459), ("v460_reminder_per_league_injuries", _selftest_v460), ("v461_gameday_countdown", _selftest_v461), ("v462_reminder_persist", _selftest_v462), ("v465_gameday_lines", _selftest_v465), ("v464_mlb_season_over", _selftest_v464), ("v466_head_to_head_weekly", _selftest_v466), ("v467_tippspiel", _selftest_v467), ("v468_tippspiel_menu", _selftest_v468), ("v469_tippspiel_toggle", _selftest_v469), ("v470_live_rolling", _selftest_v470), ("v471_live_scoreboard", _selftest_v471), ("v472_live_auto_update", _selftest_v472), ("v473a_tippspiel_big", _selftest_v473a), ("v473b_per_game_live", _selftest_v473b), ("v474_tippspiel_all_games", _selftest_v474), ("v475_tippspiel_list", _selftest_v475), ("v476_stability", _selftest_v476), ("v477_main_menu_stays", _selftest_v477), ("v478_tip_scoring_steps", _selftest_v478), ("v479_tip_7day_limit", _selftest_v479), ("v480_tip_dedupe", _selftest_v480), ("v481_tip_editor_layout", _selftest_v481), ("v482_fav_star", _selftest_v482)]:  # V476: V466-V476 waren definiert, liefen aber nie beim Start!
+    for _name362, _fn362 in [("_btn_help", _btn_help), ("_btn_close", _btn_close), ("_btn_back", _btn_back), ("small_kb", small_kb), ("main_kb", lambda: main_kb()), ("myweek_kb", lambda: _myweek_kb(True)), ("bowl_countdown", _bowl_countdown_text), ("cfbd_bowl_filter", _selftest_cfbd_bowl_filter), ("legacy_teams", lambda: _resolve_legacy_team("Arizona Coyotes (NHL)")), ("bowl_gating", _selftest_bowl_gating), ("season_events", _selftest_season_events), ("menu_kbs", lambda: (_menu_my_teams_kb(), _menu_games_kb(), _menu_playoffs_kb(999999999), _menu_news_kb(), _menu_settings_kb())), ("menu_accordion", _selftest_menu_accordion), ("v448_nonblocking", _selftest_v448), ("v449_myweek_buttons", _selftest_v449), ("v450_myweek_text", _selftest_v450), ("v452_buttons_close", _selftest_v452), ("v453_no_est", _selftest_v453), ("v454_reminder_cleanup", _selftest_v454), ("v455_myweek_accordion", _selftest_v455), ("v456_morning_briefing", _selftest_v456), ("v457_morning_night_games", _selftest_v457), ("v459_morning_dual_time", _selftest_v459), ("v460_reminder_per_league_injuries", _selftest_v460), ("v461_gameday_countdown", _selftest_v461), ("v462_reminder_persist", _selftest_v462), ("v465_gameday_lines", _selftest_v465), ("v464_mlb_season_over", _selftest_v464), ("v466_head_to_head_weekly", _selftest_v466), ("v467_tippspiel", _selftest_v467), ("v468_tippspiel_menu", _selftest_v468), ("v469_tippspiel_toggle", _selftest_v469), ("v470_live_rolling", _selftest_v470), ("v471_live_scoreboard", _selftest_v471), ("v472_live_auto_update", _selftest_v472), ("v473a_tippspiel_big", _selftest_v473a), ("v473b_per_game_live", _selftest_v473b), ("v474_tippspiel_all_games", _selftest_v474), ("v475_tippspiel_list", _selftest_v475), ("v476_stability", _selftest_v476), ("v477_main_menu_stays", _selftest_v477), ("v478_tip_scoring_steps", _selftest_v478), ("v479_tip_7day_limit", _selftest_v479), ("v480_tip_dedupe", _selftest_v480), ("v481_tip_editor_layout", _selftest_v481), ("v482_fav_star", _selftest_v482), ("v483_league_filter_main_team", _selftest_v483)]:  # V476: V466-V476 waren definiert, liefen aber nie beim Start!
         try: _fn362()
         except Exception as _e362:
             _fails362.append(f"{_name362}: {type(_e362).__name__}: {str(_e362)[:80]}")
