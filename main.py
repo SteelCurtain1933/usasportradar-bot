@@ -1,5 +1,6 @@
-# USA Sport Radar - V493
-# V493: Radar-Rating neu (Saschas Idee: Rating anpassen + Buttons entzerren)! Ehrliches 10-Punkte-Modell: Teamstaerke/Form 3 + Rivalitaet 2 + Tabelle/Playoff 2 + Stars/grosse Namen 1,5 + Sendezeit 1,5! Einzelpunkte ergeben exakt das Rating, Begruendung aus echten Bilanzen, US-Primetime und DE-Slot getrennt, Favoriten nur mit Herz markiert (keine versteckten Punkte)! Top-10-Detail zeigt nur noch 4 Spiele (2x2) plus Pfeile/Seitenzahl, Pfeile tauschen nur die Buttons in derselben Nachricht! Rest 1:1 gleich!
+# USA Sport Radar - V494
+# V494: Favoriten-Stern wie ueberall sonst (Saschas Wunsch nach V493-Test)! In Top-10-Liste, Detail-Kopf und Spiel-Buttons steht jetzt ⭐ direkt vor dem eigenen Favoriten-Team statt ❤️ hinter dem Spiel, z.B. ⭐ Steelers @ Jaguars oder Rams @ ⭐ 49ers! Spielen zwei Favoriten gegeneinander, bekommen beide einen Stern! Rest 1:1 gleich!
+# V493: Radar-Rating neu (Saschas Idee: Rating anpassen + Buttons entzerren)! Ehrliches 10-Punkte-Modell: Teamstaerke/Form 3 + Rivalitaet 2 + Tabelle/Playoff 2 + Stars/grosse Namen 1,5 + Sendezeit 1,5! Einzelpunkte ergeben exakt das Rating, Begruendung aus echten Bilanzen, US-Primetime und DE-Slot getrennt, Favoriten nur markiert (keine versteckten Punkte)! Top-10-Detail zeigt nur noch 4 Spiele (2x2) plus Pfeile/Seitenzahl, Pfeile tauschen nur die Buttons in derselben Nachricht! Rest 1:1 gleich!
 # V492: Top-10-Detail-Buttons kompakt (Sascha: 10 volle Reihen sind doof)! Spielnamen-Buttons jetzt 2 pro Reihe! Rest 1:1 gleich!
 # V491: Top-10-Detail ohne Zahlen-Buttons (Sascha: man weiss ja nicht mehr, welches Spiel welche Zahl war)! Stattdessen Buttons mit Spielnamen (z.B. PIT @ JAX), aktuelles Spiel markiert! Rest 1:1 gleich!
 # V490: Top-10-Detail kompakt (Saschas Plan: man soll sehen, WARUM ein Spiel so im Ranking steht)! Jeder Faktor eine Zeile mit Punkten + kurzer Begruendung, Standings/Playoff/Fazit je eine Zeile, keine rohen ** mehr, Zahlen-Buttons fuer andere Spiele! Rest 1:1 gleich!
@@ -128,7 +129,7 @@ for _n in ["apscheduler", "apscheduler.executors.default", "apscheduler.schedule
 # TOKEN: Auf Render kommt der Token aus der geheimen Variable BOT_TOKEN (auf der Render-Website eintragen).
 # In dieser Datei steht KEIN echter Token - so ist sie sicher fuer GitHub.
 TOKEN = os.getenv("BOT_TOKEN", "").strip()  # V476: Kein Platzhalter mehr - fehlt der Token, sagt der Env-Check das klar!
-BOT_VERSION = "V493"
+BOT_VERSION = "V494"
 # STILLE-FEHLER-SPEICHER! Statt except: pass -> Fehler landen hier (max 30, Ring)! Owner sieht sie per /fehler!
 _SILENT_ERRORS = []  # [(zeit, wo, fehler)]
 _SILENT_INFOS = []  # V408: Infos (keine Fehler!) - getrennt von _SILENT_ERRORS!
@@ -1890,6 +1891,20 @@ def _selftest_v491():
     _r492 = _top10_game_rows([(9.0, "NFL", _ev491, {})] * 4, 1)
     assert [len(r) for r in _r492] == [2, 2], "V492: 2 Buttons pro Reihe!"
     return True
+def _selftest_v494():
+    # V494: Stern direkt vor dem Favoriten-Team statt Herz hinter dem Spiel!
+    def _ev494(_away, _home):
+        return {"competitions": [{"competitors": [
+            {"homeAway": "away", "team": {"abbreviation": "PIT", "displayName": _away}, "score": "0"},
+            {"homeAway": "home", "team": {"abbreviation": "JAX", "displayName": _home}, "score": "0"}]}]}
+    _pit494 = _ev494("Pittsburgh Steelers", "Jacksonville Jaguars")
+    assert _fav_matchup_label(_pit494, "NFL", [("NFL", "pittsburgh steelers")], "Steelers", "Jaguars") == "⭐ Steelers @ Jaguars", "V494: Gast-Favorit!"
+    assert _fav_matchup_label(_pit494, "NFL", [("NFL", "jacksonville jaguars")], "Steelers", "Jaguars") == "Steelers @ ⭐ Jaguars", "V494: Heim-Favorit!"
+    assert _fav_matchup_label(_pit494, "NFL", [("NFL", "pittsburgh steelers"), ("NFL", "jacksonville jaguars")], "Steelers", "Jaguars") == "⭐ Steelers @ ⭐ Jaguars", "V494: Zwei Favoriten!"
+    assert _fav_matchup_label(_pit494, "NFL", [("NHL", "pittsburgh steelers")], "Steelers", "Jaguars") == "Steelers @ Jaguars", "V494: Falsche Liga kein Stern!"
+    _rows494 = _top10_game_rows([(8.0, "NFL", _pit494, {})], 4, page=0, fav_map=[("NFL", "pittsburgh steelers")])
+    assert _rows494[0][0].text == "1. ⭐ PIT @ JAX", f"V494: Button-Stern! {_rows494[0][0].text!r}"
+    return True
 def _selftest_v493():
     # V493: Radar-Rating exakt + Top-10-Paging 4 Spiele mit Pfeilen!
     _ev493 = {"date": "2026-12-13T21:25:00Z", "competitions": [{
@@ -1907,7 +1922,7 @@ def _selftest_v493():
     _lst493 = [(8.0, "NFL", _ev493, {})] * 10
     _p0_493 = _top10_game_rows(_lst493, 1, page=0, fav_map=[("NFL", "los angeles rams")])
     assert [len(r) for r in _p0_493] == [2, 2, 3], f"V493: Seite 1 = 2x2 + Pfeile! {[len(r) for r in _p0_493]}"
-    assert _p0_493[0][0].text.startswith("▶️ 1. ❤️ LAR @ SF"), f"V493: Aktuell + Favorit markiert! {_p0_493[0][0].text!r}"
+    assert _p0_493[0][0].text.startswith("▶️ 1. ⭐ LAR @ SF"), f"V493/V494: Aktuell + Stern vor Favorit! {_p0_493[0][0].text!r}"
     assert [b.text for b in _p0_493[-1]] == ["◀️", "1/3", "▶️"], "V493: Pfeile + Seitenzahl!"
     assert _p0_493[-1][0].callback_data == "top10_page:1:2" and _p0_493[-1][2].callback_data == "top10_page:1:1", "V493: Pfeile blaettern rundherum!"
     _p2_493 = _top10_game_rows(_lst493, 9)
@@ -2806,7 +2821,7 @@ Live = läuft gerade, Final = fertig, Uhrzeit = Anpfiff!
 
 **🏆 Top 10**
 Tippe einen Spiel-Button für Radar-Rating + Warum so bewertet?
-In der Übersicht steht kein Rating - nur Platz 1-10! ❤️ = dein Favorit.
+In der Übersicht steht kein Rating - nur Platz 1-10! ⭐ vor einem Team = dein Favorit.
 Das genaue Radar-Rating (z.B. ⭐ 8,5/10) steht nur im Detail!
 
 **⭐ Radar-Rating**
@@ -4255,7 +4270,7 @@ async def top10_league_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE, leagu
         top = all_games[:10]
         ctx.user_data["top10_list"] = [(s, lg, ev, bd) for s, lg, ev, bd in top]; ctx.user_data["await_live_stats_pick"] = False  # V246: Live-Flag aus! Diese Liste gewinnt jetzt!
         title = "Alle Ligen" if league=="ALL" else league
-        lines=[f"🏆 Top 10 - {title}\n💡 Button tippen für Radar-Rating + Details! ❤️ = dein Favorit\n📅 Diese Woche: {today.strftime('%d.%m.')} – {_fetch_end488.strftime('%d.%m.')}\n"]
+        lines=[f"🏆 Top 10 - {title}\n💡 Button tippen für Radar-Rating + Details! ⭐ vor einem Team = dein Favorit\n📅 Diese Woche: {today.strftime('%d.%m.')} – {_fetch_end488.strftime('%d.%m.')}\n"]
         if not top:
             lines.append("Keine Spiele in den nächsten 7 Tagen gefunden.")
             _live_kb = InlineKeyboardMarkup([[InlineKeyboardButton("🔴 Meine Live-Spiele", callback_data="my_live_games")],[_btn_back()]])
@@ -4286,11 +4301,11 @@ async def top10_league_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE, leagu
                 try: bc = broadcast_line(ev)
                 except Exception: bc = ""
                 bc_suf = f" • 📺 {bc}" if bc else ""
-                _fav_mark493 = " ❤️" if _is_fav_game(ev, lg, _fav_map493) else ""
+                _matchup494 = _fav_matchup_label(ev, lg, _fav_map493, a_name, h_name)
                 if league=="ALL":
-                    lines.append(f"{rank}. {a_name} @ {h_name}{_fav_mark493}\n   {LEAGUES[lg]['emoji']} {lg} • {time_s}{bc_suf}")
+                    lines.append(f"{rank}. {_matchup494}\n   {LEAGUES[lg]['emoji']} {lg} • {time_s}{bc_suf}")
                 else:
-                    lines.append(f"{rank}. {a_name} @ {h_name}{_fav_mark493}\n   {time_s}{bc_suf}")
+                    lines.append(f"{rank}. {_matchup494}\n   {time_s}{bc_suf}")
             except Exception:
                 continue
         kb = InlineKeyboardMarkup(_pick_rows(len(top)) + [[InlineKeyboardButton("🏆 Andere Liga", callback_data="top10")],[_btn_help()],[_btn_back()],])  # V486: Zahlen-Buttons!
@@ -4342,7 +4357,7 @@ def _slot_label(dt):
     if 12 <= h <= 17: return "Nachmittags-Slot"
     return "Slot"
 def _top10_game_rows(lst, current_idx, page=None, fav_map=None):
-    # V493: Nur 4 Spiele pro Seite (2 Reihen x 2 Buttons) + Pfeile! Aktuell = ▶️, Favorit = ❤️ (keine Rating-Punkte)!
+    # V493/V494: Nur 4 Spiele pro Seite (2 Reihen x 2 Buttons) + Pfeile! Aktuell = ▶️, ⭐ direkt vor dem Favoriten-Team (keine Rating-Punkte)!
     _lst493 = list(lst or [])
     if not _lst493: return []
     _pages493 = max(1, (len(_lst493) + 3) // 4)
@@ -4353,9 +4368,7 @@ def _top10_game_rows(lst, current_idx, page=None, fav_map=None):
     for _i493 in range(page * 4 + 1, min(len(_lst493), page * 4 + 4) + 1):
         _s493, _lg493, _ev493, _bd493 = _lst493[_i493 - 1]
         _a493, _h493, _, _ = _gameday_abbr_scores(_ev493)
-        _lbl493 = f"{_i493}. {_a493} @ {_h493}" if _a493 and _h493 else f"{_i493}. Spiel"
-        if fav_map and _is_fav_game(_ev493, _lg493, fav_map):
-            _lbl493 = f"{_i493}. ❤️ {_a493} @ {_h493}" if _a493 and _h493 else f"{_i493}. ❤️ Spiel"
+        _lbl493 = f"{_i493}. {_fav_matchup_label(_ev493, _lg493, fav_map, _a493, _h493)}" if _a493 and _h493 else f"{_i493}. Spiel"
         if _i493 == current_idx: _lbl493 = "▶️ " + _lbl493
         _btn493 = InlineKeyboardButton(_lbl493, callback_data=f"pick_num:{_i493}")
         if _rows493 and len(_rows493[-1]) < 2: _rows493[-1].append(_btn493)
@@ -4409,6 +4422,11 @@ async def top10_detail_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE, idx: 
         except Exception: return ""
     a_name = _short_hw("away") or (teams[0][0] if teams else "")
     h_name = _short_hw("home") or (teams[1][0] if len(teams)>1 else "")
+    _fav_map494 = _fav_map_for(update.effective_user.id if update.effective_user else 0)
+    _a_fav494, _h_fav494 = _fav_sides(ev, lg, _fav_map494)
+    _a_disp494 = ("⭐ " if _a_fav494 else "") + a_name
+    _h_disp494 = ("⭐ " if _h_fav494 else "") + h_name
+    _matchup494 = f"{_a_disp494} @ {_h_disp494}"
     date_s, dt = fmt_dt(ev.get("date",""))
     time_s = dt.strftime("%d.%m. %H:%M") if dt else date_s
     bc = broadcast_line(ev)
@@ -4466,7 +4484,7 @@ async def top10_detail_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE, idx: 
         _top_a = _rank_a <= 2
         _top_h = _rank_h <= 2
         if _can_a or _can_h:
-            _stand_lines.append(f"📊 {a_name} {_rank_a}. {_div_a} ({_rec_a}) • {h_name} {_rank_h}. {_div_h} ({_rec_h})")  # V490: eine Zeile!
+            _stand_lines.append(f"📊 {_a_disp494} {_rank_a}. {_div_a} ({_rec_a}) • {_h_disp494} {_rank_h}. {_div_h} ({_rec_h})")  # V490/V494: eine Zeile, Stern vor Favorit!
             if _top_a and _top_h and _div_a == _div_h:
                 _stand_lines.append(f"⚔️ Direktes Duell um Platz 1 in der {_div_a}!")
             elif _div_a == _div_h:
@@ -4528,7 +4546,7 @@ async def top10_detail_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE, idx: 
         "de_afternoon": "Nachmittags-Slot bei uns",
         "de_morning": "früher Slot bei uns",
     }.get(bd.get("slot_kind"), "Sendezeit ohne Extra-Glanz")
-    lines=[f"🏆 {a_name} @ {h_name} • {LEAGUES[lg]['emoji']} {lg} • ⭐ Radar-Rating {score:.1f}/10\n📅 {time_s}{bc_suf}{_ven_line}{_slot_line}\n━━━━━━━━━━━━━━━\nWarum {score:.1f}/10?",
+    lines=[f"🏆 {_matchup494} • {LEAGUES[lg]['emoji']} {lg} • ⭐ Radar-Rating {score:.1f}/10\n📅 {time_s}{bc_suf}{_ven_line}{_slot_line}\n━━━━━━━━━━━━━━━\nWarum {score:.1f}/10?",
         f"🏅 Teamstärke & Form +{bd.get('strength',0):.1f} – {_strength_txt493}",
         f"🔥 Rivalität +{bd.get('rival',0):.1f} – {_rival_txt493}",
         f"📊 Tabelle & Playoff +{bd.get('stakes',0):.1f} – {_stakes_txt493}",
@@ -4545,8 +4563,8 @@ async def top10_detail_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE, idx: 
         lines.extend(_stand_lines)
         lines.extend(_playoff_lines)
         lines.append(_fazit_line)
-    # V493: Nur 4 Spiele + Pfeile, Favoriten mit Herz markiert!
-    kb = _top10_detail_kb(lst, idx, fav_map=_fav_map_for(update.effective_user.id if update.effective_user else 0))
+    # V493/V494: Nur 4 Spiele + Pfeile, Stern direkt vor dem Favoriten-Team!
+    kb = _top10_detail_kb(lst, idx, fav_map=_fav_map494)
     lines.append("\n💡 Anderes Spiel antippen für dessen Begründung! Mit ◀️ ▶️ blätterst du durch die Top 10.")
     _m201 = await _send_tracked(update, target, lines, kb)
 # --- Tabellen / Standings via ESPN ---
@@ -6631,6 +6649,27 @@ def _is_fav_game(ev, lg, fav_map):
     _teams, _ = event_teams(ev)
     _tt = " ".join([x[0] for x in _teams]).lower()
     return any((lgx is None or lgx == lg) and fnx in _tt for lgx, fnx in fav_map)
+def _fav_sides(ev, lg, fav_map):
+    # V494: Welche Seite ist der Favorit? -> (Gast ist Favorit, Heim ist Favorit)!
+    if not fav_map: return False, False
+    _teams494, _ = event_teams(ev)
+    _names494 = {"away": "", "home": ""}
+    for _name494, _ha494, _score494 in _teams494:
+        _side494 = (_ha494 or "").lower()
+        if _side494 in _names494:
+            _names494[_side494] = (_name494 or "").lower().strip()
+    if not _names494["away"] and _teams494:
+        _names494["away"] = (_teams494[0][0] or "").lower().strip()
+    if not _names494["home"] and len(_teams494) > 1:
+        _names494["home"] = (_teams494[1][0] or "").lower().strip()
+    def _is_side_fav494(_team494):
+        if not _team494: return False
+        return any((lgx is None or lgx == lg) and fnx and (fnx == _team494 or fnx in _team494 or _team494 in fnx) for lgx, fnx in fav_map)
+    return _is_side_fav494(_names494["away"]), _is_side_fav494(_names494["home"])
+def _fav_matchup_label(ev, lg, fav_map, away, home):
+    # V494: Stern direkt vor dem Favoriten-Team, wie bei den anderen Favoriten-Anzeigen!
+    _away_fav494, _home_fav494 = _fav_sides(ev, lg, fav_map)
+    return f"{'⭐ ' if _away_fav494 else ''}{away} @ {'⭐ ' if _home_fav494 else ''}{home}"
 def _tip_filter_upcoming(evs, lg, fav_map=None, now=None):  # V479: now testbar + 7-Tage-Obergrenze!
     # V474: Kommende Spiele filtern! fav_map=None = ALLE Spiele der Liga (Tippspiel = nicht nur Favoriten)! fav_map gesetzt = nur Favoriten!
     _out = []; _seen480 = set()  # V480: Dedupe per Event-ID!
@@ -11151,7 +11190,7 @@ async def on_text(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
 HELP_CATS = {
  "grund": "❓ Hilfe - Grundlagen\n\nGast @ Heim\nErstes Team = Auswärts, zweites = Heim!\nZ.B. Vikings @ Packers = Vikings spielt bei den Packers!\n\n⭐ = Dein Team\nDas ist einer deiner Favoriten!\n\n📺 = US-Sender\nSender in den USA (CBS / FOX / ESPN...). Deutsche Sender zeigen wir nicht, Rechte ändern sich ständig!\n\n📍 / 🏟️ = Stadion / Ort\nWo das Spiel stattfindet!\n\nKürzel in Listen\nSF = 49ers, MIN = Vikings, DAL = Cowboys - kurz + schnell! Volle Namen stehen im Detail!",
  "spiele": "❓ Hilfe - Spiele / Live / Next Games\n\n🔴 Live\nLäuft gerade! Scoreboard: Kürzel + Punktestand + Zeit! Scorer rollt rein, wenn einer punktet! Nach Spielende: Fenster schließen reicht!\n\n⏭️ Next Games\nHeute / Morgen = alle Spiele! Nur Favoriten = nur deine Teams! Zahl vom Spiel schreiben = Details + Benachrichtigungen!\n\n✅ Ergebnisse\nWie die letzten Spiele ausgingen, mit Final Stats!\n\n🏥 Verletzungen im Spiel: ❌ = Out, 🟡 = Doubtful, ❓ = Questionable - Details in 📰 News / Verletzungen / Breaking!\n\nℹ️ Mehr Infos zum Spiel\nSpiel-Informationen: Kickoff (US-Zeit zuerst, dann DE-Zeit), Wetter, Ort + Sender als eigene Zeilen! Zahl = Benachrichtigungen für das Spiel!",
- "tabellen": "❓ Hilfe - Tabellen / Top 10\n\n📊 Tabellen\nW-L-OTL = Siege - Niederlagen - Overtime-Niederlagen.\nNHL: Sieg = 2 Punkte, Overtime-Niederlage = 1 Punkt!\n\n👉 Zahl tippen = Team-Fenster!\nIn der Tabelle die Zahl vom Team tippen (z.B. 1) → Platz, Bilanz, Punkte/GB, Heim/Auswärts, Streak, Letzte 10, nächste 3, letzte 3, News + Key Spieler!\n\n🏆 Top 10\nSpiel-Button tippen für Radar-Rating + Warum so bewertet! ❤️ = dein Favorit.\nRadar-Rating (z.B. ⭐ 8,5/10) steht nur im Detail und ist unsere Einschätzung, kein offizielles Liga-Rating!\n\n🎓 CFP Top 25\nNur NCAAF: Die besten 25 College-Teams + nächstes Ranking!",
+ "tabellen": "❓ Hilfe - Tabellen / Top 10\n\n📊 Tabellen\nW-L-OTL = Siege - Niederlagen - Overtime-Niederlagen.\nNHL: Sieg = 2 Punkte, Overtime-Niederlage = 1 Punkt!\n\n👉 Zahl tippen = Team-Fenster!\nIn der Tabelle die Zahl vom Team tippen (z.B. 1) → Platz, Bilanz, Punkte/GB, Heim/Auswärts, Streak, Letzte 10, nächste 3, letzte 3, News + Key Spieler!\n\n🏆 Top 10\nSpiel-Button tippen für Radar-Rating + Warum so bewertet! ⭐ vor einem Team = dein Favorit.\nRadar-Rating (z.B. ⭐ 8,5/10) steht nur im Detail und ist unsere Einschätzung, kein offizielles Liga-Rating!\n\n🎓 CFP Top 25\nNur NCAAF: Die besten 25 College-Teams + nächstes Ranking!",
  "benach": "❓ Hilfe - Benachrichtigungen\n\nIn ⚙️ Einstellungen → 🔔 Benachrichtigungen:\n⏰ Reminder - 3h / 2h / 1h / 30 Min / Aus. 2 Favoriten gleichzeitig = 1 Nachricht für beide, mit Sender!\n🔴 Live-Scores - Nur für Favoriten, pro Team: Jeder Score / Spielstart + Quarter-Wechsel / Endstand / Crunch-Time / Spiel-Breaking!\n🌙 DND / Nicht stören - Nachts keine Nachrichten! Danach kommt eine Zusammenfassung!\nAlles aus = kein Spam!",
  "news": "❓ Hilfe - News / Verletzungen / Breaking\n\n📰 News - Nur deine Favoriten! Nur Headline + Link!\nQuelle: ESPN! Artikel sind auf Englisch!\nKein Push-Spam - du holst dir News, wenn du willst!\n\n🌍 Liga-Breaking - In News ganz oben als Toggle! Nur große Sachen: International Series, Schedule, Super Bowl, Playoffs, Trade Deadline! Push, aber nur 1x!\n\n🚨 Spiel-Breaking - Bei Favorit / Live-Spiel: Nur OUT / RULED OUT / Ejection! Nur 1x pro Spieler!\n\n🏥 Verletzungen - Daten von Sleeper (NFL) / ESPN (NBA, NHL, MLB). Offizielle Team-Apps können bis zu 15 Min schneller sein - Bot holt alle 15 Min neu!\n\n🏥 Was heißt was?\n❌ = Out - spielt NICHT! (auch IR / PUP)\n🟡 = Doubtful - sehr unwahrscheinlich, dass er spielt!\n❓ = Questionable - fraglich, Entscheidung kurz vorm Spiel!\n✅ = Keine Meldungen - nix bekannt!\n\nSortierung: Out zuerst, dann Doubtful, dann Questionable!\nMax 4 pro Team + \u2026 +X weitere - sonst wird es zu lang!\nWo steht das? In 📋 Spiel-Informationen (Next Games / Zahl tippen), in ℹ️ Mehr Infos zu den Spielen + in 🏥 Verletzungen meiner Teams!\nNCAAF: Kein offizieller Injury Report - da zeigen wir nix an, statt zu raten!",
  "myweek": "❓ Hilfe - Meine Woche\n\n📅 Meine Woche\nAlle deine Favoriten auf einen Blick: Platz + Bilanz + neue News (24 Std.) + nächstes Spiel! Bei NCAAF auch CFP-Ranking!\n\nIn ⚙️ Einstellungen → 📅 Meine Woche anpassen stellst du ein, welche Zeilen du siehst (News / Nächstes Spiel / Letztes Ergebnis / CFP-Zeile)!\n\nKnöpfe\n⚙️ Aktionen aufklappen = Next Games / News / Tabellen / CFP Top 25 / Aktualisieren! Die öffnen sich als Unter-Fenster - Meine Woche bleibt stehen!\n\n🔄 Aktualisieren\nHolt alles neu! Innerhalb von 5 Min kommt der Cache (Stand-Zeit steht oben)!",
@@ -11159,7 +11198,7 @@ HELP_CATS = {
  "fenster": "❓ Hilfe - Fenster\n\n🪟 Fenster\nAuswahl = Fenster ändert sich! Detail = neues Fenster! ✖️ = Fenster weg!\n\n🧹 Auto-Schließen\nIn ⚙️ Einstellungen → 🪟 Fenster: AN = altes Fenster schließt sich, wenn du aus dem Hauptmenü was Neues öffnest! Hauptmenü + Meine Woche bleiben immer! AUS = alles bleibt offen!\n\nEinfach auf Knöpfe drücken - kein @, kein Befehl nötig!",
 }
 HELP_SHORT = {
-    "top10": "❓ Hilfe - Top 10\n\nSpiel-Button tippen für Radar-Rating + Warum! ❤️ = dein Favorit.\nRadar-Rating steht nur im Detail, nicht in der Übersicht. Es ist unsere Einschätzung, kein offizielles Liga-Rating: Teamstärke/Form (max. 3), Rivalität (max. 2), Tabelle/Playoff (max. 2), Stars (max. 1,5) und Sendezeit (max. 1,5).\nIm Detail siehst du 4 Spiele auf einmal, mit ◀️ ▶️ blätterst du weiter.\n\n📅 NFL/NCAAF-Top-10 nimmt die ganze Week bis Dienstag 06:00 Uhr deutscher Zeit mit, also auch Sunday/Monday Night!",
+    "top10": "❓ Hilfe - Top 10\n\nSpiel-Button tippen für Radar-Rating + Warum! ⭐ vor einem Team = dein Favorit.\nRadar-Rating steht nur im Detail, nicht in der Übersicht. Es ist unsere Einschätzung, kein offizielles Liga-Rating: Teamstärke/Form (max. 3), Rivalität (max. 2), Tabelle/Playoff (max. 2), Stars (max. 1,5) und Sendezeit (max. 1,5).\nIm Detail siehst du 4 Spiele auf einmal, mit ◀️ ▶️ blätterst du weiter.\n\n📅 NFL/NCAAF-Top-10 nimmt die ganze Week bis Dienstag 06:00 Uhr deutscher Zeit mit, also auch Sunday/Monday Night!",
     "tables": "❓ Hilfe - Tabellen\n\nW-L-OTL = Siege - Niederlagen - Overtime-Niederlagen.\nBei NHL: Sieg = 2 Punkte, Overtime-Niederlage = 1 Punkt!\n\n💡 Zahl tippen = Team-Fenster! (z.B. 1 für Platz 1)",
     "next": "❓ Hilfe - Next Games\n\nHeute / Morgen = alle Spiele!\nNur Favoriten = nur deine Teams!\n📅 Schedule = Favoriten + Suchen: vergangene Spiele mit Ergebnis + W/L, kommende Spiele, mit ⬅️ ➡️ blättern!\n✍️ In Heute/Morgen: Zahl vom Spiel schreiben = Details + Benachrichtigungen!",
     "live": "❓ Hilfe - Live\n\nLäuft gerade! Scorer rollt rein, wenn einer punktet!\nNach Spielende: Fenster schließen reicht!",
@@ -18301,7 +18340,7 @@ async def _startup_notify(app):
     # SELBSTTEST! Bot baut alle Haupt-Buttons/Menues einmal durch - kaputte Helper (wie V359!) fallen SOFORT auf, statt erst beim ersten Klick!
     global _SELFTEST362
     _fails362 = []
-    for _name362, _fn362 in [("_btn_help", _btn_help), ("_btn_close", _btn_close), ("_btn_back", _btn_back), ("small_kb", small_kb), ("main_kb", lambda: main_kb()), ("myweek_kb", lambda: _myweek_kb(True)), ("bowl_countdown", _bowl_countdown_text), ("cfbd_bowl_filter", _selftest_cfbd_bowl_filter), ("legacy_teams", lambda: _resolve_legacy_team("Arizona Coyotes (NHL)")), ("bowl_gating", _selftest_bowl_gating), ("season_events", _selftest_season_events), ("menu_kbs", lambda: (_menu_my_teams_kb(), _menu_games_kb(), _menu_playoffs_kb(999999999), _menu_news_kb(), _menu_settings_kb())), ("menu_accordion", _selftest_menu_accordion), ("v448_nonblocking", _selftest_v448), ("v449_myweek_buttons", _selftest_v449), ("v450_myweek_text", _selftest_v450), ("v452_buttons_close", _selftest_v452), ("v453_no_est", _selftest_v453), ("v454_reminder_cleanup", _selftest_v454), ("v455_myweek_accordion", _selftest_v455), ("v456_morning_briefing", _selftest_v456), ("v457_morning_night_games", _selftest_v457), ("v459_morning_dual_time", _selftest_v459), ("v460_reminder_per_league_injuries", _selftest_v460), ("v461_gameday_countdown", _selftest_v461), ("v462_reminder_persist", _selftest_v462), ("v465_gameday_lines", _selftest_v465), ("v464_mlb_season_over", _selftest_v464), ("v466_head_to_head_weekly", _selftest_v466), ("v467_tippspiel", _selftest_v467), ("v468_tippspiel_menu", _selftest_v468), ("v469_tippspiel_toggle", _selftest_v469), ("v470_live_rolling", _selftest_v470), ("v471_live_scoreboard", _selftest_v471), ("v472_live_auto_update", _selftest_v472), ("v473a_tippspiel_big", _selftest_v473a), ("v473b_per_game_live", _selftest_v473b), ("v474_tippspiel_all_games", _selftest_v474), ("v475_tippspiel_list", _selftest_v475), ("v476_stability", _selftest_v476), ("v477_main_menu_stays", _selftest_v477), ("v478_tip_scoring_steps", _selftest_v478), ("v479_tip_7day_limit", _selftest_v479), ("v480_tip_dedupe", _selftest_v480), ("v481_tip_editor_layout", _selftest_v481), ("v482_fav_star", _selftest_v482), ("v483_league_filter_main_team", _selftest_v483), ("v484_myweek_auto_once", _selftest_v484), ("v485_myweek_layout", _selftest_v485), ("v486_pick_buttons", _selftest_v486), ("v487_league_filter_everywhere", _selftest_v487), ("v488_top10_window", _selftest_v488), ("v489_pick_buttons2", _selftest_v489), ("v490_top10_detail_compact", _selftest_v490), ("v491_top10_game_buttons", _selftest_v491), ("v493_radar_rating_paging", _selftest_v493)]:  # V476: V466-V476 waren definiert, liefen aber nie beim Start!
+    for _name362, _fn362 in [("_btn_help", _btn_help), ("_btn_close", _btn_close), ("_btn_back", _btn_back), ("small_kb", small_kb), ("main_kb", lambda: main_kb()), ("myweek_kb", lambda: _myweek_kb(True)), ("bowl_countdown", _bowl_countdown_text), ("cfbd_bowl_filter", _selftest_cfbd_bowl_filter), ("legacy_teams", lambda: _resolve_legacy_team("Arizona Coyotes (NHL)")), ("bowl_gating", _selftest_bowl_gating), ("season_events", _selftest_season_events), ("menu_kbs", lambda: (_menu_my_teams_kb(), _menu_games_kb(), _menu_playoffs_kb(999999999), _menu_news_kb(), _menu_settings_kb())), ("menu_accordion", _selftest_menu_accordion), ("v448_nonblocking", _selftest_v448), ("v449_myweek_buttons", _selftest_v449), ("v450_myweek_text", _selftest_v450), ("v452_buttons_close", _selftest_v452), ("v453_no_est", _selftest_v453), ("v454_reminder_cleanup", _selftest_v454), ("v455_myweek_accordion", _selftest_v455), ("v456_morning_briefing", _selftest_v456), ("v457_morning_night_games", _selftest_v457), ("v459_morning_dual_time", _selftest_v459), ("v460_reminder_per_league_injuries", _selftest_v460), ("v461_gameday_countdown", _selftest_v461), ("v462_reminder_persist", _selftest_v462), ("v465_gameday_lines", _selftest_v465), ("v464_mlb_season_over", _selftest_v464), ("v466_head_to_head_weekly", _selftest_v466), ("v467_tippspiel", _selftest_v467), ("v468_tippspiel_menu", _selftest_v468), ("v469_tippspiel_toggle", _selftest_v469), ("v470_live_rolling", _selftest_v470), ("v471_live_scoreboard", _selftest_v471), ("v472_live_auto_update", _selftest_v472), ("v473a_tippspiel_big", _selftest_v473a), ("v473b_per_game_live", _selftest_v473b), ("v474_tippspiel_all_games", _selftest_v474), ("v475_tippspiel_list", _selftest_v475), ("v476_stability", _selftest_v476), ("v477_main_menu_stays", _selftest_v477), ("v478_tip_scoring_steps", _selftest_v478), ("v479_tip_7day_limit", _selftest_v479), ("v480_tip_dedupe", _selftest_v480), ("v481_tip_editor_layout", _selftest_v481), ("v482_fav_star", _selftest_v482), ("v483_league_filter_main_team", _selftest_v483), ("v484_myweek_auto_once", _selftest_v484), ("v485_myweek_layout", _selftest_v485), ("v486_pick_buttons", _selftest_v486), ("v487_league_filter_everywhere", _selftest_v487), ("v488_top10_window", _selftest_v488), ("v489_pick_buttons2", _selftest_v489), ("v490_top10_detail_compact", _selftest_v490), ("v491_top10_game_buttons", _selftest_v491), ("v493_radar_rating_paging", _selftest_v493), ("v494_fav_star_team", _selftest_v494)]:  # V476: V466-V476 waren definiert, liefen aber nie beim Start!
         try: _fn362()
         except Exception as _e362:
             _fails362.append(f"{_name362}: {type(_e362).__name__}: {str(_e362)[:80]}")
