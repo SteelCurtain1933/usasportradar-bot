@@ -1,4 +1,5 @@
-# USA Sport Radar - V504
+# USA Sport Radar - V505
+# V505: Wochenvorschau-Zeiten repariert (Saschas Screenshot)! Vorher stand bei jedem Spiel "morgen", weil die Morgen-Briefing-Logik fuer die ganze Woche genutzt wurde! Jetzt gruppiert die Vorschau nach deutschem Tag und zeigt DE-Zeit zuerst, US-Zeit dahinter (mit US-Wochentag, wenn er abweicht)! Rest 1:1 gleich!
 # V504: Top-10-Live-Anzeige (Saschas Idee)! Laufende Spiele stehen in der Top-10-Liste mit 🔴 LIVE + Score + Spielzeit statt nur Anstosszeit, im Detail-Button mit 🔴 und im Detail-Kopf mit Live-Zeile! Rest 1:1 gleich!
 # V503: Spiel-Stakes auch in Next Games (Saschas Screenshot)! Die Spiel-Informationen aus Heute/Morgen zeigten nur Ort/Sender/Wetter + Benachrichtigungen, waehrend Top 10 schon echte Stakes hatte! Jetzt stehen dieselben Stakes auch dort vor dem Benachrichtigungs-Hinweis! Rest 1:1 gleich!
 # V502: Echte Spiel-Stakes (Saschas Reihenfolge)! Top-10-Detail und Spiel-Info zeigen jetzt aus echten Tabellen-Daten, worum es geht: Division-Platz/Bilanz, direktes Duell um Platz 1 oder Abstand, Playoff-Rennen spaet in der Saison, NCAAF Bowl-Eligibility/CFP-Hoffnung und Serien ab 3! Keine erfundenen Clinch-/Eliminierungs-Szenarien, Platzhalter raus! Rest 1:1 gleich!
@@ -139,7 +140,7 @@ for _n in ["apscheduler", "apscheduler.executors.default", "apscheduler.schedule
 # TOKEN: Auf Render kommt der Token aus der geheimen Variable BOT_TOKEN (auf der Render-Website eintragen).
 # In dieser Datei steht KEIN echter Token - so ist sie sicher fuer GitHub.
 TOKEN = os.getenv("BOT_TOKEN", "").strip()  # V476: Kein Platzhalter mehr - fehlt der Token, sagt der Env-Check das klar!
-BOT_VERSION = "V504"
+BOT_VERSION = "V505"
 # STILLE-FEHLER-SPEICHER! Statt except: pass -> Fehler landen hier (max 30, Ring)! Owner sieht sie per /fehler!
 _SILENT_ERRORS = []  # [(zeit, wo, fehler)]
 _SILENT_INFOS = []  # V408: Infos (keine Fehler!) - getrennt von _SILENT_ERRORS!
@@ -511,6 +512,21 @@ def _morning_dual_time(dt, now):
         _morgen459 = "morgen " if dt.date() != now.date() else ""
         return f"{_us459.strftime('%H:%M')} 🇺🇸 → {_morgen459}{dt.strftime('%H:%M')} 🇩🇪"
     except Exception: return dt.strftime("%H:%M") + " Uhr"
+def _weekly_dual_time(dt):
+    # V505: Wochenvorschau! Deutscher Tag steht als Ueberschrift, also DE-Zeit zuerst und kein "morgen"!
+    try:
+        from zoneinfo import ZoneInfo as _ZI505
+        try: _tz505 = _ZI505("America/New_York")
+        except Exception: _tz505 = None
+        if _tz505 is None:
+            from datetime import timezone as _tzmod505
+            _tz505 = _tzmod505(timedelta(hours=-5))
+        _us505 = dt.astimezone(_tz505)
+        _wd505 = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"][_us505.weekday()]
+        _us_txt505 = f"{_wd505} {_us505.strftime('%H:%M')}" if _us505.date() != dt.date() else _us505.strftime("%H:%M")
+        return f"{dt.strftime('%H:%M')} 🇩🇪 ({_us_txt505} 🇺🇸)"
+    except Exception:
+        return dt.strftime("%H:%M") + " Uhr"
 def _morning_due(now, sent_key):
     # V456 ohne Netz testbar: Nur zwischen 08:00 und 09:00 Uhr + noch nicht heute geschickt!
     try: return now.hour == 8 and sent_key not in _MORNING_SENT
@@ -1914,6 +1930,15 @@ def _selftest_v491():
     assert _r491[0][0].text == "▶️ 1. PIT @ JAX" and _r491[0][0].callback_data == "pick_num:1", f"V491: {_r491[0][0].text!r}"
     _r492 = _top10_game_rows([(9.0, "NFL", _ev491, {})] * 4, 1)
     assert [len(r) for r in _r492] == [2, 2], "V492: 2 Buttons pro Reihe!"
+    return True
+def _selftest_v505():
+    # V505: Wochenvorschau ohne falsches "morgen"!
+    from datetime import datetime as _dt505
+    from zoneinfo import ZoneInfo as _ZI505
+    _ber505 = _ZI505("Europe/Berlin")
+    assert _weekly_dual_time(_dt505(2026, 12, 15, 2, 15, tzinfo=_ber505)) == "02:15 🇩🇪 (Mo 20:15 🇺🇸)", "V505: Nachtspiel DE zuerst, US-Tag dahinter!"
+    assert _weekly_dual_time(_dt505(2026, 12, 20, 19, 0, tzinfo=_ber505)) == "19:00 🇩🇪 (13:00 🇺🇸)", "V505: Gleicher Tag ohne Wochentag!"
+    assert "morgen" not in _weekly_dual_time(_dt505(2026, 12, 17, 1, 0, tzinfo=_ber505)), "V505: Kein falsches morgen!"
     return True
 def _selftest_v504():
     # V504: Live-Spiele in Top 10 sofort erkennen!
@@ -11325,7 +11350,7 @@ async def weekly_preview_job(context):
                             if _nm466.lower() in _txt466:
                                 _gl466 = game_line(ev, league)
                                 if " • ⏰ " in _gl466:
-                                    _gl466 = _gl466.split(" • ⏰ ")[0] + " • " + _morning_dual_time(_dt466, now)
+                                    _gl466 = _gl466.split(" • ⏰ ")[0] + " • " + _weekly_dual_time(_dt466)
                                 _games466.append((_dt466, LEAGUES[league]["emoji"], _gl466))
                                 break
                 _seen466 = set(); _uniq466 = []
@@ -18954,7 +18979,7 @@ async def _startup_notify(app):
     # SELBSTTEST! Bot baut alle Haupt-Buttons/Menues einmal durch - kaputte Helper (wie V359!) fallen SOFORT auf, statt erst beim ersten Klick!
     global _SELFTEST362
     _fails362 = []
-    for _name362, _fn362 in [("_btn_help", _btn_help), ("_btn_close", _btn_close), ("_btn_back", _btn_back), ("small_kb", small_kb), ("main_kb", lambda: main_kb()), ("myweek_kb", lambda: _myweek_kb(True)), ("bowl_countdown", _bowl_countdown_text), ("cfbd_bowl_filter", _selftest_cfbd_bowl_filter), ("legacy_teams", lambda: _resolve_legacy_team("Arizona Coyotes (NHL)")), ("bowl_gating", _selftest_bowl_gating), ("season_events", _selftest_season_events), ("menu_kbs", lambda: (_menu_my_teams_kb(), _menu_games_kb(), _menu_playoffs_kb(999999999), _menu_news_kb(), _menu_settings_kb())), ("menu_accordion", _selftest_menu_accordion), ("v448_nonblocking", _selftest_v448), ("v449_myweek_buttons", _selftest_v449), ("v450_myweek_text", _selftest_v450), ("v452_buttons_close", _selftest_v452), ("v453_no_est", _selftest_v453), ("v454_reminder_cleanup", _selftest_v454), ("v455_myweek_accordion", _selftest_v455), ("v456_morning_briefing", _selftest_v456), ("v457_morning_night_games", _selftest_v457), ("v459_morning_dual_time", _selftest_v459), ("v460_reminder_per_league_injuries", _selftest_v460), ("v461_gameday_countdown", _selftest_v461), ("v462_reminder_persist", _selftest_v462), ("v465_gameday_lines", _selftest_v465), ("v464_mlb_season_over", _selftest_v464), ("v466_head_to_head_weekly", _selftest_v466), ("v467_tippspiel", _selftest_v467), ("v468_tippspiel_menu", _selftest_v468), ("v469_tippspiel_toggle", _selftest_v469), ("v470_live_rolling", _selftest_v470), ("v471_live_scoreboard", _selftest_v471), ("v472_live_auto_update", _selftest_v472), ("v473a_tippspiel_big", _selftest_v473a), ("v473b_per_game_live", _selftest_v473b), ("v474_tippspiel_all_games", _selftest_v474), ("v475_tippspiel_list", _selftest_v475), ("v476_stability", _selftest_v476), ("v477_main_menu_stays", _selftest_v477), ("v478_tip_scoring_steps", _selftest_v478), ("v479_tip_7day_limit", _selftest_v479), ("v480_tip_dedupe", _selftest_v480), ("v481_tip_editor_layout", _selftest_v481), ("v482_fav_star", _selftest_v482), ("v483_league_filter_main_team", _selftest_v483), ("v484_myweek_auto_once", _selftest_v484), ("v485_myweek_layout", _selftest_v485), ("v486_pick_buttons", _selftest_v486), ("v487_league_filter_everywhere", _selftest_v487), ("v488_top10_window", _selftest_v488), ("v489_pick_buttons2", _selftest_v489), ("v490_top10_detail_compact", _selftest_v490), ("v491_top10_game_buttons", _selftest_v491), ("v493_radar_rating_paging", _selftest_v493), ("v494_fav_star_team", _selftest_v494), ("v495_onboarding", _selftest_v495), ("v496_no_pittsburgh_preset", _selftest_v496), ("v497_onboarding_dnd_compact", _selftest_v497), ("v498_onboarding_dnd_custom", _selftest_v498), ("v499_buttons_everywhere", _selftest_v499), ("v500_live_back_navigation", _selftest_v500), ("v501_live_back_same_window", _selftest_v501), ("v502_game_stakes", _selftest_v502), ("v503_next_games_stakes", _selftest_v503), ("v504_top10_live", _selftest_v504)]:  # V476: V466-V476 waren definiert, liefen aber nie beim Start!
+    for _name362, _fn362 in [("_btn_help", _btn_help), ("_btn_close", _btn_close), ("_btn_back", _btn_back), ("small_kb", small_kb), ("main_kb", lambda: main_kb()), ("myweek_kb", lambda: _myweek_kb(True)), ("bowl_countdown", _bowl_countdown_text), ("cfbd_bowl_filter", _selftest_cfbd_bowl_filter), ("legacy_teams", lambda: _resolve_legacy_team("Arizona Coyotes (NHL)")), ("bowl_gating", _selftest_bowl_gating), ("season_events", _selftest_season_events), ("menu_kbs", lambda: (_menu_my_teams_kb(), _menu_games_kb(), _menu_playoffs_kb(999999999), _menu_news_kb(), _menu_settings_kb())), ("menu_accordion", _selftest_menu_accordion), ("v448_nonblocking", _selftest_v448), ("v449_myweek_buttons", _selftest_v449), ("v450_myweek_text", _selftest_v450), ("v452_buttons_close", _selftest_v452), ("v453_no_est", _selftest_v453), ("v454_reminder_cleanup", _selftest_v454), ("v455_myweek_accordion", _selftest_v455), ("v456_morning_briefing", _selftest_v456), ("v457_morning_night_games", _selftest_v457), ("v459_morning_dual_time", _selftest_v459), ("v460_reminder_per_league_injuries", _selftest_v460), ("v461_gameday_countdown", _selftest_v461), ("v462_reminder_persist", _selftest_v462), ("v465_gameday_lines", _selftest_v465), ("v464_mlb_season_over", _selftest_v464), ("v466_head_to_head_weekly", _selftest_v466), ("v467_tippspiel", _selftest_v467), ("v468_tippspiel_menu", _selftest_v468), ("v469_tippspiel_toggle", _selftest_v469), ("v470_live_rolling", _selftest_v470), ("v471_live_scoreboard", _selftest_v471), ("v472_live_auto_update", _selftest_v472), ("v473a_tippspiel_big", _selftest_v473a), ("v473b_per_game_live", _selftest_v473b), ("v474_tippspiel_all_games", _selftest_v474), ("v475_tippspiel_list", _selftest_v475), ("v476_stability", _selftest_v476), ("v477_main_menu_stays", _selftest_v477), ("v478_tip_scoring_steps", _selftest_v478), ("v479_tip_7day_limit", _selftest_v479), ("v480_tip_dedupe", _selftest_v480), ("v481_tip_editor_layout", _selftest_v481), ("v482_fav_star", _selftest_v482), ("v483_league_filter_main_team", _selftest_v483), ("v484_myweek_auto_once", _selftest_v484), ("v485_myweek_layout", _selftest_v485), ("v486_pick_buttons", _selftest_v486), ("v487_league_filter_everywhere", _selftest_v487), ("v488_top10_window", _selftest_v488), ("v489_pick_buttons2", _selftest_v489), ("v490_top10_detail_compact", _selftest_v490), ("v491_top10_game_buttons", _selftest_v491), ("v493_radar_rating_paging", _selftest_v493), ("v494_fav_star_team", _selftest_v494), ("v495_onboarding", _selftest_v495), ("v496_no_pittsburgh_preset", _selftest_v496), ("v497_onboarding_dnd_compact", _selftest_v497), ("v498_onboarding_dnd_custom", _selftest_v498), ("v499_buttons_everywhere", _selftest_v499), ("v500_live_back_navigation", _selftest_v500), ("v501_live_back_same_window", _selftest_v501), ("v502_game_stakes", _selftest_v502), ("v503_next_games_stakes", _selftest_v503), ("v504_top10_live", _selftest_v504), ("v505_weekly_times", _selftest_v505)]:  # V476: V466-V476 waren definiert, liefen aber nie beim Start!
         try: _fn362()
         except Exception as _e362:
             _fails362.append(f"{_name362}: {type(_e362).__name__}: {str(_e362)[:80]}")
