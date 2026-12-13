@@ -1,4 +1,5 @@
-# USA Sport Radar - V499
+# USA Sport Radar - V500
+# V500: Live-Zurueck-Navigation repariert (Saschas Screenshot)! Live-Stats-Auswahl und Live-Stats-Detail haben jetzt Zurueck zur Stats-Liste und zur Herkunft (Alle Live-Spiele oder Nur meine Favoriten), statt nur Aktualisieren/Schliessen! Auch der einzelne Live-Spielstand bekommt einen Zurueck-Button, Auto-Update behaelt ihn und stoppt beim Zurueckgehen! Rest 1:1 gleich!
 # V499: Buttons statt Zahlen Teil 3 / fertig (Sascha: alles nacheinander)! Live Alle Spiele hat jetzt Spielname-Buttons 2 pro Reihe direkt zum Live-Spielstand plus Live-Stats-Button statt Spielstand-Zahl-tippen; Favoriten-/Spielplan-Kandidaten und Live-Stats-Auswahl stehen 2 pro Reihe; alle sichtbaren Zahl-schreiben-Texte und Hilfe auf Button antippen umgestellt! Zahl schreiben geht als versteckter Fallback weiter! Rest 1:1 gleich!
 # V498: Eigene Ruhezeit im Onboarding (Saschas Wunsch)! In Schritt 3 bleibt 22-08 Uhr als Standard-Button, daneben steht Eigene Zeit: erst Startstunde, dann Endstunde per Stunden-Buttons auswaehlen, danach geht es zurueck zu Schritt 3! 23-07-Preset raus, aktive Auswahl mit Haekchen! Rest 1:1 gleich!
 # V497: Onboarding Schritt 3 kompakter (Saschas Screenshot)! Nicht-Stoeren/Spoiler-Buttons jetzt 2 pro Reihe statt 7 volle Reihen, aktive Ruhezeit mit Haekchen, Ueberspringen + Schliessen nebeneinander und Tippfehler antipps -> antippst gefixt! Rest 1:1 gleich!
@@ -134,7 +135,7 @@ for _n in ["apscheduler", "apscheduler.executors.default", "apscheduler.schedule
 # TOKEN: Auf Render kommt der Token aus der geheimen Variable BOT_TOKEN (auf der Render-Website eintragen).
 # In dieser Datei steht KEIN echter Token - so ist sie sicher fuer GitHub.
 TOKEN = os.getenv("BOT_TOKEN", "").strip()  # V476: Kein Platzhalter mehr - fehlt der Token, sagt der Env-Check das klar!
-BOT_VERSION = "V499"
+BOT_VERSION = "V500"
 # STILLE-FEHLER-SPEICHER! Statt except: pass -> Fehler landen hier (max 30, Ring)! Owner sieht sie per /fehler!
 _SILENT_ERRORS = []  # [(zeit, wo, fehler)]
 _SILENT_INFOS = []  # V408: Infos (keine Fehler!) - getrennt von _SILENT_ERRORS!
@@ -1909,6 +1910,20 @@ def _selftest_v491():
     assert _r491[0][0].text == "▶️ 1. PIT @ JAX" and _r491[0][0].callback_data == "pick_num:1", f"V491: {_r491[0][0].text!r}"
     _r492 = _top10_game_rows([(9.0, "NFL", _ev491, {})] * 4, 1)
     assert [len(r) for r in _r492] == [2, 2], "V492: 2 Buttons pro Reihe!"
+    return True
+def _selftest_v500():
+    # V500: Live-Stats + Spielstand haben immer einen Rueckweg!
+    _kb500 = _live_stats_kb(0, "all", has_list=True)
+    _labels500 = [b.text for r in _kb500.inline_keyboard for b in r]
+    _cbs500 = [b.callback_data for r in _kb500.inline_keyboard for b in r]
+    assert "⬅️ Live-Stats Liste" in _labels500 and "live_stats:all" in _cbs500, "V500: Zurueck zur Stats-Liste!"
+    assert "⬅️ Alle Live-Spiele" in _labels500 and "live_all" in _cbs500, "V500: Zurueck zu Alle Live-Spiele!"
+    _kb500 = _live_stats_kb(0, "mine", has_list=False)
+    _labels500 = [b.text for r in _kb500.inline_keyboard for b in r]
+    assert "⬅️ Live-Stats Liste" not in _labels500 and "⬅️ Nur meine Favoriten" in _labels500, "V500: Ein Spiel = direkt zurueck zu Favoriten!"
+    _kb500 = _scoreboard_one_kb("123", "NFL", "mine")
+    _labels500 = [b.text for r in _kb500.inline_keyboard for b in r]
+    assert "⬅️ Nur meine Favoriten" in _labels500, "V500: Spielstand hat Rueckweg!"
     return True
 def _selftest_v499():
     # V499: Kandidaten + Live-Spiele als Namens-Buttons, 2 pro Reihe!
@@ -7823,12 +7838,29 @@ async def _scoreboard_update_job(context):
     except Exception as _e472b:
         try: logger.warning(f"scoreboard_job: {_e472b}")
         except Exception: pass
-def _scoreboard_one_kb(eid, lg):
-    # V473: Per-Game-Tastatur! Aktualisieren + Schliessen!
-    return InlineKeyboardMarkup([[InlineKeyboardButton("🔄 Aktualisieren", callback_data=f"live_one_refresh:{eid}:{lg}")], [_btn_close()]])
+def _live_origin(origin):
+    return origin if origin in ("all", "mine") else "all"
+def _live_back_button(origin):
+    # V500: Rueckweg zur Herkunft, damit kein Fenster eine Sackgasse ist!
+    if _live_origin(origin) == "mine":
+        return InlineKeyboardButton("⬅️ Nur meine Favoriten", callback_data="live_mine")
+    return InlineKeyboardButton("⬅️ Alle Live-Spiele", callback_data="live_all")
+def _live_stats_kb(idx, origin="all", has_list=True):
+    # V500: Aktualisieren + zurueck zur Liste/Herkunft + Schliessen!
+    _origin500 = _live_origin(origin)
+    _rows500 = [[InlineKeyboardButton("🔁 Aktualisieren", callback_data=f"live_stats_one:{idx}")]]
+    if has_list:
+        _rows500.append([InlineKeyboardButton("⬅️ Live-Stats Liste", callback_data=f"live_stats:{_origin500}"), _live_back_button(_origin500)])
+    else:
+        _rows500.append([_live_back_button(_origin500)])
+    _rows500.append([_btn_close()])
+    return InlineKeyboardMarkup(_rows500)
+def _scoreboard_one_kb(eid, lg, origin="all"):
+    # V473/V500: Per-Game-Tastatur! Aktualisieren + Zurueck + Schliessen!
+    return InlineKeyboardMarkup([[InlineKeyboardButton("🔄 Aktualisieren", callback_data=f"live_one_refresh:{eid}:{lg}")], [_live_back_button(origin), _btn_close()]])
 _SCOREBOARD_ONE_JOBS = {}  # V473: (uid, eid) -> Auto-Job (1 Scoreboard pro Spiel)!
 _SCOREBOARD_ONE_MSG = {}  # V473: (uid, eid) -> Scoreboard-Nachrichten-ID!
-def _scoreboard_one_start(uid, eid, lg, mid, ctx):
+def _scoreboard_one_start(uid, eid, lg, mid, ctx, origin="all"):
     # V473: Per-Game-Auto-Update an! Alter Job weg, neuer alle 60 Sek!
     try:
         _old473 = _SCOREBOARD_ONE_JOBS.get((uid, str(eid)))
@@ -7837,7 +7869,7 @@ def _scoreboard_one_start(uid, eid, lg, mid, ctx):
             except Exception: pass
         _SCOREBOARD_ONE_MSG[(uid, str(eid))] = mid
         if ctx is not None and getattr(ctx, "job_queue", None):
-            _SCOREBOARD_ONE_JOBS[(uid, str(eid))] = ctx.job_queue.run_repeating(_scoreboard_one_update_job, 60, data={"uid": uid, "eid": str(eid), "lg": lg, "mid": mid}, name=f"scoreboard_one_{uid}_{eid}")
+            _SCOREBOARD_ONE_JOBS[(uid, str(eid))] = ctx.job_queue.run_repeating(_scoreboard_one_update_job, 60, data={"uid": uid, "eid": str(eid), "lg": lg, "mid": mid, "origin": _live_origin(origin)}, name=f"scoreboard_one_{uid}_{eid}")
     except Exception: pass
 def _scoreboard_one_stop(uid, eid):
     # V473: Per-Game-Auto-Update aus! Spiel vorbei / Fenster zu!
@@ -7881,18 +7913,18 @@ async def _scoreboard_one_update_job(context):
             return  # Schon ein neueres Scoreboard fuer das Spiel offen!
         _ev473 = await asyncio.to_thread(_scoreboard_one_find, _eid473, _lg473)
         if not _ev473:
-            try: await context.bot.edit_message_text(chat_id=_uid473, message_id=_mid473, text="📺 Live-Spielstand\n\n🏁 Spiel vorbei!", reply_markup=_scoreboard_one_kb(_eid473, _lg473))
+            try: await context.bot.edit_message_text(chat_id=_uid473, message_id=_mid473, text="📺 Live-Spielstand\n\n🏁 Spiel vorbei!", reply_markup=_scoreboard_one_kb(_eid473, _lg473, _d473.get("origin", "all")))
             except Exception: pass
             _scoreboard_one_stop(_uid473, _eid473)
             return
         _st473 = ((_ev473.get("status", {}) or {}).get("type", {}) or {}).get("state", "")
         if _st473 == "in":
-            try: await context.bot.edit_message_text(chat_id=_uid473, message_id=_mid473, text=_scoreboard_one_text(_ev473, _lg473), reply_markup=_scoreboard_one_kb(_eid473, _lg473))
+            try: await context.bot.edit_message_text(chat_id=_uid473, message_id=_mid473, text=_scoreboard_one_text(_ev473, _lg473), reply_markup=_scoreboard_one_kb(_eid473, _lg473, _d473.get("origin", "all")))
             except Exception as _e473:
                 if "not modified" in str(_e473).lower(): return
                 _scoreboard_one_stop(_uid473, _eid473)  # Nachricht weg = Job aus!
         elif _st473 == "post":
-            try: await context.bot.edit_message_text(chat_id=_uid473, message_id=_mid473, text=f"🏁 Endstand!\n\n{_scoreboard_one_text(_ev473, _lg473)}", reply_markup=_scoreboard_one_kb(_eid473, _lg473))
+            try: await context.bot.edit_message_text(chat_id=_uid473, message_id=_mid473, text=f"🏁 Endstand!\n\n{_scoreboard_one_text(_ev473, _lg473)}", reply_markup=_scoreboard_one_kb(_eid473, _lg473, _d473.get("origin", "all")))
             except Exception: pass
             _scoreboard_one_stop(_uid473, _eid473)
         else:
@@ -7908,10 +7940,11 @@ async def live_one_cmd(update, ctx, eid, lg):
         _target = update.message or update.callback_query.message
         if not _ev or ((_ev.get("status", {}) or {}).get("type", {}) or {}).get("state", "") != "in":
             await _target.reply_text("Spiel ist nicht (mehr) live! 😴", reply_markup=InlineKeyboardMarkup([[_btn_close()]])); return
-        _m = await _target.reply_text(_scoreboard_one_text(_ev, lg), reply_markup=_scoreboard_one_kb(eid, lg))
+        _origin500 = _live_origin(ctx.user_data.get("live_origin", "all"))
+        _m = await _target.reply_text(_scoreboard_one_text(_ev, lg), reply_markup=_scoreboard_one_kb(eid, lg, _origin500))
         try: _chain_add(_uid, _m.message_id)
         except Exception: pass
-        _scoreboard_one_start(_uid, str(eid), lg, int(_m.message_id), ctx)
+        _scoreboard_one_start(_uid, str(eid), lg, int(_m.message_id), ctx, _origin500)
     except Exception as e:
         logger.warning(f"live_one: {e}")
 async def live_one_refresh_cmd(update, ctx, eid, lg):
@@ -7919,17 +7952,18 @@ async def live_one_refresh_cmd(update, ctx, eid, lg):
     try:
         _uid = update.effective_user.id if update.effective_user else 0
         _ev = await asyncio.to_thread(_scoreboard_one_find, eid, lg)
+        _origin500 = _live_origin(ctx.user_data.get("live_origin", "all"))
         if not _ev:
-            await _cb_edit(update, "📺 Live-Spielstand\n\n🏁 Spiel vorbei!", _scoreboard_one_kb(eid, lg)); _scoreboard_one_stop(_uid, str(eid)); return
+            await _cb_edit(update, "📺 Live-Spielstand\n\n🏁 Spiel vorbei!", _scoreboard_one_kb(eid, lg, _origin500)); _scoreboard_one_stop(_uid, str(eid)); return
         _st = ((_ev.get("status", {}) or {}).get("type", {}) or {}).get("state", "")
         if _st == "in":
-            _m = await _cb_edit(update, _scoreboard_one_text(_ev, lg), _scoreboard_one_kb(eid, lg))
+            _m = await _cb_edit(update, _scoreboard_one_text(_ev, lg), _scoreboard_one_kb(eid, lg, _origin500))
             _mid = getattr(_m, "message_id", None)
-            if _mid: _scoreboard_one_start(_uid, str(eid), lg, int(_mid), ctx)
+            if _mid: _scoreboard_one_start(_uid, str(eid), lg, int(_mid), ctx, _origin500)
         elif _st == "post":
-            await _cb_edit(update, f"🏁 Endstand!\n\n{_scoreboard_one_text(_ev, lg)}", _scoreboard_one_kb(eid, lg)); _scoreboard_one_stop(_uid, str(eid))
+            await _cb_edit(update, f"🏁 Endstand!\n\n{_scoreboard_one_text(_ev, lg)}", _scoreboard_one_kb(eid, lg, _origin500)); _scoreboard_one_stop(_uid, str(eid))
         else:
-            await _cb_edit(update, "Spiel ist nicht (mehr) live! 😴", _scoreboard_one_kb(eid, lg)); _scoreboard_one_stop(_uid, str(eid))
+            await _cb_edit(update, "Spiel ist nicht (mehr) live! 😴", _scoreboard_one_kb(eid, lg, _origin500)); _scoreboard_one_stop(_uid, str(eid))
     except Exception as e:
         logger.warning(f"live_one_refresh: {e}")
 async def live_one_pick_cmd(update, ctx):
@@ -7949,12 +7983,14 @@ async def live_scoreboard_cmd(update, ctx):
         _scoreboard_start(uid, int(_mid472), ctx)
     else:
         _scoreboard_stop(uid)
-async def live_stats_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
+async def live_stats_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE, origin=None):
     # Live-Stats Button aus Live-Ansicht!
     target=update.message or update.callback_query.message
+    _origin500 = _live_origin(origin or ctx.user_data.get("live_origin", "all"))
+    ctx.user_data["live_origin"] = _origin500
     _live=ctx.user_data.get("live_events_v147") or []
     if not _live:
-        await target.reply_text("Gerade kein Live-Spiel gefunden.", reply_markup=InlineKeyboardMarkup([[_btn_close()]])); return
+        await target.reply_text("Gerade kein Live-Spiel gefunden.", reply_markup=InlineKeyboardMarkup([[_live_back_button(_origin500), _btn_close()]])); return
     if len(_live)==1:
         await live_stats_one_cmd(update, ctx, 0); return
     # Mehrere live: Zahlen-Liste + Buttons + „Tippe die Zahl ein"!
@@ -7964,7 +8000,7 @@ async def live_stats_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     rows=_live_game_rows(_live, stats=True)
     lines.append("\nTippe einfach auf das Spiel!")
     ctx.user_data["await_live_stats_pick"]=True
-    rows.append([_btn_close()])
+    rows.append([_live_back_button(_origin500), _btn_close()])
     # Bei Button-Klick bearbeiten, nicht neue Nachricht!
     _kb_pick=InlineKeyboardMarkup(rows)
     _txt_pick="\n".join(lines)
@@ -7977,11 +8013,12 @@ async def live_stats_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
 async def live_stats_one_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE, idx: int, num_mid=None):
     target=update.message or update.callback_query.message
     _live=ctx.user_data.get("live_events_v147") or []
+    _origin500 = _live_origin(ctx.user_data.get("live_origin", "all"))
     if not _live or not (0 <= idx < len(_live)):
-        await target.reply_text("Spiel nicht mehr gefunden.", reply_markup=InlineKeyboardMarkup([[_btn_close()]])); return
+        await target.reply_text("Spiel nicht mehr gefunden.", reply_markup=InlineKeyboardMarkup([[_live_back_button(_origin500), _btn_close()]])); return
     lg,eid,ev=_live[idx]
     _txt=(await asyncio.to_thread(get_live_stats_text, eid, lg))
-    _kb=InlineKeyboardMarkup([[InlineKeyboardButton("🔁 Aktualisieren", callback_data=f"live_stats_one:{idx}")],[_btn_close()]])
+    _kb=_live_stats_kb(idx, _origin500, has_list=len(_live) > 1)
     if not _txt:
         _msg=f"📊 Live-Stats - {game_line(ev, lg, show_broadcast=True)}\n\nGrade keine Live-Stats verfügbar - ESPN liefert sie erst nach dem nächsten Drive! Versuch's in 2 Min nochmal! ⏳"
         # Bei Button-Klick NUR bearbeiten, nie neue Nachricht!
@@ -8144,9 +8181,10 @@ async def live_all_cmd(update, ctx):
     try:
         ctx.user_data["live_events_v147"] = _all
         ctx.user_data["await_live_stats_pick"] = False  # V499: Buttons statt Zahl!
+        ctx.user_data["live_origin"] = "all"  # V500: Rueckweg merken!
     except Exception: pass
     if _all:
-        _kb=InlineKeyboardMarkup(_live_game_rows(_all) + [[InlineKeyboardButton("📊 Live-Stats", callback_data="live_stats")],[_btn_close()]])  # V499
+        _kb=InlineKeyboardMarkup(_live_game_rows(_all) + [[InlineKeyboardButton("📊 Live-Stats", callback_data="live_stats:all")],[_btn_close()]])  # V499/V500
     else:
         _kb=InlineKeyboardMarkup([[_btn_close()]])
     _m206 = await target.reply_text("\n".join(lines), reply_markup=_kb)
@@ -8254,7 +8292,8 @@ async def live_mine_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         return
     if live_found and _live_list:
         # V473: Pro Live-Spiel ein 📺-Button -> eigener Live-Spielstand, der sich selbst aktualisiert!
-        _rows473m = [[InlineKeyboardButton("📊 Live-Stats", callback_data="live_stats")]]
+        ctx.user_data["live_origin"] = "mine"  # V500: Rueckweg merken!
+        _rows473m = [[InlineKeyboardButton("📊 Live-Stats", callback_data="live_stats:mine")]]
         for _lg473m, _eid473m, _ev473m in _live_list:
             _a473m, _h473m, _, _ = _gameday_abbr_scores(_ev473m)
             _rows473m.append([InlineKeyboardButton(f"📺 Spielstand: {_a473m} @ {_h473m}", callback_data=f"live_one:{_eid473m}:{_lg473m}")])
@@ -18649,9 +18688,14 @@ async def on_cb_inner(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     elif data=="results_mine": await results_mine_cmd(update, ctx)
     elif data.startswith("results_league:"): await results_league_cmd(update, ctx, data.split(":")[1])
     elif data=="live": await live_cmd(update, ctx)
-    elif data=="live_all": await live_all_cmd(update, ctx)
-    elif data=="live_mine": await live_mine_cmd(update, ctx)
-    elif data=="live_stats": await live_stats_cmd(update, ctx)
+    elif data=="live_all":
+        _scoreboard_one_stop_by_mid(update.effective_user.id if update.effective_user else 0, q.message.message_id if q.message else 0)
+        await live_all_cmd(update, ctx)
+    elif data=="live_mine":
+        _scoreboard_one_stop_by_mid(update.effective_user.id if update.effective_user else 0, q.message.message_id if q.message else 0)
+        await live_mine_cmd(update, ctx)
+    elif data=="live_stats" or data.startswith("live_stats:"):
+        await live_stats_cmd(update, ctx, data.split(":", 1)[1] if ":" in data else None)
     elif data=="live_scoreboard": await live_scoreboard_cmd(update, ctx)
     elif data.startswith("live_stats_one:"): await live_stats_one_cmd(update, ctx, int(data.split(":")[1]))
     elif data=="remind": await remind_cmd(update, ctx)
@@ -18796,7 +18840,7 @@ async def _startup_notify(app):
     # SELBSTTEST! Bot baut alle Haupt-Buttons/Menues einmal durch - kaputte Helper (wie V359!) fallen SOFORT auf, statt erst beim ersten Klick!
     global _SELFTEST362
     _fails362 = []
-    for _name362, _fn362 in [("_btn_help", _btn_help), ("_btn_close", _btn_close), ("_btn_back", _btn_back), ("small_kb", small_kb), ("main_kb", lambda: main_kb()), ("myweek_kb", lambda: _myweek_kb(True)), ("bowl_countdown", _bowl_countdown_text), ("cfbd_bowl_filter", _selftest_cfbd_bowl_filter), ("legacy_teams", lambda: _resolve_legacy_team("Arizona Coyotes (NHL)")), ("bowl_gating", _selftest_bowl_gating), ("season_events", _selftest_season_events), ("menu_kbs", lambda: (_menu_my_teams_kb(), _menu_games_kb(), _menu_playoffs_kb(999999999), _menu_news_kb(), _menu_settings_kb())), ("menu_accordion", _selftest_menu_accordion), ("v448_nonblocking", _selftest_v448), ("v449_myweek_buttons", _selftest_v449), ("v450_myweek_text", _selftest_v450), ("v452_buttons_close", _selftest_v452), ("v453_no_est", _selftest_v453), ("v454_reminder_cleanup", _selftest_v454), ("v455_myweek_accordion", _selftest_v455), ("v456_morning_briefing", _selftest_v456), ("v457_morning_night_games", _selftest_v457), ("v459_morning_dual_time", _selftest_v459), ("v460_reminder_per_league_injuries", _selftest_v460), ("v461_gameday_countdown", _selftest_v461), ("v462_reminder_persist", _selftest_v462), ("v465_gameday_lines", _selftest_v465), ("v464_mlb_season_over", _selftest_v464), ("v466_head_to_head_weekly", _selftest_v466), ("v467_tippspiel", _selftest_v467), ("v468_tippspiel_menu", _selftest_v468), ("v469_tippspiel_toggle", _selftest_v469), ("v470_live_rolling", _selftest_v470), ("v471_live_scoreboard", _selftest_v471), ("v472_live_auto_update", _selftest_v472), ("v473a_tippspiel_big", _selftest_v473a), ("v473b_per_game_live", _selftest_v473b), ("v474_tippspiel_all_games", _selftest_v474), ("v475_tippspiel_list", _selftest_v475), ("v476_stability", _selftest_v476), ("v477_main_menu_stays", _selftest_v477), ("v478_tip_scoring_steps", _selftest_v478), ("v479_tip_7day_limit", _selftest_v479), ("v480_tip_dedupe", _selftest_v480), ("v481_tip_editor_layout", _selftest_v481), ("v482_fav_star", _selftest_v482), ("v483_league_filter_main_team", _selftest_v483), ("v484_myweek_auto_once", _selftest_v484), ("v485_myweek_layout", _selftest_v485), ("v486_pick_buttons", _selftest_v486), ("v487_league_filter_everywhere", _selftest_v487), ("v488_top10_window", _selftest_v488), ("v489_pick_buttons2", _selftest_v489), ("v490_top10_detail_compact", _selftest_v490), ("v491_top10_game_buttons", _selftest_v491), ("v493_radar_rating_paging", _selftest_v493), ("v494_fav_star_team", _selftest_v494), ("v495_onboarding", _selftest_v495), ("v496_no_pittsburgh_preset", _selftest_v496), ("v497_onboarding_dnd_compact", _selftest_v497), ("v498_onboarding_dnd_custom", _selftest_v498), ("v499_buttons_everywhere", _selftest_v499)]:  # V476: V466-V476 waren definiert, liefen aber nie beim Start!
+    for _name362, _fn362 in [("_btn_help", _btn_help), ("_btn_close", _btn_close), ("_btn_back", _btn_back), ("small_kb", small_kb), ("main_kb", lambda: main_kb()), ("myweek_kb", lambda: _myweek_kb(True)), ("bowl_countdown", _bowl_countdown_text), ("cfbd_bowl_filter", _selftest_cfbd_bowl_filter), ("legacy_teams", lambda: _resolve_legacy_team("Arizona Coyotes (NHL)")), ("bowl_gating", _selftest_bowl_gating), ("season_events", _selftest_season_events), ("menu_kbs", lambda: (_menu_my_teams_kb(), _menu_games_kb(), _menu_playoffs_kb(999999999), _menu_news_kb(), _menu_settings_kb())), ("menu_accordion", _selftest_menu_accordion), ("v448_nonblocking", _selftest_v448), ("v449_myweek_buttons", _selftest_v449), ("v450_myweek_text", _selftest_v450), ("v452_buttons_close", _selftest_v452), ("v453_no_est", _selftest_v453), ("v454_reminder_cleanup", _selftest_v454), ("v455_myweek_accordion", _selftest_v455), ("v456_morning_briefing", _selftest_v456), ("v457_morning_night_games", _selftest_v457), ("v459_morning_dual_time", _selftest_v459), ("v460_reminder_per_league_injuries", _selftest_v460), ("v461_gameday_countdown", _selftest_v461), ("v462_reminder_persist", _selftest_v462), ("v465_gameday_lines", _selftest_v465), ("v464_mlb_season_over", _selftest_v464), ("v466_head_to_head_weekly", _selftest_v466), ("v467_tippspiel", _selftest_v467), ("v468_tippspiel_menu", _selftest_v468), ("v469_tippspiel_toggle", _selftest_v469), ("v470_live_rolling", _selftest_v470), ("v471_live_scoreboard", _selftest_v471), ("v472_live_auto_update", _selftest_v472), ("v473a_tippspiel_big", _selftest_v473a), ("v473b_per_game_live", _selftest_v473b), ("v474_tippspiel_all_games", _selftest_v474), ("v475_tippspiel_list", _selftest_v475), ("v476_stability", _selftest_v476), ("v477_main_menu_stays", _selftest_v477), ("v478_tip_scoring_steps", _selftest_v478), ("v479_tip_7day_limit", _selftest_v479), ("v480_tip_dedupe", _selftest_v480), ("v481_tip_editor_layout", _selftest_v481), ("v482_fav_star", _selftest_v482), ("v483_league_filter_main_team", _selftest_v483), ("v484_myweek_auto_once", _selftest_v484), ("v485_myweek_layout", _selftest_v485), ("v486_pick_buttons", _selftest_v486), ("v487_league_filter_everywhere", _selftest_v487), ("v488_top10_window", _selftest_v488), ("v489_pick_buttons2", _selftest_v489), ("v490_top10_detail_compact", _selftest_v490), ("v491_top10_game_buttons", _selftest_v491), ("v493_radar_rating_paging", _selftest_v493), ("v494_fav_star_team", _selftest_v494), ("v495_onboarding", _selftest_v495), ("v496_no_pittsburgh_preset", _selftest_v496), ("v497_onboarding_dnd_compact", _selftest_v497), ("v498_onboarding_dnd_custom", _selftest_v498), ("v499_buttons_everywhere", _selftest_v499), ("v500_live_back_navigation", _selftest_v500)]:  # V476: V466-V476 waren definiert, liefen aber nie beim Start!
         try: _fn362()
         except Exception as _e362:
             _fails362.append(f"{_name362}: {type(_e362).__name__}: {str(_e362)[:80]}")
