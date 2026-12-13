@@ -1,4 +1,5 @@
-# USA Sport Radar - V484
+# USA Sport Radar - V485
+# V485: Meine Woche schoener + uebersichtlicher (Saschas Wunsch)! Kopf mit Datum + Trennlinie, Team + Bilanz in EINER Zeile, Hauptteam mit Krone, Letztes/Nachstes mit klaren Symbolen, US- und DE-Zeit in einer Zeile, feine Trennlinien zwischen Teams! Rest 1:1 gleich!
 # V484: Meine Woche automatisch nur noch 1x pro Woche (Saschas Wunsch: kam nach jedem Redeploy neu, weil /start sie immer mitschickt)! Redis-Marker pro User + Kalenderwoche, ueberlebt Redeploys! Manueller Meine-Woche-Button geht immer! Rest 1:1 gleich!
 # V483: Liga-Filter + Hauptteam! In Einstellungen -> Ligen & Hauptteam: Ligen ausblenden (z.B. NBA fuer Sascha) - weg aus Tippspiel-Auswahl, Nur-Favoriten und Meine Woche! Hauptteam markieren = steht in Meine Woche immer oben! Mindestens 1 Liga bleibt sichtbar! Rest 1:1 gleich!
 # V482: Stern fuer Favoriten-Spiele in der Tippspiel-Liste (Saschas Idee: BOIS @ TEX mit Stern, weil Texas Favorit ist)! Auch Tages-Buttons zeigen einen Stern, wenn an dem Tag ein Favorit spielt! Rest 1:1 gleich!
@@ -119,7 +120,7 @@ for _n in ["apscheduler", "apscheduler.executors.default", "apscheduler.schedule
 # TOKEN: Auf Render kommt der Token aus der geheimen Variable BOT_TOKEN (auf der Render-Website eintragen).
 # In dieser Datei steht KEIN echter Token - so ist sie sicher fuer GitHub.
 TOKEN = os.getenv("BOT_TOKEN", "").strip()  # V476: Kein Platzhalter mehr - fehlt der Token, sagt der Env-Check das klar!
-BOT_VERSION = "V484"
+BOT_VERSION = "V485"
 # STILLE-FEHLER-SPEICHER! Statt except: pass -> Fehler landen hier (max 30, Ring)! Owner sieht sie per /fehler!
 _SILENT_ERRORS = []  # [(zeit, wo, fehler)]
 _SILENT_INFOS = []  # V408: Infos (keine Fehler!) - getrennt von _SILENT_ERRORS!
@@ -1793,6 +1794,12 @@ def _selftest_v470():
         globals()["_save_live_msg_ids"] = _orig_save470
         _LIVE_MSG_IDS.pop((999999, "test470"), None); _LIVE_LAST_TXT.pop((999999, "test470"), None)
     return True
+def _selftest_v485():
+    # V485: Meine-Woche Teamkopf!
+    assert _myweek_team_header("🏈", "Pittsburgh Steelers", "8-4 • AFC North #1", True) == "👑 🏈 Pittsburgh Steelers • 8-4 • AFC North #1"
+    assert _myweek_team_header("🏒", "Pittsburgh Penguins", "13-18-2") == "🏒 Pittsburgh Penguins • 13-18-2"
+    assert _myweek_team_header("🎓", "Texas") == "🎓 Texas"
+    return True
 def _selftest_v484():
     # V484: Auto-Meine-Woche Marker-Schluessel pro Woche!
     _k1 = _myweek_auto_key(42, datetime(2026, 12, 13, 14, 0, tzinfo=BERLIN))
@@ -2375,7 +2382,7 @@ def _selftest_v453():
     _nxt453 = [l for l in _src453.splitlines() if "Nächstes:" in l and "_vs253" in l and "_nxt453" not in l and "_src453" not in l]  # V453-Fix: eigene Test-Zeile rausfiltern, sonst findet der Test sich selbst!
     assert _nxt453, "V453: Naechstes-Zeile nicht gefunden!"
     assert all("_abbr253" not in l for l in _nxt453), f"V453: EST noch in Naechstes-Zeile: {_nxt453}"
-    assert all("bei uns" in l for l in _nxt453), "V453: DE-Zeit-Zeile fehlt!"
+    assert all("🇩🇪" in l for l in _nxt453), "V485: DE-Zeit in Naechstes-Zeile fehlt!"
     return True
 def _selftest_v452():
     # V452 ohne Netz: _with_close legt Schliessen neben Zurueck!
@@ -11950,7 +11957,8 @@ async def _myweek_cmd_inner(update, ctx, force=False):
         except Exception: pass
         return
     _EMOJI={"NFL":"🏈","NHL":"🏒","NBA":"🏀","MLB":"⚾","NCAAF":"🎓"}
-    lines=[f"📅 Meine Woche (Stand: {datetime.now(BERLIN).strftime(chr(37)+'H'+chr(58)+chr(37)+'M')})\n"]  # V450: Header kurz! "Alle deine Favoriten auf einen Blick" war nur Fuelltext + hat die Zeile gesprengt!
+    _now485 = datetime.now(BERLIN)
+    lines=[f"📅 Meine Woche • {['Mo','Di','Mi','Do','Fr','Sa','So'][_now485.weekday()]} {_now485.strftime('%d.%m.')} (Stand {_now485.strftime('%H:%M')})", "━━━━━━━━━━━━━━━"]  # V485: Kopf mit Datum + Trennlinie!
     _has_ncaaf=False
     try:
         _rows,_=(await asyncio.to_thread(_espn_cfp_top25))
@@ -11962,6 +11970,7 @@ async def _myweek_cmd_inner(update, ctx, force=False):
         _flg=_f.split(" (")[-1].replace(")","").strip() if " (" in _f else ""
         _name=_f.split(" (")[0].strip()
         _em=_EMOJI.get(_flg,"⭐")
+        _crown485 = (_f == get_main_team(user.id if user else 0))  # V485: Krone fuers Hauptteam!
         if _flg=="NCAAF":
             _has_ncaaf=True
             _short=_cfp_short(_name, "")
@@ -11971,11 +11980,13 @@ async def _myweek_cmd_inner(update, ctx, force=False):
             _ov=(await asyncio.to_thread(_cfbd_overall_for, _name, _cfbd))
             if _ov is None: _ov=(await asyncio.to_thread(_espn_record_fallback, "NCAAF", _name))  # V255: CFBD-Ausfall -> Bilanz aus ESPN-Scoreboard!
             _rec=f" {_ov[0]}-{_ov[1]}" if _ov else ""
-            if _r and _r<=12: lines.append(f"{_em} {_short}"); lines.append(f"   {(_rec.strip() + ' • ') if _rec.strip() else ''}CFP #{_r} • noch drin! ✅")
-            elif _r: lines.append(f"{_em} {_short}"); lines.append(f"   {(_rec.strip() + ' • ') if _rec.strip() else ''}CFP #{_r} • noch im Rennen!")
-            elif _ov and _ov[1]>=3: lines.append(f"{_em} {_short}"); lines.append(f"   {(_rec.strip() + ' • ') if _rec.strip() else ''}raus 😔")
-            elif _ov: lines.append(f"{_em} {_short}"); lines.append(f"   {(_rec.strip() + ' • ') if _rec.strip() else ''}noch im Rennen!")
-            else: lines.append(f"{_em} {_short}"); lines.append("   Stand gerade nicht verfügbar")  # V255: KEIN Raten! Ohne Bilanz + ohne CFP-Rang kein Status!
+            _st485 = (f"{_rec.strip()} • " if _rec.strip() else "")
+            if _r and _r<=12: _st485 += f"CFP #{_r} • noch drin! ✅"
+            elif _r: _st485 += f"CFP #{_r} • noch im Rennen!"
+            elif _ov and _ov[1]>=3: _st485 += "raus 😔"
+            elif _ov: _st485 += "noch im Rennen!"
+            else: _st485 += "Stand gerade nicht verfügbar"  # V255: KEIN Raten!
+            lines.append(_myweek_team_header(_em, _short, _st485, _crown485))  # V485: Eine Zeile!
         else:
             # Pro Liga Ranking aus Tabelle! _standings_row_for = (Division, Platz in Division, W, L, T, Rows)!
             _row=None
@@ -12013,9 +12024,9 @@ async def _myweek_cmd_inner(update, ctx, force=False):
                         elif _rk<=3: _kurs=" - noch im Rennen!"
                         else: _kurs=" - schwer!"
                 except Exception: pass
-                lines.append(f"{_em} {_name}"); lines.append(f"   {_rec.strip()} • {_div} #{_rk}" + (f" • {_extra[3:]}" if _extra.startswith(" - ") else _extra) + (f" • {_kurs[3:]}" if _kurs.startswith(" - ") else _kurs))  # V450: Name eigene Zeile, Stats drunter mit • statt - !
+                lines.append(_myweek_team_header(_em, _name, f"{_rec.strip()} • {_div} #{_rk}" + (f" • {_extra[3:]}" if _extra.startswith(" - ") else _extra) + (f" • {_kurs[3:]}" if _kurs.startswith(" - ") else _kurs), _crown485))  # V485: Name + Stats eine Zeile!
             else:
-                lines.append(f"{_em} {_name} ({_flg})")
+                lines.append(_myweek_team_header(_em, _name, _flg, _crown485))
         # News-Zeile nur wenn in Einstellungen an!
         if _cfg254.get("news", True):
             # KEINE Schlagzeile mehr im Teaser! Nur Zaehler + 24h-Verweis! Grund: Google-Blog-Schlagzeilen haben Meine Woche zugemuellt! Details gibt es erst bei News!
@@ -12028,11 +12039,11 @@ async def _myweek_cmd_inner(update, ctx, force=False):
                         if _news_is_fresh(_a.get("published",""), 1): _fresh.append(_a)
                     except Exception: _fresh.append(_a)
                 if _fresh:
-                    lines.append(f"   📰 {len(_fresh)} neue News")  # V450: "(24 Std.)" steht eh schon im Fussnoten-Hinweis unten!
+                    lines.append(f"📰 {len(_fresh)} neue News")
                 else:
-                    lines.append("   📰 Keine neuen News")
+                    lines.append("📰 Keine neuen News")
             except Exception:
-                lines.append("   📰 Keine neuen News")
+                lines.append("📰 Keine neuen News")
         # Letztes Ergebnis (opt-in, Standard AUS)! Scoreboard-Stil: Gast Score @ Heim Score!
         if _cfg254.get("last", False):
             try:
@@ -12048,7 +12059,7 @@ async def _myweek_cmd_inner(update, ctx, force=False):
                         if (_c254.get("homeAway", "") or "").lower() == "away": _a_ab254, _a_sc254 = _ab254, _c254.get("score", "")
                         else: _h_ab254, _h_sc254 = _ab254, _c254.get("score", "")
                     if _a_ab254 and _h_ab254:
-                        lines.append(f"   📊 Letztes: {_a_ab254} {_a_sc254} @ {_h_ab254} {_h_sc254}")
+                        lines.append(f"⏮ Letztes: {_a_ab254} {_a_sc254} @ {_h_ab254} {_h_sc254}")  # V485
             except Exception: pass
         # Naechstes-Spiel-Zeile nur wenn in Einstellungen an!
         if _cfg254.get("next", True):
@@ -12083,7 +12094,7 @@ async def _myweek_cmd_inner(update, ctx, force=False):
                             _wd253 = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"]
                             _day_us253 = f"{_wd253[_ko253.weekday()]} {_ko253.strftime('%d.%m.')}"
                             _day_de253 = f"{_wd253[_dt253.weekday()]} " if _dt253.weekday() != _ko253.weekday() else ""
-                            lines.append(f"   ➡️ Nächstes: {_vs253} {_opp253}, {_day_us253} {_ko253.strftime('%H:%M')}"); lines.append(f"      ⏰ {_day_de253}{_dt253.strftime('%H:%M')} bei uns")  # V453: KEIN " EST" mehr! Das EST ist allein auf die naechste Zeile umgebrochen (verwaistes "EST" links = sah kaputt aus)! DE-Zeit drunter sagt eh, wann es bei uns laeuft!
+                            lines.append(f"⏭ Nächstes: {_vs253} {_opp253} • {_day_us253} {_ko253.strftime('%H:%M')} 🇺🇸 / {_day_de253}{_dt253.strftime('%H:%M')} 🇩🇪")  # V485: US + DE in einer Zeile!
             except Exception: pass
         # V460: Verletzungen kompakt! Nur wenn wer verletzt ist (kein "keine Verletzten"-Spam)! Max 2 Namen + "+N weitere"!
         if _cfg254.get("inj", True) and _flg != "NCAAF":
@@ -12091,9 +12102,9 @@ async def _myweek_cmd_inner(update, ctx, force=False):
                 _inj460, _has460 = (await asyncio.to_thread(_team_injuries_with_status, _flg, _name))
                 if _has460 and _inj460:
                     _il460 = _myweek_injury_line(_inj460)
-                    if _il460: lines.append(f"   {_il460}")
+                    if _il460: lines.append(_il460)  # V485: Ohne Einrueckung, Symbol steht schon drin!
             except Exception: pass
-        lines.append("")
+        lines.append("┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄")  # V485: Feine Trennlinie zwischen Teams!
     # Verweis, was 'neu' heisst! Nur 1 Zeile, kein Knopf-Wahnsinn!
     if _cfg254.get("news", True):
         lines.append("📰 Neu = letzte 24 Std. Details bei 📰 News!")
@@ -12126,6 +12137,11 @@ async def _myweek_cmd_inner(update, ctx, force=False):
         if _mw250 is not None and getattr(_mw250, "message_id", None): _MYWEEK_MSG[int(_uid_c)] = int(_mw250.message_id)
     except Exception: pass
 
+def _myweek_team_header(emoji, name, stats="", crown=False):
+    # V485: Teamkopf in einer Zeile: Krone (Hauptteam) + Emoji + Name + Bilanz/Status!
+    _h485 = f"{'👑 ' if crown else ''}{emoji} {name}"
+    if stats: _h485 += f" • {stats}"
+    return _h485
 def _myweek_auto_key(uid, now=None):
     # V484: Marker pro User + ISO-Kalenderwoche!
     _n484 = now or datetime.now(BERLIN)
@@ -18042,7 +18058,7 @@ async def _startup_notify(app):
     # SELBSTTEST! Bot baut alle Haupt-Buttons/Menues einmal durch - kaputte Helper (wie V359!) fallen SOFORT auf, statt erst beim ersten Klick!
     global _SELFTEST362
     _fails362 = []
-    for _name362, _fn362 in [("_btn_help", _btn_help), ("_btn_close", _btn_close), ("_btn_back", _btn_back), ("small_kb", small_kb), ("main_kb", lambda: main_kb()), ("myweek_kb", lambda: _myweek_kb(True)), ("bowl_countdown", _bowl_countdown_text), ("cfbd_bowl_filter", _selftest_cfbd_bowl_filter), ("legacy_teams", lambda: _resolve_legacy_team("Arizona Coyotes (NHL)")), ("bowl_gating", _selftest_bowl_gating), ("season_events", _selftest_season_events), ("menu_kbs", lambda: (_menu_my_teams_kb(), _menu_games_kb(), _menu_playoffs_kb(999999999), _menu_news_kb(), _menu_settings_kb())), ("menu_accordion", _selftest_menu_accordion), ("v448_nonblocking", _selftest_v448), ("v449_myweek_buttons", _selftest_v449), ("v450_myweek_text", _selftest_v450), ("v452_buttons_close", _selftest_v452), ("v453_no_est", _selftest_v453), ("v454_reminder_cleanup", _selftest_v454), ("v455_myweek_accordion", _selftest_v455), ("v456_morning_briefing", _selftest_v456), ("v457_morning_night_games", _selftest_v457), ("v459_morning_dual_time", _selftest_v459), ("v460_reminder_per_league_injuries", _selftest_v460), ("v461_gameday_countdown", _selftest_v461), ("v462_reminder_persist", _selftest_v462), ("v465_gameday_lines", _selftest_v465), ("v464_mlb_season_over", _selftest_v464), ("v466_head_to_head_weekly", _selftest_v466), ("v467_tippspiel", _selftest_v467), ("v468_tippspiel_menu", _selftest_v468), ("v469_tippspiel_toggle", _selftest_v469), ("v470_live_rolling", _selftest_v470), ("v471_live_scoreboard", _selftest_v471), ("v472_live_auto_update", _selftest_v472), ("v473a_tippspiel_big", _selftest_v473a), ("v473b_per_game_live", _selftest_v473b), ("v474_tippspiel_all_games", _selftest_v474), ("v475_tippspiel_list", _selftest_v475), ("v476_stability", _selftest_v476), ("v477_main_menu_stays", _selftest_v477), ("v478_tip_scoring_steps", _selftest_v478), ("v479_tip_7day_limit", _selftest_v479), ("v480_tip_dedupe", _selftest_v480), ("v481_tip_editor_layout", _selftest_v481), ("v482_fav_star", _selftest_v482), ("v483_league_filter_main_team", _selftest_v483), ("v484_myweek_auto_once", _selftest_v484)]:  # V476: V466-V476 waren definiert, liefen aber nie beim Start!
+    for _name362, _fn362 in [("_btn_help", _btn_help), ("_btn_close", _btn_close), ("_btn_back", _btn_back), ("small_kb", small_kb), ("main_kb", lambda: main_kb()), ("myweek_kb", lambda: _myweek_kb(True)), ("bowl_countdown", _bowl_countdown_text), ("cfbd_bowl_filter", _selftest_cfbd_bowl_filter), ("legacy_teams", lambda: _resolve_legacy_team("Arizona Coyotes (NHL)")), ("bowl_gating", _selftest_bowl_gating), ("season_events", _selftest_season_events), ("menu_kbs", lambda: (_menu_my_teams_kb(), _menu_games_kb(), _menu_playoffs_kb(999999999), _menu_news_kb(), _menu_settings_kb())), ("menu_accordion", _selftest_menu_accordion), ("v448_nonblocking", _selftest_v448), ("v449_myweek_buttons", _selftest_v449), ("v450_myweek_text", _selftest_v450), ("v452_buttons_close", _selftest_v452), ("v453_no_est", _selftest_v453), ("v454_reminder_cleanup", _selftest_v454), ("v455_myweek_accordion", _selftest_v455), ("v456_morning_briefing", _selftest_v456), ("v457_morning_night_games", _selftest_v457), ("v459_morning_dual_time", _selftest_v459), ("v460_reminder_per_league_injuries", _selftest_v460), ("v461_gameday_countdown", _selftest_v461), ("v462_reminder_persist", _selftest_v462), ("v465_gameday_lines", _selftest_v465), ("v464_mlb_season_over", _selftest_v464), ("v466_head_to_head_weekly", _selftest_v466), ("v467_tippspiel", _selftest_v467), ("v468_tippspiel_menu", _selftest_v468), ("v469_tippspiel_toggle", _selftest_v469), ("v470_live_rolling", _selftest_v470), ("v471_live_scoreboard", _selftest_v471), ("v472_live_auto_update", _selftest_v472), ("v473a_tippspiel_big", _selftest_v473a), ("v473b_per_game_live", _selftest_v473b), ("v474_tippspiel_all_games", _selftest_v474), ("v475_tippspiel_list", _selftest_v475), ("v476_stability", _selftest_v476), ("v477_main_menu_stays", _selftest_v477), ("v478_tip_scoring_steps", _selftest_v478), ("v479_tip_7day_limit", _selftest_v479), ("v480_tip_dedupe", _selftest_v480), ("v481_tip_editor_layout", _selftest_v481), ("v482_fav_star", _selftest_v482), ("v483_league_filter_main_team", _selftest_v483), ("v484_myweek_auto_once", _selftest_v484), ("v485_myweek_layout", _selftest_v485)]:  # V476: V466-V476 waren definiert, liefen aber nie beim Start!
         try: _fn362()
         except Exception as _e362:
             _fails362.append(f"{_name362}: {type(_e362).__name__}: {str(_e362)[:80]}")
