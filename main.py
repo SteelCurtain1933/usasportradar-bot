@@ -1,4 +1,5 @@
-# USA Sport Radar - V513
+# USA Sport Radar - V514
+# V514: Deutsche News-Uebersetzung idiomatisch statt woertlich (Saschas Screenshot: "dumpster fire" wurde Muellcontainerbrand, "opening" wurde Eroeffnung)! Sport-Idiom-Glossar vor und nach der Uebersetzung, z.B. dumpster fire = Chaostruppe, opening = offene Trainerstelle, hot take = steile These! Rest 1:1 gleich!
 # V513: Deutsche News-Kurzfassung komplett (Saschas Screenshot: nur 1 von 7 hatte eine)! Google-News liefern keine Beschreibung, deshalb wird dann die Headline selbst uebersetzt! Jede News bekommt eine deutsche Zeile, Kurzfassung etwas kuerzer! Rest 1:1 gleich!
 # V512: Deutsche News-Kurzfassung! Team- und Liga-News zeigen unter der englischen Headline eine kurze deutsche Zusammenfassung aus der Artikelbeschreibung, Original-Link bleibt! Uebersetzung mit Cache und Fallback, keine doppelte Ansicht! Rest 1:1 gleich!
 # V511: Mein-Team-/Pittsburgh-Hub komplett entfernt (Sascha: Funktionen gibt es schon anderswo, KDKA etc. braucht er im Bot nicht)! Meine Teams hat wieder nur Meine Favoriten + Meine Woche! Keine doppelten Ansichten! Rest 1:1 gleich!
@@ -148,7 +149,7 @@ for _n in ["apscheduler", "apscheduler.executors.default", "apscheduler.schedule
 # TOKEN: Auf Render kommt der Token aus der geheimen Variable BOT_TOKEN (auf der Render-Website eintragen).
 # In dieser Datei steht KEIN echter Token - so ist sie sicher fuer GitHub.
 TOKEN = os.getenv("BOT_TOKEN", "").strip()  # V476: Kein Platzhalter mehr - fehlt der Token, sagt der Env-Check das klar!
-BOT_VERSION = "V513"
+BOT_VERSION = "V514"
 # STILLE-FEHLER-SPEICHER! Statt except: pass -> Fehler landen hier (max 30, Ring)! Owner sieht sie per /fehler!
 _SILENT_ERRORS = []  # [(zeit, wo, fehler)]
 _SILENT_INFOS = []  # V408: Infos (keine Fehler!) - getrennt von _SILENT_ERRORS!
@@ -1947,6 +1948,13 @@ def _selftest_v491():
     assert _r491[0][0].text == "▶️ 1. PIT @ JAX" and _r491[0][0].callback_data == "pick_num:1", f"V491: {_r491[0][0].text!r}"
     _r492 = _top10_game_rows([(9.0, "NFL", _ev491, {})] * 4, 1)
     assert [len(r) for r in _r492] == [2, 2], "V492: 2 Buttons pro Reihe!"
+    return True
+def _selftest_v514():
+    # V514: Idiome sinngemaess, nicht woertlich!
+    assert "chaotic disaster" in _news_idiom_en514("called the Steelers a dumpster fire"), "V514: dumpster fire!"
+    assert "vacant head coaching job" in _news_idiom_en514("reached out to Mike Tomlin for opening"), "V514: opening!"
+    assert _news_idiom_de514("einen Müllcontainerbrand") == "eine Chaostruppe", "V514: DE-Korrektur!"
+    assert "offenen Trainerstelle" in _news_idiom_de514("wegen der Eröffnung an Mike Tomlin"), "V514: DE opening!"
     return True
 def _selftest_v513():
     # V513: Ohne Beschreibung wird die Headline uebersetzt!
@@ -10286,9 +10294,64 @@ def _news_summary_text(desc, max_chars=200):
         return _out512
     except Exception:
         return ""
+def _news_idiom_en514(text):
+    # V514: Englische Sport-Idiome vor der Uebersetzung in klare Sprache bringen!
+    try:
+        import re as _re514
+        _t514 = text or ""
+        _pairs514 = [
+            (r"\bdumpster fire\b", "chaotic disaster"),
+            (r"\bhot take\b", "bold opinion"),
+            (r"\breached out to\b", "contacted"),
+            (r"\bfor (?:the |its |their )?opening\b", "about the vacant head coaching job"),
+            (r"\bturned (?:them|him|her) down\b", "declined"),
+            (r"\breturned the favor\b", "paid them back"),
+            (r"\bkey detail\b", "important detail"),
+            (r"\bgood news on\b", "positive update on"),
+            (r"\bcould be an issue\b", "could cause problems"),
+            (r"\butility player\b", "versatile player"),
+            (r"\bwideout\b", "wide receiver"),
+            (r"\bcalled out\b", "publicly criticized"),
+            (r"\bclap back\b", "hit back"),
+            (r"\btrade rumors?\b", "trade speculation"),
+            (r"\bon the hot seat\b", "under pressure"),
+            (r"\bday-to-day\b", "questionable for the next game"),
+            (r"\bruled out\b", "will not play"),
+            (r"\bquestionable\b", "uncertain to play"),
+            (r"\bdoubtful\b", "unlikely to play"),
+            (r"\bcontract extension\b", "contract extension"),
+            (r"\bfree agency\b", "free agency"),
+            (r"\bdepth chart\b", "team depth chart"),
+            (r"\bstarter\b", "starting player"),
+            (r"\bbackup\b", "reserve player"),
+        ]
+        for _pat514, _rep514 in _pairs514:
+            _t514 = _re514.sub(_pat514, _rep514, _t514, flags=_re514.IGNORECASE)
+        return _t514
+    except Exception:
+        return text or ""
+def _news_idiom_de514(text):
+    # V514: Woertliche Fehluebersetzungen im Deutschen geradeziehen!
+    try:
+        import re as _re514
+        _t514 = text or ""
+        _pairs514 = [
+            (r"einen Müllcontainerbrand", "eine Chaostruppe"),
+            (r"Müllcontainerbrand", "Chaos"),
+            (r"wegen der Eröffnung an", "wegen der offenen Trainerstelle an"),
+            (r"für die Eröffnung", "für die offene Trainerstelle"),
+            (r"heiße Meinung", "steile These"),
+            (r"heiße Einschätzung", "steile These"),
+            (r"erwiderte den Gefallen", "zahlte es ihnen heim"),
+        ]
+        for _pat514, _rep514 in _pairs514:
+            _t514 = _re514.sub(_pat514, _rep514, _t514, flags=_re514.IGNORECASE)
+        return _t514
+    except Exception:
+        return text or ""
 def _translate_de512(text):
     # V512: Uebersetzung mit Cache + Fallback-Kette, nie den News-Flow blockieren!
-    _src512 = _news_summary_text(text)
+    _src512 = _news_idiom_en514(_news_summary_text(text))
     if not _src512: return ""
     _hit512 = _NEWS_DE_CACHE512.get(_src512)
     if _hit512: return _hit512
@@ -10312,6 +10375,7 @@ def _translate_de512(text):
                     _out512 = _cand512
         except Exception:
             _out512 = ""
+    _out512 = _news_idiom_de514(_out512)
     if _out512 and _out512.lower() != _src512.lower():
         if len(_NEWS_DE_CACHE512) > 300: _NEWS_DE_CACHE512.clear()
         _NEWS_DE_CACHE512[_src512] = _out512
@@ -19149,7 +19213,7 @@ async def _startup_notify(app):
     # SELBSTTEST! Bot baut alle Haupt-Buttons/Menues einmal durch - kaputte Helper (wie V359!) fallen SOFORT auf, statt erst beim ersten Klick!
     global _SELFTEST362
     _fails362 = []
-    for _name362, _fn362 in [("_btn_help", _btn_help), ("_btn_close", _btn_close), ("_btn_back", _btn_back), ("small_kb", small_kb), ("main_kb", lambda: main_kb()), ("myweek_kb", lambda: _myweek_kb(True)), ("bowl_countdown", _bowl_countdown_text), ("cfbd_bowl_filter", _selftest_cfbd_bowl_filter), ("legacy_teams", lambda: _resolve_legacy_team("Arizona Coyotes (NHL)")), ("bowl_gating", _selftest_bowl_gating), ("season_events", _selftest_season_events), ("menu_kbs", lambda: (_menu_my_teams_kb(), _menu_games_kb(), _menu_playoffs_kb(999999999), _menu_news_kb(), _menu_settings_kb())), ("menu_accordion", _selftest_menu_accordion), ("v448_nonblocking", _selftest_v448), ("v449_myweek_buttons", _selftest_v449), ("v450_myweek_text", _selftest_v450), ("v452_buttons_close", _selftest_v452), ("v453_no_est", _selftest_v453), ("v454_reminder_cleanup", _selftest_v454), ("v455_myweek_accordion", _selftest_v455), ("v456_morning_briefing", _selftest_v456), ("v457_morning_night_games", _selftest_v457), ("v459_morning_dual_time", _selftest_v459), ("v460_reminder_per_league_injuries", _selftest_v460), ("v461_gameday_countdown", _selftest_v461), ("v462_reminder_persist", _selftest_v462), ("v465_gameday_lines", _selftest_v465), ("v464_mlb_season_over", _selftest_v464), ("v466_head_to_head_weekly", _selftest_v466), ("v467_tippspiel", _selftest_v467), ("v468_tippspiel_menu", _selftest_v468), ("v469_tippspiel_toggle", _selftest_v469), ("v470_live_rolling", _selftest_v470), ("v471_live_scoreboard", _selftest_v471), ("v472_live_auto_update", _selftest_v472), ("v473a_tippspiel_big", _selftest_v473a), ("v473b_per_game_live", _selftest_v473b), ("v474_tippspiel_all_games", _selftest_v474), ("v475_tippspiel_list", _selftest_v475), ("v476_stability", _selftest_v476), ("v477_main_menu_stays", _selftest_v477), ("v478_tip_scoring_steps", _selftest_v478), ("v479_tip_7day_limit", _selftest_v479), ("v480_tip_dedupe", _selftest_v480), ("v481_tip_editor_layout", _selftest_v481), ("v482_fav_star", _selftest_v482), ("v483_league_filter_main_team", _selftest_v483), ("v484_myweek_auto_once", _selftest_v484), ("v485_myweek_layout", _selftest_v485), ("v486_pick_buttons", _selftest_v486), ("v487_league_filter_everywhere", _selftest_v487), ("v488_top10_window", _selftest_v488), ("v489_pick_buttons2", _selftest_v489), ("v490_top10_detail_compact", _selftest_v490), ("v491_top10_game_buttons", _selftest_v491), ("v493_radar_rating_paging", _selftest_v493), ("v494_fav_star_team", _selftest_v494), ("v495_onboarding", _selftest_v495), ("v496_no_pittsburgh_preset", _selftest_v496), ("v497_onboarding_dnd_compact", _selftest_v497), ("v498_onboarding_dnd_custom", _selftest_v498), ("v499_buttons_everywhere", _selftest_v499), ("v500_live_back_navigation", _selftest_v500), ("v501_live_back_same_window", _selftest_v501), ("v502_game_stakes", _selftest_v502), ("v503_next_games_stakes", _selftest_v503), ("v504_top10_live", _selftest_v504), ("v505_weekly_times", _selftest_v505), ("v506_halftime", _selftest_v506), ("v507_top10_compact", _selftest_v507), ("v508_quarter_end", _selftest_v508), ("v511_no_team_hub", _selftest_v511), ("v512_german_news", _selftest_v512), ("v513_german_news_fallback", _selftest_v513)]:  # V476: V466-V476 waren definiert, liefen aber nie beim Start!
+    for _name362, _fn362 in [("_btn_help", _btn_help), ("_btn_close", _btn_close), ("_btn_back", _btn_back), ("small_kb", small_kb), ("main_kb", lambda: main_kb()), ("myweek_kb", lambda: _myweek_kb(True)), ("bowl_countdown", _bowl_countdown_text), ("cfbd_bowl_filter", _selftest_cfbd_bowl_filter), ("legacy_teams", lambda: _resolve_legacy_team("Arizona Coyotes (NHL)")), ("bowl_gating", _selftest_bowl_gating), ("season_events", _selftest_season_events), ("menu_kbs", lambda: (_menu_my_teams_kb(), _menu_games_kb(), _menu_playoffs_kb(999999999), _menu_news_kb(), _menu_settings_kb())), ("menu_accordion", _selftest_menu_accordion), ("v448_nonblocking", _selftest_v448), ("v449_myweek_buttons", _selftest_v449), ("v450_myweek_text", _selftest_v450), ("v452_buttons_close", _selftest_v452), ("v453_no_est", _selftest_v453), ("v454_reminder_cleanup", _selftest_v454), ("v455_myweek_accordion", _selftest_v455), ("v456_morning_briefing", _selftest_v456), ("v457_morning_night_games", _selftest_v457), ("v459_morning_dual_time", _selftest_v459), ("v460_reminder_per_league_injuries", _selftest_v460), ("v461_gameday_countdown", _selftest_v461), ("v462_reminder_persist", _selftest_v462), ("v465_gameday_lines", _selftest_v465), ("v464_mlb_season_over", _selftest_v464), ("v466_head_to_head_weekly", _selftest_v466), ("v467_tippspiel", _selftest_v467), ("v468_tippspiel_menu", _selftest_v468), ("v469_tippspiel_toggle", _selftest_v469), ("v470_live_rolling", _selftest_v470), ("v471_live_scoreboard", _selftest_v471), ("v472_live_auto_update", _selftest_v472), ("v473a_tippspiel_big", _selftest_v473a), ("v473b_per_game_live", _selftest_v473b), ("v474_tippspiel_all_games", _selftest_v474), ("v475_tippspiel_list", _selftest_v475), ("v476_stability", _selftest_v476), ("v477_main_menu_stays", _selftest_v477), ("v478_tip_scoring_steps", _selftest_v478), ("v479_tip_7day_limit", _selftest_v479), ("v480_tip_dedupe", _selftest_v480), ("v481_tip_editor_layout", _selftest_v481), ("v482_fav_star", _selftest_v482), ("v483_league_filter_main_team", _selftest_v483), ("v484_myweek_auto_once", _selftest_v484), ("v485_myweek_layout", _selftest_v485), ("v486_pick_buttons", _selftest_v486), ("v487_league_filter_everywhere", _selftest_v487), ("v488_top10_window", _selftest_v488), ("v489_pick_buttons2", _selftest_v489), ("v490_top10_detail_compact", _selftest_v490), ("v491_top10_game_buttons", _selftest_v491), ("v493_radar_rating_paging", _selftest_v493), ("v494_fav_star_team", _selftest_v494), ("v495_onboarding", _selftest_v495), ("v496_no_pittsburgh_preset", _selftest_v496), ("v497_onboarding_dnd_compact", _selftest_v497), ("v498_onboarding_dnd_custom", _selftest_v498), ("v499_buttons_everywhere", _selftest_v499), ("v500_live_back_navigation", _selftest_v500), ("v501_live_back_same_window", _selftest_v501), ("v502_game_stakes", _selftest_v502), ("v503_next_games_stakes", _selftest_v503), ("v504_top10_live", _selftest_v504), ("v505_weekly_times", _selftest_v505), ("v506_halftime", _selftest_v506), ("v507_top10_compact", _selftest_v507), ("v508_quarter_end", _selftest_v508), ("v511_no_team_hub", _selftest_v511), ("v512_german_news", _selftest_v512), ("v513_german_news_fallback", _selftest_v513), ("v514_idiomatic_news", _selftest_v514)]:  # V476: V466-V476 waren definiert, liefen aber nie beim Start!
         try: _fn362()
         except Exception as _e362:
             _fails362.append(f"{_name362}: {type(_e362).__name__}: {str(_e362)[:80]}")
