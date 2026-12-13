@@ -1,4 +1,5 @@
-# USA Sport Radar - V494
+# USA Sport Radar - V495
+# V495: Onboarding fuer neue Nutzer (Saschas Wahl)! Neue Nutzer ohne Favoriten/Einstellungen bekommen bei /start eine gefuehrte Einrichtung in 4 Schritten: eigene Teams pro Liga auswaehlen oder per Name suchen (Pittsburgh-Preset nur optional, keine fremden Favoriten aufzwingen), Reminder + Morgen-Briefing, Nicht-Stoeren/Spoiler-Schutz, sichtbare Ligen + Hauptteam! Jeder Schritt ueberspringbar, bestehende Nutzer werden nicht gestoert, Neustart jederzeit ueber Einstellungen oder /onboarding! Rest 1:1 gleich!
 # V494: Favoriten-Stern wie ueberall sonst (Saschas Wunsch nach V493-Test)! In Top-10-Liste, Detail-Kopf und Spiel-Buttons steht jetzt ⭐ direkt vor dem eigenen Favoriten-Team statt ❤️ hinter dem Spiel, z.B. ⭐ Steelers @ Jaguars oder Rams @ ⭐ 49ers! Spielen zwei Favoriten gegeneinander, bekommen beide einen Stern! Rest 1:1 gleich!
 # V493: Radar-Rating neu (Saschas Idee: Rating anpassen + Buttons entzerren)! Ehrliches 10-Punkte-Modell: Teamstaerke/Form 3 + Rivalitaet 2 + Tabelle/Playoff 2 + Stars/grosse Namen 1,5 + Sendezeit 1,5! Einzelpunkte ergeben exakt das Rating, Begruendung aus echten Bilanzen, US-Primetime und DE-Slot getrennt, Favoriten nur markiert (keine versteckten Punkte)! Top-10-Detail zeigt nur noch 4 Spiele (2x2) plus Pfeile/Seitenzahl, Pfeile tauschen nur die Buttons in derselben Nachricht! Rest 1:1 gleich!
 # V492: Top-10-Detail-Buttons kompakt (Sascha: 10 volle Reihen sind doof)! Spielnamen-Buttons jetzt 2 pro Reihe! Rest 1:1 gleich!
@@ -129,7 +130,7 @@ for _n in ["apscheduler", "apscheduler.executors.default", "apscheduler.schedule
 # TOKEN: Auf Render kommt der Token aus der geheimen Variable BOT_TOKEN (auf der Render-Website eintragen).
 # In dieser Datei steht KEIN echter Token - so ist sie sicher fuer GitHub.
 TOKEN = os.getenv("BOT_TOKEN", "").strip()  # V476: Kein Platzhalter mehr - fehlt der Token, sagt der Env-Check das klar!
-BOT_VERSION = "V494"
+BOT_VERSION = "V495"
 # STILLE-FEHLER-SPEICHER! Statt except: pass -> Fehler landen hier (max 30, Ring)! Owner sieht sie per /fehler!
 _SILENT_ERRORS = []  # [(zeit, wo, fehler)]
 _SILENT_INFOS = []  # V408: Infos (keine Fehler!) - getrennt von _SILENT_ERRORS!
@@ -459,6 +460,20 @@ def sort_favs_main_first(favs, main_team):
     # V483: Hauptteam nach vorne, Rest bleibt in Reihenfolge!
     if not main_team: return list(favs or [])
     return sorted(list(favs or []), key=lambda f: 0 if f == main_team else 1)
+def get_onboarding_done(user_id):
+    # V495: Einrichtung abgeschlossen oder bewusst uebersprungen?
+    try: return bool(load_settings().get(str(user_id), {}).get("onboarding_done", False))
+    except Exception: return False
+def set_onboarding_done(user_id, val=True):
+    s = load_settings(); s.setdefault(str(user_id), {})["onboarding_done"] = bool(val); save_settings(s)
+def _onboarding_needed(favs, settings):
+    # V495: Nur wirklich neue Nutzer bekommen die Einrichtung automatisch!
+    # Bestehende Nutzer mit Favoriten oder eigenen Einstellungen werden nicht gestoert!
+    _settings495 = settings or {}
+    if _settings495.get("onboarding_done"): return False
+    if favs: return False
+    _meaningful495 = {k: v for k, v in _settings495.items() if k not in ("onboarding_done", "onboarding_step")}
+    return not bool(_meaningful495)
 _MORNING_SENT = set()  # V456: (uid, datum) - Briefing nur 1x pro Morgen, sonst kaeme es alle 15 Min!
 def _morning_sent_redis_key(uid, day):
     # V476: Versand-Marker in Redis (wie Wochen-Vorschau V466) -> kein Doppel-Briefing nach Redeploy um 08:xx!
@@ -1891,6 +1906,30 @@ def _selftest_v491():
     _r492 = _top10_game_rows([(9.0, "NFL", _ev491, {})] * 4, 1)
     assert [len(r) for r in _r492] == [2, 2], "V492: 2 Buttons pro Reihe!"
     return True
+def _selftest_v495():
+    # V495: Onboarding nur fuer neue Nutzer + Team-Auswahl/Preset ohne fremde Favoriten aufzuzwingen!
+    assert _onboarding_needed([], {}) is True, "V495: Neuer Nutzer braucht Einrichtung!"
+    assert _onboarding_needed(["Pittsburgh Steelers (NFL)"], {}) is False, "V495: Bestehender Nutzer mit Favorit wird nicht gestoert!"
+    assert _onboarding_needed([], {"reminder_minutes": 30}) is False, "V495: Bestehende Einstellungen werden nicht gestoert!"
+    assert _onboarding_needed([], {"onboarding_done": True}) is False, "V495: Abgeschlossen bleibt abgeschlossen!"
+    _favs495, _sel495 = _onboarding_toggle_list([], "Pittsburgh Steelers (NFL)")
+    assert _sel495 is True and _favs495 == ["Pittsburgh Steelers (NFL)"], "V495: Team auswaehlen!"
+    _favs495, _sel495 = _onboarding_toggle_list(_favs495, "Pittsburgh Steelers (NFL)")
+    assert _sel495 is False and _favs495 == [], "V495: Team wieder abwaehlen!"
+    _preset_favs495, _added495 = _onboarding_apply_preset(["Texas Longhorns (NCAAF)"], ONBOARDING_PRESET_PITTSBURGH)
+    assert _preset_favs495[0] == "Texas Longhorns (NCAAF)" and len(_added495) == 4 and len(_preset_favs495) == 5, "V495: Preset ergaenzt, ersetzt nix!"
+    _preset_favs495, _added495 = _onboarding_apply_preset(_preset_favs495, ONBOARDING_PRESET_PITTSBURGH)
+    assert _added495 == [] and len(_preset_favs495) == 5, "V495: Preset keine Duplikate!"
+    for _fav495 in ONBOARDING_PRESET_PITTSBURGH:
+        _name495 = _fav495.split(" (")[0].strip()
+        _lg495 = _fav495.split(" (")[-1].replace(")", "").strip()
+        assert _name495 in TEAMS.get(_lg495, []), f"V495: Preset-Team existiert! {_fav495}"
+    _rows495, _page495, _pages495 = _onboarding_team_rows("NFL", 0, ["Arizona Cardinals (NFL)"])
+    assert _page495 == 0 and _pages495 == 4 and len(_rows495) == 9, "V495: NFL 8 Teams + Pfeile!"
+    assert _rows495[0][0].text == "⭐ Arizona Cardinals" and _rows495[0][0].callback_data == "onboard:team:NFL:0:0", "V495: Ausgewaehltes Team mit Stern!"
+    _rows495, _page495, _pages495 = _onboarding_team_rows("NCAAF", 999, [])
+    assert _page495 == _pages495 - 1 and _rows495[-1][1].text == f"{_pages495}/{_pages495}", "V495: Letzte NCAAF-Seite sicher!"
+    return True
 def _selftest_v494():
     # V494: Stern direkt vor dem Favoriten-Team statt Herz hinter dem Spiel!
     def _ev494(_away, _home):
@@ -2774,6 +2813,7 @@ def main_kb(with_close=True, uid=None, expanded=None, gameday=0):
     rows.append(_cat_row("⚙️ Einstellungen & Hilfe", "settings"))
     if expanded == "settings":
         rows.append([InlineKeyboardButton("  ↳ ⚙️ Einstellungen", callback_data="settings")])
+        rows.append([InlineKeyboardButton("  ↳ 🚀 Einrichtung", callback_data="onboard:start")])
         rows.append([_btn_help()])
     # 'Waehrend du weg warst' NUR wenn was auf dem Zettel steht! Zettel leer = kein Knopf = Hauptmenue bleibt sauber!
     try: _pend203 = get_pending(uid) if uid else []
@@ -2880,6 +2920,19 @@ NHL_LEGEND_SHORT = "💡 W-L-OTL = Siege - Niederlagen - Overtime-Niederlagen �
 async def start(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     try: ctx.user_data['last_section'] = 'main'; ctx.user_data['main_expanded'] = None
     except Exception: pass
+    # V495: Wirklich neue Nutzer bekommen zuerst die Einrichtung!
+    # Bestehende Nutzer mit Favoriten/Einstellungen landen wie bisher direkt im Hauptmenue!
+    try:
+        _uid495 = update.effective_user.id if update.effective_user else 0
+        if _uid495:
+            _settings495 = load_settings().get(str(_uid495), {}) or {}
+            if _onboarding_needed(favs_for(_uid495), _settings495):
+                await _onboarding_welcome(update, ctx)
+                return
+            if not _settings495.get("onboarding_done"):
+                _t495 = asyncio.create_task(asyncio.to_thread(set_onboarding_done, _uid495, True))
+                _BG_TASKS.add(_t495); _t495.add_done_callback(_BG_TASKS.discard)
+    except Exception as _e495: _log_silent("start:onboarding", _e495)
     _text461 = START_TEXT
     # V461: Countdown im Hauptmenue! V463: Zeile GANZ OBEN (vorher unten im Text = untergegangen)!
     _gd_count463 = 0
@@ -8176,11 +8229,312 @@ async def live_mine_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     _m201 = await target.reply_text("\n".join(lines), reply_markup=_kb)
     try: _chain_add(update.effective_user.id if update.effective_user else 0, _m201.message_id)
     except Exception: pass
+# --- V495: Onboarding / Einrichtung fuer neue Nutzer ---
+ONBOARDING_PRESET_PITTSBURGH = [
+    "Pittsburgh Steelers (NFL)",
+    "Pittsburgh Penguins (NHL)",
+    "Pittsburgh Pirates (MLB)",
+    "Pittsburgh Panthers (NCAAF)",
+]
+def _onboarding_toggle_list(favs, chosen):
+    # V495: Team an-/abwaehlen, ohne die alte Liste zu veraendern!
+    _out495 = list(favs or [])
+    if chosen in _out495:
+        _out495.remove(chosen)
+        return _out495, False
+    _out495.append(chosen)
+    return _out495, True
+def _onboarding_apply_preset(favs, preset):
+    # V495: Preset ist nur eine Abkuerzung - vorhandene Favoriten bleiben, nix wird doppelt!
+    _out495 = list(favs or [])
+    _added495 = []
+    for _fav495 in preset or []:
+        if _fav495 not in _out495:
+            _out495.append(_fav495)
+            _added495.append(_fav495)
+    return _out495, _added495
+def _onboarding_team_rows(league, page, favs, per=8):
+    # V495: Alle Teams einer Liga als Buttons, 8 pro Seite, ⭐ = ausgewaehlt!
+    _teams495 = list(TEAMS.get(league, []) or [])
+    _pages495 = max(1, (len(_teams495) + per - 1) // per)
+    _page495 = max(0, min(int(page or 0), _pages495 - 1))
+    _fav_set495 = set(favs or [])
+    _rows495 = []
+    for _idx495 in range(_page495 * per, min(len(_teams495), (_page495 + 1) * per)):
+        _team495 = _teams495[_idx495]
+        _chosen495 = f"{_team495} ({league})" in _fav_set495
+        _rows495.append([InlineKeyboardButton(f"{'⭐ ' if _chosen495 else ''}{_team495}", callback_data=f"onboard:team:{league}:{_page495}:{_idx495}")])
+    if _pages495 > 1:
+        _rows495.append([
+            InlineKeyboardButton("◀️", callback_data=f"onboard:league:{league}:{(_page495 - 1) % _pages495}"),
+            InlineKeyboardButton(f"{_page495 + 1}/{_pages495}", callback_data=f"onboard:league:{league}:{_page495}"),
+            InlineKeyboardButton("▶️", callback_data=f"onboard:league:{league}:{(_page495 + 1) % _pages495}"),
+        ])
+    return _rows495, _page495, _pages495
+def _onboarding_selected_text(favs):
+    if not favs:
+        return "Noch kein Team ausgewählt. Du kannst auch ohne Favoriten weitergehen und sie später hinzufügen."
+    return "Deine Teams:\n" + "\n".join([f"⭐ {_fav495}" for _fav495 in favs])
+async def _onboarding_welcome(update, ctx):
+    _uid495 = update.effective_user.id if update.effective_user else 0
+    _favs495 = favs_for(_uid495)
+    try: ctx.user_data["onboarding_active"] = True
+    except Exception: pass
+    _rows495 = [
+        [InlineKeyboardButton("⭐ Meine Teams auswählen", callback_data="onboard:teams")],
+        [InlineKeyboardButton("🖤💛 Pittsburgh-Preset (optional)", callback_data="onboard:preset")],
+    ]
+    if _favs495:
+        _rows495.append([InlineKeyboardButton("➡️ Weiter zu Reminder", callback_data="onboard:reminder")])
+    _rows495.append([InlineKeyboardButton("⏭️ Einrichtung überspringen", callback_data="onboard:skip")])
+    _txt495 = (
+        "🚀 Willkommen! Lass uns deinen USA Sport Radar einrichten.\n\n"
+        "In 4 kurzen Schritten stellst du ein:\n"
+        "1. ⭐ Deine Teams\n"
+        "2. ⏰ Reminder\n"
+        "3. 🔕 Nicht stören & Spoiler-Schutz\n"
+        "4. 🎛️ Sichtbare Ligen & Hauptteam\n\n"
+        "Du wählst deine eigenen Teams. Das Pittsburgh-Preset ist nur eine optionale Abkürzung und wird niemandem aufgezwungen.\n\n"
+        f"{_onboarding_selected_text(_favs495)}"
+    )
+    await _cb_edit(update, _txt495, InlineKeyboardMarkup(_rows495))
+async def _onboarding_teams(update, ctx, notice=""):
+    _uid495 = update.effective_user.id if update.effective_user else 0
+    _favs495 = favs_for(_uid495)
+    try: ctx.user_data["onboarding_active"] = True
+    except Exception: pass
+    _rows495 = [
+        [InlineKeyboardButton("🏈 NFL", callback_data="onboard:league:NFL:0"), InlineKeyboardButton("🎓🏈 NCAAF", callback_data="onboard:league:NCAAF:0")],
+        [InlineKeyboardButton("🏒 NHL", callback_data="onboard:league:NHL:0"), InlineKeyboardButton("⚾ MLB", callback_data="onboard:league:MLB:0")],
+        [InlineKeyboardButton("🏀 NBA", callback_data="onboard:league:NBA:0"), InlineKeyboardButton("🔍 Teamname schreiben", callback_data="onboard:search")],
+        [InlineKeyboardButton("🖤💛 Pittsburgh-Preset (optional)", callback_data="onboard:preset")],
+        [InlineKeyboardButton("➡️ Weiter zu Reminder", callback_data="onboard:reminder")],
+        [InlineKeyboardButton("⏭️ Einrichtung überspringen", callback_data="onboard:skip")],
+    ]
+    _txt495 = "⭐ Schritt 1/4: Deine Teams\n\nWähle eine Liga und tippe deine Teams an. Nochmal tippen entfernt ein Team wieder. Du kannst Teams aus mehreren Ligen wählen.\n\n" + _onboarding_selected_text(_favs495)
+    if notice:
+        _txt495 = f"{notice}\n\n{_txt495}"
+    await _cb_edit(update, _txt495, InlineKeyboardMarkup(_rows495))
+async def _onboarding_league(update, ctx, league, page=0):
+    if league not in TEAMS:
+        await _onboarding_teams(update, ctx)
+        return
+    _uid495 = update.effective_user.id if update.effective_user else 0
+    _favs495 = favs_for(_uid495)
+    _rows495, _page495, _pages495 = _onboarding_team_rows(league, page, _favs495)
+    _rows495.append([InlineKeyboardButton("⬅️ Alle Ligen", callback_data="onboard:teams"), InlineKeyboardButton("➡️ Weiter", callback_data="onboard:reminder")])
+    _selected495 = [f for f in _favs495 if f.endswith(f" ({league})")]
+    _txt495 = (
+        f"{LEAGUES[league]['emoji']} Schritt 1/4: {league}-Teams\n\n"
+        "Tippe ein Team an, um es als Favorit zu setzen. ⭐ = ausgewählt. Nochmal tippen entfernt es wieder.\n\n"
+        f"Ausgewählt in {league}: {len(_selected495)}"
+    )
+    if _selected495:
+        _txt495 += "\n" + "\n".join([f"⭐ {_fav495}" for _fav495 in _selected495])
+    await _cb_edit(update, _txt495, InlineKeyboardMarkup(_rows495))
+async def _onboarding_reminder(update, ctx):
+    _uid495 = update.effective_user.id if update.effective_user else 0
+    _cur495 = get_reminder_minutes(_uid495)
+    def _lbl495(_mins495, _label495):
+        return f"{'✅ ' if _cur495 == _mins495 else ''}{_label495}"
+    _rows495 = [
+        [InlineKeyboardButton(_lbl495(180, "3h vorher"), callback_data="onboard:reminder_set:180"), InlineKeyboardButton(_lbl495(120, "2h vorher"), callback_data="onboard:reminder_set:120")],
+        [InlineKeyboardButton(_lbl495(60, "1h vorher"), callback_data="onboard:reminder_set:60"), InlineKeyboardButton(_lbl495(30, "30 Min vorher"), callback_data="onboard:reminder_set:30")],
+        [InlineKeyboardButton(_lbl495(None, "🔕 Reminder aus"), callback_data="onboard:reminder_set:off")],
+        [InlineKeyboardButton(f"{'✅' if get_morning_briefing(_uid495) else '❌'} ☀️ Guten-Morgen-Briefing", callback_data="onboard:morning")],
+        [InlineKeyboardButton("⬅️ Teams", callback_data="onboard:teams"), InlineKeyboardButton("➡️ Weiter", callback_data="onboard:dnd")],
+        [InlineKeyboardButton("⏭️ Einrichtung überspringen", callback_data="onboard:skip")],
+    ]
+    await _cb_edit(update, "⏰ Schritt 2/4: Reminder\n\nWann soll ich dich vor Spielen deiner Favoriten erinnern?\n\nDas Guten-Morgen-Briefing kommt um 08:00 Uhr, aber nur an Tagen mit Spielen deiner Teams.", InlineKeyboardMarkup(_rows495))
+async def _onboarding_dnd(update, ctx):
+    _uid495 = update.effective_user.id if update.effective_user else 0
+    _dnd495 = get_dnd(_uid495)
+    _rows495 = [
+        [InlineKeyboardButton("🌙 Ruhe 22:00–08:00", callback_data="onboard:dnd_set:night")],
+        [InlineKeyboardButton("🦉 Ruhe 23:00–07:00", callback_data="onboard:dnd_set:late")],
+        [InlineKeyboardButton("🔔 Keine Ruhezeit", callback_data="onboard:dnd_set:off")],
+        [InlineKeyboardButton(f"{'✅' if _dnd495['spoiler'] else '❌'} 🤫 Spoiler-Schutz", callback_data="onboard:spoiler")],
+        [InlineKeyboardButton("⬅️ Reminder", callback_data="onboard:reminder"), InlineKeyboardButton("➡️ Weiter", callback_data="onboard:leagues")],
+        [InlineKeyboardButton("⏭️ Einrichtung überspringen", callback_data="onboard:skip")],
+    ]
+    _state495 = f"{_dnd495['start']:02d}:00–{_dnd495['end']:02d}:00 Uhr" if _dnd495["on"] else "aus"
+    await _cb_edit(update, f"🔕 Schritt 3/4: Nicht stören & Spoiler\n\nAktuell: Ruhezeit {_state495}, Spoiler-Schutz {'AN' if _dnd495['spoiler'] else 'AUS'}.\n\nIn der Ruhezeit sammle ich Live-Nachrichten und Reminder still. Danach bekommst du eine Zusammenfassung. Mit Spoiler-Schutz bleiben Ergebnisse versteckt, bis du sie antipps.", InlineKeyboardMarkup(_rows495))
+async def _onboarding_leagues(update, ctx):
+    _uid495 = update.effective_user.id if update.effective_user else 0
+    _hidden495 = set(get_hidden_leagues(_uid495))
+    _favs495 = favs_for(_uid495)
+    _main495 = get_main_team(_uid495)
+    _rows495 = []
+    _league_list495 = list(LEAGUES.keys())
+    for _i495 in range(0, len(_league_list495), 2):
+        _row495 = []
+        for _lg495 in _league_list495[_i495:_i495 + 2]:
+            _on495 = _lg495 not in _hidden495
+            _row495.append(InlineKeyboardButton(f"{LEAGUES[_lg495]['emoji']} {_lg495}: {'✅' if _on495 else '🙈'}", callback_data=f"onboard:league_toggle:{_lg495}"))
+        _rows495.append(_row495)
+    if _favs495:
+        _rows495.append([InlineKeyboardButton("👑 Hauptteam wählen (optional):", callback_data="onboard:leagues")])
+        for _i495 in range(0, len(_favs495), 2):
+            _row495 = []
+            for _idx495 in range(_i495, min(len(_favs495), _i495 + 2)):
+                _fav495 = _favs495[_idx495]
+                _name495 = _fav495.split(" (")[0].strip()
+                _row495.append(InlineKeyboardButton(f"{'👑 ' if _fav495 == _main495 else ''}{_short_team(_name495)}", callback_data=f"onboard:main:{_idx495}"))
+            _rows495.append(_row495)
+        if _main495:
+            _rows495.append([InlineKeyboardButton("👑 Kein Hauptteam", callback_data="onboard:main:none")])
+    _rows495.append([InlineKeyboardButton("⬅️ Nicht stören", callback_data="onboard:dnd"), InlineKeyboardButton("✅ Einrichtung fertig", callback_data="onboard:finish")])
+    _rows495.append([InlineKeyboardButton("⏭️ Einrichtung überspringen", callback_data="onboard:skip")])
+    await _cb_edit(update, "🎛️ Schritt 4/4: Ligen & Hauptteam\n\nTippe Ligen an, die du nicht sehen willst. Mindestens eine Liga bleibt sichtbar.\n\nDein Hauptteam steht in „Meine Woche“ immer ganz oben. Das ist optional.", InlineKeyboardMarkup(_rows495))
+async def _onboarding_finish(update, ctx):
+    _uid495 = update.effective_user.id if update.effective_user else 0
+    set_onboarding_done(_uid495, True)
+    try:
+        ctx.user_data["onboarding_active"] = False
+        ctx.user_data["onboarding_search"] = False
+    except Exception: pass
+    _favs495 = favs_for(_uid495)
+    _dnd495 = get_dnd(_uid495)
+    _visible495 = ", ".join(visible_leagues(_uid495))
+    _main495 = get_main_team(_uid495) or "keins"
+    _dnd_txt495 = f"{_dnd495['start']:02d}:00–{_dnd495['end']:02d}:00 Uhr" if _dnd495["on"] else "aus"
+    _txt495 = (
+        "🎉 Einrichtung fertig!\n\n"
+        f"{_onboarding_selected_text(_favs495)}\n\n"
+        f"⏰ Reminder: {fmt_reminder(get_reminder_minutes(_uid495))}\n"
+        f"☀️ Guten-Morgen-Briefing: {'AN' if get_morning_briefing(_uid495) else 'AUS'}\n"
+        f"🔕 Ruhezeit: {_dnd_txt495}\n"
+        f"🤫 Spoiler-Schutz: {'AN' if _dnd495['spoiler'] else 'AUS'}\n"
+        f"🎛️ Sichtbare Ligen: {_visible495}\n"
+        f"👑 Hauptteam: {_main495}\n\n"
+        "Alles kannst du später in den Einstellungen ändern. Die Einrichtung kannst du dort oder mit /onboarding erneut starten."
+    )
+    _rows495 = []
+    if _favs495:
+        _rows495.append([InlineKeyboardButton("📅 Meine Woche", callback_data="myweek")])
+    _rows495.append([InlineKeyboardButton("🏠 Hauptmenü", callback_data="onboard:mainmenu")])
+    _rows495.append([InlineKeyboardButton("⚙️ Einstellungen", callback_data="settings")])
+    await _cb_edit(update, _txt495, InlineKeyboardMarkup(_rows495))
+async def _onboarding_mainmenu(update, ctx):
+    _uid495 = update.effective_user.id if update.effective_user else 0
+    set_onboarding_done(_uid495, True)
+    try:
+        ctx.user_data["onboarding_active"] = False
+        ctx.user_data["onboarding_search"] = False
+        ctx.user_data["awaiting_fav"] = False
+    except Exception: pass
+    _target495 = update.message or (update.callback_query.message if update.callback_query else None)
+    if _target495 is not None:
+        await _target495.reply_text(START_TEXT, reply_markup=main_kb(with_close=False, uid=_uid495))
+async def onboarding_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
+    await _onboarding_welcome(update, ctx)
+async def _fav_added_reply(update, ctx, chosen):
+    # V495: Nach Team-Suche im Onboarding geht es direkt zurueck zur Einrichtung!
+    if ctx.user_data.get("onboarding_search"):
+        ctx.user_data["onboarding_search"] = False
+        ctx.user_data["awaiting_fav"] = False
+        ctx.user_data["awaiting_fav_pick"] = False
+        await _onboarding_teams(update, ctx, notice=f"✅ {chosen} zu deinen Favoriten hinzugefügt!")
+        return
+    _target495 = update.message or (update.callback_query.message if update.callback_query else None)
+    if _target495 is not None:
+        await _target495.reply_text(f"✅ {chosen} zu deinen Favoriten hinzugefügt!", reply_markup=small_kb())
+async def _onboarding_cb(update, ctx, data):
+    _uid495 = update.effective_user.id if update.effective_user else 0
+    _parts495 = (data or "").split(":")
+    _action495 = _parts495[1] if len(_parts495) > 1 else "start"
+    if _action495 in ("start", "welcome"):
+        await _onboarding_welcome(update, ctx)
+    elif _action495 == "teams":
+        await _onboarding_teams(update, ctx)
+    elif _action495 == "league" and len(_parts495) >= 4:
+        try: _page495 = int(_parts495[3])
+        except Exception: _page495 = 0
+        await _onboarding_league(update, ctx, _parts495[2], _page495)
+    elif _action495 == "team" and len(_parts495) >= 5:
+        _league495 = _parts495[2]
+        try:
+            _page495 = int(_parts495[3]); _idx495 = int(_parts495[4])
+        except Exception:
+            _page495 = 0; _idx495 = -1
+        _teams495 = TEAMS.get(_league495, []) or []
+        if 0 <= _idx495 < len(_teams495):
+            _chosen495 = f"{_teams495[_idx495]} ({_league495})"
+            _all_favs495 = load_favs()
+            _new_favs495, _selected495 = _onboarding_toggle_list(_all_favs495.get(str(_uid495), []) or [], _chosen495)
+            _all_favs495[str(_uid495)] = _new_favs495
+            save_favs(_all_favs495)
+            if not _selected495 and get_main_team(_uid495) == _chosen495:
+                set_main_team(_uid495, "")
+        await _onboarding_league(update, ctx, _league495, _page495)
+    elif _action495 == "preset":
+        _all_favs495 = load_favs()
+        _new_favs495, _added495 = _onboarding_apply_preset(_all_favs495.get(str(_uid495), []) or [], ONBOARDING_PRESET_PITTSBURGH)
+        _all_favs495[str(_uid495)] = _new_favs495
+        save_favs(_all_favs495)
+        _notice495 = "🖤💛 Pittsburgh-Preset übernommen!" if _added495 else "🖤💛 Die Pittsburgh-Teams waren schon ausgewählt."
+        await _onboarding_teams(update, ctx, notice=_notice495)
+    elif _action495 == "search":
+        try:
+            ctx.user_data["onboarding_active"] = True
+            ctx.user_data["onboarding_search"] = True
+            ctx.user_data["awaiting_fav"] = True
+            ctx.user_data["await_live_stats_pick"] = False
+        except Exception: pass
+        _target495 = update.callback_query.message if update.callback_query else update.message
+        if _target495 is not None:
+            await _target495.reply_text("🔍 Schreib mir einfach einen Teamnamen, zum Beispiel „Steelers“, „Texas“ oder „Pittsburgh Penguins“.\n\nDanach geht es direkt zurück zur Einrichtung.", reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton("⬅️ Zurück zur Team-Auswahl", callback_data="onboard:teams")]]))
+    elif _action495 == "reminder":
+        await _onboarding_reminder(update, ctx)
+    elif _action495 == "reminder_set" and len(_parts495) >= 3:
+        _mins495 = None if _parts495[2] == "off" else int(_parts495[2])
+        set_reminder_minutes(_uid495, _mins495)
+        await _onboarding_reminder(update, ctx)
+    elif _action495 == "morning":
+        set_morning_briefing(_uid495, not get_morning_briefing(_uid495))
+        await _onboarding_reminder(update, ctx)
+    elif _action495 == "dnd":
+        await _onboarding_dnd(update, ctx)
+    elif _action495 == "dnd_set" and len(_parts495) >= 3:
+        if _parts495[2] == "night":
+            set_dnd(_uid495, on=True, start=22, end=8)
+        elif _parts495[2] == "late":
+            set_dnd(_uid495, on=True, start=23, end=7)
+        elif _parts495[2] == "off":
+            set_dnd(_uid495, on=False)
+        await _onboarding_dnd(update, ctx)
+    elif _action495 == "spoiler":
+        set_dnd(_uid495, spoiler=not get_dnd(_uid495)["spoiler"])
+        await _onboarding_dnd(update, ctx)
+    elif _action495 == "leagues":
+        await _onboarding_leagues(update, ctx)
+    elif _action495 == "league_toggle" and len(_parts495) >= 3:
+        toggle_hidden_league(_uid495, _parts495[2])
+        await _onboarding_leagues(update, ctx)
+    elif _action495 == "main" and len(_parts495) >= 3:
+        if _parts495[2] == "none":
+            set_main_team(_uid495, "")
+        else:
+            try: _idx495 = int(_parts495[2])
+            except Exception: _idx495 = -1
+            _favs495 = favs_for(_uid495)
+            if 0 <= _idx495 < len(_favs495):
+                set_main_team(_uid495, _favs495[_idx495])
+        await _onboarding_leagues(update, ctx)
+    elif _action495 == "finish":
+        await _onboarding_finish(update, ctx)
+    elif _action495 in ("skip", "mainmenu"):
+        await _onboarding_mainmenu(update, ctx)
+    else:
+        await _onboarding_welcome(update, ctx)
+    return True
+
 async def settings_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     target = update.message or update.callback_query.message
     uid = update.effective_user.id if update.effective_user else 0
     rm = get_reminder_minutes(uid)
     kb = InlineKeyboardMarkup([
+        [InlineKeyboardButton("🚀 Einrichtung / Onboarding", callback_data="onboard:start")],
         [InlineKeyboardButton("⭐ Favoriten verwalten", callback_data="fav_list")],
         [InlineKeyboardButton("🔔 Benachrichtigungen", callback_data="notif")],
         [InlineKeyboardButton("🔕 Nicht stören", callback_data="dnd")],
@@ -11122,7 +11476,7 @@ async def on_text(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
                 favs = load_favs(); uid=str(update.effective_user.id); favs.setdefault(uid, [])
                 if chosen not in favs[uid]: favs[uid].append(chosen)
                 save_favs(favs)
-                await update.message.reply_text(f"✅ {chosen} zu deinen Favoriten hinzugefügt!", reply_markup=small_kb())
+                await _fav_added_reply(update, ctx, chosen)
                 return
     # 2) Spitzname? z.B. "Steelers" oder "Panthers"
     if low in NICKNAME_MAP:
@@ -11132,7 +11486,7 @@ async def on_text(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
             favs = load_favs(); uid=str(update.effective_user.id); favs.setdefault(uid, [])
             if chosen not in favs[uid]: favs[uid].append(chosen)
             save_favs(favs)
-            await update.message.reply_text(f"✅ {chosen} zu deinen Favoriten hinzugefügt!", reply_markup=small_kb())
+            await _fav_added_reply(update, ctx, chosen)
             return
         else:
             ctx.user_data["fav_candidates"]=cands
@@ -11153,7 +11507,7 @@ async def on_text(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         favs = load_favs(); uid=str(update.effective_user.id); favs.setdefault(uid, [])
         if chosen not in favs[uid]: favs[uid].append(chosen)
         save_favs(favs)
-        await update.message.reply_text(f"✅ {chosen} zu deinen Favoriten hinzugefügt!", reply_markup=small_kb())
+        await _fav_added_reply(update, ctx, chosen)
         return
     # 4) Teil-Suche: z.B. "Steel" findet Steelers, "Longhorn" findet Longhorns
     partial=[]
@@ -11171,17 +11525,21 @@ async def on_text(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         favs = load_favs(); uid=str(update.effective_user.id); favs.setdefault(uid, [])
         if chosen not in favs[uid]: favs[uid].append(chosen)
         save_favs(favs)
-        await update.message.reply_text(f"✅ {chosen} zu deinen Favoriten hinzugefügt!", reply_markup=small_kb())
+        await _fav_added_reply(update, ctx, chosen)
         return
     # 5) Gar nichts gefunden -> nicht einfach speichern, sondern nachfragen!
-    await update.message.reply_text(f"Hmm, '{name}' nicht gefunden. Probier mal den vollen Teamnamen, z.B. 'Pittsburgh Steelers'.", reply_markup=small_kb())
+    if ctx.user_data.get("onboarding_search"):
+        ctx.user_data["awaiting_fav"] = True
+        await update.message.reply_text(f"Hmm, '{name}' nicht gefunden. Probier mal den vollen Teamnamen, z.B. 'Pittsburgh Steelers', oder geh zurück zur Team-Auswahl.", reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton("⬅️ Zurück zur Team-Auswahl", callback_data="onboard:teams")]]))
+    else:
+        await update.message.reply_text(f"Hmm, '{name}' nicht gefunden. Probier mal den vollen Teamnamen, z.B. 'Pittsburgh Steelers'.", reply_markup=small_kb())
     return
     chosen = partial[0] if partial else name
     favs = load_favs(); uid=str(update.effective_user.id)
     favs.setdefault(uid, [])
     if chosen not in favs[uid]: favs[uid].append(chosen)
     save_favs(favs)
-    await update.message.reply_text(f"✅ {chosen} zu deinen Favoriten hinzugefügt!", reply_markup=small_kb())
+    await _fav_added_reply(update, ctx, chosen)
 
 
 # Hilfe passend zur Funktion, wo man grade ist! Nur beim Start / Hauptmenue die ganze Hilfe!
@@ -11203,9 +11561,9 @@ HELP_SHORT = {
     "next": "❓ Hilfe - Next Games\n\nHeute / Morgen = alle Spiele!\nNur Favoriten = nur deine Teams!\n📅 Schedule = Favoriten + Suchen: vergangene Spiele mit Ergebnis + W/L, kommende Spiele, mit ⬅️ ➡️ blättern!\n✍️ In Heute/Morgen: Zahl vom Spiel schreiben = Details + Benachrichtigungen!",
     "live": "❓ Hilfe - Live\n\nLäuft gerade! Scorer rollt rein, wenn einer punktet!\nNach Spielende: Fenster schließen reicht!",
     "results": "❓ Hilfe - Ergebnisse\n\nWelche Liga? Dann siehst du, wie die letzten Spiele ausgingen!",
-    "settings": "❓ Hilfe - Einstellungen\n\nHier: Favoriten + Benachrichtigungen + Fenster!\nReminder + Live-Scores sind unter Benachrichtigungen!\nAuto-Schließen ist unter Fenster!",
+    "settings": "❓ Hilfe - Einstellungen\n\nHier: Einrichtung + Favoriten + Benachrichtigungen + Fenster!\n🚀 Einrichtung führt dich in 4 Schritten durch Teams, Reminder, Nicht stören/Spoiler und Ligen/Hauptteam. Geht auch mit /onboarding.\nReminder + Live-Scores sind unter Benachrichtigungen!\nAuto-Schließen ist unter Fenster!",
     "notif": "❓ Hilfe - Benachrichtigungen\n\nReminder + Live-Scores!\nLive nur für Favoriten, pro Team: Jeder Score / Perioden-Ende + Weiter / Endstand!",
-    "fav": "❓ Hilfe - Favoriten\n\nFavorit hinzufügen / entfernen!\n⭐ = dein Team!",
+    "fav": "❓ Hilfe - Favoriten\n\nFavorit hinzufügen / entfernen!\n⭐ = dein Team!\n\n🚀 In der Einrichtung wählst du Teams pro Liga per Button oder schreibst den Teamnamen. Das Pittsburgh-Preset ist nur optional.",
     "injuries": "❓ Hilfe - Verletzungen\n\n❌ = Out - spielt NICHT! (auch IR / PUP)\n🟡 = Doubtful - sehr unwahrscheinlich!\n❓ = Questionable - fraglich!\n✅ = Keine Meldungen!\n\nSortiert: Out zuerst, dann Doubtful, dann Questionable! Max 4 pro Team!\n\nDaten von Sleeper / ESPN, bis zu 15 Min verzögert! Offizielle Team-Apps sind schneller! NCAAF: kein offizieller Report!",
     "game_info": "❓ Hilfe - Mehr Infos\n\nWetter, Form, Wer fehlt?\nWähle Liga → Spiel → Detail!",
 }
@@ -17596,6 +17954,9 @@ async def on_cb_inner(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
                 pass
         except Exception: pass
         return
+    if (data or "").startswith("onboard:"):
+        await _onboarding_cb(update, ctx, data)
+        return
     # Merken, in welcher Funktion man grade ist - damit Hilfe passend dazu kommt!
     try:
         _sec_map = {"top10": "top10", "tables": "tables", "next": "next", "live": "live", "results": "results", "settings": "settings", "notif": "notif", "fav": "fav", "injur": "injuries", "game_info": "game_info"}
@@ -18283,7 +18644,7 @@ async def on_cb_inner(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
             chosen=cands[idx]; favs=load_favs(); uid=str(update.effective_user.id); favs.setdefault(uid,[])
             if chosen not in favs[uid]: favs[uid].append(chosen)
             save_favs(favs)
-            await q.message.reply_text(f"✅ {chosen} zu deinen Favoriten hinzugefügt!", reply_markup=small_kb())
+            await _fav_added_reply(update, ctx, chosen)
 
 
 
@@ -18340,7 +18701,7 @@ async def _startup_notify(app):
     # SELBSTTEST! Bot baut alle Haupt-Buttons/Menues einmal durch - kaputte Helper (wie V359!) fallen SOFORT auf, statt erst beim ersten Klick!
     global _SELFTEST362
     _fails362 = []
-    for _name362, _fn362 in [("_btn_help", _btn_help), ("_btn_close", _btn_close), ("_btn_back", _btn_back), ("small_kb", small_kb), ("main_kb", lambda: main_kb()), ("myweek_kb", lambda: _myweek_kb(True)), ("bowl_countdown", _bowl_countdown_text), ("cfbd_bowl_filter", _selftest_cfbd_bowl_filter), ("legacy_teams", lambda: _resolve_legacy_team("Arizona Coyotes (NHL)")), ("bowl_gating", _selftest_bowl_gating), ("season_events", _selftest_season_events), ("menu_kbs", lambda: (_menu_my_teams_kb(), _menu_games_kb(), _menu_playoffs_kb(999999999), _menu_news_kb(), _menu_settings_kb())), ("menu_accordion", _selftest_menu_accordion), ("v448_nonblocking", _selftest_v448), ("v449_myweek_buttons", _selftest_v449), ("v450_myweek_text", _selftest_v450), ("v452_buttons_close", _selftest_v452), ("v453_no_est", _selftest_v453), ("v454_reminder_cleanup", _selftest_v454), ("v455_myweek_accordion", _selftest_v455), ("v456_morning_briefing", _selftest_v456), ("v457_morning_night_games", _selftest_v457), ("v459_morning_dual_time", _selftest_v459), ("v460_reminder_per_league_injuries", _selftest_v460), ("v461_gameday_countdown", _selftest_v461), ("v462_reminder_persist", _selftest_v462), ("v465_gameday_lines", _selftest_v465), ("v464_mlb_season_over", _selftest_v464), ("v466_head_to_head_weekly", _selftest_v466), ("v467_tippspiel", _selftest_v467), ("v468_tippspiel_menu", _selftest_v468), ("v469_tippspiel_toggle", _selftest_v469), ("v470_live_rolling", _selftest_v470), ("v471_live_scoreboard", _selftest_v471), ("v472_live_auto_update", _selftest_v472), ("v473a_tippspiel_big", _selftest_v473a), ("v473b_per_game_live", _selftest_v473b), ("v474_tippspiel_all_games", _selftest_v474), ("v475_tippspiel_list", _selftest_v475), ("v476_stability", _selftest_v476), ("v477_main_menu_stays", _selftest_v477), ("v478_tip_scoring_steps", _selftest_v478), ("v479_tip_7day_limit", _selftest_v479), ("v480_tip_dedupe", _selftest_v480), ("v481_tip_editor_layout", _selftest_v481), ("v482_fav_star", _selftest_v482), ("v483_league_filter_main_team", _selftest_v483), ("v484_myweek_auto_once", _selftest_v484), ("v485_myweek_layout", _selftest_v485), ("v486_pick_buttons", _selftest_v486), ("v487_league_filter_everywhere", _selftest_v487), ("v488_top10_window", _selftest_v488), ("v489_pick_buttons2", _selftest_v489), ("v490_top10_detail_compact", _selftest_v490), ("v491_top10_game_buttons", _selftest_v491), ("v493_radar_rating_paging", _selftest_v493), ("v494_fav_star_team", _selftest_v494)]:  # V476: V466-V476 waren definiert, liefen aber nie beim Start!
+    for _name362, _fn362 in [("_btn_help", _btn_help), ("_btn_close", _btn_close), ("_btn_back", _btn_back), ("small_kb", small_kb), ("main_kb", lambda: main_kb()), ("myweek_kb", lambda: _myweek_kb(True)), ("bowl_countdown", _bowl_countdown_text), ("cfbd_bowl_filter", _selftest_cfbd_bowl_filter), ("legacy_teams", lambda: _resolve_legacy_team("Arizona Coyotes (NHL)")), ("bowl_gating", _selftest_bowl_gating), ("season_events", _selftest_season_events), ("menu_kbs", lambda: (_menu_my_teams_kb(), _menu_games_kb(), _menu_playoffs_kb(999999999), _menu_news_kb(), _menu_settings_kb())), ("menu_accordion", _selftest_menu_accordion), ("v448_nonblocking", _selftest_v448), ("v449_myweek_buttons", _selftest_v449), ("v450_myweek_text", _selftest_v450), ("v452_buttons_close", _selftest_v452), ("v453_no_est", _selftest_v453), ("v454_reminder_cleanup", _selftest_v454), ("v455_myweek_accordion", _selftest_v455), ("v456_morning_briefing", _selftest_v456), ("v457_morning_night_games", _selftest_v457), ("v459_morning_dual_time", _selftest_v459), ("v460_reminder_per_league_injuries", _selftest_v460), ("v461_gameday_countdown", _selftest_v461), ("v462_reminder_persist", _selftest_v462), ("v465_gameday_lines", _selftest_v465), ("v464_mlb_season_over", _selftest_v464), ("v466_head_to_head_weekly", _selftest_v466), ("v467_tippspiel", _selftest_v467), ("v468_tippspiel_menu", _selftest_v468), ("v469_tippspiel_toggle", _selftest_v469), ("v470_live_rolling", _selftest_v470), ("v471_live_scoreboard", _selftest_v471), ("v472_live_auto_update", _selftest_v472), ("v473a_tippspiel_big", _selftest_v473a), ("v473b_per_game_live", _selftest_v473b), ("v474_tippspiel_all_games", _selftest_v474), ("v475_tippspiel_list", _selftest_v475), ("v476_stability", _selftest_v476), ("v477_main_menu_stays", _selftest_v477), ("v478_tip_scoring_steps", _selftest_v478), ("v479_tip_7day_limit", _selftest_v479), ("v480_tip_dedupe", _selftest_v480), ("v481_tip_editor_layout", _selftest_v481), ("v482_fav_star", _selftest_v482), ("v483_league_filter_main_team", _selftest_v483), ("v484_myweek_auto_once", _selftest_v484), ("v485_myweek_layout", _selftest_v485), ("v486_pick_buttons", _selftest_v486), ("v487_league_filter_everywhere", _selftest_v487), ("v488_top10_window", _selftest_v488), ("v489_pick_buttons2", _selftest_v489), ("v490_top10_detail_compact", _selftest_v490), ("v491_top10_game_buttons", _selftest_v491), ("v493_radar_rating_paging", _selftest_v493), ("v494_fav_star_team", _selftest_v494), ("v495_onboarding", _selftest_v495)]:  # V476: V466-V476 waren definiert, liefen aber nie beim Start!
         try: _fn362()
         except Exception as _e362:
             _fails362.append(f"{_name362}: {type(_e362).__name__}: {str(_e362)[:80]}")
@@ -18377,6 +18738,7 @@ def main():
     app = Application.builder().token(TOKEN).post_init(_startup_notify).concurrent_updates(True).build()
     app.add_error_handler(_global_error_handler)  # V476: Fehler aus Commands/Jobs/Inline abfangen!  # V448: Updates PARALLEL verarbeiten! Vorher (Default: sequentiell) hat ein langes Meine Woche ALLE weiteren Klicks blockiert - Aufklappen ging erst nach Meine Woche! Jetzt laeuft Meine Woche nebenbei, Klicks werden sofort verarbeitet!
     app.add_handler(CommandHandler("start", start))
+    app.add_handler(CommandHandler("onboarding", onboarding_cmd))  # V495: Einrichtung jederzeit erneut starten!
     app.add_handler(CommandHandler("myid", myid_cmd))
     app.add_handler(CommandHandler("version", version_cmd))  # V362: Nur Owner!
     app.add_handler(CommandHandler("fehler", fehler_cmd))  # V362: Nur Owner!
