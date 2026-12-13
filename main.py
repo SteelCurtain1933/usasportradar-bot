@@ -1,4 +1,5 @@
-# USA Sport Radar - V496
+# USA Sport Radar - V497
+# V497: Onboarding Schritt 3 kompakter (Saschas Screenshot)! Nicht-Stoeren/Spoiler-Buttons jetzt 2 pro Reihe statt 7 volle Reihen, aktive Ruhezeit mit Haekchen, Ueberspringen + Schliessen nebeneinander und Tippfehler antipps -> antippst gefixt! Rest 1:1 gleich!
 # V496: Pittsburgh-Preset aus dem Onboarding entfernt (Sascha: keiner ist so ein Pittsburgh-Hardcore-Fan wie er)! Neue Nutzer waehlen nur noch ihre eigenen Teams pro Liga oder per Teamname, ohne vorgefertigte Pittsburgh-Auswahl! Rest 1:1 gleich!
 # V495: Onboarding fuer neue Nutzer (Saschas Wahl)! Neue Nutzer ohne Favoriten/Einstellungen bekommen bei /start eine gefuehrte Einrichtung in 4 Schritten: eigene Teams pro Liga auswaehlen oder per Name suchen, Reminder + Morgen-Briefing, Nicht-Stoeren/Spoiler-Schutz, sichtbare Ligen + Hauptteam! Jeder Schritt ueberspringbar, bestehende Nutzer werden nicht gestoert, Neustart jederzeit ueber Einstellungen oder /onboarding! Rest 1:1 gleich!
 # V494: Favoriten-Stern wie ueberall sonst (Saschas Wunsch nach V493-Test)! In Top-10-Liste, Detail-Kopf und Spiel-Buttons steht jetzt ⭐ direkt vor dem eigenen Favoriten-Team statt ❤️ hinter dem Spiel, z.B. ⭐ Steelers @ Jaguars oder Rams @ ⭐ 49ers! Spielen zwei Favoriten gegeneinander, bekommen beide einen Stern! Rest 1:1 gleich!
@@ -131,7 +132,7 @@ for _n in ["apscheduler", "apscheduler.executors.default", "apscheduler.schedule
 # TOKEN: Auf Render kommt der Token aus der geheimen Variable BOT_TOKEN (auf der Render-Website eintragen).
 # In dieser Datei steht KEIN echter Token - so ist sie sicher fuer GitHub.
 TOKEN = os.getenv("BOT_TOKEN", "").strip()  # V476: Kein Platzhalter mehr - fehlt der Token, sagt der Env-Check das klar!
-BOT_VERSION = "V496"
+BOT_VERSION = "V497"
 # STILLE-FEHLER-SPEICHER! Statt except: pass -> Fehler landen hier (max 30, Ring)! Owner sieht sie per /fehler!
 _SILENT_ERRORS = []  # [(zeit, wo, fehler)]
 _SILENT_INFOS = []  # V408: Infos (keine Fehler!) - getrennt von _SILENT_ERRORS!
@@ -1906,6 +1907,16 @@ def _selftest_v491():
     assert _r491[0][0].text == "▶️ 1. PIT @ JAX" and _r491[0][0].callback_data == "pick_num:1", f"V491: {_r491[0][0].text!r}"
     _r492 = _top10_game_rows([(9.0, "NFL", _ev491, {})] * 4, 1)
     assert [len(r) for r in _r492] == [2, 2], "V492: 2 Buttons pro Reihe!"
+    return True
+def _selftest_v497():
+    # V497: Schritt 3 kompakt, 2 Buttons pro Reihe + aktive Auswahl sichtbar!
+    _rows497 = _onboarding_dnd_rows({"on": False, "start": 22, "end": 8, "spoiler": True})
+    assert [len(_r497) for _r497 in _rows497] == [2, 2, 2, 2], "V497: Schritt 3 nur 4 Reihen mit je 2 Buttons!"
+    assert _rows497[1][0].text == "✅ 🔔 Keine Ruhe", "V497: Keine Ruhezeit als aktiv markiert!"
+    assert _rows497[1][1].text == "✅ 🤫 Spoiler", "V497: Spoiler-Schutz als aktiv markiert!"
+    _rows497 = _onboarding_dnd_rows({"on": True, "start": 23, "end": 7, "spoiler": False})
+    assert _rows497[0][1].text == "✅ 🦉 23–07 Uhr", "V497: Spaete Ruhezeit als aktiv markiert!"
+    assert _rows497[1][1].text == "❌ 🤫 Spoiler", "V497: Spoiler-Schutz aus sichtbar!"
     return True
 def _selftest_v496():
     # V496: Kein Pittsburgh-Preset mehr im Onboarding!
@@ -8327,19 +8338,24 @@ async def _onboarding_reminder(update, ctx):
         [InlineKeyboardButton("⏭️ Einrichtung überspringen", callback_data="onboard:skip")],
     ]
     await _cb_edit(update, "⏰ Schritt 2/4: Reminder\n\nWann soll ich dich vor Spielen deiner Favoriten erinnern?\n\nDas Guten-Morgen-Briefing kommt um 08:00 Uhr, aber nur an Tagen mit Spielen deiner Teams.", InlineKeyboardMarkup(_rows495))
+def _onboarding_dnd_rows(dnd):
+    # V497: Schritt 3 kompakt, 2 Buttons pro Reihe statt 7 volle Reihen!
+    _dnd497 = dnd or {}
+    _night497 = bool(_dnd497.get("on")) and _dnd497.get("start") == 22 and _dnd497.get("end") == 8
+    _late497 = bool(_dnd497.get("on")) and _dnd497.get("start") == 23 and _dnd497.get("end") == 7
+    _off497 = not bool(_dnd497.get("on"))
+    return [
+        [InlineKeyboardButton(f"{'✅ ' if _night497 else ''}🌙 22–08 Uhr", callback_data="onboard:dnd_set:night"), InlineKeyboardButton(f"{'✅ ' if _late497 else ''}🦉 23–07 Uhr", callback_data="onboard:dnd_set:late")],
+        [InlineKeyboardButton(f"{'✅ ' if _off497 else ''}🔔 Keine Ruhe", callback_data="onboard:dnd_set:off"), InlineKeyboardButton(f"{'✅' if _dnd497.get('spoiler') else '❌'} 🤫 Spoiler", callback_data="onboard:spoiler")],
+        [InlineKeyboardButton("⬅️ Reminder", callback_data="onboard:reminder"), InlineKeyboardButton("➡️ Weiter", callback_data="onboard:leagues")],
+        [InlineKeyboardButton("⏭️ Überspringen", callback_data="onboard:skip"), _btn_close()],
+    ]
 async def _onboarding_dnd(update, ctx):
     _uid495 = update.effective_user.id if update.effective_user else 0
     _dnd495 = get_dnd(_uid495)
-    _rows495 = [
-        [InlineKeyboardButton("🌙 Ruhe 22:00–08:00", callback_data="onboard:dnd_set:night")],
-        [InlineKeyboardButton("🦉 Ruhe 23:00–07:00", callback_data="onboard:dnd_set:late")],
-        [InlineKeyboardButton("🔔 Keine Ruhezeit", callback_data="onboard:dnd_set:off")],
-        [InlineKeyboardButton(f"{'✅' if _dnd495['spoiler'] else '❌'} 🤫 Spoiler-Schutz", callback_data="onboard:spoiler")],
-        [InlineKeyboardButton("⬅️ Reminder", callback_data="onboard:reminder"), InlineKeyboardButton("➡️ Weiter", callback_data="onboard:leagues")],
-        [InlineKeyboardButton("⏭️ Einrichtung überspringen", callback_data="onboard:skip")],
-    ]
+    _rows495 = _onboarding_dnd_rows(_dnd495)
     _state495 = f"{_dnd495['start']:02d}:00–{_dnd495['end']:02d}:00 Uhr" if _dnd495["on"] else "aus"
-    await _cb_edit(update, f"🔕 Schritt 3/4: Nicht stören & Spoiler\n\nAktuell: Ruhezeit {_state495}, Spoiler-Schutz {'AN' if _dnd495['spoiler'] else 'AUS'}.\n\nIn der Ruhezeit sammle ich Live-Nachrichten und Reminder still. Danach bekommst du eine Zusammenfassung. Mit Spoiler-Schutz bleiben Ergebnisse versteckt, bis du sie antipps.", InlineKeyboardMarkup(_rows495))
+    await _cb_edit(update, f"🔕 Schritt 3/4: Nicht stören & Spoiler\n\nAktuell: Ruhezeit {_state495}, Spoiler-Schutz {'AN' if _dnd495['spoiler'] else 'AUS'}.\n\nIn der Ruhezeit sammle ich Live-Nachrichten und Reminder still. Danach bekommst du eine Zusammenfassung. Mit Spoiler-Schutz bleiben Ergebnisse versteckt, bis du sie antippst.", InlineKeyboardMarkup(_rows495))
 async def _onboarding_leagues(update, ctx):
     _uid495 = update.effective_user.id if update.effective_user else 0
     _hidden495 = set(get_hidden_leagues(_uid495))
@@ -18675,7 +18691,7 @@ async def _startup_notify(app):
     # SELBSTTEST! Bot baut alle Haupt-Buttons/Menues einmal durch - kaputte Helper (wie V359!) fallen SOFORT auf, statt erst beim ersten Klick!
     global _SELFTEST362
     _fails362 = []
-    for _name362, _fn362 in [("_btn_help", _btn_help), ("_btn_close", _btn_close), ("_btn_back", _btn_back), ("small_kb", small_kb), ("main_kb", lambda: main_kb()), ("myweek_kb", lambda: _myweek_kb(True)), ("bowl_countdown", _bowl_countdown_text), ("cfbd_bowl_filter", _selftest_cfbd_bowl_filter), ("legacy_teams", lambda: _resolve_legacy_team("Arizona Coyotes (NHL)")), ("bowl_gating", _selftest_bowl_gating), ("season_events", _selftest_season_events), ("menu_kbs", lambda: (_menu_my_teams_kb(), _menu_games_kb(), _menu_playoffs_kb(999999999), _menu_news_kb(), _menu_settings_kb())), ("menu_accordion", _selftest_menu_accordion), ("v448_nonblocking", _selftest_v448), ("v449_myweek_buttons", _selftest_v449), ("v450_myweek_text", _selftest_v450), ("v452_buttons_close", _selftest_v452), ("v453_no_est", _selftest_v453), ("v454_reminder_cleanup", _selftest_v454), ("v455_myweek_accordion", _selftest_v455), ("v456_morning_briefing", _selftest_v456), ("v457_morning_night_games", _selftest_v457), ("v459_morning_dual_time", _selftest_v459), ("v460_reminder_per_league_injuries", _selftest_v460), ("v461_gameday_countdown", _selftest_v461), ("v462_reminder_persist", _selftest_v462), ("v465_gameday_lines", _selftest_v465), ("v464_mlb_season_over", _selftest_v464), ("v466_head_to_head_weekly", _selftest_v466), ("v467_tippspiel", _selftest_v467), ("v468_tippspiel_menu", _selftest_v468), ("v469_tippspiel_toggle", _selftest_v469), ("v470_live_rolling", _selftest_v470), ("v471_live_scoreboard", _selftest_v471), ("v472_live_auto_update", _selftest_v472), ("v473a_tippspiel_big", _selftest_v473a), ("v473b_per_game_live", _selftest_v473b), ("v474_tippspiel_all_games", _selftest_v474), ("v475_tippspiel_list", _selftest_v475), ("v476_stability", _selftest_v476), ("v477_main_menu_stays", _selftest_v477), ("v478_tip_scoring_steps", _selftest_v478), ("v479_tip_7day_limit", _selftest_v479), ("v480_tip_dedupe", _selftest_v480), ("v481_tip_editor_layout", _selftest_v481), ("v482_fav_star", _selftest_v482), ("v483_league_filter_main_team", _selftest_v483), ("v484_myweek_auto_once", _selftest_v484), ("v485_myweek_layout", _selftest_v485), ("v486_pick_buttons", _selftest_v486), ("v487_league_filter_everywhere", _selftest_v487), ("v488_top10_window", _selftest_v488), ("v489_pick_buttons2", _selftest_v489), ("v490_top10_detail_compact", _selftest_v490), ("v491_top10_game_buttons", _selftest_v491), ("v493_radar_rating_paging", _selftest_v493), ("v494_fav_star_team", _selftest_v494), ("v495_onboarding", _selftest_v495), ("v496_no_pittsburgh_preset", _selftest_v496)]:  # V476: V466-V476 waren definiert, liefen aber nie beim Start!
+    for _name362, _fn362 in [("_btn_help", _btn_help), ("_btn_close", _btn_close), ("_btn_back", _btn_back), ("small_kb", small_kb), ("main_kb", lambda: main_kb()), ("myweek_kb", lambda: _myweek_kb(True)), ("bowl_countdown", _bowl_countdown_text), ("cfbd_bowl_filter", _selftest_cfbd_bowl_filter), ("legacy_teams", lambda: _resolve_legacy_team("Arizona Coyotes (NHL)")), ("bowl_gating", _selftest_bowl_gating), ("season_events", _selftest_season_events), ("menu_kbs", lambda: (_menu_my_teams_kb(), _menu_games_kb(), _menu_playoffs_kb(999999999), _menu_news_kb(), _menu_settings_kb())), ("menu_accordion", _selftest_menu_accordion), ("v448_nonblocking", _selftest_v448), ("v449_myweek_buttons", _selftest_v449), ("v450_myweek_text", _selftest_v450), ("v452_buttons_close", _selftest_v452), ("v453_no_est", _selftest_v453), ("v454_reminder_cleanup", _selftest_v454), ("v455_myweek_accordion", _selftest_v455), ("v456_morning_briefing", _selftest_v456), ("v457_morning_night_games", _selftest_v457), ("v459_morning_dual_time", _selftest_v459), ("v460_reminder_per_league_injuries", _selftest_v460), ("v461_gameday_countdown", _selftest_v461), ("v462_reminder_persist", _selftest_v462), ("v465_gameday_lines", _selftest_v465), ("v464_mlb_season_over", _selftest_v464), ("v466_head_to_head_weekly", _selftest_v466), ("v467_tippspiel", _selftest_v467), ("v468_tippspiel_menu", _selftest_v468), ("v469_tippspiel_toggle", _selftest_v469), ("v470_live_rolling", _selftest_v470), ("v471_live_scoreboard", _selftest_v471), ("v472_live_auto_update", _selftest_v472), ("v473a_tippspiel_big", _selftest_v473a), ("v473b_per_game_live", _selftest_v473b), ("v474_tippspiel_all_games", _selftest_v474), ("v475_tippspiel_list", _selftest_v475), ("v476_stability", _selftest_v476), ("v477_main_menu_stays", _selftest_v477), ("v478_tip_scoring_steps", _selftest_v478), ("v479_tip_7day_limit", _selftest_v479), ("v480_tip_dedupe", _selftest_v480), ("v481_tip_editor_layout", _selftest_v481), ("v482_fav_star", _selftest_v482), ("v483_league_filter_main_team", _selftest_v483), ("v484_myweek_auto_once", _selftest_v484), ("v485_myweek_layout", _selftest_v485), ("v486_pick_buttons", _selftest_v486), ("v487_league_filter_everywhere", _selftest_v487), ("v488_top10_window", _selftest_v488), ("v489_pick_buttons2", _selftest_v489), ("v490_top10_detail_compact", _selftest_v490), ("v491_top10_game_buttons", _selftest_v491), ("v493_radar_rating_paging", _selftest_v493), ("v494_fav_star_team", _selftest_v494), ("v495_onboarding", _selftest_v495), ("v496_no_pittsburgh_preset", _selftest_v496), ("v497_onboarding_dnd_compact", _selftest_v497)]:  # V476: V466-V476 waren definiert, liefen aber nie beim Start!
         try: _fn362()
         except Exception as _e362:
             _fails362.append(f"{_name362}: {type(_e362).__name__}: {str(_e362)[:80]}")
