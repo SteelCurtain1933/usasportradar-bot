@@ -1,5 +1,6 @@
-# USA Sport Radar - V495
-# V495: Onboarding fuer neue Nutzer (Saschas Wahl)! Neue Nutzer ohne Favoriten/Einstellungen bekommen bei /start eine gefuehrte Einrichtung in 4 Schritten: eigene Teams pro Liga auswaehlen oder per Name suchen (Pittsburgh-Preset nur optional, keine fremden Favoriten aufzwingen), Reminder + Morgen-Briefing, Nicht-Stoeren/Spoiler-Schutz, sichtbare Ligen + Hauptteam! Jeder Schritt ueberspringbar, bestehende Nutzer werden nicht gestoert, Neustart jederzeit ueber Einstellungen oder /onboarding! Rest 1:1 gleich!
+# USA Sport Radar - V496
+# V496: Pittsburgh-Preset aus dem Onboarding entfernt (Sascha: keiner ist so ein Pittsburgh-Hardcore-Fan wie er)! Neue Nutzer waehlen nur noch ihre eigenen Teams pro Liga oder per Teamname, ohne vorgefertigte Pittsburgh-Auswahl! Rest 1:1 gleich!
+# V495: Onboarding fuer neue Nutzer (Saschas Wahl)! Neue Nutzer ohne Favoriten/Einstellungen bekommen bei /start eine gefuehrte Einrichtung in 4 Schritten: eigene Teams pro Liga auswaehlen oder per Name suchen, Reminder + Morgen-Briefing, Nicht-Stoeren/Spoiler-Schutz, sichtbare Ligen + Hauptteam! Jeder Schritt ueberspringbar, bestehende Nutzer werden nicht gestoert, Neustart jederzeit ueber Einstellungen oder /onboarding! Rest 1:1 gleich!
 # V494: Favoriten-Stern wie ueberall sonst (Saschas Wunsch nach V493-Test)! In Top-10-Liste, Detail-Kopf und Spiel-Buttons steht jetzt ⭐ direkt vor dem eigenen Favoriten-Team statt ❤️ hinter dem Spiel, z.B. ⭐ Steelers @ Jaguars oder Rams @ ⭐ 49ers! Spielen zwei Favoriten gegeneinander, bekommen beide einen Stern! Rest 1:1 gleich!
 # V493: Radar-Rating neu (Saschas Idee: Rating anpassen + Buttons entzerren)! Ehrliches 10-Punkte-Modell: Teamstaerke/Form 3 + Rivalitaet 2 + Tabelle/Playoff 2 + Stars/grosse Namen 1,5 + Sendezeit 1,5! Einzelpunkte ergeben exakt das Rating, Begruendung aus echten Bilanzen, US-Primetime und DE-Slot getrennt, Favoriten nur markiert (keine versteckten Punkte)! Top-10-Detail zeigt nur noch 4 Spiele (2x2) plus Pfeile/Seitenzahl, Pfeile tauschen nur die Buttons in derselben Nachricht! Rest 1:1 gleich!
 # V492: Top-10-Detail-Buttons kompakt (Sascha: 10 volle Reihen sind doof)! Spielnamen-Buttons jetzt 2 pro Reihe! Rest 1:1 gleich!
@@ -130,7 +131,7 @@ for _n in ["apscheduler", "apscheduler.executors.default", "apscheduler.schedule
 # TOKEN: Auf Render kommt der Token aus der geheimen Variable BOT_TOKEN (auf der Render-Website eintragen).
 # In dieser Datei steht KEIN echter Token - so ist sie sicher fuer GitHub.
 TOKEN = os.getenv("BOT_TOKEN", "").strip()  # V476: Kein Platzhalter mehr - fehlt der Token, sagt der Env-Check das klar!
-BOT_VERSION = "V495"
+BOT_VERSION = "V496"
 # STILLE-FEHLER-SPEICHER! Statt except: pass -> Fehler landen hier (max 30, Ring)! Owner sieht sie per /fehler!
 _SILENT_ERRORS = []  # [(zeit, wo, fehler)]
 _SILENT_INFOS = []  # V408: Infos (keine Fehler!) - getrennt von _SILENT_ERRORS!
@@ -1906,8 +1907,13 @@ def _selftest_v491():
     _r492 = _top10_game_rows([(9.0, "NFL", _ev491, {})] * 4, 1)
     assert [len(r) for r in _r492] == [2, 2], "V492: 2 Buttons pro Reihe!"
     return True
+def _selftest_v496():
+    # V496: Kein Pittsburgh-Preset mehr im Onboarding!
+    assert "ONBOARDING_PRESET_PITTSBURGH" not in globals(), "V496: Pittsburgh-Preset-Konstante entfernt!"
+    assert "_onboarding_apply_preset" not in globals(), "V496: Preset-Helfer entfernt!"
+    return True
 def _selftest_v495():
-    # V495: Onboarding nur fuer neue Nutzer + Team-Auswahl/Preset ohne fremde Favoriten aufzuzwingen!
+    # V495: Onboarding nur fuer neue Nutzer + eigene Team-Auswahl ohne fremde Favoriten aufzuzwingen!
     assert _onboarding_needed([], {}) is True, "V495: Neuer Nutzer braucht Einrichtung!"
     assert _onboarding_needed(["Pittsburgh Steelers (NFL)"], {}) is False, "V495: Bestehender Nutzer mit Favorit wird nicht gestoert!"
     assert _onboarding_needed([], {"reminder_minutes": 30}) is False, "V495: Bestehende Einstellungen werden nicht gestoert!"
@@ -1916,14 +1922,6 @@ def _selftest_v495():
     assert _sel495 is True and _favs495 == ["Pittsburgh Steelers (NFL)"], "V495: Team auswaehlen!"
     _favs495, _sel495 = _onboarding_toggle_list(_favs495, "Pittsburgh Steelers (NFL)")
     assert _sel495 is False and _favs495 == [], "V495: Team wieder abwaehlen!"
-    _preset_favs495, _added495 = _onboarding_apply_preset(["Texas Longhorns (NCAAF)"], ONBOARDING_PRESET_PITTSBURGH)
-    assert _preset_favs495[0] == "Texas Longhorns (NCAAF)" and len(_added495) == 4 and len(_preset_favs495) == 5, "V495: Preset ergaenzt, ersetzt nix!"
-    _preset_favs495, _added495 = _onboarding_apply_preset(_preset_favs495, ONBOARDING_PRESET_PITTSBURGH)
-    assert _added495 == [] and len(_preset_favs495) == 5, "V495: Preset keine Duplikate!"
-    for _fav495 in ONBOARDING_PRESET_PITTSBURGH:
-        _name495 = _fav495.split(" (")[0].strip()
-        _lg495 = _fav495.split(" (")[-1].replace(")", "").strip()
-        assert _name495 in TEAMS.get(_lg495, []), f"V495: Preset-Team existiert! {_fav495}"
     _rows495, _page495, _pages495 = _onboarding_team_rows("NFL", 0, ["Arizona Cardinals (NFL)"])
     assert _page495 == 0 and _pages495 == 4 and len(_rows495) == 9, "V495: NFL 8 Teams + Pfeile!"
     assert _rows495[0][0].text == "⭐ Arizona Cardinals" and _rows495[0][0].callback_data == "onboard:team:NFL:0:0", "V495: Ausgewaehltes Team mit Stern!"
@@ -8230,12 +8228,6 @@ async def live_mine_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     try: _chain_add(update.effective_user.id if update.effective_user else 0, _m201.message_id)
     except Exception: pass
 # --- V495: Onboarding / Einrichtung fuer neue Nutzer ---
-ONBOARDING_PRESET_PITTSBURGH = [
-    "Pittsburgh Steelers (NFL)",
-    "Pittsburgh Penguins (NHL)",
-    "Pittsburgh Pirates (MLB)",
-    "Pittsburgh Panthers (NCAAF)",
-]
 def _onboarding_toggle_list(favs, chosen):
     # V495: Team an-/abwaehlen, ohne die alte Liste zu veraendern!
     _out495 = list(favs or [])
@@ -8244,15 +8236,6 @@ def _onboarding_toggle_list(favs, chosen):
         return _out495, False
     _out495.append(chosen)
     return _out495, True
-def _onboarding_apply_preset(favs, preset):
-    # V495: Preset ist nur eine Abkuerzung - vorhandene Favoriten bleiben, nix wird doppelt!
-    _out495 = list(favs or [])
-    _added495 = []
-    for _fav495 in preset or []:
-        if _fav495 not in _out495:
-            _out495.append(_fav495)
-            _added495.append(_fav495)
-    return _out495, _added495
 def _onboarding_team_rows(league, page, favs, per=8):
     # V495: Alle Teams einer Liga als Buttons, 8 pro Seite, ⭐ = ausgewaehlt!
     _teams495 = list(TEAMS.get(league, []) or [])
@@ -8282,7 +8265,6 @@ async def _onboarding_welcome(update, ctx):
     except Exception: pass
     _rows495 = [
         [InlineKeyboardButton("⭐ Meine Teams auswählen", callback_data="onboard:teams")],
-        [InlineKeyboardButton("🖤💛 Pittsburgh-Preset (optional)", callback_data="onboard:preset")],
     ]
     if _favs495:
         _rows495.append([InlineKeyboardButton("➡️ Weiter zu Reminder", callback_data="onboard:reminder")])
@@ -8294,7 +8276,7 @@ async def _onboarding_welcome(update, ctx):
         "2. ⏰ Reminder\n"
         "3. 🔕 Nicht stören & Spoiler-Schutz\n"
         "4. 🎛️ Sichtbare Ligen & Hauptteam\n\n"
-        "Du wählst deine eigenen Teams. Das Pittsburgh-Preset ist nur eine optionale Abkürzung und wird niemandem aufgezwungen.\n\n"
+        "Du wählst deine eigenen Teams. Ganz ohne vorgefertigte Auswahl.\n\n"
         f"{_onboarding_selected_text(_favs495)}"
     )
     await _cb_edit(update, _txt495, InlineKeyboardMarkup(_rows495))
@@ -8307,7 +8289,6 @@ async def _onboarding_teams(update, ctx, notice=""):
         [InlineKeyboardButton("🏈 NFL", callback_data="onboard:league:NFL:0"), InlineKeyboardButton("🎓🏈 NCAAF", callback_data="onboard:league:NCAAF:0")],
         [InlineKeyboardButton("🏒 NHL", callback_data="onboard:league:NHL:0"), InlineKeyboardButton("⚾ MLB", callback_data="onboard:league:MLB:0")],
         [InlineKeyboardButton("🏀 NBA", callback_data="onboard:league:NBA:0"), InlineKeyboardButton("🔍 Teamname schreiben", callback_data="onboard:search")],
-        [InlineKeyboardButton("🖤💛 Pittsburgh-Preset (optional)", callback_data="onboard:preset")],
         [InlineKeyboardButton("➡️ Weiter zu Reminder", callback_data="onboard:reminder")],
         [InlineKeyboardButton("⏭️ Einrichtung überspringen", callback_data="onboard:skip")],
     ]
@@ -8467,13 +8448,6 @@ async def _onboarding_cb(update, ctx, data):
             if not _selected495 and get_main_team(_uid495) == _chosen495:
                 set_main_team(_uid495, "")
         await _onboarding_league(update, ctx, _league495, _page495)
-    elif _action495 == "preset":
-        _all_favs495 = load_favs()
-        _new_favs495, _added495 = _onboarding_apply_preset(_all_favs495.get(str(_uid495), []) or [], ONBOARDING_PRESET_PITTSBURGH)
-        _all_favs495[str(_uid495)] = _new_favs495
-        save_favs(_all_favs495)
-        _notice495 = "🖤💛 Pittsburgh-Preset übernommen!" if _added495 else "🖤💛 Die Pittsburgh-Teams waren schon ausgewählt."
-        await _onboarding_teams(update, ctx, notice=_notice495)
     elif _action495 == "search":
         try:
             ctx.user_data["onboarding_active"] = True
@@ -11563,7 +11537,7 @@ HELP_SHORT = {
     "results": "❓ Hilfe - Ergebnisse\n\nWelche Liga? Dann siehst du, wie die letzten Spiele ausgingen!",
     "settings": "❓ Hilfe - Einstellungen\n\nHier: Einrichtung + Favoriten + Benachrichtigungen + Fenster!\n🚀 Einrichtung führt dich in 4 Schritten durch Teams, Reminder, Nicht stören/Spoiler und Ligen/Hauptteam. Geht auch mit /onboarding.\nReminder + Live-Scores sind unter Benachrichtigungen!\nAuto-Schließen ist unter Fenster!",
     "notif": "❓ Hilfe - Benachrichtigungen\n\nReminder + Live-Scores!\nLive nur für Favoriten, pro Team: Jeder Score / Perioden-Ende + Weiter / Endstand!",
-    "fav": "❓ Hilfe - Favoriten\n\nFavorit hinzufügen / entfernen!\n⭐ = dein Team!\n\n🚀 In der Einrichtung wählst du Teams pro Liga per Button oder schreibst den Teamnamen. Das Pittsburgh-Preset ist nur optional.",
+    "fav": "❓ Hilfe - Favoriten\n\nFavorit hinzufügen / entfernen!\n⭐ = dein Team!\n\n🚀 In der Einrichtung wählst du Teams pro Liga per Button oder schreibst den Teamnamen.",
     "injuries": "❓ Hilfe - Verletzungen\n\n❌ = Out - spielt NICHT! (auch IR / PUP)\n🟡 = Doubtful - sehr unwahrscheinlich!\n❓ = Questionable - fraglich!\n✅ = Keine Meldungen!\n\nSortiert: Out zuerst, dann Doubtful, dann Questionable! Max 4 pro Team!\n\nDaten von Sleeper / ESPN, bis zu 15 Min verzögert! Offizielle Team-Apps sind schneller! NCAAF: kein offizieller Report!",
     "game_info": "❓ Hilfe - Mehr Infos\n\nWetter, Form, Wer fehlt?\nWähle Liga → Spiel → Detail!",
 }
@@ -18701,7 +18675,7 @@ async def _startup_notify(app):
     # SELBSTTEST! Bot baut alle Haupt-Buttons/Menues einmal durch - kaputte Helper (wie V359!) fallen SOFORT auf, statt erst beim ersten Klick!
     global _SELFTEST362
     _fails362 = []
-    for _name362, _fn362 in [("_btn_help", _btn_help), ("_btn_close", _btn_close), ("_btn_back", _btn_back), ("small_kb", small_kb), ("main_kb", lambda: main_kb()), ("myweek_kb", lambda: _myweek_kb(True)), ("bowl_countdown", _bowl_countdown_text), ("cfbd_bowl_filter", _selftest_cfbd_bowl_filter), ("legacy_teams", lambda: _resolve_legacy_team("Arizona Coyotes (NHL)")), ("bowl_gating", _selftest_bowl_gating), ("season_events", _selftest_season_events), ("menu_kbs", lambda: (_menu_my_teams_kb(), _menu_games_kb(), _menu_playoffs_kb(999999999), _menu_news_kb(), _menu_settings_kb())), ("menu_accordion", _selftest_menu_accordion), ("v448_nonblocking", _selftest_v448), ("v449_myweek_buttons", _selftest_v449), ("v450_myweek_text", _selftest_v450), ("v452_buttons_close", _selftest_v452), ("v453_no_est", _selftest_v453), ("v454_reminder_cleanup", _selftest_v454), ("v455_myweek_accordion", _selftest_v455), ("v456_morning_briefing", _selftest_v456), ("v457_morning_night_games", _selftest_v457), ("v459_morning_dual_time", _selftest_v459), ("v460_reminder_per_league_injuries", _selftest_v460), ("v461_gameday_countdown", _selftest_v461), ("v462_reminder_persist", _selftest_v462), ("v465_gameday_lines", _selftest_v465), ("v464_mlb_season_over", _selftest_v464), ("v466_head_to_head_weekly", _selftest_v466), ("v467_tippspiel", _selftest_v467), ("v468_tippspiel_menu", _selftest_v468), ("v469_tippspiel_toggle", _selftest_v469), ("v470_live_rolling", _selftest_v470), ("v471_live_scoreboard", _selftest_v471), ("v472_live_auto_update", _selftest_v472), ("v473a_tippspiel_big", _selftest_v473a), ("v473b_per_game_live", _selftest_v473b), ("v474_tippspiel_all_games", _selftest_v474), ("v475_tippspiel_list", _selftest_v475), ("v476_stability", _selftest_v476), ("v477_main_menu_stays", _selftest_v477), ("v478_tip_scoring_steps", _selftest_v478), ("v479_tip_7day_limit", _selftest_v479), ("v480_tip_dedupe", _selftest_v480), ("v481_tip_editor_layout", _selftest_v481), ("v482_fav_star", _selftest_v482), ("v483_league_filter_main_team", _selftest_v483), ("v484_myweek_auto_once", _selftest_v484), ("v485_myweek_layout", _selftest_v485), ("v486_pick_buttons", _selftest_v486), ("v487_league_filter_everywhere", _selftest_v487), ("v488_top10_window", _selftest_v488), ("v489_pick_buttons2", _selftest_v489), ("v490_top10_detail_compact", _selftest_v490), ("v491_top10_game_buttons", _selftest_v491), ("v493_radar_rating_paging", _selftest_v493), ("v494_fav_star_team", _selftest_v494), ("v495_onboarding", _selftest_v495)]:  # V476: V466-V476 waren definiert, liefen aber nie beim Start!
+    for _name362, _fn362 in [("_btn_help", _btn_help), ("_btn_close", _btn_close), ("_btn_back", _btn_back), ("small_kb", small_kb), ("main_kb", lambda: main_kb()), ("myweek_kb", lambda: _myweek_kb(True)), ("bowl_countdown", _bowl_countdown_text), ("cfbd_bowl_filter", _selftest_cfbd_bowl_filter), ("legacy_teams", lambda: _resolve_legacy_team("Arizona Coyotes (NHL)")), ("bowl_gating", _selftest_bowl_gating), ("season_events", _selftest_season_events), ("menu_kbs", lambda: (_menu_my_teams_kb(), _menu_games_kb(), _menu_playoffs_kb(999999999), _menu_news_kb(), _menu_settings_kb())), ("menu_accordion", _selftest_menu_accordion), ("v448_nonblocking", _selftest_v448), ("v449_myweek_buttons", _selftest_v449), ("v450_myweek_text", _selftest_v450), ("v452_buttons_close", _selftest_v452), ("v453_no_est", _selftest_v453), ("v454_reminder_cleanup", _selftest_v454), ("v455_myweek_accordion", _selftest_v455), ("v456_morning_briefing", _selftest_v456), ("v457_morning_night_games", _selftest_v457), ("v459_morning_dual_time", _selftest_v459), ("v460_reminder_per_league_injuries", _selftest_v460), ("v461_gameday_countdown", _selftest_v461), ("v462_reminder_persist", _selftest_v462), ("v465_gameday_lines", _selftest_v465), ("v464_mlb_season_over", _selftest_v464), ("v466_head_to_head_weekly", _selftest_v466), ("v467_tippspiel", _selftest_v467), ("v468_tippspiel_menu", _selftest_v468), ("v469_tippspiel_toggle", _selftest_v469), ("v470_live_rolling", _selftest_v470), ("v471_live_scoreboard", _selftest_v471), ("v472_live_auto_update", _selftest_v472), ("v473a_tippspiel_big", _selftest_v473a), ("v473b_per_game_live", _selftest_v473b), ("v474_tippspiel_all_games", _selftest_v474), ("v475_tippspiel_list", _selftest_v475), ("v476_stability", _selftest_v476), ("v477_main_menu_stays", _selftest_v477), ("v478_tip_scoring_steps", _selftest_v478), ("v479_tip_7day_limit", _selftest_v479), ("v480_tip_dedupe", _selftest_v480), ("v481_tip_editor_layout", _selftest_v481), ("v482_fav_star", _selftest_v482), ("v483_league_filter_main_team", _selftest_v483), ("v484_myweek_auto_once", _selftest_v484), ("v485_myweek_layout", _selftest_v485), ("v486_pick_buttons", _selftest_v486), ("v487_league_filter_everywhere", _selftest_v487), ("v488_top10_window", _selftest_v488), ("v489_pick_buttons2", _selftest_v489), ("v490_top10_detail_compact", _selftest_v490), ("v491_top10_game_buttons", _selftest_v491), ("v493_radar_rating_paging", _selftest_v493), ("v494_fav_star_team", _selftest_v494), ("v495_onboarding", _selftest_v495), ("v496_no_pittsburgh_preset", _selftest_v496)]:  # V476: V466-V476 waren definiert, liefen aber nie beim Start!
         try: _fn362()
         except Exception as _e362:
             _fails362.append(f"{_name362}: {type(_e362).__name__}: {str(_e362)[:80]}")
