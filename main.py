@@ -1,4 +1,5 @@
-# USA Sport Radar - V491
+# USA Sport Radar - V492
+# V492: Top-10-Detail-Buttons kompakt (Sascha: 10 volle Reihen sind doof)! Spielnamen-Buttons jetzt 2 pro Reihe! Rest 1:1 gleich!
 # V491: Top-10-Detail ohne Zahlen-Buttons (Sascha: man weiss ja nicht mehr, welches Spiel welche Zahl war)! Stattdessen Buttons mit Spielnamen (z.B. PIT @ JAX), aktuelles Spiel markiert! Rest 1:1 gleich!
 # V490: Top-10-Detail kompakt (Saschas Plan: man soll sehen, WARUM ein Spiel so im Ranking steht)! Jeder Faktor eine Zeile mit Punkten + kurzer Begruendung, Standings/Playoff/Fazit je eine Zeile, keine rohen ** mehr, Zahlen-Buttons fuer andere Spiele! Rest 1:1 gleich!
 # V489: Buttons statt Zahlen Teil 2! Zahlen-Buttons jetzt auch bei Ergebnissen (Favoriten + Liga), Spielplan, Live Alle Spiele, Live-Finals und Meine Live-Spiele! Zahl schreiben geht weiterhin! Rest 1:1 gleich!
@@ -126,7 +127,7 @@ for _n in ["apscheduler", "apscheduler.executors.default", "apscheduler.schedule
 # TOKEN: Auf Render kommt der Token aus der geheimen Variable BOT_TOKEN (auf der Render-Website eintragen).
 # In dieser Datei steht KEIN echter Token - so ist sie sicher fuer GitHub.
 TOKEN = os.getenv("BOT_TOKEN", "").strip()  # V476: Kein Platzhalter mehr - fehlt der Token, sagt der Env-Check das klar!
-BOT_VERSION = "V491"
+BOT_VERSION = "V492"
 # STILLE-FEHLER-SPEICHER! Statt except: pass -> Fehler landen hier (max 30, Ring)! Owner sieht sie per /fehler!
 _SILENT_ERRORS = []  # [(zeit, wo, fehler)]
 _SILENT_INFOS = []  # V408: Infos (keine Fehler!) - getrennt von _SILENT_ERRORS!
@@ -1814,6 +1815,8 @@ def _selftest_v491():
         {"homeAway": "home", "team": {"abbreviation": "JAX", "displayName": "Jacksonville Jaguars"}, "score": "0"}]}]}
     _r491 = _top10_game_rows([(9.0, "NFL", _ev491, {})], 1)
     assert _r491[0][0].text == "▶️ PIT @ JAX" and _r491[0][0].callback_data == "pick_num:1", f"V491: {_r491[0][0].text!r}"
+    _r492 = _top10_game_rows([(9.0, "NFL", _ev491, {})] * 4, 1)
+    assert [len(r) for r in _r492] == [2, 2], "V492: 2 Buttons pro Reihe!"
     return True
 def _selftest_v490():
     # V490: Top-10-Detail ohne rohe ** und mit Begruendung pro Faktor!
@@ -4246,7 +4249,9 @@ def _top10_game_rows(lst, current_idx):
         _a491, _h491, _, _ = _gameday_abbr_scores(_ev491)
         _lbl491 = f"{_a491} @ {_h491}" if _a491 and _h491 else f"Spiel {_i491}"
         if _i491 == current_idx: _lbl491 = "▶️ " + _lbl491
-        _rows491.append([InlineKeyboardButton(_lbl491, callback_data=f"pick_num:{_i491}")])
+        _btn491 = InlineKeyboardButton(_lbl491, callback_data=f"pick_num:{_i491}")
+        if _rows491 and len(_rows491[-1]) < 2: _rows491[-1].append(_btn491)  # V492: 2 pro Reihe!
+        else: _rows491.append([_btn491])
     return _rows491
 async def top10_detail_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE, idx: int):
     target = update.message or update.callback_query.message
