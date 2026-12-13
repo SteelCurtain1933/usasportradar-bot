@@ -1,4 +1,5 @@
-# USA Sport Radar - V483
+# USA Sport Radar - V484
+# V484: Meine Woche automatisch nur noch 1x pro Woche (Saschas Wunsch: kam nach jedem Redeploy neu, weil /start sie immer mitschickt)! Redis-Marker pro User + Kalenderwoche, ueberlebt Redeploys! Manueller Meine-Woche-Button geht immer! Rest 1:1 gleich!
 # V483: Liga-Filter + Hauptteam! In Einstellungen -> Ligen & Hauptteam: Ligen ausblenden (z.B. NBA fuer Sascha) - weg aus Tippspiel-Auswahl, Nur-Favoriten und Meine Woche! Hauptteam markieren = steht in Meine Woche immer oben! Mindestens 1 Liga bleibt sichtbar! Rest 1:1 gleich!
 # V482: Stern fuer Favoriten-Spiele in der Tippspiel-Liste (Saschas Idee: BOIS @ TEX mit Stern, weil Texas Favorit ist)! Auch Tages-Buttons zeigen einen Stern, wenn an dem Tag ein Favorit spielt! Rest 1:1 gleich!
 # V481: Tipp-Editor Layout besser (Saschas Screenshot: Buttons zu eng, Teamname abgeschnitten)! Jetzt 2 Reihen pro Team: Team + Score gross (Tippen = Reset), darunter -1 und Scoring-Schritte in Ruhe! Rest 1:1 gleich!
@@ -118,7 +119,7 @@ for _n in ["apscheduler", "apscheduler.executors.default", "apscheduler.schedule
 # TOKEN: Auf Render kommt der Token aus der geheimen Variable BOT_TOKEN (auf der Render-Website eintragen).
 # In dieser Datei steht KEIN echter Token - so ist sie sicher fuer GitHub.
 TOKEN = os.getenv("BOT_TOKEN", "").strip()  # V476: Kein Platzhalter mehr - fehlt der Token, sagt der Env-Check das klar!
-BOT_VERSION = "V483"
+BOT_VERSION = "V484"
 # STILLE-FEHLER-SPEICHER! Statt except: pass -> Fehler landen hier (max 30, Ring)! Owner sieht sie per /fehler!
 _SILENT_ERRORS = []  # [(zeit, wo, fehler)]
 _SILENT_INFOS = []  # V408: Infos (keine Fehler!) - getrennt von _SILENT_ERRORS!
@@ -1792,6 +1793,15 @@ def _selftest_v470():
         globals()["_save_live_msg_ids"] = _orig_save470
         _LIVE_MSG_IDS.pop((999999, "test470"), None); _LIVE_LAST_TXT.pop((999999, "test470"), None)
     return True
+def _selftest_v484():
+    # V484: Auto-Meine-Woche Marker-Schluessel pro Woche!
+    _k1 = _myweek_auto_key(42, datetime(2026, 12, 13, 14, 0, tzinfo=BERLIN))
+    _k2 = _myweek_auto_key(42, datetime(2026, 12, 14, 9, 0, tzinfo=BERLIN))
+    _k3 = _myweek_auto_key(43, datetime(2026, 12, 13, 14, 0, tzinfo=BERLIN))
+    assert _k1 != _k2, f"V484: Neue Woche = neuer Marker! {_k1} {_k2}"
+    assert _k1 != _k3, "V484: Anderer User = anderer Marker!"
+    assert _k1.startswith("myweek_auto_sent_42_"), f"V484: Schluessel-Format! {_k1}"
+    return True
 def _selftest_v483():
     # V483: Liga-Filter + Hauptteam Logik (ohne Settings schreiben)!
     assert sort_favs_main_first(["A (NFL)", "B (NHL)", "C (MLB)"], "B (NHL)") == ["B (NHL)", "A (NFL)", "C (MLB)"], "V483: Hauptteam vorne!"
@@ -2425,7 +2435,7 @@ def _selftest_v448():
     _src448 = _pl448.Path(__file__).read_text(encoding="utf-8", errors="ignore") if "__file__" in globals() else ""
     assert "_MYWEEK_RUNNING" in _src448 and "_BG_TASKS" in _src448
     assert "concurrent_updates(True)" in _src448
-    assert "asyncio.create_task(myweek_cmd(update, ctx))" in _src448
+    assert "asyncio.create_task(_myweek_auto_once(update, ctx))" in _src448  # V484
     assert "await myweek_cmd(update, ctx)" not in _src448.split("async def start")[1].split("async def help_cmd")[0]  # /start darf NICHT mehr awaiten!
     assert "async def myweek_cmd" in _src448 and "async def _myweek_cmd_inner" in _src448
     return True
@@ -2720,7 +2730,7 @@ async def start(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     try:
         _uid442 = update.effective_user.id if update.effective_user else 0
         if _uid442 and favs_for(_uid442):
-            _t448 = asyncio.create_task(myweek_cmd(update, ctx))
+            _t448 = asyncio.create_task(_myweek_auto_once(update, ctx))  # V484: Nur 1x pro Woche automatisch!
             _BG_TASKS.add(_t448); _t448.add_done_callback(_BG_TASKS.discard)
     except Exception as _e442: _log_silent("start:myweek", _e442)
 async def help_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
@@ -12116,6 +12126,21 @@ async def _myweek_cmd_inner(update, ctx, force=False):
         if _mw250 is not None and getattr(_mw250, "message_id", None): _MYWEEK_MSG[int(_uid_c)] = int(_mw250.message_id)
     except Exception: pass
 
+def _myweek_auto_key(uid, now=None):
+    # V484: Marker pro User + ISO-Kalenderwoche!
+    _n484 = now or datetime.now(BERLIN)
+    return f"myweek_auto_sent_{uid}_{_n484.isocalendar()[0]}-W{_n484.isocalendar()[1]:02d}"
+async def _myweek_auto_once(update, ctx):
+    # V484: Auto-Meine-Woche aus /start nur 1x pro Woche! Marker in Redis = Redeploy egal!
+    try:
+        _uid484 = update.effective_user.id if update.effective_user else 0
+        if not _uid484: return
+        _key484 = _myweek_auto_key(_uid484)
+        if await asyncio.to_thread(_redis_get, _key484): return
+        await asyncio.to_thread(_redis_set, _key484, "1")
+        await myweek_cmd(update, ctx)
+    except Exception as _e484:
+        _log_silent("myweek_auto_once", _e484)
 async def myweek_cmd(update, ctx, force=False):
     # V448: Lock! Laeuft schon eine Meine Woche fuer den User (z.B. Auto-Start aus /start + Tap auf Meine Woche), wird die zweite ignoriert - sonst fragt der Bot alles doppelt ab und die Klicks stauen sich!
     # Cache-Hit ist sofort + braucht keinen Lock (steht in _myweek_cmd_inner ganz oben, laeuft vor dem Lock-Check hier? Nein - Lock hier aussen, Cache drinnen: damit ein Cache-Hit NIE blockiert wird, pruefen wir ihn hier zuerst kurz mit!
@@ -12124,7 +12149,7 @@ async def myweek_cmd(update, ctx, force=False):
         if not force and _uid_w in _MYWEEK_CACHE:
             _c_w = _MYWEEK_CACHE[_uid_w]
             import time as _t_w
-            if _t_w.time() - _c_w[0] < 7200 and _c_w[3] == tuple(sorted(get_myweek_cfg(_uid_w).items())):
+            if _t_w.time() - _c_w[0] < 7200 and _c_w[3] == (tuple(sorted(get_myweek_cfg(_uid_w).items())), tuple(get_hidden_leagues(_uid_w)), get_main_team(_uid_w)):  # V483/V484
                 return await _myweek_cmd_inner(update, ctx, force=force)
         if _uid_w in _MYWEEK_RUNNING:
             return None
@@ -18017,7 +18042,7 @@ async def _startup_notify(app):
     # SELBSTTEST! Bot baut alle Haupt-Buttons/Menues einmal durch - kaputte Helper (wie V359!) fallen SOFORT auf, statt erst beim ersten Klick!
     global _SELFTEST362
     _fails362 = []
-    for _name362, _fn362 in [("_btn_help", _btn_help), ("_btn_close", _btn_close), ("_btn_back", _btn_back), ("small_kb", small_kb), ("main_kb", lambda: main_kb()), ("myweek_kb", lambda: _myweek_kb(True)), ("bowl_countdown", _bowl_countdown_text), ("cfbd_bowl_filter", _selftest_cfbd_bowl_filter), ("legacy_teams", lambda: _resolve_legacy_team("Arizona Coyotes (NHL)")), ("bowl_gating", _selftest_bowl_gating), ("season_events", _selftest_season_events), ("menu_kbs", lambda: (_menu_my_teams_kb(), _menu_games_kb(), _menu_playoffs_kb(999999999), _menu_news_kb(), _menu_settings_kb())), ("menu_accordion", _selftest_menu_accordion), ("v448_nonblocking", _selftest_v448), ("v449_myweek_buttons", _selftest_v449), ("v450_myweek_text", _selftest_v450), ("v452_buttons_close", _selftest_v452), ("v453_no_est", _selftest_v453), ("v454_reminder_cleanup", _selftest_v454), ("v455_myweek_accordion", _selftest_v455), ("v456_morning_briefing", _selftest_v456), ("v457_morning_night_games", _selftest_v457), ("v459_morning_dual_time", _selftest_v459), ("v460_reminder_per_league_injuries", _selftest_v460), ("v461_gameday_countdown", _selftest_v461), ("v462_reminder_persist", _selftest_v462), ("v465_gameday_lines", _selftest_v465), ("v464_mlb_season_over", _selftest_v464), ("v466_head_to_head_weekly", _selftest_v466), ("v467_tippspiel", _selftest_v467), ("v468_tippspiel_menu", _selftest_v468), ("v469_tippspiel_toggle", _selftest_v469), ("v470_live_rolling", _selftest_v470), ("v471_live_scoreboard", _selftest_v471), ("v472_live_auto_update", _selftest_v472), ("v473a_tippspiel_big", _selftest_v473a), ("v473b_per_game_live", _selftest_v473b), ("v474_tippspiel_all_games", _selftest_v474), ("v475_tippspiel_list", _selftest_v475), ("v476_stability", _selftest_v476), ("v477_main_menu_stays", _selftest_v477), ("v478_tip_scoring_steps", _selftest_v478), ("v479_tip_7day_limit", _selftest_v479), ("v480_tip_dedupe", _selftest_v480), ("v481_tip_editor_layout", _selftest_v481), ("v482_fav_star", _selftest_v482), ("v483_league_filter_main_team", _selftest_v483)]:  # V476: V466-V476 waren definiert, liefen aber nie beim Start!
+    for _name362, _fn362 in [("_btn_help", _btn_help), ("_btn_close", _btn_close), ("_btn_back", _btn_back), ("small_kb", small_kb), ("main_kb", lambda: main_kb()), ("myweek_kb", lambda: _myweek_kb(True)), ("bowl_countdown", _bowl_countdown_text), ("cfbd_bowl_filter", _selftest_cfbd_bowl_filter), ("legacy_teams", lambda: _resolve_legacy_team("Arizona Coyotes (NHL)")), ("bowl_gating", _selftest_bowl_gating), ("season_events", _selftest_season_events), ("menu_kbs", lambda: (_menu_my_teams_kb(), _menu_games_kb(), _menu_playoffs_kb(999999999), _menu_news_kb(), _menu_settings_kb())), ("menu_accordion", _selftest_menu_accordion), ("v448_nonblocking", _selftest_v448), ("v449_myweek_buttons", _selftest_v449), ("v450_myweek_text", _selftest_v450), ("v452_buttons_close", _selftest_v452), ("v453_no_est", _selftest_v453), ("v454_reminder_cleanup", _selftest_v454), ("v455_myweek_accordion", _selftest_v455), ("v456_morning_briefing", _selftest_v456), ("v457_morning_night_games", _selftest_v457), ("v459_morning_dual_time", _selftest_v459), ("v460_reminder_per_league_injuries", _selftest_v460), ("v461_gameday_countdown", _selftest_v461), ("v462_reminder_persist", _selftest_v462), ("v465_gameday_lines", _selftest_v465), ("v464_mlb_season_over", _selftest_v464), ("v466_head_to_head_weekly", _selftest_v466), ("v467_tippspiel", _selftest_v467), ("v468_tippspiel_menu", _selftest_v468), ("v469_tippspiel_toggle", _selftest_v469), ("v470_live_rolling", _selftest_v470), ("v471_live_scoreboard", _selftest_v471), ("v472_live_auto_update", _selftest_v472), ("v473a_tippspiel_big", _selftest_v473a), ("v473b_per_game_live", _selftest_v473b), ("v474_tippspiel_all_games", _selftest_v474), ("v475_tippspiel_list", _selftest_v475), ("v476_stability", _selftest_v476), ("v477_main_menu_stays", _selftest_v477), ("v478_tip_scoring_steps", _selftest_v478), ("v479_tip_7day_limit", _selftest_v479), ("v480_tip_dedupe", _selftest_v480), ("v481_tip_editor_layout", _selftest_v481), ("v482_fav_star", _selftest_v482), ("v483_league_filter_main_team", _selftest_v483), ("v484_myweek_auto_once", _selftest_v484)]:  # V476: V466-V476 waren definiert, liefen aber nie beim Start!
         try: _fn362()
         except Exception as _e362:
             _fails362.append(f"{_name362}: {type(_e362).__name__}: {str(_e362)[:80]}")
