@@ -1,4 +1,5 @@
-# USA Sport Radar - V485
+# USA Sport Radar - V486
+# V486: Buttons statt Zahlen (Teil 1)! Top 10, Tabellen und Heute/Morgen haben jetzt Zahlen-Buttons unter der Liste - Tippen statt Zahl schreiben! Zahl schreiben geht weiter wie bisher! Rest 1:1 gleich!
 # V485: Meine Woche schoener + uebersichtlicher (Saschas Wunsch)! Kopf mit Datum + Trennlinie, Team + Bilanz in EINER Zeile, Hauptteam mit Krone, Letztes/Nachstes mit klaren Symbolen, US- und DE-Zeit in einer Zeile, feine Trennlinien zwischen Teams! Rest 1:1 gleich!
 # V484: Meine Woche automatisch nur noch 1x pro Woche (Saschas Wunsch: kam nach jedem Redeploy neu, weil /start sie immer mitschickt)! Redis-Marker pro User + Kalenderwoche, ueberlebt Redeploys! Manueller Meine-Woche-Button geht immer! Rest 1:1 gleich!
 # V483: Liga-Filter + Hauptteam! In Einstellungen -> Ligen & Hauptteam: Ligen ausblenden (z.B. NBA fuer Sascha) - weg aus Tippspiel-Auswahl, Nur-Favoriten und Meine Woche! Hauptteam markieren = steht in Meine Woche immer oben! Mindestens 1 Liga bleibt sichtbar! Rest 1:1 gleich!
@@ -120,7 +121,7 @@ for _n in ["apscheduler", "apscheduler.executors.default", "apscheduler.schedule
 # TOKEN: Auf Render kommt der Token aus der geheimen Variable BOT_TOKEN (auf der Render-Website eintragen).
 # In dieser Datei steht KEIN echter Token - so ist sie sicher fuer GitHub.
 TOKEN = os.getenv("BOT_TOKEN", "").strip()  # V476: Kein Platzhalter mehr - fehlt der Token, sagt der Env-Check das klar!
-BOT_VERSION = "V485"
+BOT_VERSION = "V486"
 # STILLE-FEHLER-SPEICHER! Statt except: pass -> Fehler landen hier (max 30, Ring)! Owner sieht sie per /fehler!
 _SILENT_ERRORS = []  # [(zeit, wo, fehler)]
 _SILENT_INFOS = []  # V408: Infos (keine Fehler!) - getrennt von _SILENT_ERRORS!
@@ -1793,6 +1794,14 @@ def _selftest_v470():
     finally:
         globals()["_save_live_msg_ids"] = _orig_save470
         _LIVE_MSG_IDS.pop((999999, "test470"), None); _LIVE_LAST_TXT.pop((999999, "test470"), None)
+    return True
+def _selftest_v486():
+    # V486: Zahlen-Buttons Reihen!
+    _r486 = _pick_rows(10)
+    assert [len(r) for r in _r486] == [5, 5], f"V486: 10 = 2 Reihen a 5! {[len(r) for r in _r486]}"
+    assert _r486[0][0].callback_data == "pick_num:1" and _r486[1][-1].callback_data == "pick_num:10", "V486: Callback-Daten!"
+    assert _pick_rows(0) == [] and len(_pick_rows(8)) == 2, "V486: Leer + 8!"
+    assert sum(len(r) for r in _pick_rows(99)) == 25, "V486: Kappe 25!"
     return True
 def _selftest_v485():
     # V485: Meine-Woche Teamkopf!
@@ -4093,7 +4102,7 @@ async def top10_league_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE, leagu
         top = all_games[:10]
         ctx.user_data["top10_list"] = [(s, lg, ev, bd) for s, lg, ev, bd in top]; ctx.user_data["await_live_stats_pick"] = False  # V246: Live-Flag aus! Diese Liste gewinnt jetzt!
         title = "Alle Ligen" if league=="ALL" else league
-        lines=[f"🏆 Top 10 - {title}\n💡 Zahl tippen für Rating + Details!\n📅 Diese Woche: {today.strftime('%d.%m.')} – {_win_end.strftime('%d.%m.')}\n"]
+        lines=[f"🏆 Top 10 - {title}\n💡 Button tippen für Rating + Details!\n📅 Diese Woche: {today.strftime('%d.%m.')} – {_win_end.strftime('%d.%m.')}\n"]
         if not top:
             lines.append("Keine Spiele in den nächsten 7 Tagen gefunden.")
             _live_kb = InlineKeyboardMarkup([[InlineKeyboardButton("🔴 Meine Live-Spiele", callback_data="my_live_games")],[_btn_back()]])
@@ -4129,7 +4138,7 @@ async def top10_league_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE, leagu
                     lines.append(f"{rank}. {a_name} @ {h_name}\n   {time_s}{bc_suf}")
             except Exception:
                 continue
-        kb = InlineKeyboardMarkup([[InlineKeyboardButton("🏆 Andere Liga", callback_data="top10")],[_btn_help()],[_btn_back()],])
+        kb = InlineKeyboardMarkup(_pick_rows(len(top)) + [[InlineKeyboardButton("🏆 Andere Liga", callback_data="top10")],[_btn_help()],[_btn_back()],])  # V486: Zahlen-Buttons!
         try:
             if _load: await ctx.bot.delete_message(chat_id=update.effective_user.id, message_id=_load.message_id)
         except Exception: pass
@@ -5251,10 +5260,10 @@ async def tables_div_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE, league:
         lines.append(NHL_LEGEND_SHORT)
     # Zahl tippen = Team-Fenster! Liste merken (sortiert, wie angezeigt)!
     lines.append("")
-    lines.append("💡 Zahl tippen = Team-Fenster! (z.B. 1 für Platz 1)")
+    lines.append("💡 Button tippen = Team-Fenster! (z.B. 1 für Platz 1)")  # V486
     try: ctx.user_data["tables_team_list"] = {"league": league, "div": div, "rows": list(rows), "back": f"tables_div:{league}:{div}"}; ctx.user_data["await_live_stats_pick"] = False  # V246: Live-Flag aus! Diese Liste gewinnt jetzt!
     except Exception: pass
-    _kb_rows = [[InlineKeyboardButton("📊 Andere Division", callback_data=f"tables_league:{league}")], [InlineKeyboardButton("⭐ Meine Teams", callback_data="tables_mine")], [_btn_close()]]
+    _kb_rows = _pick_rows(len(rows)) + [[InlineKeyboardButton("📊 Andere Division", callback_data=f"tables_league:{league}")], [InlineKeyboardButton("⭐ Meine Teams", callback_data="tables_mine")], [_btn_close()]]  # V486: Zahlen-Buttons!
     if league=="NHL":
         _kb_rows.append([InlineKeyboardButton("❓ Was bedeutet W-L-OTL / OT1?", callback_data="nhl_help")])
     _kb_rows.append([_btn_back()])
@@ -5293,10 +5302,10 @@ async def tables_conf_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE, league
         lines.append(NHL_LEGEND_SHORT)
     # Zahl tippen = Team-Fenster!
     lines.append("")
-    lines.append("💡 Zahl tippen = Team-Fenster! (z.B. 1 für Platz 1)")
+    lines.append("💡 Button tippen = Team-Fenster! (z.B. 1 für Platz 1)")  # V486
     try: ctx.user_data["tables_team_list"] = {"league": league, "div": conf, "rows": list(rows), "back": f"tables_conf:{league}:{conf}"}; ctx.user_data["await_live_stats_pick"] = False  # V246: Live-Flag aus! Diese Liste gewinnt jetzt!
     except Exception: pass
-    _kb_rows2 = [[InlineKeyboardButton("📊 Andere Division", callback_data=f"tables_league:{league}")], [InlineKeyboardButton("⭐ Meine Teams", callback_data="tables_mine")], [_btn_close()]]
+    _kb_rows2 = _pick_rows(len(rows)) + [[InlineKeyboardButton("📊 Andere Division", callback_data=f"tables_league:{league}")], [InlineKeyboardButton("⭐ Meine Teams", callback_data="tables_mine")], [_btn_close()]]
     if league=="NHL":
         _kb_rows2.append([InlineKeyboardButton("❓ Was bedeutet W-L-OTL / OT1?", callback_data="nhl_help")])
     _kb_rows2.append([_btn_back()])
@@ -5327,10 +5336,10 @@ async def tables_top25_cmd(update, ctx, league: str, divs):
         lines.append(f"{i}. {_show} {rec}{star}")
     # Zahl tippen = Team-Fenster!
     lines.append("")
-    lines.append("💡 Zahl tippen = Team-Fenster! (z.B. 1 für Platz 1)")
+    lines.append("💡 Button tippen = Team-Fenster! (z.B. 1 für Platz 1)")  # V486
     try: ctx.user_data["tables_team_list"] = {"league": league, "div": "Top 25", "rows": list(top), "back": "tables_league:NCAAF"}; ctx.user_data["await_live_stats_pick"] = False  # V246: Live-Flag aus! Diese Liste gewinnt jetzt!
     except Exception: pass
-    kb = InlineKeyboardMarkup([[InlineKeyboardButton("⭐ Meine Teams", callback_data="tables_mine")],[_btn_back()],[_btn_close()],])
+    kb = InlineKeyboardMarkup(_pick_rows(len(top)) + [[InlineKeyboardButton("⭐ Meine Teams", callback_data="tables_mine")],[_btn_back()],[_btn_close()],])  # V486
     _m201 = await _send_tracked(update, target, lines, kb)
 def _ncaaf_team_overall(team_full):
     # CFBD zuerst (Navy 8-2, nicht 0-1 / 3-6!), dann Scoreboard, nie Schedule!
@@ -6881,7 +6890,7 @@ async def heute_morgen(update: Update, ctx: ContextTypes.DEFAULT_TYPE, morgen=Fa
                     lines.append(f"⏰ {_slot_hm}{_cd291}")
                     lines.extend([_t291 for _, _t291 in _items_hm])
     if live_lines or _up_hm:
-        lines.append("\n✍️ Zahl schreiben für Details + Benachrichtigungen! (z.B. 1 für Spiel 1)")
+        lines.append("\n👆 Button tippen für Details + Benachrichtigungen! (z.B. 1 für Spiel 1)")  # V486
         try:
             ctx.user_data["next_games_list"] = _ng227; ctx.user_data["await_live_stats_pick"] = False  # V227: Zahlen-Liste merken! V246: Live-Flag aus!
             ctx.user_data["my_live_list"] = None  # V227: Andere Zahlen-Listen leeren - sonst frisst Meine-Live-Spiele die Zahl!
@@ -6923,6 +6932,8 @@ async def heute_morgen(update: Update, ctx: ContextTypes.DEFAULT_TYPE, morgen=Fa
                 _cut.append("✍️ Zahl schreiben für Details + Benachrichtigungen!")
         except Exception: pass
         _txt_hm = "\n".join(_cut)
+    try: _kb_hm = InlineKeyboardMarkup(_pick_rows(len(ctx.user_data.get("next_games_list") or [])) + list(_kb_hm.inline_keyboard))  # V486: Zahlen-Buttons!
+    except Exception: pass
     if edit:
         await _cb_edit(update, _txt_hm, _kb_hm)
     else:
@@ -10622,6 +10633,26 @@ async def _typing(update, ctx):
     try: await ctx.bot.send_chat_action(chat_id=update.effective_chat.id, action="typing")
     except Exception: pass
 
+def _pick_rows(n, per=5):
+    # V486: Zahlen-Buttons 1..n in Reihen! Tippen statt Zahl schreiben!
+    _rows486 = []
+    for _i486 in range(1, min(int(n or 0), 25) + 1, per):
+        _rows486.append([InlineKeyboardButton(str(_j486), callback_data=f"pick_num:{_j486}") for _j486 in range(_i486, min(_i486 + per, min(int(n or 0), 25) + 1))])
+    return _rows486
+class _PickMsg486:
+    # V486: Nachrichten-Huelle mit Zahlen-Text, Rest wie die echte Nachricht!
+    def __init__(self, msg, text): self._msg486 = msg; self.text = text
+    def __getattr__(self, name): return getattr(self._msg486, name)
+class _PickUpdate486:
+    # V486: Update-Huelle fuer Button-Tipp = wie Zahl geschrieben!
+    def __init__(self, update, n):
+        self._upd486 = update
+        _m486 = update.callback_query.message if update.callback_query else update.message
+        self.message = _PickMsg486(_m486, str(n))
+    def __getattr__(self, name): return getattr(self._upd486, name)
+async def _pick_num_cmd(update, ctx, n):
+    # V486: Button-Tipp laeuft durch dieselbe Logik wie eine geschriebene Zahl!
+    await on_text(_PickUpdate486(update, n), ctx)
 async def on_text(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     # Zahl für Live-Stats-Auswahl (z.B. „1" nach „Tippe die Zahl ein")!
     try:
@@ -17793,6 +17824,8 @@ async def on_cb_inner(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         if 0 <= _idx < len(_favs):
             set_live_team_toggle(update.effective_user.id, _favs[_idx], _kind)
         await notif_team_cmd(update, ctx, _idx)
+    elif data.startswith("pick_num:"):
+        await _pick_num_cmd(update, ctx, int(data.split(":", 1)[1])); return
     elif data=="settings": await settings_cmd(update, ctx)
     elif data=="leagues_cfg": await leagues_cfg_cmd(update, ctx)
     elif data.startswith("league_toggle:"):
@@ -18058,7 +18091,7 @@ async def _startup_notify(app):
     # SELBSTTEST! Bot baut alle Haupt-Buttons/Menues einmal durch - kaputte Helper (wie V359!) fallen SOFORT auf, statt erst beim ersten Klick!
     global _SELFTEST362
     _fails362 = []
-    for _name362, _fn362 in [("_btn_help", _btn_help), ("_btn_close", _btn_close), ("_btn_back", _btn_back), ("small_kb", small_kb), ("main_kb", lambda: main_kb()), ("myweek_kb", lambda: _myweek_kb(True)), ("bowl_countdown", _bowl_countdown_text), ("cfbd_bowl_filter", _selftest_cfbd_bowl_filter), ("legacy_teams", lambda: _resolve_legacy_team("Arizona Coyotes (NHL)")), ("bowl_gating", _selftest_bowl_gating), ("season_events", _selftest_season_events), ("menu_kbs", lambda: (_menu_my_teams_kb(), _menu_games_kb(), _menu_playoffs_kb(999999999), _menu_news_kb(), _menu_settings_kb())), ("menu_accordion", _selftest_menu_accordion), ("v448_nonblocking", _selftest_v448), ("v449_myweek_buttons", _selftest_v449), ("v450_myweek_text", _selftest_v450), ("v452_buttons_close", _selftest_v452), ("v453_no_est", _selftest_v453), ("v454_reminder_cleanup", _selftest_v454), ("v455_myweek_accordion", _selftest_v455), ("v456_morning_briefing", _selftest_v456), ("v457_morning_night_games", _selftest_v457), ("v459_morning_dual_time", _selftest_v459), ("v460_reminder_per_league_injuries", _selftest_v460), ("v461_gameday_countdown", _selftest_v461), ("v462_reminder_persist", _selftest_v462), ("v465_gameday_lines", _selftest_v465), ("v464_mlb_season_over", _selftest_v464), ("v466_head_to_head_weekly", _selftest_v466), ("v467_tippspiel", _selftest_v467), ("v468_tippspiel_menu", _selftest_v468), ("v469_tippspiel_toggle", _selftest_v469), ("v470_live_rolling", _selftest_v470), ("v471_live_scoreboard", _selftest_v471), ("v472_live_auto_update", _selftest_v472), ("v473a_tippspiel_big", _selftest_v473a), ("v473b_per_game_live", _selftest_v473b), ("v474_tippspiel_all_games", _selftest_v474), ("v475_tippspiel_list", _selftest_v475), ("v476_stability", _selftest_v476), ("v477_main_menu_stays", _selftest_v477), ("v478_tip_scoring_steps", _selftest_v478), ("v479_tip_7day_limit", _selftest_v479), ("v480_tip_dedupe", _selftest_v480), ("v481_tip_editor_layout", _selftest_v481), ("v482_fav_star", _selftest_v482), ("v483_league_filter_main_team", _selftest_v483), ("v484_myweek_auto_once", _selftest_v484), ("v485_myweek_layout", _selftest_v485)]:  # V476: V466-V476 waren definiert, liefen aber nie beim Start!
+    for _name362, _fn362 in [("_btn_help", _btn_help), ("_btn_close", _btn_close), ("_btn_back", _btn_back), ("small_kb", small_kb), ("main_kb", lambda: main_kb()), ("myweek_kb", lambda: _myweek_kb(True)), ("bowl_countdown", _bowl_countdown_text), ("cfbd_bowl_filter", _selftest_cfbd_bowl_filter), ("legacy_teams", lambda: _resolve_legacy_team("Arizona Coyotes (NHL)")), ("bowl_gating", _selftest_bowl_gating), ("season_events", _selftest_season_events), ("menu_kbs", lambda: (_menu_my_teams_kb(), _menu_games_kb(), _menu_playoffs_kb(999999999), _menu_news_kb(), _menu_settings_kb())), ("menu_accordion", _selftest_menu_accordion), ("v448_nonblocking", _selftest_v448), ("v449_myweek_buttons", _selftest_v449), ("v450_myweek_text", _selftest_v450), ("v452_buttons_close", _selftest_v452), ("v453_no_est", _selftest_v453), ("v454_reminder_cleanup", _selftest_v454), ("v455_myweek_accordion", _selftest_v455), ("v456_morning_briefing", _selftest_v456), ("v457_morning_night_games", _selftest_v457), ("v459_morning_dual_time", _selftest_v459), ("v460_reminder_per_league_injuries", _selftest_v460), ("v461_gameday_countdown", _selftest_v461), ("v462_reminder_persist", _selftest_v462), ("v465_gameday_lines", _selftest_v465), ("v464_mlb_season_over", _selftest_v464), ("v466_head_to_head_weekly", _selftest_v466), ("v467_tippspiel", _selftest_v467), ("v468_tippspiel_menu", _selftest_v468), ("v469_tippspiel_toggle", _selftest_v469), ("v470_live_rolling", _selftest_v470), ("v471_live_scoreboard", _selftest_v471), ("v472_live_auto_update", _selftest_v472), ("v473a_tippspiel_big", _selftest_v473a), ("v473b_per_game_live", _selftest_v473b), ("v474_tippspiel_all_games", _selftest_v474), ("v475_tippspiel_list", _selftest_v475), ("v476_stability", _selftest_v476), ("v477_main_menu_stays", _selftest_v477), ("v478_tip_scoring_steps", _selftest_v478), ("v479_tip_7day_limit", _selftest_v479), ("v480_tip_dedupe", _selftest_v480), ("v481_tip_editor_layout", _selftest_v481), ("v482_fav_star", _selftest_v482), ("v483_league_filter_main_team", _selftest_v483), ("v484_myweek_auto_once", _selftest_v484), ("v485_myweek_layout", _selftest_v485), ("v486_pick_buttons", _selftest_v486)]:  # V476: V466-V476 waren definiert, liefen aber nie beim Start!
         try: _fn362()
         except Exception as _e362:
             _fails362.append(f"{_name362}: {type(_e362).__name__}: {str(_e362)[:80]}")
