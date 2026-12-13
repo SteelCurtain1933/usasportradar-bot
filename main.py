@@ -1,4 +1,5 @@
-# USA Sport Radar - V487
+# USA Sport Radar - V488
+# V488: Top-10-Zeitfenster richtig (Saschas Frage: Sunday/Monday Night gehoeren zur NFL-Week)! NFL/NCAAF: Fenster bis Dienstag 06:00 Uhr deutscher Zeit, damit SNF + MNF drin sind! Andere Ligen wie bisher heute bis Sonntag! Alle-Ligen respektiert den Liga-Filter! Rest 1:1 gleich!
 # V487: Liga-Filter ueberall (Sascha sah NBA noch in Top-10-Auswahl)! Alle Liga-Auswahlen zeigen nur sichtbare Ligen: Top 10, Playoffs, Tabellen, Heute/Morgen, Ergebnisse, Nerd-Modus! Rest 1:1 gleich!
 # V486: Buttons statt Zahlen (Teil 1)! Top 10, Tabellen und Heute/Morgen haben jetzt Zahlen-Buttons unter der Liste - Tippen statt Zahl schreiben! Zahl schreiben geht weiter wie bisher! Rest 1:1 gleich!
 # V485: Meine Woche schoener + uebersichtlicher (Saschas Wunsch)! Kopf mit Datum + Trennlinie, Team + Bilanz in EINER Zeile, Hauptteam mit Krone, Letztes/Nachstes mit klaren Symbolen, US- und DE-Zeit in einer Zeile, feine Trennlinien zwischen Teams! Rest 1:1 gleich!
@@ -122,7 +123,7 @@ for _n in ["apscheduler", "apscheduler.executors.default", "apscheduler.schedule
 # TOKEN: Auf Render kommt der Token aus der geheimen Variable BOT_TOKEN (auf der Render-Website eintragen).
 # In dieser Datei steht KEIN echter Token - so ist sie sicher fuer GitHub.
 TOKEN = os.getenv("BOT_TOKEN", "").strip()  # V476: Kein Platzhalter mehr - fehlt der Token, sagt der Env-Check das klar!
-BOT_VERSION = "V487"
+BOT_VERSION = "V488"
 # STILLE-FEHLER-SPEICHER! Statt except: pass -> Fehler landen hier (max 30, Ring)! Owner sieht sie per /fehler!
 _SILENT_ERRORS = []  # [(zeit, wo, fehler)]
 _SILENT_INFOS = []  # V408: Infos (keine Fehler!) - getrennt von _SILENT_ERRORS!
@@ -1802,6 +1803,18 @@ def _selftest_v470():
     finally:
         globals()["_save_live_msg_ids"] = _orig_save470
         _LIVE_MSG_IDS.pop((999999, "test470"), None); _LIVE_LAST_TXT.pop((999999, "test470"), None)
+    return True
+def _selftest_v488():
+    # V488: Top-10-Fenster NFL inkl. Monday Night!
+    from datetime import date as _d488
+    _sun488 = _d488(2026, 12, 13)  # Sonntag
+    _we, _fe, _co = _top10_window(_sun488, "NFL")
+    assert _we == _sun488 and _fe == _d488(2026, 12, 15), f"V488: NFL Abruf bis Dienstag! {_we} {_fe}"
+    assert _co == datetime(2026, 12, 15, 6, 0, tzinfo=BERLIN), f"V488: Cutoff Di 06:00 DE! {_co}"
+    _we2, _fe2, _co2 = _top10_window(_sun488, "NHL")
+    assert _fe2 == _sun488 and _co2 == datetime(2026, 12, 14, 6, 0, tzinfo=BERLIN), "V488: NHL wie bisher!"
+    _mon488 = _d488(2026, 12, 14)
+    assert _top10_window(_mon488, "NFL")[0] == _d488(2026, 12, 20), "V488: Montag -> Sonntag der Woche!"
     return True
 def _selftest_v487():
     # V487: Liga-Auswahl-Buttons nur sichtbare Ligen (User 0 = keine ausgeblendet)!
@@ -4056,6 +4069,17 @@ def _dedup_ev(ev, seen):
     seen.add(eid)
     return ev.get("status",{}).get("type",{}).get("state","")
 
+def _top10_window(today, league):
+    # V488: (Abruf-Ende, Cutoff) fuer Top 10! NFL/NCAAF bis Dienstag 06:00 DE (SNF+MNF gehoeren zur Week)!
+    _days_to_sun = (6 - today.weekday()) % 7
+    _win_end = today + timedelta(days=_days_to_sun)
+    if league in ("NFL", "NCAAF", "ALL"):
+        _fetch_end = _win_end + timedelta(days=2)
+        _cutoff = datetime(_win_end.year, _win_end.month, _win_end.day, tzinfo=BERLIN) + timedelta(days=2, hours=6)
+    else:
+        _fetch_end = _win_end
+        _cutoff = datetime(_win_end.year, _win_end.month, _win_end.day, tzinfo=BERLIN) + timedelta(days=1, hours=6)
+    return _win_end, _fetch_end, _cutoff
 async def top10_league_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE, league: str):
     target = update.message or update.callback_query.message
     _title_league = "Alle Ligen" if league=="ALL" else league
@@ -4065,18 +4089,16 @@ async def top10_league_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE, leagu
     except Exception:
         pass
     try:
-        leagues = list(LEAGUES.keys()) if league=="ALL" else [league]
+        leagues = visible_leagues(update.effective_user.id if update.effective_user else 0) if league=="ALL" else [league]  # V488: Liga-Filter auch bei Alle!
         from datetime import date as _date
         today = _date.today()
         # Top 10 = nur Spiele DIESER Woche (heute -> Sonntag)! Vorher: heute + 7 Tage,
         # dadurch haben Spiele von NAECHSTER Woche (28.11.) die heutigen Spiele (z.B. Texas) rausgedraengt!
-        _days_to_sun = (6 - today.weekday()) % 7  # Montag=0 ... Sonntag=6
-        _win_days = _days_to_sun + 1  # heute + bis Sonntag
-        _win_end = today + timedelta(days=_win_days - 1)
+        _win_end, _fetch_end488, _cutoff488 = _top10_window(today, league)  # V488: SNF/MNF drin!
         all_games=[]; seen=set()
         for lg in leagues:
             # V369 SPEED: 1 Range-Abruf statt bis zu 7 Tages-Abrufe (Top10 kommend - heute bis Sonntag)! Reihenfolge gleich (aufsteigend)!
-            try: _evs = (await asyncio.to_thread(espn_scoreboard, lg, dates=f"{today.strftime('%Y%m%d')}-{_win_end.strftime('%Y%m%d')}", limit=1000)) or []
+            try: _evs = (await asyncio.to_thread(espn_scoreboard, lg, dates=f"{today.strftime('%Y%m%d')}-{_fetch_end488.strftime('%Y%m%d')}", limit=1000)) or []  # V488
             except Exception: _evs = []
             for ev in _evs:
                 try:
@@ -4084,6 +4106,8 @@ async def top10_league_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE, leagu
                     if state is _DEDUP_DUP: continue
                     if state=="post": continue
                     if _v135_is_finished(ev): continue
+                    _, _dt488 = fmt_dt(ev.get("date", ""))
+                    if _dt488 and _dt488 > _cutoff488: continue  # V488: Nach Dienstag 06:00 DE = naechste Week!
                     try:
                         score, bd = rank_game(ev, lg)
                     except Exception:
@@ -4111,7 +4135,7 @@ async def top10_league_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE, leagu
         top = all_games[:10]
         ctx.user_data["top10_list"] = [(s, lg, ev, bd) for s, lg, ev, bd in top]; ctx.user_data["await_live_stats_pick"] = False  # V246: Live-Flag aus! Diese Liste gewinnt jetzt!
         title = "Alle Ligen" if league=="ALL" else league
-        lines=[f"🏆 Top 10 - {title}\n💡 Button tippen für Rating + Details!\n📅 Diese Woche: {today.strftime('%d.%m.')} – {_win_end.strftime('%d.%m.')}\n"]
+        lines=[f"🏆 Top 10 - {title}\n💡 Button tippen für Rating + Details!\n📅 Diese Woche: {today.strftime('%d.%m.')} – {_fetch_end488.strftime('%d.%m.')}\n"]
         if not top:
             lines.append("Keine Spiele in den nächsten 7 Tagen gefunden.")
             _live_kb = InlineKeyboardMarkup([[InlineKeyboardButton("🔴 Meine Live-Spiele", callback_data="my_live_games")],[_btn_back()]])
@@ -18076,7 +18100,7 @@ async def _startup_notify(app):
     # SELBSTTEST! Bot baut alle Haupt-Buttons/Menues einmal durch - kaputte Helper (wie V359!) fallen SOFORT auf, statt erst beim ersten Klick!
     global _SELFTEST362
     _fails362 = []
-    for _name362, _fn362 in [("_btn_help", _btn_help), ("_btn_close", _btn_close), ("_btn_back", _btn_back), ("small_kb", small_kb), ("main_kb", lambda: main_kb()), ("myweek_kb", lambda: _myweek_kb(True)), ("bowl_countdown", _bowl_countdown_text), ("cfbd_bowl_filter", _selftest_cfbd_bowl_filter), ("legacy_teams", lambda: _resolve_legacy_team("Arizona Coyotes (NHL)")), ("bowl_gating", _selftest_bowl_gating), ("season_events", _selftest_season_events), ("menu_kbs", lambda: (_menu_my_teams_kb(), _menu_games_kb(), _menu_playoffs_kb(999999999), _menu_news_kb(), _menu_settings_kb())), ("menu_accordion", _selftest_menu_accordion), ("v448_nonblocking", _selftest_v448), ("v449_myweek_buttons", _selftest_v449), ("v450_myweek_text", _selftest_v450), ("v452_buttons_close", _selftest_v452), ("v453_no_est", _selftest_v453), ("v454_reminder_cleanup", _selftest_v454), ("v455_myweek_accordion", _selftest_v455), ("v456_morning_briefing", _selftest_v456), ("v457_morning_night_games", _selftest_v457), ("v459_morning_dual_time", _selftest_v459), ("v460_reminder_per_league_injuries", _selftest_v460), ("v461_gameday_countdown", _selftest_v461), ("v462_reminder_persist", _selftest_v462), ("v465_gameday_lines", _selftest_v465), ("v464_mlb_season_over", _selftest_v464), ("v466_head_to_head_weekly", _selftest_v466), ("v467_tippspiel", _selftest_v467), ("v468_tippspiel_menu", _selftest_v468), ("v469_tippspiel_toggle", _selftest_v469), ("v470_live_rolling", _selftest_v470), ("v471_live_scoreboard", _selftest_v471), ("v472_live_auto_update", _selftest_v472), ("v473a_tippspiel_big", _selftest_v473a), ("v473b_per_game_live", _selftest_v473b), ("v474_tippspiel_all_games", _selftest_v474), ("v475_tippspiel_list", _selftest_v475), ("v476_stability", _selftest_v476), ("v477_main_menu_stays", _selftest_v477), ("v478_tip_scoring_steps", _selftest_v478), ("v479_tip_7day_limit", _selftest_v479), ("v480_tip_dedupe", _selftest_v480), ("v481_tip_editor_layout", _selftest_v481), ("v482_fav_star", _selftest_v482), ("v483_league_filter_main_team", _selftest_v483), ("v484_myweek_auto_once", _selftest_v484), ("v485_myweek_layout", _selftest_v485), ("v486_pick_buttons", _selftest_v486), ("v487_league_filter_everywhere", _selftest_v487)]:  # V476: V466-V476 waren definiert, liefen aber nie beim Start!
+    for _name362, _fn362 in [("_btn_help", _btn_help), ("_btn_close", _btn_close), ("_btn_back", _btn_back), ("small_kb", small_kb), ("main_kb", lambda: main_kb()), ("myweek_kb", lambda: _myweek_kb(True)), ("bowl_countdown", _bowl_countdown_text), ("cfbd_bowl_filter", _selftest_cfbd_bowl_filter), ("legacy_teams", lambda: _resolve_legacy_team("Arizona Coyotes (NHL)")), ("bowl_gating", _selftest_bowl_gating), ("season_events", _selftest_season_events), ("menu_kbs", lambda: (_menu_my_teams_kb(), _menu_games_kb(), _menu_playoffs_kb(999999999), _menu_news_kb(), _menu_settings_kb())), ("menu_accordion", _selftest_menu_accordion), ("v448_nonblocking", _selftest_v448), ("v449_myweek_buttons", _selftest_v449), ("v450_myweek_text", _selftest_v450), ("v452_buttons_close", _selftest_v452), ("v453_no_est", _selftest_v453), ("v454_reminder_cleanup", _selftest_v454), ("v455_myweek_accordion", _selftest_v455), ("v456_morning_briefing", _selftest_v456), ("v457_morning_night_games", _selftest_v457), ("v459_morning_dual_time", _selftest_v459), ("v460_reminder_per_league_injuries", _selftest_v460), ("v461_gameday_countdown", _selftest_v461), ("v462_reminder_persist", _selftest_v462), ("v465_gameday_lines", _selftest_v465), ("v464_mlb_season_over", _selftest_v464), ("v466_head_to_head_weekly", _selftest_v466), ("v467_tippspiel", _selftest_v467), ("v468_tippspiel_menu", _selftest_v468), ("v469_tippspiel_toggle", _selftest_v469), ("v470_live_rolling", _selftest_v470), ("v471_live_scoreboard", _selftest_v471), ("v472_live_auto_update", _selftest_v472), ("v473a_tippspiel_big", _selftest_v473a), ("v473b_per_game_live", _selftest_v473b), ("v474_tippspiel_all_games", _selftest_v474), ("v475_tippspiel_list", _selftest_v475), ("v476_stability", _selftest_v476), ("v477_main_menu_stays", _selftest_v477), ("v478_tip_scoring_steps", _selftest_v478), ("v479_tip_7day_limit", _selftest_v479), ("v480_tip_dedupe", _selftest_v480), ("v481_tip_editor_layout", _selftest_v481), ("v482_fav_star", _selftest_v482), ("v483_league_filter_main_team", _selftest_v483), ("v484_myweek_auto_once", _selftest_v484), ("v485_myweek_layout", _selftest_v485), ("v486_pick_buttons", _selftest_v486), ("v487_league_filter_everywhere", _selftest_v487), ("v488_top10_window", _selftest_v488)]:  # V476: V466-V476 waren definiert, liefen aber nie beim Start!
         try: _fn362()
         except Exception as _e362:
             _fails362.append(f"{_name362}: {type(_e362).__name__}: {str(_e362)[:80]}")
