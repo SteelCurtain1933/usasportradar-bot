@@ -1,4 +1,6 @@
-# USA Sport Radar - V474
+# USA Sport Radar - V476
+# V476: Stabilitaets-Paket! Selbsttests V466-V476 laufen jetzt wirklich beim Start! Env-Check (BOT_TOKEN/Redis) mit klarer Fehlermeldung statt Platzhalter! Morgen-Briefing merkt sich den Versand in Redis (kein Doppel nach Redeploy, wie Wochen-Vorschau)! Globaler Error-Handler fuer Commands/Jobs/Inline (nicht nur Buttons)! Favoriten + Einstellungen pro User in Redis (favs:<uid> / settings:<uid> + Index), alte Sammel-Keys bleiben als Rollback-Kopie! Rest 1:1 gleich!
+# V475: Tippspiel-Liste besser! Kein Text-Duplikat mehr (Buttons SIND die Liste)! Tages-Auswahl pro Liga + Seiten (10 pro Seite, blaettern)! Editor-Zurueck geht zur Tages-Auswahl der Liga!
 # V474: Tippspiel = ALLE Spiele aller Ligen, nicht nur Favoriten! Tippen = erst Liga-Auswahl (mit Spiel-Anzahl), dann alle Spiele der Liga! "Nur Favoriten" bleibt als Schnellweg!
 # V473: Tippspiel in GROSS! Eigene Kategorie im Startmenue! Genauer Score (Exakt = 3 Pkt, Tendenz = 1 Pkt)! Editor mit + / - Buttons (kein Tippen)! Alle kommenden Spiele der Favoriten (7 Tage) tippbar! Alte Nur-Sieger-Tipps bleiben gueltig (1 Pkt bei richtig)! + Per-Game-Live-Spielstand aus der Live-Ansicht: pro Spiel ein 📺-Button -> eigene Nachricht, die sich alle 60 Sek selbst aktualisiert! Rest 1:1 gleich!
 # V472: Live-Spielstand AKTUALISIERT SICH JETZT SELBST! Alle 60 Sek editiert ein Auto-Job das Scoreboard (Uhr laeuft weiter, Score + Ballbesitz + Down & Distance frisch)! Kein Spiel mehr live = letzte Edit + "Auto-Update aus" + Job aus! Fenster zu / Zurueck = Job aus (kein Edit ins Leere)! Neustart = Scoreboard friert ein, 1x Aktualisieren startet es neu! Rest 1:1 gleich!
@@ -108,8 +110,8 @@ for _n in ["apscheduler", "apscheduler.executors.default", "apscheduler.schedule
 
 # TOKEN: Auf Render kommt der Token aus der geheimen Variable BOT_TOKEN (auf der Render-Website eintragen).
 # In dieser Datei steht KEIN echter Token - so ist sie sicher fuer GitHub.
-TOKEN = os.getenv("BOT_TOKEN") or "DEIN_TOKEN_HIER_EINTRAGEN"
-BOT_VERSION = "V474"
+TOKEN = os.getenv("BOT_TOKEN", "").strip()  # V476: Kein Platzhalter mehr - fehlt der Token, sagt der Env-Check das klar!
+BOT_VERSION = "V476"
 # STILLE-FEHLER-SPEICHER! Statt except: pass -> Fehler landen hier (max 30, Ring)! Owner sieht sie per /fehler!
 _SILENT_ERRORS = []  # [(zeit, wo, fehler)]
 _SILENT_INFOS = []  # V408: Infos (keine Fehler!) - getrennt von _SILENT_ERRORS!
@@ -127,6 +129,24 @@ def _log_silent(where, e):
         _SILENT_ERRORS.append((_dtm362.datetime.now().strftime("%d.%m. %H:%M"), str(where)[:40], f"{type(e).__name__}: {str(e)[:800]}"))
         del _SILENT_ERRORS[:-30]
     except Exception: pass
+def _env_problems(token=None, upstash_url=None, upstash_token=None):
+    # V476: Env-Check ohne Netz testbar! Probleme = Bot kann nicht sinnvoll starten!
+    _tok = TOKEN if token is None else token
+    _url = globals().get("UPSTASH_URL", "") if upstash_url is None else upstash_url
+    _utok = globals().get("UPSTASH_TOKEN", "") if upstash_token is None else upstash_token
+    _p = []
+    if not _tok or "DEIN" in str(_tok).upper() or "PLATZHALTER" in str(_tok).upper() or "TOKEN_HIER" in str(_tok).upper():
+        _p.append("BOT_TOKEN fehlt oder ist noch ein Platzhalter")
+    if bool(_url) != bool(_utok):
+        _p.append("UPSTASH_REDIS_REST_URL und UPSTASH_REDIS_REST_TOKEN muessen beide gesetzt sein")
+    return _p
+def _env_warnings(upstash_url=None, upstash_token=None):
+    # V476: Warnungen = Bot laeuft, aber mit Einschraenkung!
+    _url = globals().get("UPSTASH_URL", "") if upstash_url is None else upstash_url
+    _utok = globals().get("UPSTASH_TOKEN", "") if upstash_token is None else upstash_token
+    if not _url or not _utok:
+        return ["Redis ist nicht konfiguriert - Favoriten/Einstellungen liegen nur in lokalen Dateien und gehen auf Render beim Neustart verloren"]
+    return []
 OWNER_CHAT_ID = os.getenv("OWNER_CHAT_ID", "").strip()  # V262: NUR diese ID kriegt die Start-Nachricht - sonst niemand!
 BERLIN = ZoneInfo("Europe/Berlin")
 FAV_FILE = "favorites.json"
@@ -257,15 +277,71 @@ def _cached_load(cache, redis_key, file_name):
     try:
         with open(file_name, encoding="utf-8") as f: return json.load(f)
     except Exception: return {}
+# V476: Nutzerdaten PRO USER in Redis statt ein Sammel-Blob fuer alle!
+# Keys: favs:<uid> / settings:<uid> + favs_index / settings_index (Liste aller UIDs).
+# Beim Speichern werden nur geaenderte User geschrieben - parallele Aenderungen anderer
+# User koennen sich nicht mehr gegenseitig ueberschreiben. Die alten Sammel-Keys
+# (favs_all / settings_all) werden weiter mitgeschrieben = Rollback auf V475 jederzeit moeglich!
+# Migration passiert automatisch beim ersten Laden (alter Blob -> pro User + Index).
+import threading as _th476
+_STORE_LOCK = _th476.RLock()
+def _load_user_store(cache, legacy_key, file_name, prefix):
+    with _STORE_LOCK:
+        now = _t428.time()
+        if cache["d"] is not None and now - cache["ts"] < _CACHE_TTL:
+            return _cp428.deepcopy(cache["d"])
+        _index = _redis_get(f"{prefix}_index")
+        if isinstance(_index, list) and _index:
+            _d = {}; _missing = False
+            for _uid in _index:
+                _v = _redis_get(f"{prefix}:{_uid}")
+                if _v is None: _missing = True
+                else: _d[str(_uid)] = _v
+            if _missing:  # Einzel-Key fehlt (Redis-Hickup?) -> aus altem Sammel-Key ergaenzen!
+                _legacy = _redis_get(legacy_key)
+                if isinstance(_legacy, dict):
+                    for _uid in _index:
+                        if str(_uid) not in _d and str(_uid) in _legacy:
+                            _d[str(_uid)] = _legacy[str(_uid)]
+            if _d:
+                cache["d"] = _d; cache["ts"] = now
+                return _cp428.deepcopy(_d)
+        _legacy = _redis_get(legacy_key)
+        if isinstance(_legacy, dict) and _legacy:
+            # Migration: alter Sammel-Blob -> pro User + Index schreiben!
+            for _uid, _v in _legacy.items():
+                _redis_set(f"{prefix}:{_uid}", _v)
+            _redis_set(f"{prefix}_index", sorted(str(_u) for _u in _legacy.keys()))
+            cache["d"] = _legacy; cache["ts"] = now
+            return _cp428.deepcopy(_legacy)
+        if isinstance(_legacy, dict):
+            cache["d"] = _legacy; cache["ts"] = now
+            return _cp428.deepcopy(_legacy)
+        if cache["d"] is not None:  # Redis kurz weg -> letzten guten Stand behalten
+            return _cp428.deepcopy(cache["d"])
+        try:
+            with open(file_name, encoding="utf-8") as f: return json.load(f)
+        except Exception: return {}
+def _save_user_store(cache, legacy_key, file_name, prefix, d):
+    with _STORE_LOCK:
+        _old = cache["d"] if isinstance(cache.get("d"), dict) else {}
+        _d = {str(_k): _cp428.deepcopy(_v) for _k, _v in (d or {}).items()}
+        for _uid, _v in _d.items():
+            if _old.get(_uid) != _v:  # Nur geaenderte User schreiben!
+                _redis_set(f"{prefix}:{_uid}", _v)
+        for _uid in _old:
+            if _uid not in _d:  # User entfernt -> Einzel-Key leeren
+                _redis_set(f"{prefix}:{_uid}", [] if isinstance(_old.get(_uid), list) else {})
+        _redis_set(f"{prefix}_index", sorted(_d.keys()))
+        _redis_set(legacy_key, _d)  # Rollback-Kopie im alten Format!
+        cache["d"] = _cp428.deepcopy(_d); cache["ts"] = _t428.time()
+        try:
+            with open(file_name, encoding="utf-8") as f: json.dump(_d, f, ensure_ascii=False, indent=2)
+        except Exception: pass
 def load_favs():
-    return _cached_load(_FAV_CACHE, "favs_all", FAV_FILE)
+    return _load_user_store(_FAV_CACHE, "favs_all", FAV_FILE, "favs")
 def save_favs(d):
-    # In Redis speichern (dauerhaft) + lokal als Backup
-    _FAV_CACHE["d"] = _cp428.deepcopy(d); _FAV_CACHE["ts"] = _t428.time()
-    _redis_set("favs_all", d)
-    try:
-        with open(FAV_FILE, "w", encoding="utf-8") as f: json.dump(d, f, ensure_ascii=False, indent=2)
-    except Exception: pass
+    _save_user_store(_FAV_CACHE, "favs_all", FAV_FILE, "favs", d)
 
 # Button-Helfer! 107x Zurueck + 29x Fenster schliessen + 31x Hilfe waren alle einzeln geschrieben!
 # Jetzt: 1x gebaut, ueberall benutzt - Text-Aenderung = 1 Zeile statt 107!
@@ -288,13 +364,9 @@ def _resolve_legacy_team(fav):
 def favs_for(user_id): return [_resolve_legacy_team(_f) for _f in (load_favs().get(str(user_id), []) or [])]
 # Einstellungen pro User (Reminder-Zeit) - in Redis, wie Favoriten!
 def load_settings():
-    return _cached_load(_SET_CACHE, "settings_all", "settings.json")
+    return _load_user_store(_SET_CACHE, "settings_all", "settings.json", "settings")
 def save_settings(d):
-    _SET_CACHE["d"] = _cp428.deepcopy(d); _SET_CACHE["ts"] = _t428.time()
-    _redis_set("settings_all", d)
-    try:
-        with open("settings.json", "w", encoding="utf-8") as f: json.dump(d, f, ensure_ascii=False, indent=2)
-    except Exception: pass
+    _save_user_store(_SET_CACHE, "settings_all", "settings.json", "settings", d)
 def _resolve_reminder_minutes(global_mins, overrides, league):
     # V460: Pro-Liga-Zeit! Override da -> Override (auch None = Aus)! Sonst global! Reine Logik = testbar ohne Settings!
     try:
@@ -336,6 +408,14 @@ def get_tippspiel(user_id):
 def set_tippspiel(user_id, val):
     s = load_settings(); s.setdefault(str(user_id), {})["tippspiel"] = bool(val); save_settings(s)
 _MORNING_SENT = set()  # V456: (uid, datum) - Briefing nur 1x pro Morgen, sonst kaeme es alle 15 Min!
+def _morning_sent_redis_key(uid, day):
+    # V476: Versand-Marker in Redis (wie Wochen-Vorschau V466) -> kein Doppel-Briefing nach Redeploy um 08:xx!
+    return f"morning_briefing_sent_{uid}_{day}"
+def _morning_already_sent(uid, day):
+    return (uid, day) in _MORNING_SENT or bool(_redis_get(_morning_sent_redis_key(uid, day)))
+def _morning_mark_sent(uid, day):
+    _MORNING_SENT.add((uid, day))
+    _redis_set(_morning_sent_redis_key(uid, day), "1")
 def _morning_game_in_window(dt, now):
     # V457: Briefing-Fenster = jetzt bis morgen 08:00 Uhr (naechste 24h)! Vorher: nur deutsches Datum = heute -> US-Abendspiele (20:00 Uhr dort = 02:00 Uhr bei uns) fielen raus! -4h Puffer: Spiel, das gerade noch laeuft (z.B. West Coast bis 07:00 Uhr), steht auch noch drin!
     try:
@@ -1677,6 +1757,67 @@ def _selftest_v470():
     finally:
         globals()["_save_live_msg_ids"] = _orig_save470
         _LIVE_MSG_IDS.pop((999999, "test470"), None); _LIVE_LAST_TXT.pop((999999, "test470"), None)
+    return True
+def _selftest_v476():
+    # V476: Env-Check + Pro-User-Persistenz (Migration + nur Geaendertes schreiben) + Morgen-Marker in Redis!
+    assert _env_problems(token="", upstash_url="https://x", upstash_token="t"), "V476: Leerer Token = Problem!"
+    assert _env_problems(token="DEIN_TOKEN_HIER", upstash_url="https://x", upstash_token="t"), "V476: Platzhalter = Problem!"
+    assert _env_problems(token="123:abc", upstash_url="https://x", upstash_token="") , "V476: Halbe Redis-Config = Problem!"
+    assert _env_problems(token="123:abc", upstash_url="https://x", upstash_token="t") == [], "V476: Alles da = keine Probleme!"
+    assert _env_problems(token="123:abc", upstash_url="", upstash_token="") == [], "V476: Kein Redis = kein Start-Problem (nur Warnung)!"
+    assert _env_warnings(upstash_url="", upstash_token=""), "V476: Kein Redis = Warnung!"
+    assert _env_warnings(upstash_url="https://x", upstash_token="t") == [], "V476: Redis da = keine Warnung!"
+    _fake476 = {"favs_all": {"1": ["Pittsburgh Steelers (NFL)"], "2": ["Texas Longhorns (NCAAF)"]}}
+    _writes476 = []
+    _orig_get476 = globals().get("_redis_get"); _orig_set476 = globals().get("_redis_set")
+    _orig_favfile476 = globals().get("FAV_FILE")
+    _orig_cache476 = (_cp428.deepcopy(_FAV_CACHE.get("d")), _FAV_CACHE.get("ts", 0.0))
+    _orig_morning476 = set(_MORNING_SENT)
+    try:
+        globals()["_redis_get"] = lambda k: _cp428.deepcopy(_fake476.get(k))
+        def _fake_set476(k, v):
+            _writes476.append(k); _fake476[k] = _cp428.deepcopy(v); return True
+        globals()["_redis_set"] = _fake_set476
+        globals()["FAV_FILE"] = "/tmp/usa_sport_radar_selftest_favorites.json"
+        _FAV_CACHE["d"] = None; _FAV_CACHE["ts"] = 0.0
+        _loaded476 = load_favs()  # Migration: favs_all -> favs:1, favs:2, favs_index!
+        assert _loaded476["1"] == ["Pittsburgh Steelers (NFL)"], f"V476: Migration laedt User 1! {_loaded476!r}"
+        assert _fake476.get("favs:1") == ["Pittsburgh Steelers (NFL)"], "V476: favs:1 geschrieben!"
+        assert _fake476.get("favs_index") == ["1", "2"], f"V476: Index! {_fake476.get('favs_index')!r}"
+        _writes476.clear()
+        _loaded476["1"] = ["Pittsburgh Steelers (NFL)", "Pittsburgh Pirates (MLB)"]
+        save_favs(_loaded476)
+        assert "favs:1" in _writes476 and "favs:2" not in _writes476, f"V476: Nur geaenderter User wird geschrieben! {_writes476!r}"
+        assert _fake476["favs_all"]["1"][-1] == "Pittsburgh Pirates (MLB)", "V476: Rollback-Kopie favs_all aktuell!"
+        _FAV_CACHE["d"] = None; _FAV_CACHE["ts"] = 0.0
+        assert load_favs()["2"] == ["Texas Longhorns (NCAAF)"], "V476: Laden ueber Index + Einzel-Keys!"
+        assert _morning_already_sent(999999, "2026-12-13") is False, "V476: Morgen-Marker erst leer!"
+        _morning_mark_sent(999999, "2026-12-13")
+        assert _fake476.get("morning_briefing_sent_999999_2026-12-13") == "1", "V476: Morgen-Marker in Redis!"
+        _MORNING_SENT.discard((999999, "2026-12-13"))  # RAM weg (Redeploy) -> Redis muss es noch wissen!
+        assert _morning_already_sent(999999, "2026-12-13") is True, "V476: Morgen-Marker ueberlebt Redeploy!"
+    finally:
+        globals()["_redis_get"] = _orig_get476; globals()["_redis_set"] = _orig_set476
+        globals()["FAV_FILE"] = _orig_favfile476
+        _FAV_CACHE["d"] = _orig_cache476[0]; _FAV_CACHE["ts"] = _orig_cache476[1]
+        _MORNING_SENT.clear(); _MORNING_SENT.update(_orig_morning476)
+    return True
+def _selftest_v475():
+    # V475: Tippspiel-Liste besser! Tage gruppieren + Seiten (10 pro Seite)! Kein Text-Duplikat (nur Buttons)!
+    def _g475(_day, _hour):
+        return (datetime(2026, 12, _day, _hour, 0, tzinfo=BERLIN), "NFL", {"id": f"{_day}-{_hour}"})
+    _games = [_g475(14, h) for h in range(12)] + [_g475(15, 19), _g475(15, 22)]
+    _by = _tip_group_days(_games)
+    assert list(_by.keys()) == ["20261214", "20261215"] and len(_by["20261214"]) == 12 and len(_by["20261215"]) == 2, f"V475: Tage gruppiert! {list(_by.keys())!r}"
+    _s0, _p0, _pg0 = _tip_page(_games, 0)
+    assert len(_s0) == 10 and _p0 == 2 and _pg0 == 0, f"V475: Seite 1 = 10 Spiele, 2 Seiten! {len(_s0)} {_p0}"
+    _s1, _p1, _pg1 = _tip_page(_games, 1)
+    assert len(_s1) == 4 and _pg1 == 1, f"V475: Seite 2 = 4 Spiele! {len(_s1)}"
+    _s9, _p9, _pg9 = _tip_page(_games, 99)
+    assert _pg9 == 1 and len(_s9) == 4, f"V475: Seite zu gross = letzte Seite! {_pg9}"
+    _kb475 = _tip_editor_kb("1", "NFL", "PIT", "TB", {"a": 21, "h": 14}, "tip_games:NFL")
+    _cb475 = [b.callback_data for _r in _kb475.inline_keyboard for b in _r]
+    assert "tip_games:NFL" in _cb475, f"V475: Editor-Zurueck = Tages-Auswahl! {_cb475!r}"
     return True
 def _selftest_v474():
     # V474: Tippspiel = ALLE Spiele, nicht nur Favoriten! fav_map=None = alle, fav_map gesetzt = nur Favoriten! Live / vorbei fliegen raus!
@@ -6119,13 +6260,13 @@ def _tip_editor_text(ev, lg, draft, existing):
     else:
         _lines.append("\nStell den genauen Score ein und gib ihn ab! 🎯")
     return "\n".join(_lines)
-def _tip_editor_kb(eid, lg, a, h, draft):
-    # V473: Editor-Tastatur! + / - 1 und 5 pro Team + Abgeben + Loeschen + Zurueck!
+def _tip_editor_kb(eid, lg, a, h, draft, back_cb="tip_games"):
+    # V473: Editor-Tastatur! + / - 1 und 5 pro Team + Abgeben + Loeschen + Zurueck! V475: Zurueck = Tages-Auswahl der Liga!
     return InlineKeyboardMarkup([
         [InlineKeyboardButton(f"{a} −5", callback_data=f"tip_score:{eid}:{lg}:a:-5"), InlineKeyboardButton(f"{a} −1", callback_data=f"tip_score:{eid}:{lg}:a:-1"), InlineKeyboardButton(f"{draft['a']}", callback_data=f"tip_score:{eid}:{lg}:a:0"), InlineKeyboardButton(f"{a} +1", callback_data=f"tip_score:{eid}:{lg}:a:+1"), InlineKeyboardButton(f"{a} +5", callback_data=f"tip_score:{eid}:{lg}:a:+5")],
         [InlineKeyboardButton(f"{h} −5", callback_data=f"tip_score:{eid}:{lg}:h:-5"), InlineKeyboardButton(f"{h} −1", callback_data=f"tip_score:{eid}:{lg}:h:-1"), InlineKeyboardButton(f"{draft['h']}", callback_data=f"tip_score:{eid}:{lg}:h:0"), InlineKeyboardButton(f"{h} +1", callback_data=f"tip_score:{eid}:{lg}:h:+1"), InlineKeyboardButton(f"{h} +5", callback_data=f"tip_score:{eid}:{lg}:h:+5")],
         [InlineKeyboardButton("✅ Tipp abgeben", callback_data=f"tip_save:{eid}:{lg}"), InlineKeyboardButton("🗑️ Tipp löschen", callback_data=f"tip_delete:{eid}:{lg}")],
-        [InlineKeyboardButton("⬅️ Zurück zu den Spielen", callback_data="tip_games")],
+        [InlineKeyboardButton("⬅️ Zurück zu den Spielen", callback_data=back_cb)],
     ])
 def _tip_filter_upcoming(evs, lg, fav_map=None):
     # V474: Kommende Spiele filtern! fav_map=None = ALLE Spiele der Liga (Tippspiel = nicht nur Favoriten)! fav_map gesetzt = nur Favoriten!
@@ -6140,35 +6281,29 @@ def _tip_filter_upcoming(evs, lg, fav_map=None):
         if not _dt or _dt < datetime.now(BERLIN): continue
         _out.append((_dt, lg, _ev))
     return _out
-async def tip_games_cmd(update, ctx, lg_filter=None):
+_TIP_PAGE_SIZE = 10  # V475: Max. 10 Spiele pro Seite - sonst wird es wieder eine Wand!
+def _tip_group_days(games):
+    # V475: Spiele nach Tag gruppieren! {YYYYMMDD: [(dt, lg, ev), ...]} - sortiert nach Datum!
+    _by = {}
+    for _g in games or []:
+        _by.setdefault(_g[0].strftime("%Y%m%d"), []).append(_g)
+    return dict(sorted(_by.items()))
+def _tip_page(games, page, size=_TIP_PAGE_SIZE):
+    # V475: Seite schneiden! -> (Spiele der Seite, Seitenanzahl, echte Seite)!
+    _total = len(games or [])
+    _pages = max(1, (_total + size - 1) // size)
+    _pg = max(0, min(int(page or 0), _pages - 1))
+    return (games or [])[_pg * size:(_pg + 1) * size], _pages, _pg
+async def tip_games_cmd(update, ctx, lg_filter=None, day=None, page=0):
     # V474: Tippen = erst Liga-Auswahl (ALLE Ligen, mit Spiel-Anzahl)! Dann ALLE kommenden Spiele der Liga (7 Tage) - nicht nur Favoriten! "fav" = alter Schnellweg (nur Favoriten)!
+    # V475: Tippen = Liga-Auswahl -> Tages-Auswahl -> Spiele (10 pro Seite)! Kein Text-Duplikat mehr (Buttons SIND die Liste)!
     try:
         _uid = update.effective_user.id if update.effective_user else 0
         if not get_tippspiel(_uid):
             await _cb_edit(update, "🏆 Tippspiel ist aus!\n\nSchalte es in ⚙️ Einstellungen wieder an, wenn du mitmachen willst!", InlineKeyboardMarkup([[_btn_back()], [_btn_close()]])); return
         _today = datetime.now(BERLIN).date(); _end = _today + timedelta(days=7)
         _tips = await asyncio.to_thread(_tips_get, _uid)
-        if lg_filter in LEAGUES:
-            # Eine Liga: ALLE kommenden Spiele der Liga!
-            try: _evs = await asyncio.to_thread(espn_scoreboard, lg_filter, dates=f"{_today.strftime('%Y%m%d')}-{_end.strftime('%Y%m%d')}", limit=1000) or []
-            except Exception: _evs = []
-            _games = _tip_filter_upcoming(_evs, lg_filter, None)
-            _title = f"🏆 Tippspiel → ✏️ Tippen → {LEAGUES[lg_filter]['emoji']} {lg_filter}"
-            _back_cb = "tip_games"
-        elif lg_filter == "fav":
-            # Nur Favoriten (Schnellweg)!
-            _favs = favs_for(_uid)
-            if not _favs:
-                await _cb_edit(update, "🏆 Tippspiel\n\nDu hast noch keine Favoriten! Tippe einfach eine Liga an, da kannst du ALLE Spiele tippen! ⭐", InlineKeyboardMarkup([[InlineKeyboardButton("⬅️ Zurück zur Liga-Auswahl", callback_data="tip_games")], [_btn_close()]])); return
-            _fav_map = [(_f.split(" (")[-1].replace(")", "").strip() if " (" in _f else None, _f.split(" (")[0].strip().lower()) for _f in _favs]
-            _games = []
-            for _lg in LEAGUES:
-                try: _evs = await asyncio.to_thread(espn_scoreboard, _lg, dates=f"{_today.strftime('%Y%m%d')}-{_end.strftime('%Y%m%d')}", limit=1000) or []
-                except Exception: _evs = []
-                _games.extend(_tip_filter_upcoming(_evs, _lg, _fav_map))
-            _title = "🏆 Tippspiel → ✏️ Tippen → ⭐ Nur Favoriten"
-            _back_cb = "tip_games"
-        else:
+        if lg_filter is None:
             # Liga-Auswahl! Pro Liga: Anzahl kommender Spiele (7 Tage)!
             _rows = []
             _lines = ["🏆 Tippspiel → ✏️ Tippen\n", "Welche Liga willst du tippen? ALLE Spiele, nicht nur deine Favoriten! 🎯"]
@@ -6183,26 +6318,76 @@ async def tip_games_cmd(update, ctx, lg_filter=None):
             _rows.append([_btn_close()])
             await _cb_edit(update, "\n".join(_lines), InlineKeyboardMarkup(_rows))
             return
-        _seen474 = set(); _games2 = []
+        if lg_filter in LEAGUES:
+            # Eine Liga: ALLE kommenden Spiele der Liga!
+            try: _evs = await asyncio.to_thread(espn_scoreboard, lg_filter, dates=f"{_today.strftime('%Y%m%d')}-{_end.strftime('%Y%m%d')}", limit=1000) or []
+            except Exception: _evs = []
+            _games = _tip_filter_upcoming(_evs, lg_filter, None)
+            _title = f"🏆 Tippspiel → ✏️ Tippen → {LEAGUES[lg_filter]['emoji']} {lg_filter}"
+        elif lg_filter == "fav":
+            # Nur Favoriten (Schnellweg)!
+            _favs = favs_for(_uid)
+            if not _favs:
+                await _cb_edit(update, "🏆 Tippspiel\n\nDu hast noch keine Favoriten! Tippe einfach eine Liga an, da kannst du ALLE Spiele tippen! ⭐", InlineKeyboardMarkup([[InlineKeyboardButton("⬅️ Zurück zur Liga-Auswahl", callback_data="tip_games")], [_btn_close()]])); return
+            _fav_map = [(_f.split(" (")[-1].replace(")", "").strip() if " (" in _f else None, _f.split(" (")[0].strip().lower()) for _f in _favs]
+            _games = []
+            for _lg in LEAGUES:
+                try: _evs = await asyncio.to_thread(espn_scoreboard, _lg, dates=f"{_today.strftime('%Y%m%d')}-{_end.strftime('%Y%m%d')}", limit=1000) or []
+                except Exception: _evs = []
+                _games.extend(_tip_filter_upcoming(_evs, _lg, _fav_map))
+            _title = "🏆 Tippspiel → ✏️ Tippen → ⭐ Nur Favoriten"
+        else:
+            await tip_games_cmd(update, ctx, None); return
+        _seen475 = set(); _games2 = []
         for _dt, _lg, _ev in sorted(_games, key=lambda x: x[0]):
-            _eid474 = str(_ev.get("id", ""))
-            if _eid474 in _seen474: continue
-            _seen474.add(_eid474); _games2.append((_dt, _lg, _ev))
+            _eid475 = str(_ev.get("id", ""))
+            if _eid475 in _seen475: continue
+            _seen475.add(_eid475); _games2.append((_dt, _lg, _ev))
         try:
             ctx.user_data["tip_events"] = {str(_ev.get("id", "")): _ev for _, _, _ev in _games2}
             ctx.user_data["tip_events_lg"] = {str(_ev.get("id", "")): _lg for _, _lg, _ev in _games2}
         except Exception: pass
         if not _games2:
             await _cb_edit(update, f"{_title}\n\nKeine kommenden Spiele in den naechsten 7 Tagen! 😴\nSchau bei ⏭️ Next Games, wann es weitergeht!", InlineKeyboardMarkup([[InlineKeyboardButton("⬅️ Zurück zur Liga-Auswahl", callback_data="tip_games")], [_btn_close()]])); return
-        _lines = [f"{_title}\n", "Alle kommenden Spiele (7 Tage) – tippe ein Spiel an!"]
+        if lg_filter in LEAGUES and day is None:
+            # Tages-Auswahl! Ein Button pro Tag (mit Anzahl) + Alle!
+            _by_day = _tip_group_days(_games2)
+            _rows = []
+            _lines = [f"{_title}\n", "Welcher Tag? Tippe einen Tag an – dann nur die Spiele des Tages!"]
+            for _dstr, _glist in _by_day.items():
+                _dt0 = _glist[0][0]
+                _lbl = f"{_TIP_DAYS[_dt0.weekday()]} {_dt0.strftime('%d.%m.')} ({len(_glist)})"
+                _lines.append(f"📅 {_lbl}")
+                _rows.append([InlineKeyboardButton(f"📅 {_lbl}", callback_data=f"tip_games:{lg_filter}:{_dstr}")])
+            _rows.append([InlineKeyboardButton(f"📋 Alle Spiele ({len(_games2)})", callback_data=f"tip_games:{lg_filter}:all")])
+            _rows.append([InlineKeyboardButton("⬅️ Zurück zur Liga-Auswahl", callback_data="tip_games")])
+            _rows.append([_btn_close()])
+            await _cb_edit(update, "\n".join(_lines), InlineKeyboardMarkup(_rows))
+            return
+        # Spiele-Liste! Tag oder Alle, 10 pro Seite! Buttons SIND die Liste (kein Text-Duplikat)!
+        _shown = [ _g for _g in _games2 if not day or day == "all" or _g[0].strftime("%Y%m%d") == day ]
+        _slice, _pages, _pg = _tip_page(_shown, page)
+        _day_lbl = ""
+        if day and day != "all" and _shown:
+            _dt0 = _shown[0][0]
+            _day_lbl = f" → {_TIP_DAYS[_dt0.weekday()]} {_dt0.strftime('%d.%m.')}"
+        elif day == "all":
+            _day_lbl = " → Alle"
+        _lines = [f"{_title}{_day_lbl}\n", "Tippe ein Spiel an!" + (f"  (Seite {_pg + 1}/{_pages})" if _pages > 1 else "")]
         _rows = []
-        for _dt, _lg, _ev in _games2[:25]:
+        for _dt, _lg, _ev in _slice:
             _a, _h, _, _ = _gameday_abbr_scores(_ev)
-            _day = _TIP_DAYS[_dt.weekday()]
             _mark = "✅ " if str(_ev.get("id", "")) in _tips else ""
-            _lines.append(f"{_mark}{_a} @ {_h} • {_day} {_dt.strftime('%H:%M')} Uhr")
-            _rows.append([InlineKeyboardButton(f"{_mark}{_a} @ {_h} • {_day} {_dt.strftime('%H:%M')}", callback_data=f"tip_game:{_ev.get('id', '')}:{_lg}")])
-        _rows.append([InlineKeyboardButton("⬅️ Zurück zur Liga-Auswahl", callback_data=_back_cb)])
+            _rows.append([InlineKeyboardButton(f"{_mark}{_a} @ {_h} • {_dt.strftime('%H:%M')}", callback_data=f"tip_game:{_ev.get('id', '')}:{_lg}")])
+        if _pages > 1:
+            _nav = []
+            _day_cb = day or "all"
+            if _pg > 0: _nav.append(InlineKeyboardButton("⬅️ Zurück", callback_data=f"tip_games:{lg_filter}:{_day_cb}:{_pg - 1}"))
+            _nav.append(InlineKeyboardButton(f"Seite {_pg + 1}/{_pages}", callback_data=f"tip_games:{lg_filter}:{_day_cb}:{_pg}"))
+            if _pg < _pages - 1: _nav.append(InlineKeyboardButton("Weiter ➡️", callback_data=f"tip_games:{lg_filter}:{_day_cb}:{_pg + 1}"))
+            _rows.append(_nav)
+        _back475 = f"tip_games:{lg_filter}" if lg_filter in LEAGUES else "tip_games"
+        _rows.append([InlineKeyboardButton("⬅️ Zurück" + (" zur Tages-Auswahl" if lg_filter in LEAGUES else " zur Liga-Auswahl"), callback_data=_back475)])
         _rows.append([_btn_close()])
         await _cb_edit(update, "\n".join(_lines), InlineKeyboardMarkup(_rows))
     except Exception as e:
@@ -6231,7 +6416,7 @@ async def tip_game_cmd(update, ctx, eid, lg):
         try: ctx.user_data[f"tip_draft:{eid}"] = _draft
         except Exception: pass
         _a, _h, _, _ = _gameday_abbr_scores(_ev)
-        await _cb_edit(update, _tip_editor_text(_ev, lg, _draft, _ex if _ex else None), _tip_editor_kb(eid, lg, _a, _h, _draft))
+        await _cb_edit(update, _tip_editor_text(_ev, lg, _draft, _ex if _ex else None), _tip_editor_kb(eid, lg, _a, _h, _draft, f"tip_games:{lg}"))
     except Exception as e:
         logger.warning(f"tip_game: {e}")
 async def tip_score_cmd(update, ctx, eid, lg, side, delta):
@@ -6251,7 +6436,7 @@ async def tip_score_cmd(update, ctx, eid, lg, side, delta):
         _tips = await asyncio.to_thread(_tips_get, _uid)
         _ex = _tips.get(str(eid)) or {}
         _a, _h, _, _ = _gameday_abbr_scores(_ev)
-        await _cb_edit(update, _tip_editor_text(_ev, lg, _draft, _ex if _ex else None), _tip_editor_kb(eid, lg, _a, _h, _draft))
+        await _cb_edit(update, _tip_editor_text(_ev, lg, _draft, _ex if _ex else None), _tip_editor_kb(eid, lg, _a, _h, _draft, f"tip_games:{lg}"))
     except Exception as e:
         logger.warning(f"tip_score: {e}")
 async def tip_save_cmd(update, ctx, eid, lg):
@@ -6276,7 +6461,7 @@ async def tip_save_cmd(update, ctx, eid, lg):
         await asyncio.to_thread(_tips_set, _uid, _tips)
         try: await _q.answer(f"✅ Tipp gespeichert: {_draft['a']}:{_draft['h']}!", show_alert=False)
         except Exception: pass
-        await _cb_edit(update, _tip_editor_text(_ev, lg, _draft, _tips[str(eid)]), _tip_editor_kb(eid, lg, _a, _h, _draft))
+        await _cb_edit(update, _tip_editor_text(_ev, lg, _draft, _tips[str(eid)]), _tip_editor_kb(eid, lg, _a, _h, _draft, f"tip_games:{lg}"))
     except Exception as e:
         logger.warning(f"tip_save: {e}")
 async def tip_delete_cmd(update, ctx, eid, lg):
@@ -6297,7 +6482,7 @@ async def tip_delete_cmd(update, ctx, eid, lg):
         if _ev:
             _draft = dict(ctx.user_data.get(f"tip_draft:{eid}") or {"a": 0, "h": 0})
             _a, _h, _, _ = _gameday_abbr_scores(_ev)
-            await _cb_edit(update, _tip_editor_text(_ev, lg, _draft, None), _tip_editor_kb(eid, lg, _a, _h, _draft))
+            await _cb_edit(update, _tip_editor_text(_ev, lg, _draft, None), _tip_editor_kb(eid, lg, _a, _h, _draft, f"tip_games:{lg}"))
     except Exception as e:
         logger.warning(f"tip_delete: {e}")
 async def tip_mine_cmd(update, ctx):
@@ -10074,7 +10259,7 @@ async def morning_briefing_job(context):
                 if not get_morning_briefing(uid): continue
                 if dnd_active(uid, now): continue
                 _key456 = (uid, now.date().isoformat())
-                if _key456 in _MORNING_SENT: continue
+                if await asyncio.to_thread(_morning_already_sent, uid, now.date().isoformat()): continue  # V476: Redis-Marker, kein Doppel nach Redeploy!
                 _games456 = []  # (anpfiff, emoji, zeile) - sortiert nach Anpfiff, nicht nach Emoji!
                 for league in LEAGUES:
                     _d456 = now.date().strftime("%Y%m%d")
@@ -10101,7 +10286,7 @@ async def morning_briefing_job(context):
                     _seen457.add(_zl457); _uniq457.append((_em457, _zl457))
                 _msg456 = _morning_lines(_uniq457)
                 if not _msg456: continue  # Heute nix = kein Briefing! Kein "heute ist nix"-Spam!
-                _MORNING_SENT.add(_key456)
+                await asyncio.to_thread(_morning_mark_sent, uid, now.date().isoformat())  # V476: Vor dem Senden merken (RAM + Redis)!
                 try: await context.bot.send_message(chat_id=uid, text=_msg456)
                 except Exception: pass
             except Exception: pass
@@ -10140,7 +10325,7 @@ async def weekly_preview_job(context):
                 _wk466 = f"{now.isocalendar()[0]}-W{now.isocalendar()[1]:02d}"
                 _key466 = (uid, _wk466)
                 if _key466 in _WEEKLY_SENT: continue
-                if _redis_get(f"weekly_preview_sent_{uid}_{_wk466}"): continue
+                if await asyncio.to_thread(_redis_get, f"weekly_preview_sent_{uid}_{_wk466}"): continue  # V476: Redis im Thread, Event-Loop bleibt frei!
                 _games466 = []  # (anpfiff, emoji, zeile) - sortiert nach Anpfiff, nicht nach Emoji!
                 for league in LEAGUES:
                     _d0 = now.date().strftime("%Y%m%d")
@@ -10170,7 +10355,7 @@ async def weekly_preview_job(context):
                 _msg466 = _weekly_lines(_uniq466)
                 if not _msg466: continue
                 _WEEKLY_SENT.add(_key466)
-                try: _redis_set(f"weekly_preview_sent_{uid}_{_wk466}", "1")
+                try: await asyncio.to_thread(_redis_set, f"weekly_preview_sent_{uid}_{_wk466}", "1")  # V476: Redis im Thread!
                 except Exception: pass
                 try: await context.bot.send_message(chat_id=uid, text=_msg466)
                 except Exception: pass
@@ -17485,8 +17670,11 @@ async def on_cb_inner(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     elif data == "tip_standings" or data.startswith("tip_standings:"): await tip_standings_cmd(update, ctx, data.split(":")[1] if ":" in data else "info")
     elif data=="tip_games": await tip_games_cmd(update, ctx, None)
     elif data.startswith("tip_games:"):
-        _p474 = data.split(":")
-        if len(_p474) >= 2: await tip_games_cmd(update, ctx, _p474[1])
+        _p475 = data.split(":")
+        _lg475 = _p475[1] if len(_p475) >= 2 else None
+        _day475 = _p475[2] if len(_p475) >= 3 else None
+        _pg475 = int(_p475[3]) if len(_p475) >= 4 and _p475[3].isdigit() else 0
+        await tip_games_cmd(update, ctx, _lg475, _day475, _pg475)
     elif data=="tip_mine": await tip_mine_cmd(update, ctx)
     elif data.startswith("tip_game:"):
         _p473 = data.split(":")
@@ -17625,12 +17813,29 @@ async def on_cb(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         try:
             _t351 = update.callback_query.message if update.callback_query else (update.message or None)
             if _t351 is not None:
-                await _t351.reply_text("😅 Da ist grad was schiefgelaufen - sag Bescheid, dann fix ich's! (Fehler: "+type(_e351).__name__+": "+str(_e351)[:150]+" | Bot "+BOT_VERSION+")", reply_markup=small_kb())
+                await _t351.reply_text("😅 Da ist grad was schiefgelaufen - sag Bescheid, dann fix ich's! (Bot "+BOT_VERSION+")", reply_markup=small_kb())  # V476: Keine Fehlerdetails an User (stehen in /fehler)!
             else:
                 # V394: Inline-Tap ohne message-Objekt -> Fehler als Alert-Popup, sonst Stille!
                 try: await update.callback_query.answer("😅 Da ist grad was schiefgelaufen - sag Bescheid!", show_alert=True)
                 except Exception: pass
         except Exception as _e351b: _log_silent("on_cb_fallback", _e351b)  # V362: Auch der Fallback darf nicht still sterben!
+
+async def _global_error_handler(update, context):
+    # V476: Globaler Error-Handler! Commands, Nachrichten, Inline + Jobs hatten keinen -
+    # Fehler landeten nur im Log und der User sah Stille. Jetzt: loggen (/fehler) + freundliche Antwort!
+    _err476 = getattr(context, "error", None)
+    try: _log_silent("global_error", _err476 or Exception("unbekannter Fehler"))
+    except Exception: pass
+    try: logger.exception("Globaler Fehler", exc_info=_err476)
+    except Exception: pass
+    try:
+        if update is not None and getattr(update, "callback_query", None) is not None:
+            await update.callback_query.answer("😅 Da ist grad was schiefgelaufen - sag Bescheid!", show_alert=True)
+        elif update is not None and getattr(update, "effective_message", None) is not None:
+            await update.effective_message.reply_text("😅 Da ist grad was schiefgelaufen - sag Bescheid, dann fix ich's! (Bot " + BOT_VERSION + ")", reply_markup=small_kb())
+    except Exception as _e476:
+        try: _log_silent("global_error_fallback", _e476)
+        except Exception: pass
 
 # --- Health Server fuer Render Free Web Service ---
 # Winziger eingebauter Webserver, kein Flask - klaut dem Bot keinen Event-Loop.
@@ -17653,7 +17858,7 @@ async def _startup_notify(app):
     # SELBSTTEST! Bot baut alle Haupt-Buttons/Menues einmal durch - kaputte Helper (wie V359!) fallen SOFORT auf, statt erst beim ersten Klick!
     global _SELFTEST362
     _fails362 = []
-    for _name362, _fn362 in [("_btn_help", _btn_help), ("_btn_close", _btn_close), ("_btn_back", _btn_back), ("small_kb", small_kb), ("main_kb", lambda: main_kb()), ("myweek_kb", lambda: _myweek_kb(True)), ("bowl_countdown", _bowl_countdown_text), ("cfbd_bowl_filter", _selftest_cfbd_bowl_filter), ("legacy_teams", lambda: _resolve_legacy_team("Arizona Coyotes (NHL)")), ("bowl_gating", _selftest_bowl_gating), ("season_events", _selftest_season_events), ("menu_kbs", lambda: (_menu_my_teams_kb(), _menu_games_kb(), _menu_playoffs_kb(999999999), _menu_news_kb(), _menu_settings_kb())), ("menu_accordion", _selftest_menu_accordion), ("v448_nonblocking", _selftest_v448), ("v449_myweek_buttons", _selftest_v449), ("v450_myweek_text", _selftest_v450), ("v452_buttons_close", _selftest_v452), ("v453_no_est", _selftest_v453), ("v454_reminder_cleanup", _selftest_v454), ("v455_myweek_accordion", _selftest_v455), ("v456_morning_briefing", _selftest_v456), ("v457_morning_night_games", _selftest_v457), ("v459_morning_dual_time", _selftest_v459), ("v460_reminder_per_league_injuries", _selftest_v460), ("v461_gameday_countdown", _selftest_v461), ("v462_reminder_persist", _selftest_v462), ("v465_gameday_lines", _selftest_v465), ("v464_mlb_season_over", _selftest_v464)]:
+    for _name362, _fn362 in [("_btn_help", _btn_help), ("_btn_close", _btn_close), ("_btn_back", _btn_back), ("small_kb", small_kb), ("main_kb", lambda: main_kb()), ("myweek_kb", lambda: _myweek_kb(True)), ("bowl_countdown", _bowl_countdown_text), ("cfbd_bowl_filter", _selftest_cfbd_bowl_filter), ("legacy_teams", lambda: _resolve_legacy_team("Arizona Coyotes (NHL)")), ("bowl_gating", _selftest_bowl_gating), ("season_events", _selftest_season_events), ("menu_kbs", lambda: (_menu_my_teams_kb(), _menu_games_kb(), _menu_playoffs_kb(999999999), _menu_news_kb(), _menu_settings_kb())), ("menu_accordion", _selftest_menu_accordion), ("v448_nonblocking", _selftest_v448), ("v449_myweek_buttons", _selftest_v449), ("v450_myweek_text", _selftest_v450), ("v452_buttons_close", _selftest_v452), ("v453_no_est", _selftest_v453), ("v454_reminder_cleanup", _selftest_v454), ("v455_myweek_accordion", _selftest_v455), ("v456_morning_briefing", _selftest_v456), ("v457_morning_night_games", _selftest_v457), ("v459_morning_dual_time", _selftest_v459), ("v460_reminder_per_league_injuries", _selftest_v460), ("v461_gameday_countdown", _selftest_v461), ("v462_reminder_persist", _selftest_v462), ("v465_gameday_lines", _selftest_v465), ("v464_mlb_season_over", _selftest_v464), ("v466_head_to_head_weekly", _selftest_v466), ("v467_tippspiel", _selftest_v467), ("v468_tippspiel_menu", _selftest_v468), ("v469_tippspiel_toggle", _selftest_v469), ("v470_live_rolling", _selftest_v470), ("v471_live_scoreboard", _selftest_v471), ("v472_live_auto_update", _selftest_v472), ("v473a_tippspiel_big", _selftest_v473a), ("v473b_per_game_live", _selftest_v473b), ("v474_tippspiel_all_games", _selftest_v474), ("v475_tippspiel_list", _selftest_v475), ("v476_stability", _selftest_v476)]:  # V476: V466-V476 waren definiert, liefen aber nie beim Start!
         try: _fn362()
         except Exception as _e362:
             _fails362.append(f"{_name362}: {type(_e362).__name__}: {str(_e362)[:80]}")
@@ -17674,9 +17879,11 @@ async def _startup_notify(app):
         print("Startup-Notify:", e)
 
 def main():
-    if not TOKEN:
-        print("FEHLER: BOT_TOKEN fehlt! In Render als Environment Variable setzen.")
+    _env_p476 = _env_problems()
+    if _env_p476:
+        for _p476 in _env_p476: print(f"FEHLER: {_p476} - bitte auf Render unter Environment eintragen!")
         return
+    for _w476 in _env_warnings(): print(f"WARNUNG: {_w476}")
     # Health-Server im Hintergrund starten (fuer Render Free)
     threading.Thread(target=_run_health_server, daemon=True).start()
     # FIX2: Loop MUSS gesetzt sein! PTB ruft intern get_event_loop() auf.
@@ -17685,7 +17892,8 @@ def main():
         asyncio.set_event_loop(asyncio.new_event_loop())
     except Exception as e:
         print("Loop-Fix:", e)
-    app = Application.builder().token(TOKEN).post_init(_startup_notify).concurrent_updates(True).build()  # V448: Updates PARALLEL verarbeiten! Vorher (Default: sequentiell) hat ein langes Meine Woche ALLE weiteren Klicks blockiert - Aufklappen ging erst nach Meine Woche! Jetzt laeuft Meine Woche nebenbei, Klicks werden sofort verarbeitet!
+    app = Application.builder().token(TOKEN).post_init(_startup_notify).concurrent_updates(True).build()
+    app.add_error_handler(_global_error_handler)  # V476: Fehler aus Commands/Jobs/Inline abfangen!  # V448: Updates PARALLEL verarbeiten! Vorher (Default: sequentiell) hat ein langes Meine Woche ALLE weiteren Klicks blockiert - Aufklappen ging erst nach Meine Woche! Jetzt laeuft Meine Woche nebenbei, Klicks werden sofort verarbeitet!
     app.add_handler(CommandHandler("start", start))
     app.add_handler(CommandHandler("myid", myid_cmd))
     app.add_handler(CommandHandler("version", version_cmd))  # V362: Nur Owner!
