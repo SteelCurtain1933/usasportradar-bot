@@ -1,4 +1,5 @@
-# USA Sport Radar - V518
+# USA Sport Radar - V519
+# V519: Tipps 30 Minuten vor Spielbeginn gesperrt (Saschas Entscheidung)! Ab dann kein Aendern, Speichern oder Loeschen mehr, Editor zeigt Schloss und Restzeit! Rest 1:1 gleich!
 # V518: Tippspiel-Zurueckweg aus Favoriten (Sascha: aus Nur Favoriten ging Zurueck in die Liga statt zur Favoriten-Ansicht)! Herkunft wird gemerkt, Zurueck fuehrt wieder zu Nur Favoriten bzw. in die Liga-Liste! Rest 1:1 gleich!
 # V517: Tippspiel-Buttons mit Liga und Datum (Saschas Screenshot: nur PIT @ JAX 02:15, Liga/Datum fehlten)! Jetzt z.B. NFL Di 15.12. PIT @ JAX 02:15, auch in Liga-Listen mit Datum! Ausnahme von Bot-Pause, weil stoerender Anzeige-Bug! Rest 1:1 gleich!
 # V516: Letzter Uebersetzungs-Feinschliff (Saschas Screenshot Artikel 7: "Steelers Erhalten Sie positives Update zu Two Tight Ends")! Good-news-Glossar raus, Zahlen und Sie-Form im Deutschen korrigiert! Danach kein ewiges Anpassen einzelner Headlines mehr, nur noch wiederkehrende Muster! Rest 1:1 gleich!
@@ -153,7 +154,7 @@ for _n in ["apscheduler", "apscheduler.executors.default", "apscheduler.schedule
 # TOKEN: Auf Render kommt der Token aus der geheimen Variable BOT_TOKEN (auf der Render-Website eintragen).
 # In dieser Datei steht KEIN echter Token - so ist sie sicher fuer GitHub.
 TOKEN = os.getenv("BOT_TOKEN", "").strip()  # V476: Kein Platzhalter mehr - fehlt der Token, sagt der Env-Check das klar!
-BOT_VERSION = "V518"
+BOT_VERSION = "V519"
 # STILLE-FEHLER-SPEICHER! Statt except: pass -> Fehler landen hier (max 30, Ring)! Owner sieht sie per /fehler!
 _SILENT_ERRORS = []  # [(zeit, wo, fehler)]
 _SILENT_INFOS = []  # V408: Infos (keine Fehler!) - getrennt von _SILENT_ERRORS!
@@ -1952,6 +1953,16 @@ def _selftest_v491():
     assert _r491[0][0].text == "▶️ 1. PIT @ JAX" and _r491[0][0].callback_data == "pick_num:1", f"V491: {_r491[0][0].text!r}"
     _r492 = _top10_game_rows([(9.0, "NFL", _ev491, {})] * 4, 1)
     assert [len(r) for r in _r492] == [2, 2], "V492: 2 Buttons pro Reihe!"
+    return True
+def _selftest_v519():
+    # V519: 30-Minuten-Sperre!
+    from datetime import datetime as _dt519, timedelta as _td519
+    _now519 = _dt519.now(BERLIN)
+    assert _tip_locked519({"date": (_now519 + _td519(minutes=20)).isoformat()}) is True, "V519: 20 Min = gesperrt!"
+    assert _tip_locked519({"date": (_now519 + _td519(minutes=40)).isoformat()}) is False, "V519: 40 Min = offen!"
+    _kb519 = _tip_editor_kb("1", "NFL", "PIT", "JAX", {"a": 21, "h": 14}, "tip_games:fav", locked=True)
+    _btns519 = [b.text for row in _kb519.inline_keyboard for b in row]
+    assert _btns519 == ["⬅️ Zurück zu den Spielen"], f"V519: Gesperrt nur Zurueck! {_btns519!r}"
     return True
 def _selftest_v518():
     # V518: Zurueck aus Favoriten bleibt bei Favoriten!
@@ -6965,6 +6976,13 @@ def _tip_find_event(ctx, eid, lg):
         if _ev2: return _ev2
     except Exception: pass
     return None
+def _tip_locked519(ev):
+    # V519: Ab 30 Minuten vor Spielbeginn ist der Tipp fix!
+    try:
+        _, _dt519 = fmt_dt((ev or {}).get("date", ""))
+        return bool(_dt519 and datetime.now(BERLIN) >= _dt519 - timedelta(minutes=30))
+    except Exception:
+        return False
 def _tip_editor_text(ev, lg, draft, existing):
     # V473: Editor-Text! Spiel + Datum + aktueller Entwurf + gespeicherter Tipp!
     _a, _h, _, _ = _gameday_abbr_scores(ev)
@@ -6977,11 +6995,14 @@ def _tip_editor_text(ev, lg, draft, existing):
     if existing and existing.get("settled"):
         _lines.append(f"\nAusgewertet: End {existing.get('final', '?')} → {_tip_points(existing)} Pkt!")
     elif existing and existing.get("away_score") is not None:
-        _lines.append(f"\n✅ Gespeichert: {existing.get('away_score')}:{existing.get('home_score')} – aendern mit + / −, dann ✅ Tipp abgeben!")
+        _lines.append(f"\n✅ Gespeichert: {existing.get('away_score')}:{existing.get('home_score')}" + ("" if _tip_locked519(ev) else " – aendern mit + / −, dann ✅ Tipp abgeben!"))
     elif existing and existing.get("pick"):
         _lines.append(f"\nAlter Tipp (nur Sieger): {existing.get('pick')} – stell jetzt den genauen Score ein!")
     else:
         _lines.append("\nStell den genauen Score ein und gib ihn ab! 🎯")
+    if _tip_locked519(ev):
+        _mins519 = max(0, int((_dt - datetime.now(BERLIN)).total_seconds() // 60)) if _dt else 0
+        _lines.append(f"\n🔒 Tipp gesperrt – Spiel beginnt in {_mins519} Minuten. Ändern geht nicht mehr!")
     return "\n".join(_lines)
 _TIP_STEPS = {"NFL": [2, 3, 6, 7], "NCAAF": [2, 3, 6, 7], "NBA": [1, 2, 3, 10], "NHL": [1, 2, 3], "MLB": [1, 2, 3]}  # V478: Echte Scoring-Schritte pro Liga!
 def _tip_steps(lg):
@@ -6994,7 +7015,9 @@ def _tip_back_cb518(ctx, lg):
     except Exception:
         pass
     return f"tip_games:{lg}"
-def _tip_editor_kb(eid, lg, a, h, draft, back_cb="tip_games"):
+def _tip_editor_kb(eid, lg, a, h, draft, back_cb="tip_games", locked=False):
+    if locked:
+        return InlineKeyboardMarkup([[InlineKeyboardButton("⬅️ Zurück zu den Spielen", callback_data=back_cb)]])
     # V481: 2 Reihen pro Team! Team+Score gross (Reset), darunter -1 + Scoring-Schritte!
     def _rows(_abbr, _side):
         _head = [InlineKeyboardButton(f"{_abbr}: {draft[_side]} ↺", callback_data=f"tip_score:{eid}:{lg}:{_side}:reset")]
@@ -7192,7 +7215,7 @@ async def tip_game_cmd(update, ctx, eid, lg):
         try: ctx.user_data[f"tip_draft:{eid}"] = _draft
         except Exception: pass
         _a, _h, _, _ = _gameday_abbr_scores(_ev)
-        await _cb_edit(update, _tip_editor_text(_ev, lg, _draft, _ex if _ex else None), _tip_editor_kb(eid, lg, _a, _h, _draft, _tip_back_cb518(ctx, lg)))
+        await _cb_edit(update, _tip_editor_text(_ev, lg, _draft, _ex if _ex else None), _tip_editor_kb(eid, lg, _a, _h, _draft, _tip_back_cb518(ctx, lg), locked=_tip_locked519(_ev)))
     except Exception as e:
         logger.warning(f"tip_game: {e}")
 async def tip_score_cmd(update, ctx, eid, lg, side, delta):
@@ -7204,6 +7227,10 @@ async def tip_score_cmd(update, ctx, eid, lg, side, delta):
             try: await _q.answer("Spiel nicht mehr gefunden!", show_alert=False)
             except Exception: pass
             return
+        if _tip_locked519(_ev):
+            try: await _q.answer("🔒 Tipp gesperrt – ab 30 Minuten vor Spielbeginn fix!", show_alert=True)
+            except Exception: pass
+            return
         _draft = dict(ctx.user_data.get(f"tip_draft:{eid}") or {"a": 0, "h": 0})
         _cap478 = 199 if lg == "NBA" else 99  # V478: NBA-Scores ueber 99!
         _draft[side] = 0 if str(delta) == "reset" else max(0, min(_cap478, int(_draft.get(side, 0)) + int(delta)))
@@ -7213,7 +7240,7 @@ async def tip_score_cmd(update, ctx, eid, lg, side, delta):
         _tips = await asyncio.to_thread(_tips_get, _uid)
         _ex = _tips.get(str(eid)) or {}
         _a, _h, _, _ = _gameday_abbr_scores(_ev)
-        await _cb_edit(update, _tip_editor_text(_ev, lg, _draft, _ex if _ex else None), _tip_editor_kb(eid, lg, _a, _h, _draft, _tip_back_cb518(ctx, lg)))
+        await _cb_edit(update, _tip_editor_text(_ev, lg, _draft, _ex if _ex else None), _tip_editor_kb(eid, lg, _a, _h, _draft, _tip_back_cb518(ctx, lg), locked=_tip_locked519(_ev)))
     except Exception as e:
         logger.warning(f"tip_score: {e}")
 async def tip_save_cmd(update, ctx, eid, lg):
@@ -7227,6 +7254,10 @@ async def tip_save_cmd(update, ctx, eid, lg):
             except Exception: pass
             return
         _, _dt = fmt_dt(_ev.get("date", ""))
+        if _tip_locked519(_ev):
+            try: await _q.answer("🔒 Tipp gesperrt – ab 30 Minuten vor Spielbeginn fix!", show_alert=True)
+            except Exception: pass
+            return
         if not _dt or datetime.now(BERLIN) >= _dt:
             try: await _q.answer("Zu spät – Spiel läuft schon!", show_alert=True)
             except Exception: pass
@@ -7238,7 +7269,7 @@ async def tip_save_cmd(update, ctx, eid, lg):
         await asyncio.to_thread(_tips_set, _uid, _tips)
         try: await _q.answer(f"✅ Tipp gespeichert: {_draft['a']}:{_draft['h']}!", show_alert=False)
         except Exception: pass
-        await _cb_edit(update, _tip_editor_text(_ev, lg, _draft, _tips[str(eid)]), _tip_editor_kb(eid, lg, _a, _h, _draft, _tip_back_cb518(ctx, lg)))
+        await _cb_edit(update, _tip_editor_text(_ev, lg, _draft, _tips[str(eid)]), _tip_editor_kb(eid, lg, _a, _h, _draft, _tip_back_cb518(ctx, lg), locked=_tip_locked519(_ev)))
     except Exception as e:
         logger.warning(f"tip_save: {e}")
 async def tip_delete_cmd(update, ctx, eid, lg):
@@ -7247,6 +7278,10 @@ async def tip_delete_cmd(update, ctx, eid, lg):
         _q = update.callback_query
         _uid = update.effective_user.id if update.effective_user else 0
         _ev = _tip_find_event(ctx, eid, lg)
+        if _ev and _tip_locked519(_ev):
+            try: await update.callback_query.answer("🔒 Tipp gesperrt – ab 30 Minuten vor Spielbeginn fix!", show_alert=True)
+            except Exception: pass
+            return
         _tips = await asyncio.to_thread(_tips_get, _uid)
         if str(eid) in _tips:
             _tips.pop(str(eid), None)
@@ -7259,7 +7294,7 @@ async def tip_delete_cmd(update, ctx, eid, lg):
         if _ev:
             _draft = dict(ctx.user_data.get(f"tip_draft:{eid}") or {"a": 0, "h": 0})
             _a, _h, _, _ = _gameday_abbr_scores(_ev)
-            await _cb_edit(update, _tip_editor_text(_ev, lg, _draft, None), _tip_editor_kb(eid, lg, _a, _h, _draft, _tip_back_cb518(ctx, lg)))
+            await _cb_edit(update, _tip_editor_text(_ev, lg, _draft, None), _tip_editor_kb(eid, lg, _a, _h, _draft, _tip_back_cb518(ctx, lg), locked=_tip_locked519(_ev)))
     except Exception as e:
         logger.warning(f"tip_delete: {e}")
 async def tip_mine_cmd(update, ctx):
@@ -19258,7 +19293,7 @@ async def _startup_notify(app):
     # SELBSTTEST! Bot baut alle Haupt-Buttons/Menues einmal durch - kaputte Helper (wie V359!) fallen SOFORT auf, statt erst beim ersten Klick!
     global _SELFTEST362
     _fails362 = []
-    for _name362, _fn362 in [("_btn_help", _btn_help), ("_btn_close", _btn_close), ("_btn_back", _btn_back), ("small_kb", small_kb), ("main_kb", lambda: main_kb()), ("myweek_kb", lambda: _myweek_kb(True)), ("bowl_countdown", _bowl_countdown_text), ("cfbd_bowl_filter", _selftest_cfbd_bowl_filter), ("legacy_teams", lambda: _resolve_legacy_team("Arizona Coyotes (NHL)")), ("bowl_gating", _selftest_bowl_gating), ("season_events", _selftest_season_events), ("menu_kbs", lambda: (_menu_my_teams_kb(), _menu_games_kb(), _menu_playoffs_kb(999999999), _menu_news_kb(), _menu_settings_kb())), ("menu_accordion", _selftest_menu_accordion), ("v448_nonblocking", _selftest_v448), ("v449_myweek_buttons", _selftest_v449), ("v450_myweek_text", _selftest_v450), ("v452_buttons_close", _selftest_v452), ("v453_no_est", _selftest_v453), ("v454_reminder_cleanup", _selftest_v454), ("v455_myweek_accordion", _selftest_v455), ("v456_morning_briefing", _selftest_v456), ("v457_morning_night_games", _selftest_v457), ("v459_morning_dual_time", _selftest_v459), ("v460_reminder_per_league_injuries", _selftest_v460), ("v461_gameday_countdown", _selftest_v461), ("v462_reminder_persist", _selftest_v462), ("v465_gameday_lines", _selftest_v465), ("v464_mlb_season_over", _selftest_v464), ("v466_head_to_head_weekly", _selftest_v466), ("v467_tippspiel", _selftest_v467), ("v468_tippspiel_menu", _selftest_v468), ("v469_tippspiel_toggle", _selftest_v469), ("v470_live_rolling", _selftest_v470), ("v471_live_scoreboard", _selftest_v471), ("v472_live_auto_update", _selftest_v472), ("v473a_tippspiel_big", _selftest_v473a), ("v473b_per_game_live", _selftest_v473b), ("v474_tippspiel_all_games", _selftest_v474), ("v475_tippspiel_list", _selftest_v475), ("v476_stability", _selftest_v476), ("v477_main_menu_stays", _selftest_v477), ("v478_tip_scoring_steps", _selftest_v478), ("v479_tip_7day_limit", _selftest_v479), ("v480_tip_dedupe", _selftest_v480), ("v481_tip_editor_layout", _selftest_v481), ("v482_fav_star", _selftest_v482), ("v483_league_filter_main_team", _selftest_v483), ("v484_myweek_auto_once", _selftest_v484), ("v485_myweek_layout", _selftest_v485), ("v486_pick_buttons", _selftest_v486), ("v487_league_filter_everywhere", _selftest_v487), ("v488_top10_window", _selftest_v488), ("v489_pick_buttons2", _selftest_v489), ("v490_top10_detail_compact", _selftest_v490), ("v491_top10_game_buttons", _selftest_v491), ("v493_radar_rating_paging", _selftest_v493), ("v494_fav_star_team", _selftest_v494), ("v495_onboarding", _selftest_v495), ("v496_no_pittsburgh_preset", _selftest_v496), ("v497_onboarding_dnd_compact", _selftest_v497), ("v498_onboarding_dnd_custom", _selftest_v498), ("v499_buttons_everywhere", _selftest_v499), ("v500_live_back_navigation", _selftest_v500), ("v501_live_back_same_window", _selftest_v501), ("v502_game_stakes", _selftest_v502), ("v503_next_games_stakes", _selftest_v503), ("v504_top10_live", _selftest_v504), ("v505_weekly_times", _selftest_v505), ("v506_halftime", _selftest_v506), ("v507_top10_compact", _selftest_v507), ("v508_quarter_end", _selftest_v508), ("v511_no_team_hub", _selftest_v511), ("v512_german_news", _selftest_v512), ("v513_german_news_fallback", _selftest_v513), ("v514_idiomatic_news", _selftest_v514), ("v515_pronoun_fix", _selftest_v515), ("v516_translation_polish", _selftest_v516), ("v517_tip_league_date", _selftest_v517), ("v518_tip_back_origin", _selftest_v518)]:  # V476: V466-V476 waren definiert, liefen aber nie beim Start!
+    for _name362, _fn362 in [("_btn_help", _btn_help), ("_btn_close", _btn_close), ("_btn_back", _btn_back), ("small_kb", small_kb), ("main_kb", lambda: main_kb()), ("myweek_kb", lambda: _myweek_kb(True)), ("bowl_countdown", _bowl_countdown_text), ("cfbd_bowl_filter", _selftest_cfbd_bowl_filter), ("legacy_teams", lambda: _resolve_legacy_team("Arizona Coyotes (NHL)")), ("bowl_gating", _selftest_bowl_gating), ("season_events", _selftest_season_events), ("menu_kbs", lambda: (_menu_my_teams_kb(), _menu_games_kb(), _menu_playoffs_kb(999999999), _menu_news_kb(), _menu_settings_kb())), ("menu_accordion", _selftest_menu_accordion), ("v448_nonblocking", _selftest_v448), ("v449_myweek_buttons", _selftest_v449), ("v450_myweek_text", _selftest_v450), ("v452_buttons_close", _selftest_v452), ("v453_no_est", _selftest_v453), ("v454_reminder_cleanup", _selftest_v454), ("v455_myweek_accordion", _selftest_v455), ("v456_morning_briefing", _selftest_v456), ("v457_morning_night_games", _selftest_v457), ("v459_morning_dual_time", _selftest_v459), ("v460_reminder_per_league_injuries", _selftest_v460), ("v461_gameday_countdown", _selftest_v461), ("v462_reminder_persist", _selftest_v462), ("v465_gameday_lines", _selftest_v465), ("v464_mlb_season_over", _selftest_v464), ("v466_head_to_head_weekly", _selftest_v466), ("v467_tippspiel", _selftest_v467), ("v468_tippspiel_menu", _selftest_v468), ("v469_tippspiel_toggle", _selftest_v469), ("v470_live_rolling", _selftest_v470), ("v471_live_scoreboard", _selftest_v471), ("v472_live_auto_update", _selftest_v472), ("v473a_tippspiel_big", _selftest_v473a), ("v473b_per_game_live", _selftest_v473b), ("v474_tippspiel_all_games", _selftest_v474), ("v475_tippspiel_list", _selftest_v475), ("v476_stability", _selftest_v476), ("v477_main_menu_stays", _selftest_v477), ("v478_tip_scoring_steps", _selftest_v478), ("v479_tip_7day_limit", _selftest_v479), ("v480_tip_dedupe", _selftest_v480), ("v481_tip_editor_layout", _selftest_v481), ("v482_fav_star", _selftest_v482), ("v483_league_filter_main_team", _selftest_v483), ("v484_myweek_auto_once", _selftest_v484), ("v485_myweek_layout", _selftest_v485), ("v486_pick_buttons", _selftest_v486), ("v487_league_filter_everywhere", _selftest_v487), ("v488_top10_window", _selftest_v488), ("v489_pick_buttons2", _selftest_v489), ("v490_top10_detail_compact", _selftest_v490), ("v491_top10_game_buttons", _selftest_v491), ("v493_radar_rating_paging", _selftest_v493), ("v494_fav_star_team", _selftest_v494), ("v495_onboarding", _selftest_v495), ("v496_no_pittsburgh_preset", _selftest_v496), ("v497_onboarding_dnd_compact", _selftest_v497), ("v498_onboarding_dnd_custom", _selftest_v498), ("v499_buttons_everywhere", _selftest_v499), ("v500_live_back_navigation", _selftest_v500), ("v501_live_back_same_window", _selftest_v501), ("v502_game_stakes", _selftest_v502), ("v503_next_games_stakes", _selftest_v503), ("v504_top10_live", _selftest_v504), ("v505_weekly_times", _selftest_v505), ("v506_halftime", _selftest_v506), ("v507_top10_compact", _selftest_v507), ("v508_quarter_end", _selftest_v508), ("v511_no_team_hub", _selftest_v511), ("v512_german_news", _selftest_v512), ("v513_german_news_fallback", _selftest_v513), ("v514_idiomatic_news", _selftest_v514), ("v515_pronoun_fix", _selftest_v515), ("v516_translation_polish", _selftest_v516), ("v517_tip_league_date", _selftest_v517), ("v518_tip_back_origin", _selftest_v518), ("v519_tip_lock_30", _selftest_v519)]:  # V476: V466-V476 waren definiert, liefen aber nie beim Start!
         try: _fn362()
         except Exception as _e362:
             _fails362.append(f"{_name362}: {type(_e362).__name__}: {str(_e362)[:80]}")
