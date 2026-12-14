@@ -6,8 +6,9 @@
 # - Änderung 4: Saschas eigene Favoriten (Bucco-Handoff Punkt 4): keine Code-Änderung - Sascha fügt seine Teams selbst hinzu, wenn der Bot final fertig ist, kein Preset für andere Nutzer, betroffene Funktion: keine
 # - Änderung 5: Zentraler HTTP-Client (Bucco-Handoff Technik 1): 1 Session (Connection-Reuse), Statusprüfung, max. 2 Retries, exponentieller Backoff (0,5s/1s), Retry-After bei 429, 4xx ohne Retry, nie Exception, nie Secrets loggen! Migrierte Hot-Paths: Redis get/set, ESPN Scoreboard, Verletzungen, Team-News, Summary/PlayByPlay, DND-Final/Status, betroffene Funktion: alle Daten-Abrufe
 # - Änderung 6: FIX Top 10 leer (Regression durch Technik 1): Session war prozessweit geteilt, aber requests.Session ist NICHT thread-sicher - _VERIFY_POOL (10 Worker, Top-10-Verifizierung) + to_thread haben sich eine Session geteilt -> kaputte Abrufe -> "Keine Spiele in den naechsten 7 Tagen" trotz Week 15! Jetzt: pro Thread eigene Session (threading.local) + User-Agent Mozilla/5.0 (wie Rest der Datei) statt eigener UA, den ESPN evtl. blockt, betroffene Funktion: alle Daten-Abrufe
-# TESTEN: Tippspiel aufklappen → Rangliste → Woche/Saison wechseln, Platz + Serie + bester Tipp prüfen | Punkt 2: Benachrichtigungen → Favoriten-Änderungen AN → bei nächster wichtiger News/schwerer Verletzung bei einem Favoriten muss 1 Nachricht kommen, sonst nix; Schalter AUS = Stille | Technik 1: Bot normal nutzen (Top 10, Next Games, News, Verletzungen) - alles muss wie vorher laden, nur stabiler bei ESPN-Hickups | FIX: Top 10 NFL muss Week-15-Spiele (17.-22.12.) zeigen, NICHT "Keine Spiele" - gleicher Check fuer Next Games / Meine Woche
-# OFFEN/RISIKEN: Rangliste sieht nur Nutzer aus Einstellungen/Favoriten (Tipps ohne Einstellungen/Favoriten tauchen nicht auf); Fremd-Tipps werden nicht neu ausgewertet (nur gespeicherte Punkte) | Punkt 2: "Wichtig" ist eine Keyword-Heuristik (Trade/Signing/Verletzung/Coach/Sperre/...) - unklare Headlines werden nicht gepusht; league_breaking steuert weiter nur die News-Ansicht | Technik 1: Restliche ~40 requests-Aufrufe (Tabellen, Polls, Wetter, Roster, Translate, RSS) noch NICHT migriert - eigener Schritt als Nächstes
+# - Änderung 7: FIX Top 10 leer (2. Versuch): Wenn der Range-Abruf fehlschlaegt (HTTP-Fehler/Timeout), ist espn_scoreboard bisher SOFORT mit [] rausgesprungen - die Tag-fuer-Tag-Verifizierung (V370), die das retten sollte, lief nie! Jetzt: bei Fehler _evs=[] setzen + Verifizierung trotzdem laufen lassen (Sonden -> alle Tage), danach nur noch alter Cache-Stand derselben Range als Notfall! + HTTP-Client loggt jetzt finalen Status (403/429/500) nach /fehler, damit man sieht, WAS ESPN antwortet, betroffene Funktion: alle Scoreboard-Abrufe
+# TESTEN: Tippspiel aufklappen → Rangliste → Woche/Saison wechseln, Platz + Serie + bester Tipp prüfen | Punkt 2: Benachrichtigungen → Favoriten-Änderungen AN → bei nächster wichtiger News/schwerer Verletzung bei einem Favoriten muss 1 Nachricht kommen, sonst nix; Schalter AUS = Stille | Technik 1: Bot normal nutzen (Top 10, Next Games, News, Verletzungen) - alles muss wie vorher laden, nur stabiler bei ESPN-Hickups | FIX: Top 10 NFL muss Week-15-Spiele (17.-22.12.) zeigen, NICHT "Keine Spiele" - gleicher Check fuer Next Games / Meine Woche | FIX 2: Top 10 NFL muss Week-15-Spiele zeigen; /fehler darf nach Top-10-Klick keine espn_scoreboard:NFL-Fehler zeigen - wenn doch, Screenshot an mich (da steht jetzt der HTTP-Status drin)
+# OFFEN/RISIKEN: Rangliste sieht nur Nutzer aus Einstellungen/Favoriten (Tipps ohne Einstellungen/Favoriten tauchen nicht auf); Fremd-Tipps werden nicht neu ausgewertet (nur gespeicherte Punkte) | Punkt 2: "Wichtig" ist eine Keyword-Heuristik (Trade/Signing/Verletzung/Coach/Sperre/...) - unklare Headlines werden nicht gepusht; league_breaking steuert weiter nur die News-Ansicht | Technik 1: Restliche ~40 requests-Aufrufe (Tabellen, Polls, Wetter, Roster, Translate, RSS) noch NICHT migriert - eigener Schritt als Nächstes | FIX 2: Falls ESPN den Range-Abruf mit 403 ablehnt, zeigt /fehler es jetzt - dann schauen wir weiter
 # V519: Tipps 30 Minuten vor Spielbeginn gesperrt (Saschas Entscheidung)! Ab dann kein Aendern, Speichern oder Loeschen mehr, Editor zeigt Schloss und Restzeit! Rest 1:1 gleich!
 # V518: Tippspiel-Zurueckweg aus Favoriten (Sascha: aus Nur Favoriten ging Zurueck in die Liga statt zur Favoriten-Ansicht)! Herkunft wird gemerkt, Zurueck fuehrt wieder zu Nur Favoriten bzw. in die Liga-Liste! Rest 1:1 gleich!
 # V517: Tippspiel-Buttons mit Liga und Datum (Saschas Screenshot: nur PIT @ JAX 02:15, Liga/Datum fehlten)! Jetzt z.B. NFL Di 15.12. PIT @ JAX 02:15, auch in Liga-Listen mit Datum! Ausnahme von Bot-Pause, weil stoerender Anzeige-Bug! Rest 1:1 gleich!
@@ -330,12 +331,18 @@ def _http_request(method, url, timeout=10, retries=2, **kwargs):
                 _wait = _http_retry_after(_r)
                 if _wait is None: _wait = _delays[_attempt]
                 _thttp.sleep(min(_wait, 10)); continue
+            try: _log_silent(f"http:{method}:{(url.split('/')[2] if '://' in url else url)}", Exception("HTTP 429 nach Retries"))
+            except Exception: pass
             return None
         if _r.status_code >= 500:
             if _attempt < retries:
                 _thttp.sleep(_delays[_attempt]); continue
+            try: _log_silent(f"http:{method}:{(url.split('/')[2] if '://' in url else url)}", Exception(f"HTTP {_r.status_code} nach Retries"))
+            except Exception: pass
             return None
         if _r.status_code >= 400:
+            try: _log_silent(f"http:{method}:{(url.split('/')[2] if '://' in url else url)}", Exception(f"HTTP {_r.status_code} (kein Retry)"))
+            except Exception: pass
             return None  # 4xx (ausser 429) = Client-Fehler, kein Retry!
         return _r
     return None
@@ -926,15 +933,16 @@ def espn_scoreboard(league, days=7, dates=None, limit=100, verify=True):
     except Exception as _e362c: _log_silent("espn_scoreboard:cache", _e362c)
     key = LEAGUES[league]["espn"]
     url = f"https://site.api.espn.com/apis/site/v2/sports/{'football' if league in ('NFL','NCAAF') else 'baseball' if league=='MLB' else 'hockey' if league=='NHL' else 'basketball'}/{key}/scoreboard"
+    _err370 = False  # FIX Top-10-Bug (2. Versuch): Range-Fehler darf NICHT sofort raus - Verifizierung unten rettet evtl.!
     try:
         params={"limit": limit}  # V360: Range-Abrufe brauchen 1000 (NCAAF-Samstag hat 60+ Spiele)!
         if dates: params["dates"]=dates
         r = _http_get(url, params=params, timeout=12)
-        if r is None: raise RuntimeError("HTTP-Fehler/Timeout (zentraler Client)")
+        if r is None: raise RuntimeError("HTTP-Fehler/Timeout (zentraler Client) - Verifizierung rettet evtl.")
         _evs = (_http_json(r) or {}).get("events", [])
     except Exception as e:
         _log_silent(f"espn_scoreboard:{league}", e)  # V362: ESPN-Fehler sichtbar per /fehler!
-        logger.warning(f"ESPN langsam / Fehler bei {league}: {e}"); return _SCORE_CACHE.get(_ck, (0, []))[1] if _ck in _SCORE_CACHE else []
+        logger.warning(f"ESPN langsam / Fehler bei {league}: {e}"); _evs = []; _err370 = True  # Kein sofortiges Return mehr - Verifizierung darf retten!
     # V370 FIX: ESPN-Ranges liefern fuer NCAAF LEER zurueck (Top10/Ergebnisse/Playoffs am 01.12. bewiesen!) - ein leerer Range-Abruf heisst NICHT "keine Spiele"!
     # -> Verifizierung per Tages-Abrufen (max. 45 Tage). Nur wenn AUCH die leer sind, ist die Range wirklich leer. Cache speichert das VERIFIZIERTE Ergebnis!
     # -> Fehler oben (Timeout/ESPN down) springen SOFORT raus ohne Nachschieben - sonst 30x Timeout!
@@ -972,6 +980,9 @@ def espn_scoreboard(league, days=7, dates=None, limit=100, verify=True):
                     _evs = _all381
                 # sonst: Range wirklich leer -> _evs bleibt []
         except Exception as _e370: _log_silent("espn_scoreboard:range-fallback", _e370)
+    # FIX Top-10-Bug (2. Versuch): Nach Verifizierung immer noch leer + es gab einen Fehler + dieselbe Range war schon mal gecacht -> alten Stand liefern (lieber alt als leer)! Nur bei Range (mit "-"), Sonden kriegen keinen alten Stand!
+    if not _evs and _err370 and "-" in str(dates or "") and _ck in _SCORE_CACHE:
+        return _SCORE_CACHE[_ck][1]
     # V383: Unverifizierte LEERE Ergebnisse NICHT cachen! Pass 1 (verify=False) hat sein leeres Ergebnis
     # gespeichert -> Pass 2 (verify=True) bekam das Leere aus dem Cache und hat NIE verifiziert (Pirates-Bug)!
     # Verifizierte Ergebnisse + nicht-leere Ergebnisse werden normal gecacht.
@@ -2024,6 +2035,36 @@ def _selftest_v491():
     _r492 = _top10_game_rows([(9.0, "NFL", _ev491, {})] * 4, 1)
     assert [len(r) for r in _r492] == [2, 2], "V492: 2 Buttons pro Reihe!"
     return True
+def _selftest_scoreboard_rescue():
+    # FIX Top-10-Bug (2. Versuch): Range-Abruf kaputt -> Tag-fuer-Tag-Verifizierung rettet! Alles kaputt -> []! Alter Range-Cache -> alter Stand!
+    import time as _t370
+    _orig_http_get = globals().get("_http_get")
+    _orig_cache = dict(globals().get("_SCORE_CACHE", {}))
+    class _FakeResp:
+        def __init__(self, payload): self.status_code = 200; self.headers = {}; self._payload = payload
+        def json(self): return self._payload
+    def _fake_range_fails(url, params=None, timeout=10, **kw):
+        _d = (params or {}).get("dates", "")
+        if "-" in str(_d): return None  # Range-Abruf lehnt ESPN ab (simuliert)!
+        return _FakeResp({"events": [{"id": f"ev-{_d}", "date": f"{str(_d)[:4]}-{str(_d)[4:6]}-{str(_d)[6:]}T23:00:00Z", "status": {"type": {"state": "pre"}}}]})
+    def _fake_all_fail(url, params=None, timeout=10, **kw): return None
+    try:
+        globals()["_SCORE_CACHE"] = {}
+        globals()["_http_get"] = _fake_range_fails
+        _evs = espn_scoreboard("NFL", dates="20261214-20261222", limit=1000)
+        assert len(_evs) == 9, f"Scoreboard: Range kaputt -> 9 Einzeltage gerettet! {len(_evs)}"
+        assert all(e.get("id", "").startswith("ev-") for e in _evs), "Scoreboard: Gerettete Events da!"
+        globals()["_SCORE_CACHE"] = {}
+        globals()["_http_get"] = _fake_all_fail
+        _evs = espn_scoreboard("NFL", dates="20261214-20261222", limit=1000)
+        assert _evs == [], f"Scoreboard: Alles kaputt -> []! {_evs!r}"
+        globals()["_SCORE_CACHE"] = {("NFL", "20261214-20261222", 1000): (_t370.time() - 100, [{"id": "stale"}])}
+        _evs = espn_scoreboard("NFL", dates="20261214-20261222", limit=1000)
+        assert _evs == [{"id": "stale"}], f"Scoreboard: Alles kaputt + alter Cache -> alter Stand! {_evs!r}"
+    finally:
+        globals()["_http_get"] = _orig_http_get
+        globals()["_SCORE_CACHE"] = _orig_cache
+    return True
 def _selftest_httpclient():
     # Handoff Technik 1: Backoff + Retry-After + JSON-Sicherheit + Retry-Verhalten (500 -> 200, 429 mit Retry-After 0, 404 = sofort None, 3x 500 = None)! Session wird wiederverwendet! Fake-Session injiziert (kein echtes Netz)!
     assert _http_backoff_delays(3) == [0.5, 1.0], f"HTTP: Backoff 3 Versuche = [0.5, 1.0]! {_http_backoff_delays(3)!r}"
@@ -2059,6 +2100,11 @@ def _selftest_httpclient():
         assert _http_get("https://example.invalid/x", timeout=5) is None, "HTTP: 3x 500 = nach Retries None!"
         _s1 = _http_session(); _s2 = _http_session()
         assert _s1 is _s2, "HTTP: Session wird wiederverwendet!"
+        # HTTP-Client loggt finalen Status nach /fehler (Sichtbarkeit)!
+        _before = len(_SILENT_ERRORS)
+        _HTTP_SESSIONS.session = _FakeSession([404])
+        assert _http_get("https://example.invalid/x", timeout=5) is None, "HTTP: 404 = None!"
+        assert len(_SILENT_ERRORS) > _before and "HTTP 404" in str(_SILENT_ERRORS[-1]), f"HTTP: 404 muss geloggt sein! {_SILENT_ERRORS[-1:]!r}"
         # FIX-Check: Jeder Thread kriegt seine EIGENE Session (Thread-Sicherheit)!
         _res = {}
         def _thr():
@@ -19626,7 +19672,7 @@ async def _startup_notify(app):
     # SELBSTTEST! Bot baut alle Haupt-Buttons/Menues einmal durch - kaputte Helper (wie V359!) fallen SOFORT auf, statt erst beim ersten Klick!
     global _SELFTEST362
     _fails362 = []
-    for _name362, _fn362 in [("_btn_help", _btn_help), ("_btn_close", _btn_close), ("_btn_back", _btn_back), ("small_kb", small_kb), ("main_kb", lambda: main_kb()), ("myweek_kb", lambda: _myweek_kb(True)), ("bowl_countdown", _bowl_countdown_text), ("cfbd_bowl_filter", _selftest_cfbd_bowl_filter), ("legacy_teams", lambda: _resolve_legacy_team("Arizona Coyotes (NHL)")), ("bowl_gating", _selftest_bowl_gating), ("season_events", _selftest_season_events), ("menu_kbs", lambda: (_menu_my_teams_kb(), _menu_games_kb(), _menu_playoffs_kb(999999999), _menu_news_kb(), _menu_settings_kb())), ("menu_accordion", _selftest_menu_accordion), ("v448_nonblocking", _selftest_v448), ("v449_myweek_buttons", _selftest_v449), ("v450_myweek_text", _selftest_v450), ("v452_buttons_close", _selftest_v452), ("v453_no_est", _selftest_v453), ("v454_reminder_cleanup", _selftest_v454), ("v455_myweek_accordion", _selftest_v455), ("v456_morning_briefing", _selftest_v456), ("v457_morning_night_games", _selftest_v457), ("v459_morning_dual_time", _selftest_v459), ("v460_reminder_per_league_injuries", _selftest_v460), ("v461_gameday_countdown", _selftest_v461), ("v462_reminder_persist", _selftest_v462), ("v465_gameday_lines", _selftest_v465), ("v464_mlb_season_over", _selftest_v464), ("v466_head_to_head_weekly", _selftest_v466), ("v467_tippspiel", _selftest_v467), ("v468_tippspiel_menu", _selftest_v468), ("v469_tippspiel_toggle", _selftest_v469), ("v470_live_rolling", _selftest_v470), ("v471_live_scoreboard", _selftest_v471), ("v472_live_auto_update", _selftest_v472), ("v473a_tippspiel_big", _selftest_v473a), ("v473b_per_game_live", _selftest_v473b), ("v474_tippspiel_all_games", _selftest_v474), ("v475_tippspiel_list", _selftest_v475), ("v476_stability", _selftest_v476), ("v477_main_menu_stays", _selftest_v477), ("v478_tip_scoring_steps", _selftest_v478), ("v479_tip_7day_limit", _selftest_v479), ("v480_tip_dedupe", _selftest_v480), ("v481_tip_editor_layout", _selftest_v481), ("v482_fav_star", _selftest_v482), ("v483_league_filter_main_team", _selftest_v483), ("v484_myweek_auto_once", _selftest_v484), ("v485_myweek_layout", _selftest_v485), ("v486_pick_buttons", _selftest_v486), ("v487_league_filter_everywhere", _selftest_v487), ("v488_top10_window", _selftest_v488), ("v489_pick_buttons2", _selftest_v489), ("v490_top10_detail_compact", _selftest_v490), ("v491_top10_game_buttons", _selftest_v491), ("v493_radar_rating_paging", _selftest_v493), ("v494_fav_star_team", _selftest_v494), ("v495_onboarding", _selftest_v495), ("v496_no_pittsburgh_preset", _selftest_v496), ("v497_onboarding_dnd_compact", _selftest_v497), ("v498_onboarding_dnd_custom", _selftest_v498), ("v499_buttons_everywhere", _selftest_v499), ("v500_live_back_navigation", _selftest_v500), ("v501_live_back_same_window", _selftest_v501), ("v502_game_stakes", _selftest_v502), ("v503_next_games_stakes", _selftest_v503), ("v504_top10_live", _selftest_v504), ("v505_weekly_times", _selftest_v505), ("v506_halftime", _selftest_v506), ("v507_top10_compact", _selftest_v507), ("v508_quarter_end", _selftest_v508), ("v511_no_team_hub", _selftest_v511), ("v512_german_news", _selftest_v512), ("v513_german_news_fallback", _selftest_v513), ("v514_idiomatic_news", _selftest_v514), ("v515_pronoun_fix", _selftest_v515), ("v516_translation_polish", _selftest_v516), ("v517_tip_league_date", _selftest_v517), ("v518_tip_back_origin", _selftest_v518), ("v519_tip_lock_30", _selftest_v519), ("handoff1_rangliste", _selftest_board), ("handoff2_favchanges", _selftest_favchanges), ("handoff3_httpclient", _selftest_httpclient)]:  # V476: V466-V476 waren definiert, liefen aber nie beim Start!
+    for _name362, _fn362 in [("_btn_help", _btn_help), ("_btn_close", _btn_close), ("_btn_back", _btn_back), ("small_kb", small_kb), ("main_kb", lambda: main_kb()), ("myweek_kb", lambda: _myweek_kb(True)), ("bowl_countdown", _bowl_countdown_text), ("cfbd_bowl_filter", _selftest_cfbd_bowl_filter), ("legacy_teams", lambda: _resolve_legacy_team("Arizona Coyotes (NHL)")), ("bowl_gating", _selftest_bowl_gating), ("season_events", _selftest_season_events), ("menu_kbs", lambda: (_menu_my_teams_kb(), _menu_games_kb(), _menu_playoffs_kb(999999999), _menu_news_kb(), _menu_settings_kb())), ("menu_accordion", _selftest_menu_accordion), ("v448_nonblocking", _selftest_v448), ("v449_myweek_buttons", _selftest_v449), ("v450_myweek_text", _selftest_v450), ("v452_buttons_close", _selftest_v452), ("v453_no_est", _selftest_v453), ("v454_reminder_cleanup", _selftest_v454), ("v455_myweek_accordion", _selftest_v455), ("v456_morning_briefing", _selftest_v456), ("v457_morning_night_games", _selftest_v457), ("v459_morning_dual_time", _selftest_v459), ("v460_reminder_per_league_injuries", _selftest_v460), ("v461_gameday_countdown", _selftest_v461), ("v462_reminder_persist", _selftest_v462), ("v465_gameday_lines", _selftest_v465), ("v464_mlb_season_over", _selftest_v464), ("v466_head_to_head_weekly", _selftest_v466), ("v467_tippspiel", _selftest_v467), ("v468_tippspiel_menu", _selftest_v468), ("v469_tippspiel_toggle", _selftest_v469), ("v470_live_rolling", _selftest_v470), ("v471_live_scoreboard", _selftest_v471), ("v472_live_auto_update", _selftest_v472), ("v473a_tippspiel_big", _selftest_v473a), ("v473b_per_game_live", _selftest_v473b), ("v474_tippspiel_all_games", _selftest_v474), ("v475_tippspiel_list", _selftest_v475), ("v476_stability", _selftest_v476), ("v477_main_menu_stays", _selftest_v477), ("v478_tip_scoring_steps", _selftest_v478), ("v479_tip_7day_limit", _selftest_v479), ("v480_tip_dedupe", _selftest_v480), ("v481_tip_editor_layout", _selftest_v481), ("v482_fav_star", _selftest_v482), ("v483_league_filter_main_team", _selftest_v483), ("v484_myweek_auto_once", _selftest_v484), ("v485_myweek_layout", _selftest_v485), ("v486_pick_buttons", _selftest_v486), ("v487_league_filter_everywhere", _selftest_v487), ("v488_top10_window", _selftest_v488), ("v489_pick_buttons2", _selftest_v489), ("v490_top10_detail_compact", _selftest_v490), ("v491_top10_game_buttons", _selftest_v491), ("v493_radar_rating_paging", _selftest_v493), ("v494_fav_star_team", _selftest_v494), ("v495_onboarding", _selftest_v495), ("v496_no_pittsburgh_preset", _selftest_v496), ("v497_onboarding_dnd_compact", _selftest_v497), ("v498_onboarding_dnd_custom", _selftest_v498), ("v499_buttons_everywhere", _selftest_v499), ("v500_live_back_navigation", _selftest_v500), ("v501_live_back_same_window", _selftest_v501), ("v502_game_stakes", _selftest_v502), ("v503_next_games_stakes", _selftest_v503), ("v504_top10_live", _selftest_v504), ("v505_weekly_times", _selftest_v505), ("v506_halftime", _selftest_v506), ("v507_top10_compact", _selftest_v507), ("v508_quarter_end", _selftest_v508), ("v511_no_team_hub", _selftest_v511), ("v512_german_news", _selftest_v512), ("v513_german_news_fallback", _selftest_v513), ("v514_idiomatic_news", _selftest_v514), ("v515_pronoun_fix", _selftest_v515), ("v516_translation_polish", _selftest_v516), ("v517_tip_league_date", _selftest_v517), ("v518_tip_back_origin", _selftest_v518), ("v519_tip_lock_30", _selftest_v519), ("handoff1_rangliste", _selftest_board), ("handoff2_favchanges", _selftest_favchanges), ("handoff3_httpclient", _selftest_httpclient), ("handoff4_scoreboard_rescue", _selftest_scoreboard_rescue)]:  # V476: V466-V476 waren definiert, liefen aber nie beim Start!
         try: _fn362()
         except Exception as _e362:
             _fails362.append(f"{_name362}: {type(_e362).__name__}: {str(_e362)[:80]}")
