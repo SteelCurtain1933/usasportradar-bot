@@ -1,8 +1,9 @@
 # USA Sport Radar - V519
 # ÄNDERUNGEN VON SASCHA (14.12.2026):
 # - Änderung 1: Tippspiel-Rangliste (Bucco-Handoff Punkt 1): Wochen- und Saisonwertung mit Punkten, Serie, bestem Tipp und knapp daneben, anonyme Spielernamen (nur "Du" + "Spieler ••••1234", keine echten Namen), Button im Tippspiel-Menü, eigene Tipps werden vorher ausgewertet, betroffene Funktion: Tippspiel
-# TESTEN: Tippspiel aufklappen → Rangliste → Woche/Saison wechseln, Platz + Serie + bester Tipp prüfen
-# OFFEN/RISIKEN: Rangliste sieht nur Nutzer aus Einstellungen/Favoriten (Tipps ohne Einstellungen/Favoriten tauchen nicht auf); Fremd-Tipps werden nicht neu ausgewertet (nur gespeicherte Punkte)
+# - Änderung 2: Favoriten-Änderungen melden (Bucco-Handoff Punkt 2, geprüft): Breaking-/Verletzungs-Push gab es GAR NICHT (league_breaking steuert nur die News-Ansicht, Breaking-Job in V366 gelöscht, kein Verletzungs-Push) - also kein Doppel, sondern echte Lücke! Neuer Job fav_changes_job (alle 15 Min): wichtige Team-News (Trade/Signing/Verletzung/Coach/Sperre/...) + neue schwere Verletzungen (Out/IR/PUP/Doubtful, ohne Questionable-Spam) bei Favoriten, alles dedupliziert via Redis, 1 Nachricht pro Nutzer, eigener Opt-in-Schalter in Benachrichtigungen (default AUS), DND respektiert, erster Lauf seedet nur ohne Senden, betroffene Funktion: Benachrichtigungen/Jobs
+# TESTEN: Tippspiel aufklappen → Rangliste → Woche/Saison wechseln, Platz + Serie + bester Tipp prüfen | Punkt 2: Benachrichtigungen → Favoriten-Änderungen AN → bei nächster wichtiger News/schwerer Verletzung bei einem Favoriten muss 1 Nachricht kommen, sonst nix; Schalter AUS = Stille
+# OFFEN/RISIKEN: Rangliste sieht nur Nutzer aus Einstellungen/Favoriten (Tipps ohne Einstellungen/Favoriten tauchen nicht auf); Fremd-Tipps werden nicht neu ausgewertet (nur gespeicherte Punkte) | Punkt 2: "Wichtig" ist eine Keyword-Heuristik (Trade/Signing/Verletzung/Coach/Sperre/...) - unklare Headlines werden nicht gepusht; league_breaking steuert weiter nur die News-Ansicht
 # V519: Tipps 30 Minuten vor Spielbeginn gesperrt (Saschas Entscheidung)! Ab dann kein Aendern, Speichern oder Loeschen mehr, Editor zeigt Schloss und Restzeit! Rest 1:1 gleich!
 # V518: Tippspiel-Zurueckweg aus Favoriten (Sascha: aus Nur Favoriten ging Zurueck in die Liga statt zur Favoriten-Ansicht)! Herkunft wird gemerkt, Zurueck fuehrt wieder zu Nur Favoriten bzw. in die Liga-Liste! Rest 1:1 gleich!
 # V517: Tippspiel-Buttons mit Liga und Datum (Saschas Screenshot: nur PIT @ JAX 02:15, Liga/Datum fehlten)! Jetzt z.B. NFL Di 15.12. PIT @ JAX 02:15, auch in Liga-Listen mit Datum! Ausnahme von Bot-Pause, weil stoerender Anzeige-Bug! Rest 1:1 gleich!
@@ -1957,6 +1958,20 @@ def _selftest_v491():
     assert _r491[0][0].text == "▶️ 1. PIT @ JAX" and _r491[0][0].callback_data == "pick_num:1", f"V491: {_r491[0][0].text!r}"
     _r492 = _top10_game_rows([(9.0, "NFL", _ev491, {})] * 4, 1)
     assert [len(r) for r in _r492] == [2, 2], "V492: 2 Buttons pro Reihe!"
+    return True
+def _selftest_favchanges():
+    # Handoff Punkt 2: Wichtig-Heuristik + neue News + neue schwere Verletzungen! Questionable = kein Push! Statuswechsel = neu!
+    assert _favchanges_important("Steelers trade for star WR") is True, "FavChanges: Trade = wichtig!"
+    assert _favchanges_important("QB out for season after surgery") is True, "FavChanges: Out for season = wichtig!"
+    assert _favchanges_important("5 things to watch vs Ravens") is False, "FavChanges: Vorschau = nicht wichtig!"
+    assert _favchanges_important("Steelers sign free agent RB") is True, "FavChanges: Signing = wichtig!"
+    assert _favchanges_important("") is False, "FavChanges: Leer = nicht wichtig!"
+    _new = _favchanges_new_news(["Old Headline"], [{"headline": "Old Headline"}, {"headline": "  New Headline  "}])
+    assert [a["headline"] for a in _new] == ["  New Headline  "], f"FavChanges: Nur neue News! {_new!r}"
+    _inj = _favchanges_new_injuries(["Joe Burrow — Questionable"], ["Joe Burrow — Out", "T.J. Watt — Questionable", "New Guy — IR", "Old Guy — Out"])
+    assert _inj == ["Joe Burrow — Out", "New Guy — IR", "Old Guy — Out"], f"FavChanges: Nur neue schwere! {_inj!r}"
+    assert _favchanges_injury_status("Joe Burrow — Out") == "Out", "FavChanges: Status aus Eintrag!"
+    assert get_fav_changes(0) is False, "FavChanges: Default AUS!"
     return True
 def _selftest_board():
     # Handoff Punkt 1: Rangliste! Woche = nur Tipps dieser Woche! Saison = alle! Bester Tipp = 3 Pkt! Knapp daneben = 0 Pkt, aber Score max. 2 daneben! Serie = richtig in Folge (neueste zuerst)! Anonym = Du / Spieler ••••1234!
@@ -10917,10 +10932,11 @@ async def notif_cmd(update, ctx):
     kb = InlineKeyboardMarkup([
         [InlineKeyboardButton(f"⏰ Reminder - {'pro Liga eingestellt' if _ov460 else fmt_reminder(rm)}", callback_data="settings_reminder")],
         [InlineKeyboardButton(f"🔴 Live-Scores: {'✅ AN' if master else '❌ AUS'}", callback_data="notif_master")],
+        [InlineKeyboardButton(f"🚨 Favoriten-Änderungen: {'✅ AN' if get_fav_changes(uid) else '❌ AUS'}", callback_data="notif_favchanges")],
         [InlineKeyboardButton("🔴 Live-Scores pro Team einstellen", callback_data="notif_teams")],
         [InlineKeyboardButton("⬅️ Zurück zu Einstellungen", callback_data="settings")],
     ])
-    await _cb_edit(update, "🔔 Benachrichtigungen\n\n⏰ Reminder: vor dem Spiel.\n🔴 Live-Scores: Favoriten + Meine Live-Spiele! Pro Team einzeln: Score / Start + Quarter / Endstand.\n\nAlles aus = kein Spam - du entscheidest!", kb)
+    await _cb_edit(update, "🔔 Benachrichtigungen\n\n⏰ Reminder: vor dem Spiel.\n🔴 Live-Scores: Favoriten + Meine Live-Spiele! Pro Team einzeln: Score / Start + Quarter / Endstand.\n🚨 Favoriten-Änderungen: wichtige News (Trade/Signing/Verletzung/Coach/Sperre) + neue schwere Verletzungen bei deinen Favoriten - 1 Nachricht, kein Spam.\n\nAlles aus = kein Spam - du entscheidest!", kb)
 async def notif_teams_cmd(update, ctx):
     target = update.message or update.callback_query.message
     uid = update.effective_user.id if update.effective_user else 0
@@ -11790,6 +11806,100 @@ async def weekly_preview_job(context):
             except Exception: pass
     except Exception as e:
         logger.warning(f"weekly_preview_job: {e}")
+_FAVCHANGES_KEYWORDS = ("trade", "traded", "signing", "signed", " sign ", " signs ", "re-sign", "re-signed", "extension", "new deal", "franchise tag", "fired", "hired", "head coach", "suspended", "suspension", "surgery", "torn", "out for season", "out for the season", "released", "waived", "retired", "retire", "activated", "injury", "injured", "ruled out")
+def get_fav_changes(uid):
+    # Handoff Punkt 2: Eigener Opt-in-Schalter! Default AUS = kein stilles Verhalten! league_breaking bleibt News-Ansicht und wird NICHT umgedeutet!
+    try: return bool(load_settings().get(str(uid), {}).get("fav_changes", False))
+    except Exception: return False
+def set_fav_changes(uid, val):
+    try:
+        s = load_settings(); s.setdefault(str(uid), {})["fav_changes"] = bool(val); save_settings(s)
+    except Exception: pass
+def _favchanges_important(headline):
+    # Handoff Punkt 2: "Wichtig" = Keyword-Heuristik! Nur Trade/Signing/Verletzung/Coach/Sperre/... wird gepusht, Routine-News (Vorschau, "5 things to watch") nicht! Reine Logik = testbar!
+    try:
+        _h = " " + (headline or "").lower() + " "  # Leerzeichen aussen = " sign " trifft "Steelers sign ...", aber NICHT "designated"!
+        return any(_k in _h for _k in _FAVCHANGES_KEYWORDS)
+    except Exception: return False
+def _favchanges_injury_status(entry):
+    # Handoff Punkt 2: Status aus "Name — Status"! Reine Logik = testbar!
+    try: return (entry or "").split(" — ")[-1].strip() if " — " in (entry or "") else ""
+    except Exception: return ""
+def _favchanges_new_news(seen_list, items):
+    # Handoff Punkt 2: Neue News = Headline (normalisiert) noch nicht gesehen! Reihenfolge bleibt! Reine Logik = testbar!
+    _seen = {(s or "").lower().strip() for s in (seen_list or [])}
+    return [a for a in (items or []) if (a.get("headline", "") or "").lower().strip() and (a.get("headline", "") or "").lower().strip() not in _seen]
+def _favchanges_new_injuries(snapshot_list, current_list):
+    # Handoff Punkt 2: Neue Verletzung = Eintrag noch nicht im Snapshot UND Status schwer (Out/IR/PUP/Doubtful)! Questionable raus (zu viel Spam, aendert sich taeglich)! Statuswechsel (Questionable -> Out) zaehlt als neu! Reine Logik = testbar!
+    _snap = set(snapshot_list or [])
+    return [e for e in (current_list or []) if e not in _snap and _favchanges_injury_status(e) in ("Out", "IR", "PUP", "Doubtful")]
+async def fav_changes_job(context):
+    # Handoff Punkt 2: Wichtige Aenderungen bei Favoriten melden! 1 Job, 2 Detektoren (News + Verletzungen), dedupliziert via Redis! Erster Lauf seedet nur (kein Spam beim Einschalten)! DND = kein Senden + nix als gesehen markieren! 1 Nachricht pro Nutzer pro Lauf! Cross-Dedup: Verletzung gepusht -> gleiche News dazu fliegt raus (keine doppelten Meldungen)!
+    try:
+        _favs_all = load_favs()
+        if not _favs_all: return
+        for _uid_str, _favs in _favs_all.items():
+            try:
+                if not _favs: continue
+                _uid = int(_uid_str)
+                if not get_fav_changes(_uid): continue
+                if dnd_active(_uid): continue
+                _seen_all = _redis_get(f"seen_news_{_uid}") or {}
+                _snap_all = _redis_get(f"inj_snapshot_{_uid}") or {}
+                _first_run = not _seen_all and not _snap_all
+                _news_hits = []  # (team, headline, link)
+                _inj_hits = []  # (team, entry)
+                _new_seen = {k: list(v) for k, v in (_seen_all or {}).items()}
+                _new_snap = {k: list(v) for k, v in (_snap_all or {}).items()}
+                for _f in _favs:
+                    _name = _f.split(" (")[0].strip()
+                    _lg = _f.split(" (")[-1].replace(")", "").strip() if " (" in _f else None
+                    if not _name or _lg not in LEAGUES: continue
+                    _tkey = f"{_name} ({_lg})"
+                    try:
+                        _arts = await asyncio.to_thread(_team_news_all, _lg, _name, limit=8) or []
+                        _new = _favchanges_new_news(_new_seen.get(_tkey, []), _arts)
+                        _new = [a for a in _new if _favchanges_important(a.get("headline", ""))][:2]
+                        for _a in _new: _news_hits.append((_name, _a.get("headline", ""), _a.get("link", "")))
+                        _new_seen[_tkey] = ([(a.get("headline", "") or "") for a in _arts] + _new_seen.get(_tkey, []))[:30]
+                    except Exception: pass
+                    try:
+                        if _lg == "NCAAF": continue  # Keine Verletzungsdaten bei NCAAF!
+                        _cur, _has = await asyncio.to_thread(_team_injuries_with_status, _lg, _name)
+                        if not _has: continue
+                        _new_inj = _favchanges_new_injuries(_new_snap.get(_tkey, []), _cur or [])[:3]
+                        for _e in _new_inj: _inj_hits.append((_name, _e))
+                        _new_snap[_tkey] = list(_cur or [])
+                    except Exception: pass
+                if _first_run:
+                    try: _redis_set(f"seen_news_{_uid}", _new_seen); _redis_set(f"inj_snapshot_{_uid}", _new_snap)
+                    except Exception: pass
+                    continue
+                # Cross-Dedup: Verletzung zu Spieler X gepusht -> News mit X-Nachname fliegt raus!
+                _inj_last = {_e.split(" — ")[0].strip().split()[-1].lower() for _, _e in _inj_hits if " — " in _e}
+                _news_hits = [(t, h, l) for (t, h, l) in _news_hits if not any(_ln and _ln in (h or "").lower() for _ln in _inj_last)]
+                if not _news_hits and not _inj_hits:
+                    try: _redis_set(f"seen_news_{_uid}", _new_seen); _redis_set(f"inj_snapshot_{_uid}", _new_snap)
+                    except Exception: pass
+                    continue
+                _lines = ["🚨 Neues bei deinen Favoriten:", ""]
+                _by_team = {}
+                for _t, _h, _l in _news_hits: _by_team.setdefault(_t, {"news": [], "inj": []})["news"].append((_h, _l))
+                for _t, _e in _inj_hits: _by_team.setdefault(_t, {"news": [], "inj": []})["inj"].append(_e)
+                for _t, _d in _by_team.items():
+                    _lines.append(f"⭐ {_t}:")
+                    for _h, _l in _d["news"]:
+                        _lines.append(f"📰 {_h}" + (f"\n{_l}" if _l else ""))
+                    for _e in _d["inj"]:
+                        _lines.append(f"🏥 Neu: {_e}")
+                    _lines.append("")
+                try: await context.bot.send_message(chat_id=_uid, text="\n".join(_lines).strip())
+                except Exception: pass
+                try: _redis_set(f"seen_news_{_uid}", _new_seen); _redis_set(f"inj_snapshot_{_uid}", _new_snap)
+                except Exception: pass
+            except Exception: continue
+    except Exception as e:
+        logger.warning(f"fav_changes_job: {e}")
 async def reminder_job(context):
     # Alle 15 Min laufen! Gruppiert Spiele mit gleichem Start in 1 Nachricht + Sender dazu!
     try:
@@ -19082,6 +19192,9 @@ async def on_cb_inner(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     elif data=="notif_master":
         _m = not get_live_master(update.effective_user.id); set_live_master(update.effective_user.id, _m)
         await notif_cmd(update, ctx)
+    elif data=="notif_favchanges":
+        set_fav_changes(update.effective_user.id, not get_fav_changes(update.effective_user.id))
+        await notif_cmd(update, ctx)
     elif data=="dnd": await dnd_cmd(update, ctx)
     elif data=="dnd_toggle":
         _du = update.effective_user.id if update.effective_user else 0
@@ -19403,7 +19516,7 @@ async def _startup_notify(app):
     # SELBSTTEST! Bot baut alle Haupt-Buttons/Menues einmal durch - kaputte Helper (wie V359!) fallen SOFORT auf, statt erst beim ersten Klick!
     global _SELFTEST362
     _fails362 = []
-    for _name362, _fn362 in [("_btn_help", _btn_help), ("_btn_close", _btn_close), ("_btn_back", _btn_back), ("small_kb", small_kb), ("main_kb", lambda: main_kb()), ("myweek_kb", lambda: _myweek_kb(True)), ("bowl_countdown", _bowl_countdown_text), ("cfbd_bowl_filter", _selftest_cfbd_bowl_filter), ("legacy_teams", lambda: _resolve_legacy_team("Arizona Coyotes (NHL)")), ("bowl_gating", _selftest_bowl_gating), ("season_events", _selftest_season_events), ("menu_kbs", lambda: (_menu_my_teams_kb(), _menu_games_kb(), _menu_playoffs_kb(999999999), _menu_news_kb(), _menu_settings_kb())), ("menu_accordion", _selftest_menu_accordion), ("v448_nonblocking", _selftest_v448), ("v449_myweek_buttons", _selftest_v449), ("v450_myweek_text", _selftest_v450), ("v452_buttons_close", _selftest_v452), ("v453_no_est", _selftest_v453), ("v454_reminder_cleanup", _selftest_v454), ("v455_myweek_accordion", _selftest_v455), ("v456_morning_briefing", _selftest_v456), ("v457_morning_night_games", _selftest_v457), ("v459_morning_dual_time", _selftest_v459), ("v460_reminder_per_league_injuries", _selftest_v460), ("v461_gameday_countdown", _selftest_v461), ("v462_reminder_persist", _selftest_v462), ("v465_gameday_lines", _selftest_v465), ("v464_mlb_season_over", _selftest_v464), ("v466_head_to_head_weekly", _selftest_v466), ("v467_tippspiel", _selftest_v467), ("v468_tippspiel_menu", _selftest_v468), ("v469_tippspiel_toggle", _selftest_v469), ("v470_live_rolling", _selftest_v470), ("v471_live_scoreboard", _selftest_v471), ("v472_live_auto_update", _selftest_v472), ("v473a_tippspiel_big", _selftest_v473a), ("v473b_per_game_live", _selftest_v473b), ("v474_tippspiel_all_games", _selftest_v474), ("v475_tippspiel_list", _selftest_v475), ("v476_stability", _selftest_v476), ("v477_main_menu_stays", _selftest_v477), ("v478_tip_scoring_steps", _selftest_v478), ("v479_tip_7day_limit", _selftest_v479), ("v480_tip_dedupe", _selftest_v480), ("v481_tip_editor_layout", _selftest_v481), ("v482_fav_star", _selftest_v482), ("v483_league_filter_main_team", _selftest_v483), ("v484_myweek_auto_once", _selftest_v484), ("v485_myweek_layout", _selftest_v485), ("v486_pick_buttons", _selftest_v486), ("v487_league_filter_everywhere", _selftest_v487), ("v488_top10_window", _selftest_v488), ("v489_pick_buttons2", _selftest_v489), ("v490_top10_detail_compact", _selftest_v490), ("v491_top10_game_buttons", _selftest_v491), ("v493_radar_rating_paging", _selftest_v493), ("v494_fav_star_team", _selftest_v494), ("v495_onboarding", _selftest_v495), ("v496_no_pittsburgh_preset", _selftest_v496), ("v497_onboarding_dnd_compact", _selftest_v497), ("v498_onboarding_dnd_custom", _selftest_v498), ("v499_buttons_everywhere", _selftest_v499), ("v500_live_back_navigation", _selftest_v500), ("v501_live_back_same_window", _selftest_v501), ("v502_game_stakes", _selftest_v502), ("v503_next_games_stakes", _selftest_v503), ("v504_top10_live", _selftest_v504), ("v505_weekly_times", _selftest_v505), ("v506_halftime", _selftest_v506), ("v507_top10_compact", _selftest_v507), ("v508_quarter_end", _selftest_v508), ("v511_no_team_hub", _selftest_v511), ("v512_german_news", _selftest_v512), ("v513_german_news_fallback", _selftest_v513), ("v514_idiomatic_news", _selftest_v514), ("v515_pronoun_fix", _selftest_v515), ("v516_translation_polish", _selftest_v516), ("v517_tip_league_date", _selftest_v517), ("v518_tip_back_origin", _selftest_v518), ("v519_tip_lock_30", _selftest_v519), ("handoff1_rangliste", _selftest_board)]:  # V476: V466-V476 waren definiert, liefen aber nie beim Start!
+    for _name362, _fn362 in [("_btn_help", _btn_help), ("_btn_close", _btn_close), ("_btn_back", _btn_back), ("small_kb", small_kb), ("main_kb", lambda: main_kb()), ("myweek_kb", lambda: _myweek_kb(True)), ("bowl_countdown", _bowl_countdown_text), ("cfbd_bowl_filter", _selftest_cfbd_bowl_filter), ("legacy_teams", lambda: _resolve_legacy_team("Arizona Coyotes (NHL)")), ("bowl_gating", _selftest_bowl_gating), ("season_events", _selftest_season_events), ("menu_kbs", lambda: (_menu_my_teams_kb(), _menu_games_kb(), _menu_playoffs_kb(999999999), _menu_news_kb(), _menu_settings_kb())), ("menu_accordion", _selftest_menu_accordion), ("v448_nonblocking", _selftest_v448), ("v449_myweek_buttons", _selftest_v449), ("v450_myweek_text", _selftest_v450), ("v452_buttons_close", _selftest_v452), ("v453_no_est", _selftest_v453), ("v454_reminder_cleanup", _selftest_v454), ("v455_myweek_accordion", _selftest_v455), ("v456_morning_briefing", _selftest_v456), ("v457_morning_night_games", _selftest_v457), ("v459_morning_dual_time", _selftest_v459), ("v460_reminder_per_league_injuries", _selftest_v460), ("v461_gameday_countdown", _selftest_v461), ("v462_reminder_persist", _selftest_v462), ("v465_gameday_lines", _selftest_v465), ("v464_mlb_season_over", _selftest_v464), ("v466_head_to_head_weekly", _selftest_v466), ("v467_tippspiel", _selftest_v467), ("v468_tippspiel_menu", _selftest_v468), ("v469_tippspiel_toggle", _selftest_v469), ("v470_live_rolling", _selftest_v470), ("v471_live_scoreboard", _selftest_v471), ("v472_live_auto_update", _selftest_v472), ("v473a_tippspiel_big", _selftest_v473a), ("v473b_per_game_live", _selftest_v473b), ("v474_tippspiel_all_games", _selftest_v474), ("v475_tippspiel_list", _selftest_v475), ("v476_stability", _selftest_v476), ("v477_main_menu_stays", _selftest_v477), ("v478_tip_scoring_steps", _selftest_v478), ("v479_tip_7day_limit", _selftest_v479), ("v480_tip_dedupe", _selftest_v480), ("v481_tip_editor_layout", _selftest_v481), ("v482_fav_star", _selftest_v482), ("v483_league_filter_main_team", _selftest_v483), ("v484_myweek_auto_once", _selftest_v484), ("v485_myweek_layout", _selftest_v485), ("v486_pick_buttons", _selftest_v486), ("v487_league_filter_everywhere", _selftest_v487), ("v488_top10_window", _selftest_v488), ("v489_pick_buttons2", _selftest_v489), ("v490_top10_detail_compact", _selftest_v490), ("v491_top10_game_buttons", _selftest_v491), ("v493_radar_rating_paging", _selftest_v493), ("v494_fav_star_team", _selftest_v494), ("v495_onboarding", _selftest_v495), ("v496_no_pittsburgh_preset", _selftest_v496), ("v497_onboarding_dnd_compact", _selftest_v497), ("v498_onboarding_dnd_custom", _selftest_v498), ("v499_buttons_everywhere", _selftest_v499), ("v500_live_back_navigation", _selftest_v500), ("v501_live_back_same_window", _selftest_v501), ("v502_game_stakes", _selftest_v502), ("v503_next_games_stakes", _selftest_v503), ("v504_top10_live", _selftest_v504), ("v505_weekly_times", _selftest_v505), ("v506_halftime", _selftest_v506), ("v507_top10_compact", _selftest_v507), ("v508_quarter_end", _selftest_v508), ("v511_no_team_hub", _selftest_v511), ("v512_german_news", _selftest_v512), ("v513_german_news_fallback", _selftest_v513), ("v514_idiomatic_news", _selftest_v514), ("v515_pronoun_fix", _selftest_v515), ("v516_translation_polish", _selftest_v516), ("v517_tip_league_date", _selftest_v517), ("v518_tip_back_origin", _selftest_v518), ("v519_tip_lock_30", _selftest_v519), ("handoff1_rangliste", _selftest_board), ("handoff2_favchanges", _selftest_favchanges)]:  # V476: V466-V476 waren definiert, liefen aber nie beim Start!
         try: _fn362()
         except Exception as _e362:
             _fails362.append(f"{_name362}: {type(_e362).__name__}: {str(_e362)[:80]}")
@@ -19467,6 +19580,7 @@ def main():
             _jq.run_repeating(dnd_summary_job, interval=300, first=60)  # V203: Auto-Zusammenfassung wenn DND endet!
             _jq.run_repeating(morning_briefing_job, interval=900, first=30)  # V456: Guten-Morgen-Briefing - checkt alle 15 Min, ob 08:00-09:00 Uhr ist!
             _jq.run_repeating(weekly_preview_job, interval=900, first=40)  # V466: Wochen-Vorschau - checkt alle 15 Min, ob Sonntag 20:00 Uhr ist!
+            _jq.run_repeating(fav_changes_job, interval=900, first=120)  # Handoff Punkt 2: Favoriten-Aenderungen - alle 15 Min, erster Lauf seedet nur!
         else:
             print("JobQueue: kein APScheduler - Reminder aus, Bot laeuft trotzdem.")
     except Exception as e:
