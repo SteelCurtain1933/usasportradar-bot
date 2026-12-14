@@ -2,8 +2,11 @@
 # ÄNDERUNGEN VON SASCHA (14.12.2026):
 # - Änderung 1: Tippspiel-Rangliste (Bucco-Handoff Punkt 1): Wochen- und Saisonwertung mit Punkten, Serie, bestem Tipp und knapp daneben, anonyme Spielernamen (nur "Du" + "Spieler ••••1234", keine echten Namen), Button im Tippspiel-Menü, eigene Tipps werden vorher ausgewertet, betroffene Funktion: Tippspiel
 # - Änderung 2: Favoriten-Änderungen melden (Bucco-Handoff Punkt 2, geprüft): Breaking-/Verletzungs-Push gab es GAR NICHT (league_breaking steuert nur die News-Ansicht, Breaking-Job in V366 gelöscht, kein Verletzungs-Push) - also kein Doppel, sondern echte Lücke! Neuer Job fav_changes_job (alle 15 Min): wichtige Team-News (Trade/Signing/Verletzung/Coach/Sperre/...) + neue schwere Verletzungen (Out/IR/PUP/Doubtful, ohne Questionable-Spam) bei Favoriten, alles dedupliziert via Redis, 1 Nachricht pro Nutzer, eigener Opt-in-Schalter in Benachrichtigungen (default AUS), DND respektiert, erster Lauf seedet nur ohne Senden, betroffene Funktion: Benachrichtigungen/Jobs
-# TESTEN: Tippspiel aufklappen → Rangliste → Woche/Saison wechseln, Platz + Serie + bester Tipp prüfen | Punkt 2: Benachrichtigungen → Favoriten-Änderungen AN → bei nächster wichtiger News/schwerer Verletzung bei einem Favoriten muss 1 Nachricht kommen, sonst nix; Schalter AUS = Stille
-# OFFEN/RISIKEN: Rangliste sieht nur Nutzer aus Einstellungen/Favoriten (Tipps ohne Einstellungen/Favoriten tauchen nicht auf); Fremd-Tipps werden nicht neu ausgewertet (nur gespeicherte Punkte) | Punkt 2: "Wichtig" ist eine Keyword-Heuristik (Trade/Signing/Verletzung/Coach/Sperre/...) - unklare Headlines werden nicht gepusht; league_breaking steuert weiter nur die News-Ansicht
+# - Änderung 3: Kalender-Export (Bucco-Handoff Punkt 3): ausdrücklich zurückgestellt - NICHT gebaut, keine Code-Änderung! Grund (aus Prompt): Reminder, Morgen-Briefing und Meine Woche decken das ab, betroffene Funktion: keine
+# - Änderung 4: Saschas eigene Favoriten (Bucco-Handoff Punkt 4): keine Code-Änderung - Sascha fügt seine Teams selbst hinzu, wenn der Bot final fertig ist, kein Preset für andere Nutzer, betroffene Funktion: keine
+# - Änderung 5: Zentraler HTTP-Client (Bucco-Handoff Technik 1): 1 Session (Connection-Reuse), Statusprüfung, max. 2 Retries, exponentieller Backoff (0,5s/1s), Retry-After bei 429, 4xx ohne Retry, nie Exception, nie Secrets loggen! Migrierte Hot-Paths: Redis get/set, ESPN Scoreboard, Verletzungen, Team-News, Summary/PlayByPlay, DND-Final/Status, betroffene Funktion: alle Daten-Abrufe
+# TESTEN: Tippspiel aufklappen → Rangliste → Woche/Saison wechseln, Platz + Serie + bester Tipp prüfen | Punkt 2: Benachrichtigungen → Favoriten-Änderungen AN → bei nächster wichtiger News/schwerer Verletzung bei einem Favoriten muss 1 Nachricht kommen, sonst nix; Schalter AUS = Stille | Technik 1: Bot normal nutzen (Top 10, Next Games, News, Verletzungen) - alles muss wie vorher laden, nur stabiler bei ESPN-Hickups
+# OFFEN/RISIKEN: Rangliste sieht nur Nutzer aus Einstellungen/Favoriten (Tipps ohne Einstellungen/Favoriten tauchen nicht auf); Fremd-Tipps werden nicht neu ausgewertet (nur gespeicherte Punkte) | Punkt 2: "Wichtig" ist eine Keyword-Heuristik (Trade/Signing/Verletzung/Coach/Sperre/...) - unklare Headlines werden nicht gepusht; league_breaking steuert weiter nur die News-Ansicht | Technik 1: Restliche ~40 requests-Aufrufe (Tabellen, Polls, Wetter, Roster, Translate, RSS) noch NICHT migriert - eigener Schritt als Nächstes
 # V519: Tipps 30 Minuten vor Spielbeginn gesperrt (Saschas Entscheidung)! Ab dann kein Aendern, Speichern oder Loeschen mehr, Editor zeigt Schloss und Restzeit! Rest 1:1 gleich!
 # V518: Tippspiel-Zurueckweg aus Favoriten (Sascha: aus Nur Favoriten ging Zurueck in die Liga statt zur Favoriten-Ansicht)! Herkunft wird gemerkt, Zurueck fuehrt wieder zu Nur Favoriten bzw. in die Liga-Liste! Rest 1:1 gleich!
 # V517: Tippspiel-Buttons mit Liga und Datum (Saschas Screenshot: nur PIT @ JAX 02:15, Liga/Datum fehlten)! Jetzt z.B. NFL Di 15.12. PIT @ JAX 02:15, auch in Liga-Listen mit Datum! Ausnahme von Bot-Pause, weil stoerender Anzeige-Bug! Rest 1:1 gleich!
@@ -287,10 +290,68 @@ def _find_by_city_or_state(q):
 # --- Favoriten: dauerhaft in Upstash Redis (bleibt auch nach Render-Neustart), sonst lokale Datei als Fallback ---
 UPSTASH_URL = os.getenv("UPSTASH_REDIS_REST_URL", "").rstrip("/")
 UPSTASH_TOKEN = os.getenv("UPSTASH_REDIS_REST_TOKEN", "")
+_HTTP_SESSION = None
+def _http_session():
+    # Handoff Technik 1: 1 gemeinsame Session statt 50 Einzelverbindungen! Connection-Reuse = schneller + weniger Sockets!
+    global _HTTP_SESSION
+    if _HTTP_SESSION is None:
+        _HTTP_SESSION = requests.Session()
+        _HTTP_SESSION.headers.update({"User-Agent": "USA-Sport-Radar-Bot/1.0"})
+    return _HTTP_SESSION
+def _http_backoff_delays(attempts=3, base=0.5):
+    # Handoff Technik 1: Exponentieller Backoff zwischen den Versuchen! Reine Logik = testbar!
+    return [base * (2 ** i) for i in range(max(0, attempts - 1))]
+def _http_retry_after(resp):
+    # Handoff Technik 1: Retry-After-Header (Sekunden) oder None! Reine Logik = testbar!
+    try:
+        _v = ((resp.headers or {}).get("Retry-After", "") or "").strip()
+        if str(_v).isdigit(): return int(_v)
+    except Exception: pass
+    return None
+def _http_request(method, url, timeout=10, retries=2, **kwargs):
+    # Handoff Technik 1: ZENTRALER HTTP-Client! 1 Session, Statusprüfung, max. 2 Retries, exponentieller Backoff, Retry-After bei 429! Gibt Response zurück oder None (nie Exception)! Keine Tokens/URLs mit Secrets loggen - nur Host bei Fehlern!
+    import time as _thttp
+    try: _sess = _http_session()
+    except Exception: return None
+    _delays = _http_backoff_delays(retries + 1)
+    for _attempt in range(retries + 1):
+        try:
+            _r = _sess.request(method, url, timeout=timeout, **kwargs)
+        except Exception as e:
+            if _attempt < retries:
+                _thttp.sleep(_delays[_attempt]); continue
+            try: _log_silent(f"http:{method}:{(url.split('/')[2] if '://' in url else url)}", e)
+            except Exception: pass
+            return None
+        if _r.status_code == 429:
+            if _attempt < retries:
+                _wait = _http_retry_after(_r)
+                if _wait is None: _wait = _delays[_attempt]
+                _thttp.sleep(min(_wait, 10)); continue
+            return None
+        if _r.status_code >= 500:
+            if _attempt < retries:
+                _thttp.sleep(_delays[_attempt]); continue
+            return None
+        if _r.status_code >= 400:
+            return None  # 4xx (ausser 429) = Client-Fehler, kein Retry!
+        return _r
+    return None
+def _http_get(url, timeout=10, retries=2, **kwargs):
+    # Handoff Technik 1: GET über den zentralen Client!
+    return _http_request("GET", url, timeout=timeout, retries=retries, **kwargs)
+def _http_post(url, timeout=10, retries=2, **kwargs):
+    # Handoff Technik 1: POST über den zentralen Client!
+    return _http_request("POST", url, timeout=timeout, retries=retries, **kwargs)
+def _http_json(resp):
+    # Handoff Technik 1: Sicher JSON aus Response oder None (auch bei None oder kaputtem JSON)! Reine Logik = testbar!
+    try: return resp.json() if resp is not None else None
+    except Exception: return None
 def _redis_get(key):
     if not UPSTASH_URL or not UPSTASH_TOKEN: return None
     try:
-        r = requests.get(f"{UPSTASH_URL}/get/{key}", headers={"Authorization": f"Bearer {UPSTASH_TOKEN}"}, timeout=8)
+        r = _http_get(f"{UPSTASH_URL}/get/{key}", headers={"Authorization": f"Bearer {UPSTASH_TOKEN}"}, timeout=8)
+        if r is None: return None
         j = r.json()
         v = j.get("result")
         return json.loads(v) if v else None
@@ -299,8 +360,8 @@ def _redis_get(key):
 def _redis_set(key, val):
     if not UPSTASH_URL or not UPSTASH_TOKEN: return False
     try:
-        r = requests.post(f"{UPSTASH_URL}/set/{key}", data=json.dumps(val), headers={"Authorization": f"Bearer {UPSTASH_TOKEN}", "Content-Type": "application/json"}, timeout=8)
-        return r.status_code==200
+        r = _http_post(f"{UPSTASH_URL}/set/{key}", data=json.dumps(val), headers={"Authorization": f"Bearer {UPSTASH_TOKEN}", "Content-Type": "application/json"}, timeout=8)
+        return bool(r is not None and r.status_code == 200)
     except Exception as e:
         logger.warning(f"Redis set fail: {e}"); return False
 
@@ -651,8 +712,8 @@ def _dnd_final_text(lg, eid, name):
     try:
         key = LEAGUES[lg]["espn"]
         sport = 'hockey' if lg=='NHL' else 'basketball' if lg=='NBA' else 'football' if lg in ('NFL','NCAAF') else 'baseball'
-        r = requests.get(f"https://site.api.espn.com/apis/site/v2/sports/{sport}/{key}/summary", params={"event": eid}, timeout=10)
-        j = r.json()
+        r = _http_get(f"https://site.api.espn.com/apis/site/v2/sports/{sport}/{key}/summary", params={"event": eid}, timeout=10)
+        j = _http_json(r) or {}
         comp = ((j.get("header", {}) or {}).get("competitions", [{}]) or [{}])[0]
         comps = comp.get("competitors", []) or []
         state = ((comp.get("status", {}) or {}).get("type", {}) or {}).get("state", "")
@@ -681,8 +742,8 @@ def _dnd_game_state(lg, eid):
     try:
         key = LEAGUES[lg]["espn"]
         sport = 'hockey' if lg=='NHL' else 'basketball' if lg=='NBA' else 'football' if lg in ('NFL','NCAAF') else 'baseball'
-        r = requests.get(f"https://site.api.espn.com/apis/site/v2/sports/{sport}/{key}/summary", params={"event": eid}, timeout=10)
-        j = r.json()
+        r = _http_get(f"https://site.api.espn.com/apis/site/v2/sports/{sport}/{key}/summary", params={"event": eid}, timeout=10)
+        j = _http_json(r) or {}
         comp = ((j.get("header", {}) or {}).get("competitions", [{}]) or [{}])[0]
         comps = comp.get("competitors", []) or []
         state = ((comp.get("status", {}) or {}).get("type", {}) or {}).get("state", "")
@@ -866,8 +927,9 @@ def espn_scoreboard(league, days=7, dates=None, limit=100, verify=True):
     try:
         params={"limit": limit}  # V360: Range-Abrufe brauchen 1000 (NCAAF-Samstag hat 60+ Spiele)!
         if dates: params["dates"]=dates
-        r = requests.get(url, params=params, timeout=12)
-        _evs = r.json().get("events", [])
+        r = _http_get(url, params=params, timeout=12)
+        if r is None: raise RuntimeError("HTTP-Fehler/Timeout (zentraler Client)")
+        _evs = (_http_json(r) or {}).get("events", [])
     except Exception as e:
         _log_silent(f"espn_scoreboard:{league}", e)  # V362: ESPN-Fehler sichtbar per /fehler!
         logger.warning(f"ESPN langsam / Fehler bei {league}: {e}"); return _SCORE_CACHE.get(_ck, (0, []))[1] if _ck in _SCORE_CACHE else []
@@ -921,7 +983,8 @@ def _espn_injuries_uncached(league):
     _sport = "football" if league in ("NFL",) else "baseball" if league == "MLB" else "hockey" if league == "NHL" else "basketball"
     _key = LEAGUES[league]["espn"]
     try:
-        r = requests.get(f"https://site.api.espn.com/apis/site/v2/sports/{_sport}/{_key}/injuries", timeout=12)
+        r = _http_get(f"https://site.api.espn.com/apis/site/v2/sports/{_sport}/{_key}/injuries", timeout=12)
+        if r is None: return []
         j = r.json()
         return j.get("injuries", []) or []
     except Exception:
@@ -1494,17 +1557,17 @@ def _espn_summary_details_uncached(ev, league):
         key = LEAGUES[league]["espn"]
         sport = 'hockey' if league=='NHL' else 'basketball' if league in ('NBA',) else 'football' if league in ('NFL','NCAAF') else 'baseball'
         url = f"https://site.api.espn.com/apis/site/v2/sports/{sport}/{key}/summary"
-        r = requests.get(url, params={"event": eid}, timeout=10)
+        r = _http_get(url, params={"event": eid}, timeout=10)
         try:
-            data = r.json()
+            data = _http_json(r) or {}
         except Exception:
             data = {}
         # Wenn Summary keine Details hat, PlayByPlay probieren (da stehen die Scoring-Plays auch drin!)
         if not data.get("details") and not data.get("keyEvents"):
             try:
                 _pb_url = url.replace("/summary", "/playbyplay")
-                _r2 = requests.get(_pb_url, params={"event": eid}, timeout=10)
-                _d2 = _r2.json()
+                _r2 = _http_get(_pb_url, params={"event": eid}, timeout=10)
+                _d2 = _http_json(_r2) or {}
                 # PlayByPlay: plays -> scoring plays
                 for _p in _d2.get("plays", []) or []:
                     if _p.get("scoringPlay"):
@@ -1958,6 +2021,44 @@ def _selftest_v491():
     assert _r491[0][0].text == "▶️ 1. PIT @ JAX" and _r491[0][0].callback_data == "pick_num:1", f"V491: {_r491[0][0].text!r}"
     _r492 = _top10_game_rows([(9.0, "NFL", _ev491, {})] * 4, 1)
     assert [len(r) for r in _r492] == [2, 2], "V492: 2 Buttons pro Reihe!"
+    return True
+def _selftest_httpclient():
+    # Handoff Technik 1: Backoff + Retry-After + JSON-Sicherheit + Retry-Verhalten (500 -> 200, 429 mit Retry-After 0, 404 = sofort None, 3x 500 = None)! Session wird wiederverwendet! Fake-Session injiziert (kein echtes Netz)!
+    assert _http_backoff_delays(3) == [0.5, 1.0], f"HTTP: Backoff 3 Versuche = [0.5, 1.0]! {_http_backoff_delays(3)!r}"
+    assert _http_backoff_delays(1) == [], "HTTP: 1 Versuch = kein Backoff!"
+    class _FakeResp:
+        def __init__(self, code, headers=None, payload=None): self.status_code = code; self.headers = headers or {}; self._payload = payload
+        def json(self):
+            if self._payload is None: raise ValueError("kein JSON")
+            return self._payload
+    assert _http_retry_after(_FakeResp(429, {"Retry-After": "5"})) == 5, "HTTP: Retry-After 5!"
+    assert _http_retry_after(_FakeResp(429, {"Retry-After": "abc"})) is None, "HTTP: Retry-After ungueltig = None!"
+    assert _http_retry_after(_FakeResp(429, {})) is None, "HTTP: Kein Retry-After = None!"
+    assert _http_json(None) is None, "HTTP: JSON aus None = None!"
+    assert _http_json(_FakeResp(200, {}, None)) is None, "HTTP: Kaputtes JSON = None!"
+    assert _http_json(_FakeResp(200, {}, {"a": 1})) == {"a": 1}, "HTTP: JSON ok!"
+    class _FakeSession:
+        def __init__(self, codes): self.codes = list(codes); self.calls = 0
+        def request(self, method, url, timeout=None, **kw):
+            self.calls += 1
+            _code = self.codes.pop(0) if self.codes else 200
+            return _FakeResp(_code, {"Retry-After": "0"} if _code == 429 else {}, {"events": []} if _code == 200 else None)
+    _orig = globals().get("_HTTP_SESSION")
+    try:
+        globals()["_HTTP_SESSION"] = _FakeSession([500, 200])
+        _r = _http_get("https://example.invalid/x", timeout=5)
+        assert _r is not None and _r.status_code == 200, "HTTP: 500 -> Retry -> 200!"
+        globals()["_HTTP_SESSION"] = _FakeSession([429, 200])
+        _r = _http_get("https://example.invalid/x", timeout=5)
+        assert _r is not None and _r.status_code == 200, "HTTP: 429 + Retry-After -> Retry -> 200!"
+        globals()["_HTTP_SESSION"] = _FakeSession([404])
+        assert _http_get("https://example.invalid/x", timeout=5) is None, "HTTP: 404 = sofort None, kein Retry!"
+        globals()["_HTTP_SESSION"] = _FakeSession([500, 500, 500])
+        assert _http_get("https://example.invalid/x", timeout=5) is None, "HTTP: 3x 500 = nach Retries None!"
+        _s1 = _http_session(); _s2 = _http_session()
+        assert _s1 is _s2, "HTTP: Session wird wiederverwendet!"
+    finally:
+        globals()["_HTTP_SESSION"] = _orig
     return True
 def _selftest_favchanges():
     # Handoff Punkt 2: Wichtig-Heuristik + neue News + neue schwere Verletzungen! Questionable = kein Push! Statuswechsel = neu!
@@ -10313,8 +10414,8 @@ def _espn_team_news(league, team_full, limit=8):
         if not tid:
             # Auch ohne Team-ID noch RSS versuchen (statt sofort leer)!
             return _espn_rss_league_news(league, team_full, limit=limit)
-        r=requests.get(f"https://site.api.espn.com/apis/site/v2/sports/{sp}/{lg}/teams/{tid}/news",params={"limit":limit},timeout=8)
-        d=r.json() or {}
+        r=_http_get(f"https://site.api.espn.com/apis/site/v2/sports/{sp}/{lg}/teams/{tid}/news",params={"limit":limit},timeout=8)
+        d=_http_json(r) or {}
         out=[]
         for a in (d.get("articles") or [])[:limit]:
             hl=(a.get("headline") or "").strip()
@@ -10330,8 +10431,8 @@ def _espn_team_news(league, team_full, limit=8):
         if out: return out
         # Versuch 2: Liga-News-API mit team-Param
         try:
-            r2=requests.get(f"https://site.api.espn.com/apis/site/v2/sports/{sp}/{lg}/news",params={"limit":limit*2,"team":tid},timeout=8)
-            d2=r2.json() or {}
+            r2=_http_get(f"https://site.api.espn.com/apis/site/v2/sports/{sp}/{lg}/news",params={"limit":limit*2,"team":tid},timeout=8)
+            d2=_http_json(r2) or {}
             out2=[]
             for a in (d2.get("articles") or []):
                 hl=(a.get("headline") or "").strip()
@@ -19516,7 +19617,7 @@ async def _startup_notify(app):
     # SELBSTTEST! Bot baut alle Haupt-Buttons/Menues einmal durch - kaputte Helper (wie V359!) fallen SOFORT auf, statt erst beim ersten Klick!
     global _SELFTEST362
     _fails362 = []
-    for _name362, _fn362 in [("_btn_help", _btn_help), ("_btn_close", _btn_close), ("_btn_back", _btn_back), ("small_kb", small_kb), ("main_kb", lambda: main_kb()), ("myweek_kb", lambda: _myweek_kb(True)), ("bowl_countdown", _bowl_countdown_text), ("cfbd_bowl_filter", _selftest_cfbd_bowl_filter), ("legacy_teams", lambda: _resolve_legacy_team("Arizona Coyotes (NHL)")), ("bowl_gating", _selftest_bowl_gating), ("season_events", _selftest_season_events), ("menu_kbs", lambda: (_menu_my_teams_kb(), _menu_games_kb(), _menu_playoffs_kb(999999999), _menu_news_kb(), _menu_settings_kb())), ("menu_accordion", _selftest_menu_accordion), ("v448_nonblocking", _selftest_v448), ("v449_myweek_buttons", _selftest_v449), ("v450_myweek_text", _selftest_v450), ("v452_buttons_close", _selftest_v452), ("v453_no_est", _selftest_v453), ("v454_reminder_cleanup", _selftest_v454), ("v455_myweek_accordion", _selftest_v455), ("v456_morning_briefing", _selftest_v456), ("v457_morning_night_games", _selftest_v457), ("v459_morning_dual_time", _selftest_v459), ("v460_reminder_per_league_injuries", _selftest_v460), ("v461_gameday_countdown", _selftest_v461), ("v462_reminder_persist", _selftest_v462), ("v465_gameday_lines", _selftest_v465), ("v464_mlb_season_over", _selftest_v464), ("v466_head_to_head_weekly", _selftest_v466), ("v467_tippspiel", _selftest_v467), ("v468_tippspiel_menu", _selftest_v468), ("v469_tippspiel_toggle", _selftest_v469), ("v470_live_rolling", _selftest_v470), ("v471_live_scoreboard", _selftest_v471), ("v472_live_auto_update", _selftest_v472), ("v473a_tippspiel_big", _selftest_v473a), ("v473b_per_game_live", _selftest_v473b), ("v474_tippspiel_all_games", _selftest_v474), ("v475_tippspiel_list", _selftest_v475), ("v476_stability", _selftest_v476), ("v477_main_menu_stays", _selftest_v477), ("v478_tip_scoring_steps", _selftest_v478), ("v479_tip_7day_limit", _selftest_v479), ("v480_tip_dedupe", _selftest_v480), ("v481_tip_editor_layout", _selftest_v481), ("v482_fav_star", _selftest_v482), ("v483_league_filter_main_team", _selftest_v483), ("v484_myweek_auto_once", _selftest_v484), ("v485_myweek_layout", _selftest_v485), ("v486_pick_buttons", _selftest_v486), ("v487_league_filter_everywhere", _selftest_v487), ("v488_top10_window", _selftest_v488), ("v489_pick_buttons2", _selftest_v489), ("v490_top10_detail_compact", _selftest_v490), ("v491_top10_game_buttons", _selftest_v491), ("v493_radar_rating_paging", _selftest_v493), ("v494_fav_star_team", _selftest_v494), ("v495_onboarding", _selftest_v495), ("v496_no_pittsburgh_preset", _selftest_v496), ("v497_onboarding_dnd_compact", _selftest_v497), ("v498_onboarding_dnd_custom", _selftest_v498), ("v499_buttons_everywhere", _selftest_v499), ("v500_live_back_navigation", _selftest_v500), ("v501_live_back_same_window", _selftest_v501), ("v502_game_stakes", _selftest_v502), ("v503_next_games_stakes", _selftest_v503), ("v504_top10_live", _selftest_v504), ("v505_weekly_times", _selftest_v505), ("v506_halftime", _selftest_v506), ("v507_top10_compact", _selftest_v507), ("v508_quarter_end", _selftest_v508), ("v511_no_team_hub", _selftest_v511), ("v512_german_news", _selftest_v512), ("v513_german_news_fallback", _selftest_v513), ("v514_idiomatic_news", _selftest_v514), ("v515_pronoun_fix", _selftest_v515), ("v516_translation_polish", _selftest_v516), ("v517_tip_league_date", _selftest_v517), ("v518_tip_back_origin", _selftest_v518), ("v519_tip_lock_30", _selftest_v519), ("handoff1_rangliste", _selftest_board), ("handoff2_favchanges", _selftest_favchanges)]:  # V476: V466-V476 waren definiert, liefen aber nie beim Start!
+    for _name362, _fn362 in [("_btn_help", _btn_help), ("_btn_close", _btn_close), ("_btn_back", _btn_back), ("small_kb", small_kb), ("main_kb", lambda: main_kb()), ("myweek_kb", lambda: _myweek_kb(True)), ("bowl_countdown", _bowl_countdown_text), ("cfbd_bowl_filter", _selftest_cfbd_bowl_filter), ("legacy_teams", lambda: _resolve_legacy_team("Arizona Coyotes (NHL)")), ("bowl_gating", _selftest_bowl_gating), ("season_events", _selftest_season_events), ("menu_kbs", lambda: (_menu_my_teams_kb(), _menu_games_kb(), _menu_playoffs_kb(999999999), _menu_news_kb(), _menu_settings_kb())), ("menu_accordion", _selftest_menu_accordion), ("v448_nonblocking", _selftest_v448), ("v449_myweek_buttons", _selftest_v449), ("v450_myweek_text", _selftest_v450), ("v452_buttons_close", _selftest_v452), ("v453_no_est", _selftest_v453), ("v454_reminder_cleanup", _selftest_v454), ("v455_myweek_accordion", _selftest_v455), ("v456_morning_briefing", _selftest_v456), ("v457_morning_night_games", _selftest_v457), ("v459_morning_dual_time", _selftest_v459), ("v460_reminder_per_league_injuries", _selftest_v460), ("v461_gameday_countdown", _selftest_v461), ("v462_reminder_persist", _selftest_v462), ("v465_gameday_lines", _selftest_v465), ("v464_mlb_season_over", _selftest_v464), ("v466_head_to_head_weekly", _selftest_v466), ("v467_tippspiel", _selftest_v467), ("v468_tippspiel_menu", _selftest_v468), ("v469_tippspiel_toggle", _selftest_v469), ("v470_live_rolling", _selftest_v470), ("v471_live_scoreboard", _selftest_v471), ("v472_live_auto_update", _selftest_v472), ("v473a_tippspiel_big", _selftest_v473a), ("v473b_per_game_live", _selftest_v473b), ("v474_tippspiel_all_games", _selftest_v474), ("v475_tippspiel_list", _selftest_v475), ("v476_stability", _selftest_v476), ("v477_main_menu_stays", _selftest_v477), ("v478_tip_scoring_steps", _selftest_v478), ("v479_tip_7day_limit", _selftest_v479), ("v480_tip_dedupe", _selftest_v480), ("v481_tip_editor_layout", _selftest_v481), ("v482_fav_star", _selftest_v482), ("v483_league_filter_main_team", _selftest_v483), ("v484_myweek_auto_once", _selftest_v484), ("v485_myweek_layout", _selftest_v485), ("v486_pick_buttons", _selftest_v486), ("v487_league_filter_everywhere", _selftest_v487), ("v488_top10_window", _selftest_v488), ("v489_pick_buttons2", _selftest_v489), ("v490_top10_detail_compact", _selftest_v490), ("v491_top10_game_buttons", _selftest_v491), ("v493_radar_rating_paging", _selftest_v493), ("v494_fav_star_team", _selftest_v494), ("v495_onboarding", _selftest_v495), ("v496_no_pittsburgh_preset", _selftest_v496), ("v497_onboarding_dnd_compact", _selftest_v497), ("v498_onboarding_dnd_custom", _selftest_v498), ("v499_buttons_everywhere", _selftest_v499), ("v500_live_back_navigation", _selftest_v500), ("v501_live_back_same_window", _selftest_v501), ("v502_game_stakes", _selftest_v502), ("v503_next_games_stakes", _selftest_v503), ("v504_top10_live", _selftest_v504), ("v505_weekly_times", _selftest_v505), ("v506_halftime", _selftest_v506), ("v507_top10_compact", _selftest_v507), ("v508_quarter_end", _selftest_v508), ("v511_no_team_hub", _selftest_v511), ("v512_german_news", _selftest_v512), ("v513_german_news_fallback", _selftest_v513), ("v514_idiomatic_news", _selftest_v514), ("v515_pronoun_fix", _selftest_v515), ("v516_translation_polish", _selftest_v516), ("v517_tip_league_date", _selftest_v517), ("v518_tip_back_origin", _selftest_v518), ("v519_tip_lock_30", _selftest_v519), ("handoff1_rangliste", _selftest_board), ("handoff2_favchanges", _selftest_favchanges), ("handoff3_httpclient", _selftest_httpclient)]:  # V476: V466-V476 waren definiert, liefen aber nie beim Start!
         try: _fn362()
         except Exception as _e362:
             _fails362.append(f"{_name362}: {type(_e362).__name__}: {str(_e362)[:80]}")
