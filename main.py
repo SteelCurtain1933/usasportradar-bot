@@ -7,8 +7,9 @@
 # - Änderung 5: Zentraler HTTP-Client (Bucco-Handoff Technik 1): 1 Session (Connection-Reuse), Statusprüfung, max. 2 Retries, exponentieller Backoff (0,5s/1s), Retry-After bei 429, 4xx ohne Retry, nie Exception, nie Secrets loggen! Migrierte Hot-Paths: Redis get/set, ESPN Scoreboard, Verletzungen, Team-News, Summary/PlayByPlay, DND-Final/Status, betroffene Funktion: alle Daten-Abrufe
 # - Änderung 6: FIX Top 10 leer (Regression durch Technik 1): Session war prozessweit geteilt, aber requests.Session ist NICHT thread-sicher - _VERIFY_POOL (10 Worker, Top-10-Verifizierung) + to_thread haben sich eine Session geteilt -> kaputte Abrufe -> "Keine Spiele in den naechsten 7 Tagen" trotz Week 15! Jetzt: pro Thread eigene Session (threading.local) + User-Agent Mozilla/5.0 (wie Rest der Datei) statt eigener UA, den ESPN evtl. blockt, betroffene Funktion: alle Daten-Abrufe
 # - Änderung 7: FIX Top 10 leer (2. Versuch): Wenn der Range-Abruf fehlschlaegt (HTTP-Fehler/Timeout), ist espn_scoreboard bisher SOFORT mit [] rausgesprungen - die Tag-fuer-Tag-Verifizierung (V370), die das retten sollte, lief nie! Jetzt: bei Fehler _evs=[] setzen + Verifizierung trotzdem laufen lassen (Sonden -> alle Tage), danach nur noch alter Cache-Stand derselben Range als Notfall! + HTTP-Client loggt jetzt finalen Status (403/429/500) nach /fehler, damit man sieht, WAS ESPN antwortet, betroffene Funktion: alle Scoreboard-Abrufe
-# TESTEN: Tippspiel aufklappen → Rangliste → Woche/Saison wechseln, Platz + Serie + bester Tipp prüfen | Punkt 2: Benachrichtigungen → Favoriten-Änderungen AN → bei nächster wichtiger News/schwerer Verletzung bei einem Favoriten muss 1 Nachricht kommen, sonst nix; Schalter AUS = Stille | Technik 1: Bot normal nutzen (Top 10, Next Games, News, Verletzungen) - alles muss wie vorher laden, nur stabiler bei ESPN-Hickups | FIX: Top 10 NFL muss Week-15-Spiele (17.-22.12.) zeigen, NICHT "Keine Spiele" - gleicher Check fuer Next Games / Meine Woche | FIX 2: Top 10 NFL muss Week-15-Spiele zeigen; /fehler darf nach Top-10-Klick keine espn_scoreboard:NFL-Fehler zeigen - wenn doch, Screenshot an mich (da steht jetzt der HTTP-Status drin)
-# OFFEN/RISIKEN: Rangliste sieht nur Nutzer aus Einstellungen/Favoriten (Tipps ohne Einstellungen/Favoriten tauchen nicht auf); Fremd-Tipps werden nicht neu ausgewertet (nur gespeicherte Punkte) | Punkt 2: "Wichtig" ist eine Keyword-Heuristik (Trade/Signing/Verletzung/Coach/Sperre/...) - unklare Headlines werden nicht gepusht; league_breaking steuert weiter nur die News-Ansicht | Technik 1: Restliche ~40 requests-Aufrufe (Tabellen, Polls, Wetter, Roster, Translate, RSS) noch NICHT migriert - eigener Schritt als Nächstes | FIX 2: Falls ESPN den Range-Abruf mit 403 ablehnt, zeigt /fehler es jetzt - dann schauen wir weiter
+# - Änderung 8: FIX /fehler HTTP 400: ESPN lehnt Range-Abrufe (dates=AAA-BBB) mit HTTP 400 ab (siehe /fehler 14.12. 22:02) - Range wird gar nicht mehr gefragt, direkt Tag-fuer-Tag per Verifizierung (Sonden -> alle Tage)! verify=False nutzt niemand mehr (geprueft)! Alter Range-Cache-Notfall entfernt (toter Code - Range wird nie mehr direkt gefragt, und alter Stand wuerde Phantom-Spiele zeigen)! Betroffene Funktion: alle Scoreboard-Abrufe
+# TESTEN: Tippspiel aufklappen → Rangliste → Woche/Saison wechseln, Platz + Serie + bester Tipp prüfen | Punkt 2: Benachrichtigungen → Favoriten-Änderungen AN → bei nächster wichtiger News/schwerer Verletzung bei einem Favoriten muss 1 Nachricht kommen, sonst nix; Schalter AUS = Stille | Technik 1: Bot normal nutzen (Top 10, Next Games, News, Verletzungen) - alles muss wie vorher laden, nur stabiler bei ESPN-Hickups | FIX: Top 10 NFL muss Week-15-Spiele (17.-22.12.) zeigen, NICHT "Keine Spiele" - gleicher Check fuer Next Games / Meine Woche | FIX 2: Top 10 NFL muss Week-15-Spiele zeigen; /fehler darf nach Top-10-Klick keine espn_scoreboard:NFL-Fehler zeigen - wenn doch, Screenshot an mich (da steht jetzt der HTTP-Status drin) | FIX 3: /fehler darf nach Top-10-Klick keine HTTP-400 mehr zeigen - Top 10 muss weiterhin Week-15-Spiele zeigen
+# OFFEN/RISIKEN: Rangliste sieht nur Nutzer aus Einstellungen/Favoriten (Tipps ohne Einstellungen/Favoriten tauchen nicht auf); Fremd-Tipps werden nicht neu ausgewertet (nur gespeicherte Punkte) | Punkt 2: "Wichtig" ist eine Keyword-Heuristik (Trade/Signing/Verletzung/Coach/Sperre/...) - unklare Headlines werden nicht gepusht; league_breaking steuert weiter nur die News-Ansicht | Technik 1: Restliche ~40 requests-Aufrufe (Tabellen, Polls, Wetter, Roster, Translate, RSS) noch NICHT migriert - eigener Schritt als Nächstes | FIX 2: Falls ESPN den Range-Abruf mit 403 ablehnt, zeigt /fehler es jetzt - dann schauen wir weiter | FIX 3: Falls ESPN Einzeltage auch mit 400 ablehnt, zeigt /fehler es - dann schauen wir weiter
 # V519: Tipps 30 Minuten vor Spielbeginn gesperrt (Saschas Entscheidung)! Ab dann kein Aendern, Speichern oder Loeschen mehr, Editor zeigt Schloss und Restzeit! Rest 1:1 gleich!
 # V518: Tippspiel-Zurueckweg aus Favoriten (Sascha: aus Nur Favoriten ging Zurueck in die Liga statt zur Favoriten-Ansicht)! Herkunft wird gemerkt, Zurueck fuehrt wieder zu Nur Favoriten bzw. in die Liga-Liste! Rest 1:1 gleich!
 # V517: Tippspiel-Buttons mit Liga und Datum (Saschas Screenshot: nur PIT @ JAX 02:15, Liga/Datum fehlten)! Jetzt z.B. NFL Di 15.12. PIT @ JAX 02:15, auch in Liga-Listen mit Datum! Ausnahme von Bot-Pause, weil stoerender Anzeige-Bug! Rest 1:1 gleich!
@@ -934,15 +935,19 @@ def espn_scoreboard(league, days=7, dates=None, limit=100, verify=True):
     key = LEAGUES[league]["espn"]
     url = f"https://site.api.espn.com/apis/site/v2/sports/{'football' if league in ('NFL','NCAAF') else 'baseball' if league=='MLB' else 'hockey' if league=='NHL' else 'basketball'}/{key}/scoreboard"
     _err370 = False  # FIX Top-10-Bug (2. Versuch): Range-Fehler darf NICHT sofort raus - Verifizierung unten rettet evtl.!
-    try:
-        params={"limit": limit}  # V360: Range-Abrufe brauchen 1000 (NCAAF-Samstag hat 60+ Spiele)!
-        if dates: params["dates"]=dates
-        r = _http_get(url, params=params, timeout=12)
-        if r is None: raise RuntimeError("HTTP-Fehler/Timeout (zentraler Client) - Verifizierung rettet evtl.")
-        _evs = (_http_json(r) or {}).get("events", [])
-    except Exception as e:
-        _log_silent(f"espn_scoreboard:{league}", e)  # V362: ESPN-Fehler sichtbar per /fehler!
-        logger.warning(f"ESPN langsam / Fehler bei {league}: {e}"); _evs = []; _err370 = True  # Kein sofortiges Return mehr - Verifizierung darf retten!
+    if dates and "-" in str(dates) and verify:
+        # FIX (Top-10-Bug, 3. Schritt): ESPN lehnt Range-Abrufe mit HTTP 400 ab (siehe /fehler 14.12. 22:02) - Range gar nicht erst fragen, direkt Tag-fuer-Tag per Verifizierung unten! verify=False nutzt niemand mehr (geprueft)! Spart den 400er + den fehlgeschlagenen Abruf!
+        _evs = []
+    else:
+        try:
+            params={"limit": limit}  # V360: Range-Abrufe brauchen 1000 (NCAAF-Samstag hat 60+ Spiele)!
+            if dates: params["dates"]=dates
+            r = _http_get(url, params=params, timeout=12)
+            if r is None: raise RuntimeError("HTTP-Fehler/Timeout (zentraler Client) - Verifizierung rettet evtl.")
+            _evs = (_http_json(r) or {}).get("events", [])
+        except Exception as e:
+            _log_silent(f"espn_scoreboard:{league}", e)  # V362: ESPN-Fehler sichtbar per /fehler!
+            logger.warning(f"ESPN langsam / Fehler bei {league}: {e}"); _evs = []; _err370 = True  # Kein sofortiges Return mehr - Verifizierung darf retten!
     # V370 FIX: ESPN-Ranges liefern fuer NCAAF LEER zurueck (Top10/Ergebnisse/Playoffs am 01.12. bewiesen!) - ein leerer Range-Abruf heisst NICHT "keine Spiele"!
     # -> Verifizierung per Tages-Abrufen (max. 45 Tage). Nur wenn AUCH die leer sind, ist die Range wirklich leer. Cache speichert das VERIFIZIERTE Ergebnis!
     # -> Fehler oben (Timeout/ESPN down) springen SOFORT raus ohne Nachschieben - sonst 30x Timeout!
@@ -980,9 +985,6 @@ def espn_scoreboard(league, days=7, dates=None, limit=100, verify=True):
                     _evs = _all381
                 # sonst: Range wirklich leer -> _evs bleibt []
         except Exception as _e370: _log_silent("espn_scoreboard:range-fallback", _e370)
-    # FIX Top-10-Bug (2. Versuch): Nach Verifizierung immer noch leer + es gab einen Fehler + dieselbe Range war schon mal gecacht -> alten Stand liefern (lieber alt als leer)! Nur bei Range (mit "-"), Sonden kriegen keinen alten Stand!
-    if not _evs and _err370 and "-" in str(dates or "") and _ck in _SCORE_CACHE:
-        return _SCORE_CACHE[_ck][1]
     # V383: Unverifizierte LEERE Ergebnisse NICHT cachen! Pass 1 (verify=False) hat sein leeres Ergebnis
     # gespeichert -> Pass 2 (verify=True) bekam das Leere aus dem Cache und hat NIE verifiziert (Pirates-Bug)!
     # Verifizierte Ergebnisse + nicht-leere Ergebnisse werden normal gecacht.
@@ -2036,7 +2038,7 @@ def _selftest_v491():
     assert [len(r) for r in _r492] == [2, 2], "V492: 2 Buttons pro Reihe!"
     return True
 def _selftest_scoreboard_rescue():
-    # FIX Top-10-Bug (2. Versuch): Range-Abruf kaputt -> Tag-fuer-Tag-Verifizierung rettet! Alles kaputt -> []! Alter Range-Cache -> alter Stand!
+    # FIX Top-10-Bug (3. Schritt): Range wird gar nicht erst gefragt (sonst HTTP 400) -> Tag-fuer-Tag-Verifizierung liefert! Alles kaputt -> []!
     import time as _t370
     _orig_http_get = globals().get("_http_get")
     _orig_cache = dict(globals().get("_SCORE_CACHE", {}))
@@ -2045,7 +2047,7 @@ def _selftest_scoreboard_rescue():
         def json(self): return self._payload
     def _fake_range_fails(url, params=None, timeout=10, **kw):
         _d = (params or {}).get("dates", "")
-        if "-" in str(_d): return None  # Range-Abruf lehnt ESPN ab (simuliert)!
+        if "-" in str(_d): raise AssertionError("Scoreboard: Range darf gar nicht erst gefragt werden (sonst HTTP 400)!")
         return _FakeResp({"events": [{"id": f"ev-{_d}", "date": f"{str(_d)[:4]}-{str(_d)[4:6]}-{str(_d)[6:]}T23:00:00Z", "status": {"type": {"state": "pre"}}}]})
     def _fake_all_fail(url, params=None, timeout=10, **kw): return None
     try:
@@ -2058,9 +2060,7 @@ def _selftest_scoreboard_rescue():
         globals()["_http_get"] = _fake_all_fail
         _evs = espn_scoreboard("NFL", dates="20261214-20261222", limit=1000)
         assert _evs == [], f"Scoreboard: Alles kaputt -> []! {_evs!r}"
-        globals()["_SCORE_CACHE"] = {("NFL", "20261214-20261222", 1000): (_t370.time() - 100, [{"id": "stale"}])}
-        _evs = espn_scoreboard("NFL", dates="20261214-20261222", limit=1000)
-        assert _evs == [{"id": "stale"}], f"Scoreboard: Alles kaputt + alter Cache -> alter Stand! {_evs!r}"
+        # Alter Range-Cache-Notfall entfernt (toter Code - Range wird nie mehr direkt gefragt, und alter Stand wuerde Phantom-Spiele zeigen)!
     finally:
         globals()["_http_get"] = _orig_http_get
         globals()["_SCORE_CACHE"] = _orig_cache
