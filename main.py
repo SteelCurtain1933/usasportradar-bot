@@ -1,4 +1,8 @@
 # USA Sport Radar - V519
+# ÄNDERUNGEN VON SASCHA (14.12.2026):
+# - Änderung 1: Tippspiel-Rangliste (Bucco-Handoff Punkt 1): Wochen- und Saisonwertung mit Punkten, Serie, bestem Tipp und knapp daneben, anonyme Spielernamen (nur "Du" + "Spieler ••••1234", keine echten Namen), Button im Tippspiel-Menü, eigene Tipps werden vorher ausgewertet, betroffene Funktion: Tippspiel
+# TESTEN: Tippspiel aufklappen → Rangliste → Woche/Saison wechseln, Platz + Serie + bester Tipp prüfen
+# OFFEN/RISIKEN: Rangliste sieht nur Nutzer aus Einstellungen/Favoriten (Tipps ohne Einstellungen/Favoriten tauchen nicht auf); Fremd-Tipps werden nicht neu ausgewertet (nur gespeicherte Punkte)
 # V519: Tipps 30 Minuten vor Spielbeginn gesperrt (Saschas Entscheidung)! Ab dann kein Aendern, Speichern oder Loeschen mehr, Editor zeigt Schloss und Restzeit! Rest 1:1 gleich!
 # V518: Tippspiel-Zurueckweg aus Favoriten (Sascha: aus Nur Favoriten ging Zurueck in die Liga statt zur Favoriten-Ansicht)! Herkunft wird gemerkt, Zurueck fuehrt wieder zu Nur Favoriten bzw. in die Liga-Liste! Rest 1:1 gleich!
 # V517: Tippspiel-Buttons mit Liga und Datum (Saschas Screenshot: nur PIT @ JAX 02:15, Liga/Datum fehlten)! Jetzt z.B. NFL Di 15.12. PIT @ JAX 02:15, auch in Liga-Listen mit Datum! Ausnahme von Bot-Pause, weil stoerender Anzeige-Bug! Rest 1:1 gleich!
@@ -1954,6 +1958,28 @@ def _selftest_v491():
     _r492 = _top10_game_rows([(9.0, "NFL", _ev491, {})] * 4, 1)
     assert [len(r) for r in _r492] == [2, 2], "V492: 2 Buttons pro Reihe!"
     return True
+def _selftest_board():
+    # Handoff Punkt 1: Rangliste! Woche = nur Tipps dieser Woche! Saison = alle! Bester Tipp = 3 Pkt! Knapp daneben = 0 Pkt, aber Score max. 2 daneben! Serie = richtig in Folge (neueste zuerst)! Anonym = Du / Spieler ••••1234!
+    _now = datetime.now(BERLIN)
+    _this = _now.strftime("%Y-%m-%dT20:00:00Z")
+    _last = (_now - timedelta(days=8)).strftime("%Y-%m-%dT20:00:00Z")
+    _tips = {
+        "1": {"settled": True, "correct": True, "exact": True, "points": 3, "date": _this, "game": "PIT @ JAX", "away_score": 24, "home_score": 21, "final": "24:21", "lg": "NFL"},
+        "2": {"settled": True, "correct": True, "exact": False, "points": 1, "date": _this, "game": "KC @ CIN", "away_score": 20, "home_score": 17, "final": "20:17", "lg": "NFL"},
+        "3": {"settled": True, "correct": False, "exact": False, "points": 0, "date": _last, "game": "BUF @ GB", "away_score": 24, "home_score": 21, "final": "24:20", "lg": "NFL"},
+        "4": {"settled": False, "correct": None, "points": None, "date": _this, "game": "DAL @ PHI", "away_score": 28, "home_score": 24, "final": None, "lg": "NFL"},
+    }
+    _w0, _w1 = _tip_week_range(_now)
+    assert _w0.weekday() == 0 and _w0 <= _now.date() <= _w1, f"Rangliste: Woche Mo-So! {_w0} {_w1}"
+    _e = _tip_board_entry(_tips, _w0)
+    assert _e["week_points"] == 4, f"Rangliste: Woche = 3+1! {_e['week_points']}"
+    assert _e["points"] == 4 and _e["correct"] == 2 and _e["exact"] == 1 and _e["total"] == 3, f"Rangliste: Saison-Werte! {_e!r}"
+    assert _e["streak"] == 2, f"Rangliste: Serie = 2 (2 richtige, dann falsch)! {_e['streak']}"
+    assert _e["best"] and _e["best"]["game"] == "PIT @ JAX" and _tip_points(_e["best"]) == 3, f"Rangliste: Bester Tipp = PIT @ JAX exakt! {_e['best']!r}"
+    assert _e["near"] == 1, f"Rangliste: Knapp daneben = 1 (24:21 vs 24:20)! {_e['near']}"
+    assert _tip_board_anon(123, 123) == "👉 Du", "Rangliste: Selbst = Du!"
+    assert _tip_board_anon(123456789, 123) == "Spieler ••••6789", f"Rangliste: Anonym = letzte 4! {_tip_board_anon(123456789, 123)!r}"
+    return True
 def _selftest_v519():
     # V519: 30-Minuten-Sperre!
     from datetime import datetime as _dt519, timedelta as _td519
@@ -3010,7 +3036,7 @@ def main_kb(with_close=True, uid=None, expanded=None, gameday=0):
     # V463: Spieltag-Button GANZ OBEN im Hauptmenue! Vorher hing die Spieltag-Zeile unten im Text und ging unter!
     if gameday:
         rows.append([InlineKeyboardButton(f"🏟️ HEUTE SPIELTAG! ({gameday})", callback_data="gameday")])
-    # V473: Tippspiel als EIGENE Kategorie im Startmenue! GANZ OBEN (wie der alte Button)! Aufklappen: Tippen / Meine Tipps / Meine Punkte!
+    # V473: Tippspiel als EIGENE Kategorie im Startmenue! GANZ OBEN (wie der alte Button)! Aufklappen: Tippen / Meine Tipps / Meine Punkte / Rangliste!
     try: _show473 = True if uid is None else get_tippspiel(uid)
     except Exception: _show473 = True
     if _show473:
@@ -3021,6 +3047,7 @@ def main_kb(with_close=True, uid=None, expanded=None, gameday=0):
             try: _lbl473 = _tippspiel_label(_tips_get(uid)) if uid else "🏆 Tippspiel"
             except Exception: _lbl473 = "🏆 Tippspiel"
             rows.append([InlineKeyboardButton(f"  ↳ {_lbl473}", callback_data="tip_standings:menu")])
+            rows.append([InlineKeyboardButton("  ↳ 🏆 Rangliste", callback_data="tip_board:week")])
     # ⭐ Meine Teams
     rows.append(_cat_row("⭐ Meine Teams", "my_teams"))
     if expanded == "my_teams":
@@ -7334,6 +7361,88 @@ async def tip_standings_cmd(update, ctx, origin="info"):
         await _cb_edit(update, "\n".join(_tips_lines(_tips)), InlineKeyboardMarkup([_back468, [_btn_close()]]))
     except Exception as e:
         logger.warning(f"tip_standings: {e}")
+def _tip_week_range(now=None):
+    # Handoff Punkt 1: Kalenderwoche (Mo-So, Berlin)! Reine Logik = testbar!
+    _now = now or datetime.now(BERLIN)
+    _mon = (_now - timedelta(days=_now.weekday())).date()
+    return _mon, _mon + timedelta(days=6)
+def _tip_board_anon(uid, self_uid):
+    # Handoff Punkt 1: Keine echten Namen in der Rangliste! Selbst = "Du", andere = "Spieler ••••1234" (letzte 4 Stellen der ID)!
+    if str(uid) == str(self_uid): return "👉 Du"
+    _s = str(uid)
+    return f"Spieler ••••{_s[-4:]}" if len(_s) >= 4 else f"Spieler ••••{_s}"
+def _tip_board_entry(tips, week_start):
+    # Handoff Punkt 1: Ranglisten-Werte aus den gespeicherten Tipps! Woche = gesetzte Tipps mit Spieldatum in der Kalenderwoche! Saison = alle gesetzten Tipps! Bester Tipp = meisten Punkte! Knapp daneben = 0 Punkte, aber Tipp-Score max. 2 Tore gesamt vom Endstand weg!
+    _settled = [v for v in (tips or {}).values() if v.get("settled")]
+    _week_end = week_start + timedelta(days=6)
+    _week = []
+    for _v in _settled:
+        _, _dt = fmt_dt(_v.get("date", ""))
+        if _dt and week_start <= _dt.date() <= _week_end: _week.append(_v)
+    _st = _tips_stats(tips)
+    _best = None
+    for _v in _settled:
+        if _best is None or _tip_points(_v) > _tip_points(_best): _best = _v
+    _near = 0
+    for _v in _settled:
+        if _tip_points(_v) != 0: continue
+        try:
+            _tas, _ths = int(_v.get("away_score")), int(_v.get("home_score"))
+            _fin = (_v.get("final") or "").split(":")
+            _fas, _fhs = int(_fin[0]), int(_fin[1])
+            if abs(_tas - _fas) + abs(_ths - _fhs) <= 2: _near += 1
+        except Exception: continue
+    return {"week_points": sum(_tip_points(_v) for _v in _week), "points": _st["points"], "correct": _st["correct"], "exact": _st["exact"], "total": _st["total"], "streak": _st["streak"], "best": _best, "near": _near}
+async def tip_board_cmd(update, ctx, scope="week"):
+    # Handoff Punkt 1: Tippspiel-Rangliste! Woche + Saison, Top 10, eigener Platz + Serie + bester Tipp + knapp daneben! Nutzer = Einstellungen + Favoriten (da stehen alle, die je gespielt haben)! Eigene Tipps werden vorher ausgewertet (wie Meine Punkte), Fremd-Tipps nur mit gespeichertem Stand (kein Schreiben in fremde Daten)!
+    try:
+        _uid = update.effective_user.id if update.effective_user else 0
+        if not get_tippspiel(_uid):
+            await _cb_edit(update, "🏆 Tippspiel ist aus!\n\nSchalte es in ⚙️ Einstellungen wieder an, wenn du mitmachen willst!", InlineKeyboardMarkup([[InlineKeyboardButton("⬅️ Zurück", callback_data="tip_standings:menu")], [_btn_close()]])); return
+        _scope = "season" if scope == "season" else "week"
+        _mine = await asyncio.to_thread(_tips_get, _uid)
+        if _mine: _mine = await asyncio.to_thread(_tips_settle, _uid, _mine)
+        _users = set()
+        try: _users |= {str(k) for k in (load_settings() or {}).keys()}
+        except Exception: pass
+        try: _users |= {str(k) for k in (load_favs() or {}).keys()}
+        except Exception: pass
+        _users.add(str(_uid))
+        _w0, _w1 = _tip_week_range()
+        _entries = []
+        for _u in sorted(_users):
+            try: _t = _mine if str(_u) == str(_uid) else await asyncio.to_thread(_tips_get, _u)
+            except Exception: _t = {}
+            _e = _tip_board_entry(_t or {}, _w0); _e["uid"] = str(_u)
+            if _e["total"]: _entries.append(_e)
+        _key = "week_points" if _scope == "week" else "points"
+        _entries.sort(key=lambda x: (-x[_key], -x["exact"], -x["correct"]))
+        _shown = [_e for _e in _entries if _e[_key] > 0][:10]
+        _title = "🏆 Tippspiel → 🏆 Rangliste → " + ("📅 Diese Woche" if _scope == "week" else "📆 Saison")
+        _lines = [_title, ""]
+        if not _shown:
+            _lines.append("Noch keine Punkte" + (" diese Woche!" if _scope == "week" else " in der Saison!") + " Tippe bei ✏️ Tippen auf den genauen Score! 🎯")
+        else:
+            _medals = ["🥇", "🥈", "🥉"]
+            for _i, _e in enumerate(_shown):
+                _med = _medals[_i] if _i < 3 else f"{_i + 1}."
+                _lines.append(f"{_med} {_tip_board_anon(_e['uid'], _uid)} — {_e[_key]} Pkt ({_e['correct']}/{_e['total']} richtig, {_e['exact']}× exakt)")
+        _me = next((x for x in _entries if x["uid"] == str(_uid)), None)
+        if _me:
+            _rank = next((i + 1 for i, x in enumerate(_entries) if x["uid"] == str(_uid) and x[_key] > 0), None)
+            _lines.append("")
+            _lines.append(f"👉 Du bist Platz {_rank} mit {_me[_key]} Pkt!" if _rank else f"👉 Du hast noch {_me[_key]} Pkt" + (" diese Woche." if _scope == "week" else " in der Saison."))
+            if _me["streak"] >= 2: _lines.append(f"🔥 Serie: {_me['streak']} richtig in Folge!")
+            _b = _me["best"]
+            if _b and _tip_points(_b) > 0:
+                _bs = f"{_b.get('away_score')}:{_b.get('home_score')}" if _b.get("away_score") is not None else f"Sieg {_b.get('pick')}"
+                _lines.append(f"🎯 Bester Tipp: {_b.get('game', '?')} {_bs} (Endstand {_b.get('final', '?')}, {_tip_points(_b)} Pkt)")
+            if _me["near"]: _lines.append(f"😤 Knapp daneben: {_me['near']}× (max. 2 Tore daneben, trotzdem 0 Pkt)")
+        _rows = [[InlineKeyboardButton(("✅ " if _scope == "week" else "") + "📅 Diese Woche", callback_data="tip_board:week"), InlineKeyboardButton(("✅ " if _scope == "season" else "") + "📆 Saison", callback_data="tip_board:season")],
+                 [InlineKeyboardButton("⬅️ Zurück", callback_data="tip_standings:menu")], [_btn_close()]]
+        await _cb_edit(update, "\n".join(_lines), InlineKeyboardMarkup(_rows))
+    except Exception as e:
+        logger.warning(f"tip_board: {e}")
 async def game_info_detail_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE, eid: str):
     target=update.message or update.callback_query.message
     _ev=(ctx.user_data.get("game_info_events",{}) or {}).get(str(eid))
@@ -19106,6 +19215,7 @@ async def on_cb_inner(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         _pg475 = int(_p475[3]) if len(_p475) >= 4 and _p475[3].isdigit() else 0
         await tip_games_cmd(update, ctx, _lg475, _day475, _pg475)
     elif data=="tip_mine": await tip_mine_cmd(update, ctx)
+    elif data.startswith("tip_board:"): await tip_board_cmd(update, ctx, data.split(":")[1] if ":" in data else "week")
     elif data.startswith("tip_game:"):
         _p473 = data.split(":")
         if len(_p473) >= 3: await tip_game_cmd(update, ctx, _p473[1], _p473[2])
@@ -19293,7 +19403,7 @@ async def _startup_notify(app):
     # SELBSTTEST! Bot baut alle Haupt-Buttons/Menues einmal durch - kaputte Helper (wie V359!) fallen SOFORT auf, statt erst beim ersten Klick!
     global _SELFTEST362
     _fails362 = []
-    for _name362, _fn362 in [("_btn_help", _btn_help), ("_btn_close", _btn_close), ("_btn_back", _btn_back), ("small_kb", small_kb), ("main_kb", lambda: main_kb()), ("myweek_kb", lambda: _myweek_kb(True)), ("bowl_countdown", _bowl_countdown_text), ("cfbd_bowl_filter", _selftest_cfbd_bowl_filter), ("legacy_teams", lambda: _resolve_legacy_team("Arizona Coyotes (NHL)")), ("bowl_gating", _selftest_bowl_gating), ("season_events", _selftest_season_events), ("menu_kbs", lambda: (_menu_my_teams_kb(), _menu_games_kb(), _menu_playoffs_kb(999999999), _menu_news_kb(), _menu_settings_kb())), ("menu_accordion", _selftest_menu_accordion), ("v448_nonblocking", _selftest_v448), ("v449_myweek_buttons", _selftest_v449), ("v450_myweek_text", _selftest_v450), ("v452_buttons_close", _selftest_v452), ("v453_no_est", _selftest_v453), ("v454_reminder_cleanup", _selftest_v454), ("v455_myweek_accordion", _selftest_v455), ("v456_morning_briefing", _selftest_v456), ("v457_morning_night_games", _selftest_v457), ("v459_morning_dual_time", _selftest_v459), ("v460_reminder_per_league_injuries", _selftest_v460), ("v461_gameday_countdown", _selftest_v461), ("v462_reminder_persist", _selftest_v462), ("v465_gameday_lines", _selftest_v465), ("v464_mlb_season_over", _selftest_v464), ("v466_head_to_head_weekly", _selftest_v466), ("v467_tippspiel", _selftest_v467), ("v468_tippspiel_menu", _selftest_v468), ("v469_tippspiel_toggle", _selftest_v469), ("v470_live_rolling", _selftest_v470), ("v471_live_scoreboard", _selftest_v471), ("v472_live_auto_update", _selftest_v472), ("v473a_tippspiel_big", _selftest_v473a), ("v473b_per_game_live", _selftest_v473b), ("v474_tippspiel_all_games", _selftest_v474), ("v475_tippspiel_list", _selftest_v475), ("v476_stability", _selftest_v476), ("v477_main_menu_stays", _selftest_v477), ("v478_tip_scoring_steps", _selftest_v478), ("v479_tip_7day_limit", _selftest_v479), ("v480_tip_dedupe", _selftest_v480), ("v481_tip_editor_layout", _selftest_v481), ("v482_fav_star", _selftest_v482), ("v483_league_filter_main_team", _selftest_v483), ("v484_myweek_auto_once", _selftest_v484), ("v485_myweek_layout", _selftest_v485), ("v486_pick_buttons", _selftest_v486), ("v487_league_filter_everywhere", _selftest_v487), ("v488_top10_window", _selftest_v488), ("v489_pick_buttons2", _selftest_v489), ("v490_top10_detail_compact", _selftest_v490), ("v491_top10_game_buttons", _selftest_v491), ("v493_radar_rating_paging", _selftest_v493), ("v494_fav_star_team", _selftest_v494), ("v495_onboarding", _selftest_v495), ("v496_no_pittsburgh_preset", _selftest_v496), ("v497_onboarding_dnd_compact", _selftest_v497), ("v498_onboarding_dnd_custom", _selftest_v498), ("v499_buttons_everywhere", _selftest_v499), ("v500_live_back_navigation", _selftest_v500), ("v501_live_back_same_window", _selftest_v501), ("v502_game_stakes", _selftest_v502), ("v503_next_games_stakes", _selftest_v503), ("v504_top10_live", _selftest_v504), ("v505_weekly_times", _selftest_v505), ("v506_halftime", _selftest_v506), ("v507_top10_compact", _selftest_v507), ("v508_quarter_end", _selftest_v508), ("v511_no_team_hub", _selftest_v511), ("v512_german_news", _selftest_v512), ("v513_german_news_fallback", _selftest_v513), ("v514_idiomatic_news", _selftest_v514), ("v515_pronoun_fix", _selftest_v515), ("v516_translation_polish", _selftest_v516), ("v517_tip_league_date", _selftest_v517), ("v518_tip_back_origin", _selftest_v518), ("v519_tip_lock_30", _selftest_v519)]:  # V476: V466-V476 waren definiert, liefen aber nie beim Start!
+    for _name362, _fn362 in [("_btn_help", _btn_help), ("_btn_close", _btn_close), ("_btn_back", _btn_back), ("small_kb", small_kb), ("main_kb", lambda: main_kb()), ("myweek_kb", lambda: _myweek_kb(True)), ("bowl_countdown", _bowl_countdown_text), ("cfbd_bowl_filter", _selftest_cfbd_bowl_filter), ("legacy_teams", lambda: _resolve_legacy_team("Arizona Coyotes (NHL)")), ("bowl_gating", _selftest_bowl_gating), ("season_events", _selftest_season_events), ("menu_kbs", lambda: (_menu_my_teams_kb(), _menu_games_kb(), _menu_playoffs_kb(999999999), _menu_news_kb(), _menu_settings_kb())), ("menu_accordion", _selftest_menu_accordion), ("v448_nonblocking", _selftest_v448), ("v449_myweek_buttons", _selftest_v449), ("v450_myweek_text", _selftest_v450), ("v452_buttons_close", _selftest_v452), ("v453_no_est", _selftest_v453), ("v454_reminder_cleanup", _selftest_v454), ("v455_myweek_accordion", _selftest_v455), ("v456_morning_briefing", _selftest_v456), ("v457_morning_night_games", _selftest_v457), ("v459_morning_dual_time", _selftest_v459), ("v460_reminder_per_league_injuries", _selftest_v460), ("v461_gameday_countdown", _selftest_v461), ("v462_reminder_persist", _selftest_v462), ("v465_gameday_lines", _selftest_v465), ("v464_mlb_season_over", _selftest_v464), ("v466_head_to_head_weekly", _selftest_v466), ("v467_tippspiel", _selftest_v467), ("v468_tippspiel_menu", _selftest_v468), ("v469_tippspiel_toggle", _selftest_v469), ("v470_live_rolling", _selftest_v470), ("v471_live_scoreboard", _selftest_v471), ("v472_live_auto_update", _selftest_v472), ("v473a_tippspiel_big", _selftest_v473a), ("v473b_per_game_live", _selftest_v473b), ("v474_tippspiel_all_games", _selftest_v474), ("v475_tippspiel_list", _selftest_v475), ("v476_stability", _selftest_v476), ("v477_main_menu_stays", _selftest_v477), ("v478_tip_scoring_steps", _selftest_v478), ("v479_tip_7day_limit", _selftest_v479), ("v480_tip_dedupe", _selftest_v480), ("v481_tip_editor_layout", _selftest_v481), ("v482_fav_star", _selftest_v482), ("v483_league_filter_main_team", _selftest_v483), ("v484_myweek_auto_once", _selftest_v484), ("v485_myweek_layout", _selftest_v485), ("v486_pick_buttons", _selftest_v486), ("v487_league_filter_everywhere", _selftest_v487), ("v488_top10_window", _selftest_v488), ("v489_pick_buttons2", _selftest_v489), ("v490_top10_detail_compact", _selftest_v490), ("v491_top10_game_buttons", _selftest_v491), ("v493_radar_rating_paging", _selftest_v493), ("v494_fav_star_team", _selftest_v494), ("v495_onboarding", _selftest_v495), ("v496_no_pittsburgh_preset", _selftest_v496), ("v497_onboarding_dnd_compact", _selftest_v497), ("v498_onboarding_dnd_custom", _selftest_v498), ("v499_buttons_everywhere", _selftest_v499), ("v500_live_back_navigation", _selftest_v500), ("v501_live_back_same_window", _selftest_v501), ("v502_game_stakes", _selftest_v502), ("v503_next_games_stakes", _selftest_v503), ("v504_top10_live", _selftest_v504), ("v505_weekly_times", _selftest_v505), ("v506_halftime", _selftest_v506), ("v507_top10_compact", _selftest_v507), ("v508_quarter_end", _selftest_v508), ("v511_no_team_hub", _selftest_v511), ("v512_german_news", _selftest_v512), ("v513_german_news_fallback", _selftest_v513), ("v514_idiomatic_news", _selftest_v514), ("v515_pronoun_fix", _selftest_v515), ("v516_translation_polish", _selftest_v516), ("v517_tip_league_date", _selftest_v517), ("v518_tip_back_origin", _selftest_v518), ("v519_tip_lock_30", _selftest_v519), ("handoff1_rangliste", _selftest_board)]:  # V476: V466-V476 waren definiert, liefen aber nie beim Start!
         try: _fn362()
         except Exception as _e362:
             _fails362.append(f"{_name362}: {type(_e362).__name__}: {str(_e362)[:80]}")
