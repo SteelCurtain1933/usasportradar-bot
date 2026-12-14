@@ -5,7 +5,8 @@
 # - Änderung 3: Kalender-Export (Bucco-Handoff Punkt 3): ausdrücklich zurückgestellt - NICHT gebaut, keine Code-Änderung! Grund (aus Prompt): Reminder, Morgen-Briefing und Meine Woche decken das ab, betroffene Funktion: keine
 # - Änderung 4: Saschas eigene Favoriten (Bucco-Handoff Punkt 4): keine Code-Änderung - Sascha fügt seine Teams selbst hinzu, wenn der Bot final fertig ist, kein Preset für andere Nutzer, betroffene Funktion: keine
 # - Änderung 5: Zentraler HTTP-Client (Bucco-Handoff Technik 1): 1 Session (Connection-Reuse), Statusprüfung, max. 2 Retries, exponentieller Backoff (0,5s/1s), Retry-After bei 429, 4xx ohne Retry, nie Exception, nie Secrets loggen! Migrierte Hot-Paths: Redis get/set, ESPN Scoreboard, Verletzungen, Team-News, Summary/PlayByPlay, DND-Final/Status, betroffene Funktion: alle Daten-Abrufe
-# TESTEN: Tippspiel aufklappen → Rangliste → Woche/Saison wechseln, Platz + Serie + bester Tipp prüfen | Punkt 2: Benachrichtigungen → Favoriten-Änderungen AN → bei nächster wichtiger News/schwerer Verletzung bei einem Favoriten muss 1 Nachricht kommen, sonst nix; Schalter AUS = Stille | Technik 1: Bot normal nutzen (Top 10, Next Games, News, Verletzungen) - alles muss wie vorher laden, nur stabiler bei ESPN-Hickups
+# - Änderung 6: FIX Top 10 leer (Regression durch Technik 1): Session war prozessweit geteilt, aber requests.Session ist NICHT thread-sicher - _VERIFY_POOL (10 Worker, Top-10-Verifizierung) + to_thread haben sich eine Session geteilt -> kaputte Abrufe -> "Keine Spiele in den naechsten 7 Tagen" trotz Week 15! Jetzt: pro Thread eigene Session (threading.local) + User-Agent Mozilla/5.0 (wie Rest der Datei) statt eigener UA, den ESPN evtl. blockt, betroffene Funktion: alle Daten-Abrufe
+# TESTEN: Tippspiel aufklappen → Rangliste → Woche/Saison wechseln, Platz + Serie + bester Tipp prüfen | Punkt 2: Benachrichtigungen → Favoriten-Änderungen AN → bei nächster wichtiger News/schwerer Verletzung bei einem Favoriten muss 1 Nachricht kommen, sonst nix; Schalter AUS = Stille | Technik 1: Bot normal nutzen (Top 10, Next Games, News, Verletzungen) - alles muss wie vorher laden, nur stabiler bei ESPN-Hickups | FIX: Top 10 NFL muss Week-15-Spiele (17.-22.12.) zeigen, NICHT "Keine Spiele" - gleicher Check fuer Next Games / Meine Woche
 # OFFEN/RISIKEN: Rangliste sieht nur Nutzer aus Einstellungen/Favoriten (Tipps ohne Einstellungen/Favoriten tauchen nicht auf); Fremd-Tipps werden nicht neu ausgewertet (nur gespeicherte Punkte) | Punkt 2: "Wichtig" ist eine Keyword-Heuristik (Trade/Signing/Verletzung/Coach/Sperre/...) - unklare Headlines werden nicht gepusht; league_breaking steuert weiter nur die News-Ansicht | Technik 1: Restliche ~40 requests-Aufrufe (Tabellen, Polls, Wetter, Roster, Translate, RSS) noch NICHT migriert - eigener Schritt als Nächstes
 # V519: Tipps 30 Minuten vor Spielbeginn gesperrt (Saschas Entscheidung)! Ab dann kein Aendern, Speichern oder Loeschen mehr, Editor zeigt Schloss und Restzeit! Rest 1:1 gleich!
 # V518: Tippspiel-Zurueckweg aus Favoriten (Sascha: aus Nur Favoriten ging Zurueck in die Liga statt zur Favoriten-Ansicht)! Herkunft wird gemerkt, Zurueck fuehrt wieder zu Nur Favoriten bzw. in die Liga-Liste! Rest 1:1 gleich!
@@ -290,14 +291,15 @@ def _find_by_city_or_state(q):
 # --- Favoriten: dauerhaft in Upstash Redis (bleibt auch nach Render-Neustart), sonst lokale Datei als Fallback ---
 UPSTASH_URL = os.getenv("UPSTASH_REDIS_REST_URL", "").rstrip("/")
 UPSTASH_TOKEN = os.getenv("UPSTASH_REDIS_REST_TOKEN", "")
-_HTTP_SESSION = None
+_HTTP_SESSIONS = threading.local()
 def _http_session():
-    # Handoff Technik 1: 1 gemeinsame Session statt 50 Einzelverbindungen! Connection-Reuse = schneller + weniger Sockets!
-    global _HTTP_SESSION
-    if _HTTP_SESSION is None:
-        _HTTP_SESSION = requests.Session()
-        _HTTP_SESSION.headers.update({"User-Agent": "USA-Sport-Radar-Bot/1.0"})
-    return _HTTP_SESSION
+    # Handoff Technik 1 FIX (Top-10-Bug): Pro Thread EINE eigene Session! requests.Session ist NICHT thread-sicher - _VERIFY_POOL (10 Worker, Top-10-Verifizierung) + to_thread haben sich eine Session geteilt -> kaputte Abrufe -> leere Top 10 / leere Ansichten! + User-Agent Mozilla/5.0 (wie Rest der Datei) statt eigener UA, den ESPN evtl. blockt! Connection-Reuse bleibt (pro Thread)!
+    _s = getattr(_HTTP_SESSIONS, "session", None)
+    if _s is None:
+        _s = requests.Session()
+        _s.headers.update({"User-Agent": "Mozilla/5.0"})
+        _HTTP_SESSIONS.session = _s
+    return _s
 def _http_backoff_delays(attempts=3, base=0.5):
     # Handoff Technik 1: Exponentieller Backoff zwischen den Versuchen! Reine Logik = testbar!
     return [base * (2 ** i) for i in range(max(0, attempts - 1))]
@@ -2043,22 +2045,29 @@ def _selftest_httpclient():
             self.calls += 1
             _code = self.codes.pop(0) if self.codes else 200
             return _FakeResp(_code, {"Retry-After": "0"} if _code == 429 else {}, {"events": []} if _code == 200 else None)
-    _orig = globals().get("_HTTP_SESSION")
+    _orig = getattr(_HTTP_SESSIONS, "session", None)
     try:
-        globals()["_HTTP_SESSION"] = _FakeSession([500, 200])
+        _HTTP_SESSIONS.session = _FakeSession([500, 200])
         _r = _http_get("https://example.invalid/x", timeout=5)
         assert _r is not None and _r.status_code == 200, "HTTP: 500 -> Retry -> 200!"
-        globals()["_HTTP_SESSION"] = _FakeSession([429, 200])
+        _HTTP_SESSIONS.session = _FakeSession([429, 200])
         _r = _http_get("https://example.invalid/x", timeout=5)
         assert _r is not None and _r.status_code == 200, "HTTP: 429 + Retry-After -> Retry -> 200!"
-        globals()["_HTTP_SESSION"] = _FakeSession([404])
+        _HTTP_SESSIONS.session = _FakeSession([404])
         assert _http_get("https://example.invalid/x", timeout=5) is None, "HTTP: 404 = sofort None, kein Retry!"
-        globals()["_HTTP_SESSION"] = _FakeSession([500, 500, 500])
+        _HTTP_SESSIONS.session = _FakeSession([500, 500, 500])
         assert _http_get("https://example.invalid/x", timeout=5) is None, "HTTP: 3x 500 = nach Retries None!"
         _s1 = _http_session(); _s2 = _http_session()
         assert _s1 is _s2, "HTTP: Session wird wiederverwendet!"
+        # FIX-Check: Jeder Thread kriegt seine EIGENE Session (Thread-Sicherheit)!
+        _res = {}
+        def _thr():
+            _res["s"] = _http_session()
+        import threading as _th
+        _t1 = _th.Thread(target=_thr); _t1.start(); _t1.join()
+        assert _res["s"] is not _http_session(), "HTTP: Anderer Thread = andere Session!"
     finally:
-        globals()["_HTTP_SESSION"] = _orig
+        _HTTP_SESSIONS.session = _orig
     return True
 def _selftest_favchanges():
     # Handoff Punkt 2: Wichtig-Heuristik + neue News + neue schwere Verletzungen! Questionable = kein Push! Statuswechsel = neu!
