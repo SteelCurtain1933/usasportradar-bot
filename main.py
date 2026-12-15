@@ -8,13 +8,14 @@
 # - Änderung 6: FIX Top 10 leer (Regression durch Technik 1): Session war prozessweit geteilt, aber requests.Session ist NICHT thread-sicher - _VERIFY_POOL (10 Worker, Top-10-Verifizierung) + to_thread haben sich eine Session geteilt -> kaputte Abrufe -> "Keine Spiele in den naechsten 7 Tagen" trotz Week 15! Jetzt: pro Thread eigene Session (threading.local) + User-Agent Mozilla/5.0 (wie Rest der Datei) statt eigener UA, den ESPN evtl. blockt, betroffene Funktion: alle Daten-Abrufe
 # - Änderung 7: FIX Top 10 leer (2. Versuch): Wenn der Range-Abruf fehlschlaegt (HTTP-Fehler/Timeout), ist espn_scoreboard bisher SOFORT mit [] rausgesprungen - die Tag-fuer-Tag-Verifizierung (V370), die das retten sollte, lief nie! Jetzt: bei Fehler _evs=[] setzen + Verifizierung trotzdem laufen lassen (Sonden -> alle Tage), danach nur noch alter Cache-Stand derselben Range als Notfall! + HTTP-Client loggt jetzt finalen Status (403/429/500) nach /fehler, damit man sieht, WAS ESPN antwortet, betroffene Funktion: alle Scoreboard-Abrufe
 # - Änderung 8: FIX /fehler HTTP 400: ESPN lehnt Range-Abrufe (dates=AAA-BBB) mit HTTP 400 ab (siehe /fehler 14.12. 22:02) - Range wird gar nicht mehr gefragt, direkt Tag-fuer-Tag per Verifizierung (Sonden -> alle Tage)! verify=False nutzt niemand mehr (geprueft)! Alter Range-Cache-Notfall entfernt (toter Code - Range wird nie mehr direkt gefragt, und alter Stand wuerde Phantom-Spiele zeigen)! Betroffene Funktion: alle Scoreboard-Abrufe
+# - Änderung 15: FIX Tippspiel "Spiel nicht mehr gefunden!": _tip_find_event hat das Spiel NUR in user_data (Tippen-Liste) gesucht - Tipp aus "Meine Tipps" ohne vorheriges "Tippen" oder nach jedem Neustart (user_data leer) = Fehler! Jetzt: Fallback - Event per gespeichertem Spieldatum frisch von ESPN laden + in tip_events cachen! Alle 4 Aufrufer (Editor, Zaehler, Speichern, Loeschen) uebergeben jetzt das Tipp-Datum! Betroffene Funktion: Tippspiel (Editor / Meine Tipps)
 # - Änderung 14: Live-Job: Scoreboards pro Liga nur 1x laden! Vorher: live_score_job hat _scoreboard_dates(lg) pro Favorit pro User aufgerufen (2 User x 2 NFL-Favoriten = 4x NFL pro Durchlauf, 30s-Cache hilft nur bei kurzen Laeufen)! Jetzt: Memo-Dict pro Durchlauf (_live_board_once) - jede Liga max. 1x, alle Favoriten sehen denselben Snapshot (kein Mid-Run-Drift)! Betroffene Funktion: Live-Push (Live-Score-Job)
 # - Änderung 13: FIX Simulationen ohne Loeschen-Button + Dev-Engine-Schliessen unsichtbar: 1) Simulationen ohne eigenen Button (z.B. Breaking-Verletzung / Breaking-Trade / Online-Nachricht) kriegen jetzt den "🗑️ Nachricht löschen"-Button (gleicher Callback wie Online- + Favoriten-Meldung)! Vorher: nur per "Alle Simulationen loeschen" weg! 2) Dev-Engine "✖️ Schließen" -> "❌ Schließen" (4 Stellen: Engine-Menue, "Alles durchgetestet", Engine-Edit, "Simulationen geloescht") - V454 hatte die Stellen verpasst, schwarzes X war im Dark Mode fast unsichtbar! Betroffene Funktion: Developer-Engine (Test)
 # - Änderung 12: FIX Favoriten-Meldung ohne Loeschen-Button: "Neues bei deinen Favoriten" kriegt jetzt den "🗑️ Nachricht löschen"-Button (gleicher Callback wie Online-Meldung, loescht genau die Nachricht)! Vorher musste man die Meldung manuell per Telegram loeschen! Betroffene Funktion: Favoriten-Aenderungen (Punkt 2)
 # - Änderung 11: FIX Log-Spam: Scoreboard-Warnung (ESPN langsam/Fehler) nur noch max. 1x pro Liga pro 10 Min! Vorher: 45 parallele Tages-Abrufe = 45x dieselbe Warnung in 1 Sekunde (Render-Logs voll, /fehler voll)! Mit Lock, damit die 10 Verify-Worker nicht alle gleichzeitig durchrutschen! Erster Fehler bleibt sichtbar (Render + /fehler), Rest still! Betroffene Funktion: alle Ansichten mit Scoreboard
 # - Änderung 10: Technik 1b: Restliche 43 requests-Stellen auf zentralen Client migriert (Tabellen, CFBD, CFP, Roster, Depth Charts, Spieler-Stats, Expert-Stats, Translate, RSS, Wetter, Sleeper, YT-Buttons, Live-Stats, ESPN-News)! Neu: quiet=True fuer erwartete Fehlschlaege in Fallback-Ketten (CFBD-Bowls, Schedule-Varianten, CFP, Translate, Spieler-Stats) - die loggen NICHT nach /fehler! Verhalten sonst 1:1 (gleiche Timeouts/Params/Header, None statt Exception)! Spieler-Schnellcheck ohne Retries (fast bleibt fast)! Betroffene Funktion: alle Ansichten mit Daten
 # - Änderung 9: FIX /fehler voll mit Test-Fehlern: Selbsttest simuliert Fehler (404/500/Timeout) - die landeten seit Aenderung 7 in /fehler (10 Fake-Eintraege bei jedem Start)! Jetzt: _startup_notify merkt sich den Stand vor den Tests und schneidet Test-Rauschen danach wieder weg (echte Fehler vorher bleiben)! Echte Test-Fehler landen weiter in _fails362 + Start-Nachricht! Betroffene Funktion: /fehler + Start
-# TESTEN: Tippspiel aufklappen → Rangliste → Woche/Saison wechseln, Platz + Serie + bester Tipp prüfen | Punkt 2: Benachrichtigungen → Favoriten-Änderungen AN → bei nächster wichtiger News/schwerer Verletzung bei einem Favoriten muss 1 Nachricht kommen, sonst nix; Schalter AUS = Stille | Technik 1: Bot normal nutzen (Top 10, Next Games, News, Verletzungen) - alles muss wie vorher laden, nur stabiler bei ESPN-Hickups | FIX: Top 10 NFL muss Week-15-Spiele (17.-22.12.) zeigen, NICHT "Keine Spiele" - gleicher Check fuer Next Games / Meine Woche | FIX 2: Top 10 NFL muss Week-15-Spiele zeigen; /fehler darf nach Top-10-Klick keine espn_scoreboard:NFL-Fehler zeigen - wenn doch, Screenshot an mich (da steht jetzt der HTTP-Status drin) | FIX 3: /fehler darf nach Top-10-Klick keine HTTP-400 mehr zeigen - Top 10 muss weiterhin Week-15-Spiele zeigen | FIX 4: Nach Neustart muss /fehler LEER sein (0 Eintraege) - erst bei echtem Fehler darf was auftauchen; /version muss weiter Selbsttest OK sagen | Technik 1b: Tabellen (alle Ligen), Kader, News, Wetter, Translate, CFP Top 25, Spieler-Stats durchklicken - alles muss wie vorher laden; /fehler darf nur ECHTE Fehler zeigen, keine Fallback-Versuche | FIX Log-Spam: Bei ESPN-Hickup darf in den Render-Logs max. 1x "ESPN langsam / Fehler bei NFL" pro 10 Min stehen - NICHT 45x in 1 Sekunde! | FIX Loeschen-Button: Naechste "Neues bei deinen Favoriten"-Meldung muss unten einen "🗑️ Nachricht löschen"-Button haben - tippen = Meldung weg! | FIX Simulationen: /test -> News -> Breaking-Verletzung schicken - die SIMULATION-Meldung muss jetzt einen "🗑️ Nachricht löschen"-Button haben! Dev-Engine "Schließen"-Buttons muessen ROTES ❌ zeigen (nicht mehr das fast unsichtbare schwarze ✖️)! | Live-Job: Selbsttest muss "live_board_once" enthalten + OK sein; Live-Pushes (Score/Fuehrung/Endstand) muessen weiter wie vorher kommen - nur 1x pro Liga geladen!
+# TESTEN: Tippspiel aufklappen → Rangliste → Woche/Saison wechseln, Platz + Serie + bester Tipp prüfen | Punkt 2: Benachrichtigungen → Favoriten-Änderungen AN → bei nächster wichtiger News/schwerer Verletzung bei einem Favoriten muss 1 Nachricht kommen, sonst nix; Schalter AUS = Stille | Technik 1: Bot normal nutzen (Top 10, Next Games, News, Verletzungen) - alles muss wie vorher laden, nur stabiler bei ESPN-Hickups | FIX: Top 10 NFL muss Week-15-Spiele (17.-22.12.) zeigen, NICHT "Keine Spiele" - gleicher Check fuer Next Games / Meine Woche | FIX 2: Top 10 NFL muss Week-15-Spiele zeigen; /fehler darf nach Top-10-Klick keine espn_scoreboard:NFL-Fehler zeigen - wenn doch, Screenshot an mich (da steht jetzt der HTTP-Status drin) | FIX 3: /fehler darf nach Top-10-Klick keine HTTP-400 mehr zeigen - Top 10 muss weiterhin Week-15-Spiele zeigen | FIX 4: Nach Neustart muss /fehler LEER sein (0 Eintraege) - erst bei echtem Fehler darf was auftauchen; /version muss weiter Selbsttest OK sagen | Technik 1b: Tabellen (alle Ligen), Kader, News, Wetter, Translate, CFP Top 25, Spieler-Stats durchklicken - alles muss wie vorher laden; /fehler darf nur ECHTE Fehler zeigen, keine Fallback-Versuche | FIX Log-Spam: Bei ESPN-Hickup darf in den Render-Logs max. 1x "ESPN langsam / Fehler bei NFL" pro 10 Min stehen - NICHT 45x in 1 Sekunde! | FIX Loeschen-Button: Naechste "Neues bei deinen Favoriten"-Meldung muss unten einen "🗑️ Nachricht löschen"-Button haben - tippen = Meldung weg! | FIX Simulationen: /test -> News -> Breaking-Verletzung schicken - die SIMULATION-Meldung muss jetzt einen "🗑️ Nachricht löschen"-Button haben! Dev-Engine "Schließen"-Buttons muessen ROTES ❌ zeigen (nicht mehr das fast unsichtbare schwarze ✖️)! | Live-Job: Selbsttest muss "live_board_once" enthalten + OK sein; Live-Pushes (Score/Fuehrung/Endstand) muessen weiter wie vorher kommen - nur 1x pro Liga geladen! | Tippspiel: Bot NEU STARTEN, dann direkt (OHNE vorher Tippen zu oeffnen!) in "Meine Tipps" einen Tipp antippen - der Editor muss aufgehen (kein "Spiel nicht mehr gefunden!")! Auch: Tipp aendern + speichern + loeschen muss gehen!
 # OFFEN/RISIKEN: Rangliste sieht nur Nutzer aus Einstellungen/Favoriten (Tipps ohne Einstellungen/Favoriten tauchen nicht auf); Fremd-Tipps werden nicht neu ausgewertet (nur gespeicherte Punkte) | Punkt 2: "Wichtig" ist eine Keyword-Heuristik (Trade/Signing/Verletzung/Coach/Sperre/...) - unklare Headlines werden nicht gepusht; league_breaking steuert weiter nur die News-Ansicht | Technik 1: Restliche ~40 requests-Aufrufe jetzt migriert (Aenderung 10) | FIX 2: Falls ESPN den Range-Abruf mit 403 ablehnt, zeigt /fehler es jetzt - dann schauen wir weiter | FIX 3: Falls ESPN Einzeltage auch mit 400 ablehnt, zeigt /fehler es - dann schauen wir weiter | FIX 4: /fehler-Zeiten sind UTC (Render), Telegram zeigt Berlin-Zeit (+1h) - kein Fehler | Technik 1b: NCAAF-Records nutzt weiter Range-Abruf (dates=AAA-BBB) - falls ESPN den mit 400 ablehnt, liefert die Funktion leer (wie vorher) - eigener Fix, falls /fehler das zeigt
 # V519: Tipps 30 Minuten vor Spielbeginn gesperrt (Saschas Entscheidung)! Ab dann kein Aendern, Speichern oder Loeschen mehr, Editor zeigt Schloss und Restzeit! Rest 1:1 gleich!
 # V518: Tippspiel-Zurueckweg aus Favoriten (Sascha: aus Nur Favoriten ging Zurueck in die Liga statt zur Favoriten-Ansicht)! Herkunft wird gemerkt, Zurueck fuehrt wieder zu Nur Favoriten bzw. in die Liga-Liste! Rest 1:1 gleich!
@@ -2109,6 +2110,31 @@ def _selftest_live_board_once():
         assert _calls.get("NFL", 0) == 2, "Live-Job: neuer Lauf muss neu laden!"
     finally:
         globals()["_scoreboard_dates"] = _orig
+    return True
+def _selftest_tip_find_fallback():
+    # FIX Tippspiel: Tipp aus "Meine Tipps" ohne vorheriges "Tippen" (user_data leer) -> Event per gespeichertem Datum von ESPN laden + cachen!
+    _orig = globals().get("espn_scoreboard")
+    _calls = []
+    _ev_fake = {"id": "999", "date": "2026-12-14T18:00:00Z", "status": {"type": {"state": "pre"}}}
+    def _fake_sb(lg, dates=None, limit=100, verify=True):
+        _calls.append((lg, dates))
+        return [_ev_fake] if dates == "20261214" else []
+    class _Ctx:
+        def __init__(self): self.user_data = {}
+    try:
+        globals()["espn_scoreboard"] = _fake_sb
+        _ctx = _Ctx()
+        assert _tip_find_event(_ctx, "999", "NFL") is None, "Tippspiel: ohne Datum + leere user_data = None!"
+        _got = _tip_find_event(_ctx, "999", "NFL", "2026-12-14T18:00:00Z")
+        assert _got is _ev_fake, "Tippspiel: Fallback muss Event vom gespeicherten Datum laden!"
+        assert _calls == [("NFL", "20261214")], f"Tippspiel: Fallback 1x mit richtigem Tag! {_calls}"
+        assert _ctx.user_data.get("tip_events", {}).get("999") is _ev_fake, "Tippspiel: Fallback muss Event cachen!"
+        _calls.clear()
+        _got2 = _tip_find_event(_ctx, "999", "NFL", "2026-12-14T18:00:00Z")
+        assert _got2 is _ev_fake and not _calls, "Tippspiel: gecachtes Event = kein 2. Abruf!"
+        assert _tip_find_event(_Ctx(), "123", "NFL", "2026-12-14T18:00:00Z") is None, "Tippspiel: falsche EID = None!"
+    finally:
+        globals()["espn_scoreboard"] = _orig
     return True
 def _selftest_httpclient():
     # Handoff Technik 1: Backoff + Retry-After + JSON-Sicherheit + Retry-Verhalten (500 -> 200, 429 mit Retry-After 0, 404 = sofort None, 3x 500 = None)! Session wird wiederverwendet! Fake-Session injiziert (kein echtes Netz)!
@@ -7221,7 +7247,7 @@ def _game_detail_kb(eid, lg, muted, tip_pick, tip_result, aabbr, habbr, state, t
     _rows.append([_btn_close()])
     return InlineKeyboardMarkup(_rows)
 _TIP_DAYS = ("Mo", "Di", "Mi", "Do", "Fr", "Sa", "So")
-def _tip_find_event(ctx, eid, lg):
+def _tip_find_event(ctx, eid, lg, tip_date=None):
     # V473: Event aus tip_events (Tippen-Liste) oder game_info_events (Detail-Ansicht)! Sonst None!
     try:
         _ev = (ctx.user_data.get("tip_events", {}) or {}).get(str(eid))
@@ -7229,6 +7255,20 @@ def _tip_find_event(ctx, eid, lg):
         _ev2 = (ctx.user_data.get("game_info_events", {}) or {}).get(str(eid))
         if _ev2: return _ev2
     except Exception: pass
+    # FIX Tippspiel: Fallback - Tipp aus "Meine Tipps" / Detail-Ansicht ohne vorheriges "Tippen" (oder nach Neustart: user_data leer!) -> Event frisch von ESPN um das gespeicherte Spieldatum laden + in tip_events cachen!
+    if tip_date:
+        try:
+            _, _dt = fmt_dt(tip_date)
+            if _dt:
+                for _e in espn_scoreboard(lg, dates=_dt.strftime("%Y%m%d"), limit=1000) or []:
+                    if str(_e.get("id", "")) == str(eid):
+                        try:
+                            _te = dict(ctx.user_data.get("tip_events", {}) or {})
+                            _te[str(eid)] = _e
+                            ctx.user_data["tip_events"] = _te
+                        except Exception: pass
+                        return _e
+        except Exception: pass
     return None
 def _tip_locked519(ev):
     # V519: Ab 30 Minuten vor Spielbeginn ist der Tipp fix!
@@ -7453,12 +7493,12 @@ async def tip_game_cmd(update, ctx, eid, lg):
             try: await update.callback_query.answer("Tippspiel ist aus! An in ⚙️ Einstellungen!", show_alert=True)
             except Exception: pass
             return
-        _ev = _tip_find_event(ctx, eid, lg)
+        _tips = await asyncio.to_thread(_tips_get, _uid)
+        _ex = _tips.get(str(eid)) or {}
+        _ev = _tip_find_event(ctx, eid, lg, _ex.get("date"))
         if not _ev:
             await _cb_edit(update, "Spiel nicht mehr gefunden! Bitte nochmal über 🏆 Tippspiel → ✏️ Tippen öffnen!", InlineKeyboardMarkup([[InlineKeyboardButton("✏️ Tippen", callback_data="tip_games")], [_btn_close()]])); return
         _st = ((_ev.get("status", {}) or {}).get("type", {}) or {}).get("state", "")
-        _tips = await asyncio.to_thread(_tips_get, _uid)
-        _ex = _tips.get(str(eid)) or {}
         if _st != "pre":
             _a, _h, _, _ = _gameday_abbr_scores(_ev)
             _lines = [f"🏆 Tipp: {_a} @ {_h}", "", "Zu spät – Spiel läuft schon / ist vorbei! 😅"]
@@ -7476,7 +7516,10 @@ async def tip_score_cmd(update, ctx, eid, lg, side, delta):
     # V473: Zaehler! + / - 1 oder 5, 0 bis 99! Nur Text + Buttons neu!
     try:
         _q = update.callback_query
-        _ev = _tip_find_event(ctx, eid, lg)
+        _uid = update.effective_user.id if update.effective_user else 0
+        _tips = await asyncio.to_thread(_tips_get, _uid)
+        _ex = _tips.get(str(eid)) or {}
+        _ev = _tip_find_event(ctx, eid, lg, _ex.get("date"))
         if not _ev:
             try: await _q.answer("Spiel nicht mehr gefunden!", show_alert=False)
             except Exception: pass
@@ -7490,9 +7533,6 @@ async def tip_score_cmd(update, ctx, eid, lg, side, delta):
         _draft[side] = 0 if str(delta) == "reset" else max(0, min(_cap478, int(_draft.get(side, 0)) + int(delta)))
         try: ctx.user_data[f"tip_draft:{eid}"] = _draft
         except Exception: pass
-        _uid = update.effective_user.id if update.effective_user else 0
-        _tips = await asyncio.to_thread(_tips_get, _uid)
-        _ex = _tips.get(str(eid)) or {}
         _a, _h, _, _ = _gameday_abbr_scores(_ev)
         await _cb_edit(update, _tip_editor_text(_ev, lg, _draft, _ex if _ex else None), _tip_editor_kb(eid, lg, _a, _h, _draft, _tip_back_cb518(ctx, lg), locked=_tip_locked519(_ev)))
     except Exception as e:
@@ -7502,7 +7542,9 @@ async def tip_save_cmd(update, ctx, eid, lg):
     try:
         _q = update.callback_query
         _uid = update.effective_user.id if update.effective_user else 0
-        _ev = _tip_find_event(ctx, eid, lg)
+        _tips = await asyncio.to_thread(_tips_get, _uid)
+        _ex = _tips.get(str(eid)) or {}
+        _ev = _tip_find_event(ctx, eid, lg, _ex.get("date"))
         if not _ev:
             try: await _q.answer("Spiel nicht mehr gefunden!", show_alert=False)
             except Exception: pass
@@ -7518,7 +7560,6 @@ async def tip_save_cmd(update, ctx, eid, lg):
             return
         _draft = dict(ctx.user_data.get(f"tip_draft:{eid}") or {"a": 0, "h": 0})
         _a, _h, _, _ = _gameday_abbr_scores(_ev)
-        _tips = await asyncio.to_thread(_tips_get, _uid)
         _tips[str(eid)] = {"pick": _a if _draft["a"] > _draft["h"] else _h if _draft["h"] > _draft["a"] else None, "lg": lg, "game": f"{_a} @ {_h}", "date": _ev.get("date", ""), "settled": False, "correct": None, "away_score": int(_draft["a"]), "home_score": int(_draft["h"]), "points": 0, "exact": False}
         await asyncio.to_thread(_tips_set, _uid, _tips)
         try: await _q.answer(f"✅ Tipp gespeichert: {_draft['a']}:{_draft['h']}!", show_alert=False)
@@ -7531,12 +7572,13 @@ async def tip_delete_cmd(update, ctx, eid, lg):
     try:
         _q = update.callback_query
         _uid = update.effective_user.id if update.effective_user else 0
-        _ev = _tip_find_event(ctx, eid, lg)
+        _tips = await asyncio.to_thread(_tips_get, _uid)
+        _ex = _tips.get(str(eid)) or {}
+        _ev = _tip_find_event(ctx, eid, lg, _ex.get("date"))
         if _ev and _tip_locked519(_ev):
             try: await update.callback_query.answer("🔒 Tipp gesperrt – ab 30 Minuten vor Spielbeginn fix!", show_alert=True)
             except Exception: pass
             return
-        _tips = await asyncio.to_thread(_tips_get, _uid)
         if str(eid) in _tips:
             _tips.pop(str(eid), None)
             await asyncio.to_thread(_tips_set, _uid, _tips)
@@ -19736,7 +19778,7 @@ async def _startup_notify(app):
     global _SELFTEST362
     _fails362 = []
     _nerr_before362 = len(_SILENT_ERRORS); _ninf_before362 = len(_SILENT_INFOS)  # FIX: Selbsttest simuliert Fehler (404/500/Timeout) - die duerfen /fehler nicht zumuellen!
-    for _name362, _fn362 in [("_btn_help", _btn_help), ("_btn_close", _btn_close), ("_btn_back", _btn_back), ("small_kb", small_kb), ("main_kb", lambda: main_kb()), ("myweek_kb", lambda: _myweek_kb(True)), ("bowl_countdown", _bowl_countdown_text), ("cfbd_bowl_filter", _selftest_cfbd_bowl_filter), ("legacy_teams", lambda: _resolve_legacy_team("Arizona Coyotes (NHL)")), ("bowl_gating", _selftest_bowl_gating), ("season_events", _selftest_season_events), ("menu_kbs", lambda: (_menu_my_teams_kb(), _menu_games_kb(), _menu_playoffs_kb(999999999), _menu_news_kb(), _menu_settings_kb())), ("menu_accordion", _selftest_menu_accordion), ("v448_nonblocking", _selftest_v448), ("v449_myweek_buttons", _selftest_v449), ("v450_myweek_text", _selftest_v450), ("v452_buttons_close", _selftest_v452), ("v453_no_est", _selftest_v453), ("v454_reminder_cleanup", _selftest_v454), ("v455_myweek_accordion", _selftest_v455), ("v456_morning_briefing", _selftest_v456), ("v457_morning_night_games", _selftest_v457), ("v459_morning_dual_time", _selftest_v459), ("v460_reminder_per_league_injuries", _selftest_v460), ("v461_gameday_countdown", _selftest_v461), ("v462_reminder_persist", _selftest_v462), ("v465_gameday_lines", _selftest_v465), ("v464_mlb_season_over", _selftest_v464), ("v466_head_to_head_weekly", _selftest_v466), ("v467_tippspiel", _selftest_v467), ("v468_tippspiel_menu", _selftest_v468), ("v469_tippspiel_toggle", _selftest_v469), ("v470_live_rolling", _selftest_v470), ("v471_live_scoreboard", _selftest_v471), ("v472_live_auto_update", _selftest_v472), ("v473a_tippspiel_big", _selftest_v473a), ("v473b_per_game_live", _selftest_v473b), ("v474_tippspiel_all_games", _selftest_v474), ("v475_tippspiel_list", _selftest_v475), ("v476_stability", _selftest_v476), ("v477_main_menu_stays", _selftest_v477), ("v478_tip_scoring_steps", _selftest_v478), ("v479_tip_7day_limit", _selftest_v479), ("v480_tip_dedupe", _selftest_v480), ("v481_tip_editor_layout", _selftest_v481), ("v482_fav_star", _selftest_v482), ("v483_league_filter_main_team", _selftest_v483), ("v484_myweek_auto_once", _selftest_v484), ("v485_myweek_layout", _selftest_v485), ("v486_pick_buttons", _selftest_v486), ("v487_league_filter_everywhere", _selftest_v487), ("v488_top10_window", _selftest_v488), ("v489_pick_buttons2", _selftest_v489), ("v490_top10_detail_compact", _selftest_v490), ("v491_top10_game_buttons", _selftest_v491), ("v493_radar_rating_paging", _selftest_v493), ("v494_fav_star_team", _selftest_v494), ("v495_onboarding", _selftest_v495), ("v496_no_pittsburgh_preset", _selftest_v496), ("v497_onboarding_dnd_compact", _selftest_v497), ("v498_onboarding_dnd_custom", _selftest_v498), ("v499_buttons_everywhere", _selftest_v499), ("v500_live_back_navigation", _selftest_v500), ("v501_live_back_same_window", _selftest_v501), ("v502_game_stakes", _selftest_v502), ("v503_next_games_stakes", _selftest_v503), ("v504_top10_live", _selftest_v504), ("v505_weekly_times", _selftest_v505), ("v506_halftime", _selftest_v506), ("v507_top10_compact", _selftest_v507), ("v508_quarter_end", _selftest_v508), ("v511_no_team_hub", _selftest_v511), ("v512_german_news", _selftest_v512), ("v513_german_news_fallback", _selftest_v513), ("v514_idiomatic_news", _selftest_v514), ("v515_pronoun_fix", _selftest_v515), ("v516_translation_polish", _selftest_v516), ("v517_tip_league_date", _selftest_v517), ("v518_tip_back_origin", _selftest_v518), ("v519_tip_lock_30", _selftest_v519), ("handoff1_rangliste", _selftest_board), ("handoff2_favchanges", _selftest_favchanges), ("handoff3_httpclient", _selftest_httpclient), ("handoff4_scoreboard_rescue", _selftest_scoreboard_rescue), ("live_board_once", _selftest_live_board_once)]:  # V476: V466-V476 waren definiert, liefen aber nie beim Start!
+    for _name362, _fn362 in [("_btn_help", _btn_help), ("_btn_close", _btn_close), ("_btn_back", _btn_back), ("small_kb", small_kb), ("main_kb", lambda: main_kb()), ("myweek_kb", lambda: _myweek_kb(True)), ("bowl_countdown", _bowl_countdown_text), ("cfbd_bowl_filter", _selftest_cfbd_bowl_filter), ("legacy_teams", lambda: _resolve_legacy_team("Arizona Coyotes (NHL)")), ("bowl_gating", _selftest_bowl_gating), ("season_events", _selftest_season_events), ("menu_kbs", lambda: (_menu_my_teams_kb(), _menu_games_kb(), _menu_playoffs_kb(999999999), _menu_news_kb(), _menu_settings_kb())), ("menu_accordion", _selftest_menu_accordion), ("v448_nonblocking", _selftest_v448), ("v449_myweek_buttons", _selftest_v449), ("v450_myweek_text", _selftest_v450), ("v452_buttons_close", _selftest_v452), ("v453_no_est", _selftest_v453), ("v454_reminder_cleanup", _selftest_v454), ("v455_myweek_accordion", _selftest_v455), ("v456_morning_briefing", _selftest_v456), ("v457_morning_night_games", _selftest_v457), ("v459_morning_dual_time", _selftest_v459), ("v460_reminder_per_league_injuries", _selftest_v460), ("v461_gameday_countdown", _selftest_v461), ("v462_reminder_persist", _selftest_v462), ("v465_gameday_lines", _selftest_v465), ("v464_mlb_season_over", _selftest_v464), ("v466_head_to_head_weekly", _selftest_v466), ("v467_tippspiel", _selftest_v467), ("v468_tippspiel_menu", _selftest_v468), ("v469_tippspiel_toggle", _selftest_v469), ("v470_live_rolling", _selftest_v470), ("v471_live_scoreboard", _selftest_v471), ("v472_live_auto_update", _selftest_v472), ("v473a_tippspiel_big", _selftest_v473a), ("v473b_per_game_live", _selftest_v473b), ("v474_tippspiel_all_games", _selftest_v474), ("v475_tippspiel_list", _selftest_v475), ("v476_stability", _selftest_v476), ("v477_main_menu_stays", _selftest_v477), ("v478_tip_scoring_steps", _selftest_v478), ("v479_tip_7day_limit", _selftest_v479), ("v480_tip_dedupe", _selftest_v480), ("v481_tip_editor_layout", _selftest_v481), ("v482_fav_star", _selftest_v482), ("v483_league_filter_main_team", _selftest_v483), ("v484_myweek_auto_once", _selftest_v484), ("v485_myweek_layout", _selftest_v485), ("v486_pick_buttons", _selftest_v486), ("v487_league_filter_everywhere", _selftest_v487), ("v488_top10_window", _selftest_v488), ("v489_pick_buttons2", _selftest_v489), ("v490_top10_detail_compact", _selftest_v490), ("v491_top10_game_buttons", _selftest_v491), ("v493_radar_rating_paging", _selftest_v493), ("v494_fav_star_team", _selftest_v494), ("v495_onboarding", _selftest_v495), ("v496_no_pittsburgh_preset", _selftest_v496), ("v497_onboarding_dnd_compact", _selftest_v497), ("v498_onboarding_dnd_custom", _selftest_v498), ("v499_buttons_everywhere", _selftest_v499), ("v500_live_back_navigation", _selftest_v500), ("v501_live_back_same_window", _selftest_v501), ("v502_game_stakes", _selftest_v502), ("v503_next_games_stakes", _selftest_v503), ("v504_top10_live", _selftest_v504), ("v505_weekly_times", _selftest_v505), ("v506_halftime", _selftest_v506), ("v507_top10_compact", _selftest_v507), ("v508_quarter_end", _selftest_v508), ("v511_no_team_hub", _selftest_v511), ("v512_german_news", _selftest_v512), ("v513_german_news_fallback", _selftest_v513), ("v514_idiomatic_news", _selftest_v514), ("v515_pronoun_fix", _selftest_v515), ("v516_translation_polish", _selftest_v516), ("v517_tip_league_date", _selftest_v517), ("v518_tip_back_origin", _selftest_v518), ("v519_tip_lock_30", _selftest_v519), ("handoff1_rangliste", _selftest_board), ("handoff2_favchanges", _selftest_favchanges), ("handoff3_httpclient", _selftest_httpclient), ("handoff4_scoreboard_rescue", _selftest_scoreboard_rescue), ("live_board_once", _selftest_live_board_once), ("tip_find_fallback", _selftest_tip_find_fallback)]:  # V476: V466-V476 waren definiert, liefen aber nie beim Start!
         try: _fn362()
         except Exception as _e362:
             _fails362.append(f"{_name362}: {type(_e362).__name__}: {str(_e362)[:80]}")
