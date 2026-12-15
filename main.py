@@ -8,9 +8,11 @@
 # - Änderung 6: FIX Top 10 leer (Regression durch Technik 1): Session war prozessweit geteilt, aber requests.Session ist NICHT thread-sicher - _VERIFY_POOL (10 Worker, Top-10-Verifizierung) + to_thread haben sich eine Session geteilt -> kaputte Abrufe -> "Keine Spiele in den naechsten 7 Tagen" trotz Week 15! Jetzt: pro Thread eigene Session (threading.local) + User-Agent Mozilla/5.0 (wie Rest der Datei) statt eigener UA, den ESPN evtl. blockt, betroffene Funktion: alle Daten-Abrufe
 # - Änderung 7: FIX Top 10 leer (2. Versuch): Wenn der Range-Abruf fehlschlaegt (HTTP-Fehler/Timeout), ist espn_scoreboard bisher SOFORT mit [] rausgesprungen - die Tag-fuer-Tag-Verifizierung (V370), die das retten sollte, lief nie! Jetzt: bei Fehler _evs=[] setzen + Verifizierung trotzdem laufen lassen (Sonden -> alle Tage), danach nur noch alter Cache-Stand derselben Range als Notfall! + HTTP-Client loggt jetzt finalen Status (403/429/500) nach /fehler, damit man sieht, WAS ESPN antwortet, betroffene Funktion: alle Scoreboard-Abrufe
 # - Änderung 8: FIX /fehler HTTP 400: ESPN lehnt Range-Abrufe (dates=AAA-BBB) mit HTTP 400 ab (siehe /fehler 14.12. 22:02) - Range wird gar nicht mehr gefragt, direkt Tag-fuer-Tag per Verifizierung (Sonden -> alle Tage)! verify=False nutzt niemand mehr (geprueft)! Alter Range-Cache-Notfall entfernt (toter Code - Range wird nie mehr direkt gefragt, und alter Stand wuerde Phantom-Spiele zeigen)! Betroffene Funktion: alle Scoreboard-Abrufe
+# - Änderung 11: FIX Log-Spam: Scoreboard-Warnung (ESPN langsam/Fehler) nur noch max. 1x pro Liga pro 10 Min! Vorher: 45 parallele Tages-Abrufe = 45x dieselbe Warnung in 1 Sekunde (Render-Logs voll, /fehler voll)! Mit Lock, damit die 10 Verify-Worker nicht alle gleichzeitig durchrutschen! Erster Fehler bleibt sichtbar (Render + /fehler), Rest still! Betroffene Funktion: alle Ansichten mit Scoreboard
+# - Änderung 10: Technik 1b: Restliche 43 requests-Stellen auf zentralen Client migriert (Tabellen, CFBD, CFP, Roster, Depth Charts, Spieler-Stats, Expert-Stats, Translate, RSS, Wetter, Sleeper, YT-Buttons, Live-Stats, ESPN-News)! Neu: quiet=True fuer erwartete Fehlschlaege in Fallback-Ketten (CFBD-Bowls, Schedule-Varianten, CFP, Translate, Spieler-Stats) - die loggen NICHT nach /fehler! Verhalten sonst 1:1 (gleiche Timeouts/Params/Header, None statt Exception)! Spieler-Schnellcheck ohne Retries (fast bleibt fast)! Betroffene Funktion: alle Ansichten mit Daten
 # - Änderung 9: FIX /fehler voll mit Test-Fehlern: Selbsttest simuliert Fehler (404/500/Timeout) - die landeten seit Aenderung 7 in /fehler (10 Fake-Eintraege bei jedem Start)! Jetzt: _startup_notify merkt sich den Stand vor den Tests und schneidet Test-Rauschen danach wieder weg (echte Fehler vorher bleiben)! Echte Test-Fehler landen weiter in _fails362 + Start-Nachricht! Betroffene Funktion: /fehler + Start
-# TESTEN: Tippspiel aufklappen → Rangliste → Woche/Saison wechseln, Platz + Serie + bester Tipp prüfen | Punkt 2: Benachrichtigungen → Favoriten-Änderungen AN → bei nächster wichtiger News/schwerer Verletzung bei einem Favoriten muss 1 Nachricht kommen, sonst nix; Schalter AUS = Stille | Technik 1: Bot normal nutzen (Top 10, Next Games, News, Verletzungen) - alles muss wie vorher laden, nur stabiler bei ESPN-Hickups | FIX: Top 10 NFL muss Week-15-Spiele (17.-22.12.) zeigen, NICHT "Keine Spiele" - gleicher Check fuer Next Games / Meine Woche | FIX 2: Top 10 NFL muss Week-15-Spiele zeigen; /fehler darf nach Top-10-Klick keine espn_scoreboard:NFL-Fehler zeigen - wenn doch, Screenshot an mich (da steht jetzt der HTTP-Status drin) | FIX 3: /fehler darf nach Top-10-Klick keine HTTP-400 mehr zeigen - Top 10 muss weiterhin Week-15-Spiele zeigen | FIX 4: Nach Neustart muss /fehler LEER sein (0 Eintraege) - erst bei echtem Fehler darf was auftauchen; /version muss weiter Selbsttest OK sagen
-# OFFEN/RISIKEN: Rangliste sieht nur Nutzer aus Einstellungen/Favoriten (Tipps ohne Einstellungen/Favoriten tauchen nicht auf); Fremd-Tipps werden nicht neu ausgewertet (nur gespeicherte Punkte) | Punkt 2: "Wichtig" ist eine Keyword-Heuristik (Trade/Signing/Verletzung/Coach/Sperre/...) - unklare Headlines werden nicht gepusht; league_breaking steuert weiter nur die News-Ansicht | Technik 1: Restliche ~40 requests-Aufrufe (Tabellen, Polls, Wetter, Roster, Translate, RSS) noch NICHT migriert - eigener Schritt als Nächstes | FIX 2: Falls ESPN den Range-Abruf mit 403 ablehnt, zeigt /fehler es jetzt - dann schauen wir weiter | FIX 3: Falls ESPN Einzeltage auch mit 400 ablehnt, zeigt /fehler es - dann schauen wir weiter | FIX 4: /fehler-Zeiten sind UTC (Render), Telegram zeigt Berlin-Zeit (+1h) - kein Fehler
+# TESTEN: Tippspiel aufklappen → Rangliste → Woche/Saison wechseln, Platz + Serie + bester Tipp prüfen | Punkt 2: Benachrichtigungen → Favoriten-Änderungen AN → bei nächster wichtiger News/schwerer Verletzung bei einem Favoriten muss 1 Nachricht kommen, sonst nix; Schalter AUS = Stille | Technik 1: Bot normal nutzen (Top 10, Next Games, News, Verletzungen) - alles muss wie vorher laden, nur stabiler bei ESPN-Hickups | FIX: Top 10 NFL muss Week-15-Spiele (17.-22.12.) zeigen, NICHT "Keine Spiele" - gleicher Check fuer Next Games / Meine Woche | FIX 2: Top 10 NFL muss Week-15-Spiele zeigen; /fehler darf nach Top-10-Klick keine espn_scoreboard:NFL-Fehler zeigen - wenn doch, Screenshot an mich (da steht jetzt der HTTP-Status drin) | FIX 3: /fehler darf nach Top-10-Klick keine HTTP-400 mehr zeigen - Top 10 muss weiterhin Week-15-Spiele zeigen | FIX 4: Nach Neustart muss /fehler LEER sein (0 Eintraege) - erst bei echtem Fehler darf was auftauchen; /version muss weiter Selbsttest OK sagen | Technik 1b: Tabellen (alle Ligen), Kader, News, Wetter, Translate, CFP Top 25, Spieler-Stats durchklicken - alles muss wie vorher laden; /fehler darf nur ECHTE Fehler zeigen, keine Fallback-Versuche | FIX Log-Spam: Bei ESPN-Hickup darf in den Render-Logs max. 1x "ESPN langsam / Fehler bei NFL" pro 10 Min stehen - NICHT 45x in 1 Sekunde!
+# OFFEN/RISIKEN: Rangliste sieht nur Nutzer aus Einstellungen/Favoriten (Tipps ohne Einstellungen/Favoriten tauchen nicht auf); Fremd-Tipps werden nicht neu ausgewertet (nur gespeicherte Punkte) | Punkt 2: "Wichtig" ist eine Keyword-Heuristik (Trade/Signing/Verletzung/Coach/Sperre/...) - unklare Headlines werden nicht gepusht; league_breaking steuert weiter nur die News-Ansicht | Technik 1: Restliche ~40 requests-Aufrufe jetzt migriert (Aenderung 10) | FIX 2: Falls ESPN den Range-Abruf mit 403 ablehnt, zeigt /fehler es jetzt - dann schauen wir weiter | FIX 3: Falls ESPN Einzeltage auch mit 400 ablehnt, zeigt /fehler es - dann schauen wir weiter | FIX 4: /fehler-Zeiten sind UTC (Render), Telegram zeigt Berlin-Zeit (+1h) - kein Fehler | Technik 1b: NCAAF-Records nutzt weiter Range-Abruf (dates=AAA-BBB) - falls ESPN den mit 400 ablehnt, liefert die Funktion leer (wie vorher) - eigener Fix, falls /fehler das zeigt
 # V519: Tipps 30 Minuten vor Spielbeginn gesperrt (Saschas Entscheidung)! Ab dann kein Aendern, Speichern oder Loeschen mehr, Editor zeigt Schloss und Restzeit! Rest 1:1 gleich!
 # V518: Tippspiel-Zurueckweg aus Favoriten (Sascha: aus Nur Favoriten ging Zurueck in die Liga statt zur Favoriten-Ansicht)! Herkunft wird gemerkt, Zurueck fuehrt wieder zu Nur Favoriten bzw. in die Liga-Liste! Rest 1:1 gleich!
 # V517: Tippspiel-Buttons mit Liga und Datum (Saschas Screenshot: nur PIT @ JAX 02:15, Liga/Datum fehlten)! Jetzt z.B. NFL Di 15.12. PIT @ JAX 02:15, auch in Liga-Listen mit Datum! Ausnahme von Bot-Pause, weil stoerender Anzeige-Bug! Rest 1:1 gleich!
@@ -313,7 +315,7 @@ def _http_retry_after(resp):
         if str(_v).isdigit(): return int(_v)
     except Exception: pass
     return None
-def _http_request(method, url, timeout=10, retries=2, **kwargs):
+def _http_request(method, url, timeout=10, retries=2, quiet=False, **kwargs):
     # Handoff Technik 1: ZENTRALER HTTP-Client! 1 Session, Statusprüfung, max. 2 Retries, exponentieller Backoff, Retry-After bei 429! Gibt Response zurück oder None (nie Exception)! Keine Tokens/URLs mit Secrets loggen - nur Host bei Fehlern!
     import time as _thttp
     try: _sess = _http_session()
@@ -325,35 +327,39 @@ def _http_request(method, url, timeout=10, retries=2, **kwargs):
         except Exception as e:
             if _attempt < retries:
                 _thttp.sleep(_delays[_attempt]); continue
-            try: _log_silent(f"http:{method}:{(url.split('/')[2] if '://' in url else url)}", e)
-            except Exception: pass
+            if not quiet:
+                try: _log_silent(f"http:{method}:{(url.split('/')[2] if '://' in url else url)}", e)
+                except Exception: pass
             return None
         if _r.status_code == 429:
             if _attempt < retries:
                 _wait = _http_retry_after(_r)
                 if _wait is None: _wait = _delays[_attempt]
                 _thttp.sleep(min(_wait, 10)); continue
-            try: _log_silent(f"http:{method}:{(url.split('/')[2] if '://' in url else url)}", Exception("HTTP 429 nach Retries"))
-            except Exception: pass
+            if not quiet:
+                try: _log_silent(f"http:{method}:{(url.split('/')[2] if '://' in url else url)}", Exception("HTTP 429 nach Retries"))
+                except Exception: pass
             return None
         if _r.status_code >= 500:
             if _attempt < retries:
                 _thttp.sleep(_delays[_attempt]); continue
-            try: _log_silent(f"http:{method}:{(url.split('/')[2] if '://' in url else url)}", Exception(f"HTTP {_r.status_code} nach Retries"))
-            except Exception: pass
+            if not quiet:
+                try: _log_silent(f"http:{method}:{(url.split('/')[2] if '://' in url else url)}", Exception(f"HTTP {_r.status_code} nach Retries"))
+                except Exception: pass
             return None
         if _r.status_code >= 400:
-            try: _log_silent(f"http:{method}:{(url.split('/')[2] if '://' in url else url)}", Exception(f"HTTP {_r.status_code} (kein Retry)"))
-            except Exception: pass
+            if not quiet:
+                try: _log_silent(f"http:{method}:{(url.split('/')[2] if '://' in url else url)}", Exception(f"HTTP {_r.status_code} (kein Retry)"))
+                except Exception: pass
             return None  # 4xx (ausser 429) = Client-Fehler, kein Retry!
         return _r
     return None
-def _http_get(url, timeout=10, retries=2, **kwargs):
-    # Handoff Technik 1: GET über den zentralen Client!
-    return _http_request("GET", url, timeout=timeout, retries=retries, **kwargs)
-def _http_post(url, timeout=10, retries=2, **kwargs):
+def _http_get(url, timeout=10, retries=2, quiet=False, **kwargs):
+    # Handoff Technik 1: GET über den zentralen Client! quiet=True (Technik 1b) = erwartete Fehlschlaege in Fallback-Ketten loggen NICHT nach /fehler!
+    return _http_request("GET", url, timeout=timeout, retries=retries, quiet=quiet, **kwargs)
+def _http_post(url, timeout=10, retries=2, quiet=False, **kwargs):
     # Handoff Technik 1: POST über den zentralen Client!
-    return _http_request("POST", url, timeout=timeout, retries=retries, **kwargs)
+    return _http_request("POST", url, timeout=timeout, retries=retries, quiet=quiet, **kwargs)
 def _http_json(resp):
     # Handoff Technik 1: Sicher JSON aus Response oder None (auch bei None oder kaputtem JSON)! Reine Logik = testbar!
     try: return resp.json() if resp is not None else None
@@ -923,6 +929,8 @@ def _scoreboard_dates(league):
 # Off-Season-Ranges (MLB im Dez) sind LEER -> vorher 30x sequentielle Calls pro Range!
 from concurrent.futures import ThreadPoolExecutor as _TPE380
 _VERIFY_POOL = _TPE380(max_workers=10, thread_name_prefix="verify")
+_SCOREBOARD_WARNED = {}  # FIX Log-Spam: letzte Warnung pro Liga (Timestamp) - max. 1x pro 10 Min!
+_SCOREBOARD_WARN_LOCK = threading.Lock()  # FIX Log-Spam: 10 Verify-Worker duerfen nicht alle gleichzeitig durch die Drossel rutschen!
 
 def espn_scoreboard(league, days=7, dates=None, limit=100, verify=True):
     import time as _time2
@@ -947,8 +955,15 @@ def espn_scoreboard(league, days=7, dates=None, limit=100, verify=True):
             if r is None: raise RuntimeError("HTTP-Fehler/Timeout (zentraler Client) - Verifizierung rettet evtl.")
             _evs = (_http_json(r) or {}).get("events", [])
         except Exception as e:
-            _log_silent(f"espn_scoreboard:{league}", e)  # V362: ESPN-Fehler sichtbar per /fehler!
-            logger.warning(f"ESPN langsam / Fehler bei {league}: {e}"); _evs = []; _err370 = True  # Kein sofortiges Return mehr - Verifizierung darf retten!
+            # FIX Log-Spam (14.12. 23:20): 45 Tages-Abrufe parallel = 45x dieselbe Warnung in 1 Sekunde! Jetzt: max. 1x pro Liga pro 10 Min - erster Fehler bleibt sichtbar, Rest ist still!
+            _do_warn = False
+            with _SCOREBOARD_WARN_LOCK:
+                if (_time2.time() - _SCOREBOARD_WARNED.get(league, 0)) >= 600:
+                    _SCOREBOARD_WARNED[league] = _time2.time(); _do_warn = True
+            if _do_warn:
+                _log_silent(f"espn_scoreboard:{league}", e)  # V362: ESPN-Fehler sichtbar per /fehler!
+                logger.warning(f"ESPN langsam / Fehler bei {league}: {e}")
+            _evs = []; _err370 = True  # Kein sofortiges Return mehr - Verifizierung darf retten!
     # V370 FIX: ESPN-Ranges liefern fuer NCAAF LEER zurueck (Top10/Ergebnisse/Playoffs am 01.12. bewiesen!) - ein leerer Range-Abruf heisst NICHT "keine Spiele"!
     # -> Verifizierung per Tages-Abrufen (max. 45 Tage). Nur wenn AUCH die leer sind, ist die Range wirklich leer. Cache speichert das VERIFIZIERTE Ergebnis!
     # -> Fehler oben (Timeout/ESPN down) springen SOFORT raus ohne Nachschieben - sonst 30x Timeout!
@@ -1097,8 +1112,9 @@ def _sleeper_players():
     try:
         if _SLEEPER_CACHE["data"] is not None and (_time.time() - _SLEEPER_CACHE["ts"]) < 900:
             return _SLEEPER_CACHE["data"]
-        r = requests.get("https://api.sleeper.app/v1/players/nfl", timeout=20)
-        d = r.json()
+        r = _http_get("https://api.sleeper.app/v1/players/nfl", timeout=20)
+        d = _http_json(r)
+        if d is None: raise RuntimeError("Sleeper: kein JSON")
         _SLEEPER_CACHE["data"] = d; _SLEEPER_CACHE["ts"] = _time.time()
         return d
     except Exception:
@@ -2059,8 +2075,13 @@ def _selftest_scoreboard_rescue():
         assert all(e.get("id", "").startswith("ev-") for e in _evs), "Scoreboard: Gerettete Events da!"
         globals()["_SCORE_CACHE"] = {}
         globals()["_http_get"] = _fake_all_fail
+        _SCOREBOARD_WARNED.clear()  # FIX Log-Spam: Drossel sauber starten!
+        _before_warn = sum(1 for _e in globals().get("_SILENT_ERRORS", []) if "espn_scoreboard:NFL" in str(_e))
         _evs = espn_scoreboard("NFL", dates="20261214-20261222", limit=1000)
         assert _evs == [], f"Scoreboard: Alles kaputt -> []! {_evs!r}"
+        # FIX Log-Spam: 9 kaputte Tages-Abrufe = max. 1 Log-Eintrag (Drossel 10 Min pro Liga)!
+        _after_warn = sum(1 for _e in globals().get("_SILENT_ERRORS", []) if "espn_scoreboard:NFL" in str(_e))
+        assert _after_warn - _before_warn <= 1, f"Scoreboard: Log-Spam! {_after_warn - _before_warn} Eintraege statt max. 1!"
         # Alter Range-Cache-Notfall entfernt (toter Code - Range wird nie mehr direkt gefragt, und alter Stand wuerde Phantom-Spiele zeigen)!
     finally:
         globals()["_http_get"] = _orig_http_get
@@ -2113,6 +2134,14 @@ def _selftest_httpclient():
         import threading as _th
         _t1 = _th.Thread(target=_thr); _t1.start(); _t1.join()
         assert _res["s"] is not _http_session(), "HTTP: Anderer Thread = andere Session!"
+        # Technik 1b: quiet=True = erwartete Fehlschlaege (Fallback-Ketten) loggen NICHT nach /fehler!
+        _before = len(_SILENT_ERRORS)
+        _HTTP_SESSIONS.session = _FakeSession([404])
+        assert _http_get("https://example.invalid/x", timeout=5, quiet=True) is None, "HTTP: quiet 404 = None!"
+        assert len(_SILENT_ERRORS) == _before, "HTTP: quiet 404 darf NICHT geloggt werden!"
+        _HTTP_SESSIONS.session = _FakeSession([500, 500, 500])
+        assert _http_get("https://example.invalid/x", timeout=5, quiet=True) is None, "HTTP: quiet 500 = None!"
+        assert len(_SILENT_ERRORS) == _before, "HTTP: quiet 500 darf NICHT geloggt werden!"
     finally:
         _HTTP_SESSIONS.session = _orig
     return True
@@ -5174,10 +5203,10 @@ def _espn_standings_raw(league):
         sy=_season_year("NCAAF"); urls=[f"https://site.api.espn.com/apis/v2/sports/football/college-football/standings?season={sy}"]
     for u in urls:
         try:
-            r=requests.get(u, timeout=15, headers={"User-Agent":"Mozilla/5.0"})
-            _STANDINGS_DEBUG["last_url"]=u; _STANDINGS_DEBUG["last_status"]=r.status_code
-            if r.status_code!=200: continue
-            j=r.json()
+            r=_http_get(u, timeout=15, headers={"User-Agent":"Mozilla/5.0"})
+            _STANDINGS_DEBUG["last_url"]=u; _STANDINGS_DEBUG["last_status"]=getattr(r, "status_code", 0)
+            if r is None: continue
+            j=_http_json(r) or {}
             out={}
             def walk(node, path):
                 if isinstance(node, dict):
@@ -5250,9 +5279,9 @@ def _ncaaf_records_from_scoreboard():
         try:
             rng=f"{_s.strftime('%Y%m%d')}-{_e.strftime('%Y%m%d')}"
             u=f"https://site.api.espn.com/apis/site/v2/sports/football/college-football/scoreboard?dates={rng}&limit=500"
-            r=requests.get(u, timeout=15, headers={"User-Agent":"Mozilla/5.0"})
-            if r.status_code!=200: continue
-            j=r.json()
+            r=_http_get(u, timeout=15, headers={"User-Agent":"Mozilla/5.0"})
+            if r is None: continue
+            j=_http_json(r) or {}
             for ev in j.get("events", []) or []:
                 _st=((ev.get("status") or {}).get("type") or {}).get("state","")
                 _comp=((ev.get("status") or {}).get("type") or {}).get("completed", False)
@@ -5292,9 +5321,9 @@ def _nhl_standings():
     # NHL über OFFIZIELLE NHL-API! ESPN spinnt bei NHL (nur Conferences, falsche Stände, doppelte Buttons)!
     # https://api-web.nhle.com/v1/standings/now -> standings[] mit divisionName, conferenceName, teamCommonName, wins, losses, otLosses, points, streakCode
     try:
-        r=requests.get("https://api-web.nhle.com/v1/standings/now", timeout=15, headers={"User-Agent":"Mozilla/5.0"})
-        if r.status_code!=200: return {}
-        j=r.json()
+        r=_http_get("https://api-web.nhle.com/v1/standings/now", timeout=15, headers={"User-Agent":"Mozilla/5.0"})
+        if r is None: return {}
+        j=_http_json(r) or {}
         out={}
         for s in j.get("standings", []) or []:
             div=s.get("divisionName","") or "NHL"
@@ -5332,10 +5361,10 @@ def _cfbd_records():
         headers={"User-Agent":"USA-Sport-Radar/1.0"}
         _key=os.getenv("CFBD_API_KEY") or ""
         if _key: headers["Authorization"]=f"Bearer {_key}"
-        r=requests.get("https://api.collegefootballdata.com/records",params={"year":sy},headers=headers,timeout=12)
-        if r.status_code!=200:
+        r=_http_get("https://api.collegefootballdata.com/records",params={"year":sy},headers=headers,timeout=12)
+        if r is None:
             return {}
-        d=r.json() or []
+        d=_http_json(r) or []
         out={}
         for e in d:
             team=str(e.get("team","") or "").strip()
@@ -5419,9 +5448,9 @@ def _cfbd_bowls():
         # 1. Versuch: nur FBS (Bowls sind FBS). 2. Versuch ohne classification (falls CFBD den Param mal anders will).
         for _params439 in ({"year":sy,"seasonType":"postseason","classification":"fbs"}, {"year":sy,"seasonType":"postseason"}):
             try:
-                r=requests.get("https://api.collegefootballdata.com/games", params=_params439, headers=headers, timeout=12)
-                if r.status_code==200:
-                    _data=r.json() or []
+                r=_http_get("https://api.collegefootballdata.com/games", params=_params439, headers=headers, timeout=12, quiet=True)
+                if r is not None:
+                    _data=_http_json(r) or []
                     break
             except Exception as _e439:
                 _log_silent("cfbd_bowls:fetch", _e439)
@@ -6265,8 +6294,8 @@ def _sched_fetch267(league, tid, season=None):  # V384: season=None = altes Verh
     _seen = set(); _out = []
     for _params in ({"season": _sy}, {"season": _sy, "seasonType": 1}, {"season": _sy, "seasontype": 1}):
         try:
-            _r = requests.get(f"https://site.api.espn.com/apis/site/v2/sports/{sport}/{key}/teams/{tid}/schedule", params=_params, timeout=12)
-            _evs = ((_r.json() or {}).get("events", []) or [])
+            _r = _http_get(f"https://site.api.espn.com/apis/site/v2/sports/{sport}/{key}/teams/{tid}/schedule", params=_params, timeout=12, quiet=True)
+            _evs = ((_http_json(_r) or {}).get("events", []) or [])
         except Exception:
             _evs = []
         for _ev in _evs:
@@ -7885,8 +7914,8 @@ def _yt_buttons_for_game(eid, lg, final_text=""):
         try:
             _key = LEAGUES[lg]["espn"]
             _sport = 'hockey' if lg=='NHL' else 'basketball' if lg=='NBA' else 'football' if lg in ('NFL','NCAAF') else 'baseball'
-            _r = requests.get(f"https://site.api.espn.com/apis/site/v2/sports/{_sport}/{_key}/summary", params={"event": eid}, timeout=8)
-            _d = _r.json()
+            _r = _http_get(f"https://site.api.espn.com/apis/site/v2/sports/{_sport}/{_key}/summary", params={"event": eid}, timeout=8)
+            _d = _http_json(_r) or {}
             _hdr = _d.get("header", {}) or {}
             _comps = _hdr.get("competitions", []) or []
             if _comps:
@@ -8638,8 +8667,8 @@ async def live_stats_one_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE, idx
     try:
         _key2=LEAGUES[lg]["espn"]
         _sport2='football' if lg in ('NFL','NCAAF') else 'basketball' if lg=='NBA' else 'hockey' if lg=='NHL' else 'baseball'
-        _r2=await asyncio.to_thread(requests.get, f"https://site.api.espn.com/apis/site/v2/sports/{_sport2}/{_key2}/summary", params={"event": eid}, timeout=10)
-        _d2=_r2.json() or {}
+        _r2=await asyncio.to_thread(_http_get, f"https://site.api.espn.com/apis/site/v2/sports/{_sport2}/{_key2}/summary", params={"event": eid}, timeout=10)
+        _d2=_http_json(_r2) or {}
         _drives=_d2.get("drives") or {}
         _cur=_drives.get("current") or {}
         # current Drive: team.abbreviation = Ballbesitz!
@@ -9777,8 +9806,8 @@ def _v135_is_finished(ev):
     except Exception: return False
 def _espn_ap_top25():
     try:
-        r=requests.get("https://site.api.espn.com/apis/site/v2/sports/football/college-football/rankings",timeout=10)
-        d=r.json() or {}
+        r=_http_get("https://site.api.espn.com/apis/site/v2/sports/football/college-football/rankings",timeout=10)
+        d=_http_json(r) or {}
         ranks=d.get("rankings") or []
         chosen=None
         for rk in ranks:
@@ -9906,8 +9935,8 @@ def _cfp_teamcat():
     try:
         import time as _t
         if _t.time()-_CFP_TEAMCAT.get("t",0)<3600 and _CFP_TEAMCAT.get("map"): return _CFP_TEAMCAT["map"]
-        r=requests.get("https://site.api.espn.com/apis/site/v2/sports/football/college-football/teams",params={"limit":1000},timeout=10)
-        d=r.json() or {}
+        r=_http_get("https://site.api.espn.com/apis/site/v2/sports/football/college-football/teams",params={"limit":1000},timeout=10)
+        d=_http_json(r) or {}
         _m={}
         for entry in (d.get("sports") or [{}])[0].get("leagues") or []:
             for t in (entry.get("teams") or []):
@@ -9949,8 +9978,8 @@ def _cfp_core_fetch():
                 if isinstance(_occ, dict) and (_occ.get("ranks") or _occ.get("$ref")):
                     if _occ.get("$ref") and _left():
                         try:
-                            _rr=requests.get(_occ["$ref"],timeout=8)
-                            if _rr.status_code==200: return _parse_poll(_rr.json() or {})
+                            _rr=_http_get(_occ["$ref"],timeout=8, quiet=True)
+                            if _rr is not None: return _parse_poll(_http_json(_rr) or {})
                         except Exception: pass
                     elif _occ.get("ranks"): _ranks=_occ["ranks"]; break
         _out=[]
@@ -9978,9 +10007,9 @@ def _cfp_core_fetch():
     # 1) DIREKT: Ranking-Index -> CFP-$ref (ID 21) -> dereferenzieren!
     try:
         if _left():
-            r=requests.get(f"{_base}/rankings",timeout=8)
-            if r.status_code==200:
-                _items=(r.json() or {}).get("items") or []
+            r=_http_get(f"{_base}/rankings",timeout=8, quiet=True)
+            if r is not None:
+                _items=(_http_json(r) or {}).get("items") or []
                 _ref=""
                 for _it in _items:
                     if not isinstance(_it, dict): continue
@@ -9993,18 +10022,18 @@ def _cfp_core_fetch():
                     if _id=="21" and _rr: _ref=_rr; break
                 if _ref and _left():
                     if not _cat: _cat=_cfp_teamcat()
-                    _pr=requests.get(_ref,timeout=8)
-                    if _pr.status_code==200:
-                        _rows,_lbl=_parse_poll(_pr.json() or {})
+                    _pr=_http_get(_ref,timeout=8, quiet=True)
+                    if _pr is not None:
+                        _rows,_lbl=_parse_poll(_http_json(_pr) or {})
                         if _rows: return _rows, _lbl
     except Exception: pass
     # 2) FALLBACK: begrenzter Wochen-Scan (nur Wochen 15-13, nur CFP-Kandidaten, max. 2 Derefs/Woche)!
     for _week in (15,14,13):
         if not _left(): break
         try:
-            r=requests.get(f"{_base}/types/2/weeks/{_week}/rankings",timeout=8)
-            if r.status_code!=200: continue
-            _items=(r.json() or {}).get("items") or []
+            r=_http_get(f"{_base}/types/2/weeks/{_week}/rankings",timeout=8, quiet=True)
+            if r is None: continue
+            _items=(_http_json(r) or {}).get("items") or []
             _cands=[]
             for _it in _items:
                 if not isinstance(_it, dict): continue
@@ -10015,9 +10044,9 @@ def _cfp_core_fetch():
                 if not _left(): break
                 try:
                     if not _cat: _cat=_cfp_teamcat()
-                    _pr=requests.get(_ref,timeout=8)
-                    if _pr.status_code!=200: continue
-                    _rows,_lbl=_parse_poll(_pr.json() or {})
+                    _pr=_http_get(_ref,timeout=8, quiet=True)
+                    if _pr is None: continue
+                    _rows,_lbl=_parse_poll(_http_json(_pr) or {})
                     if _rows: return _rows, _lbl
                 except Exception: continue
         except Exception: continue
@@ -10041,10 +10070,10 @@ def _espn_cfp_top25_inner():
     _names=("cfp","playoff","college football playoff","committee","selection committee","cfp top 25","playoff rankings")
     for _url in _urls:
         try:
-            r=requests.get(_url,timeout=10)
-            if r.status_code!=200:
-                _errs.append(f"ESPN HTTP {r.status_code}"); continue
-            d=r.json() or {}
+            r=_http_get(_url,timeout=10, quiet=True)
+            if r is None:
+                _errs.append("ESPN HTTP-Fehler"); continue
+            d=_http_json(r) or {}
             ranks=d.get("rankings") or []
             chosen=None
             for rk in ranks:
@@ -10421,8 +10450,8 @@ def _espn_teams_map(league):
         # NCAAF/NFL: teams-Endpoint liefert alle Teams
         sport={"NFL":"football","NCAAF":"football","NBA":"basketball","NHL":"hockey","MLB":"baseball"}.get(league,"football")
         key={"NFL":"nfl","NCAAF":"college-football","NBA":"nba","NHL":"nhl","MLB":"mlb"}.get(league,"nfl")
-        r=requests.get(f"https://site.api.espn.com/apis/site/v2/sports/{sport}/{key}/teams",params={"limit":1000},timeout=12)
-        d=r.json() or {}
+        r=_http_get(f"https://site.api.espn.com/apis/site/v2/sports/{sport}/{key}/teams",params={"limit":1000},timeout=12)
+        d=_http_json(r) or {}
         m={}
         for entry in (d.get("sports") or [{}])[0].get("leagues") or []:
             for t in (entry.get("teams") or []):
@@ -10718,9 +10747,9 @@ def _translate_de512(text):
     if _hit512: return _hit512
     _out512 = ""
     try:
-        _r512 = requests.get("https://translate.googleapis.com/translate_a/single", params={"client": "gtx", "sl": "en", "tl": "de", "dt": "t", "q": _src512}, timeout=6, headers={"User-Agent": "Mozilla/5.0"})
-        if _r512.status_code == 200:
-            _d512 = _r512.json() or []
+        _r512 = _http_get("https://translate.googleapis.com/translate_a/single", params={"client": "gtx", "sl": "en", "tl": "de", "dt": "t", "q": _src512}, timeout=6, headers={"User-Agent": "Mozilla/5.0"}, quiet=True)
+        if _r512 is not None:
+            _d512 = _http_json(_r512) or []
             _out512 = "".join((_seg512[0] or "") for _seg512 in (_d512[0] or []) if _seg512).strip()
     except Exception:
         _out512 = ""
@@ -10729,9 +10758,9 @@ def _translate_de512(text):
             _params512 = {"q": _src512, "langpair": "en|de"}
             _email512 = os.getenv("TRANSLATE_EMAIL", "").strip()
             if _email512: _params512["de"] = _email512
-            _r512 = requests.get("https://api.mymemory.translated.net/get", params=_params512, timeout=6)
-            if _r512.status_code == 200:
-                _cand512 = (((_r512.json() or {}).get("responseData") or {}).get("translatedText") or "").strip()
+            _r512 = _http_get("https://api.mymemory.translated.net/get", params=_params512, timeout=6, quiet=True)
+            if _r512 is not None:
+                _cand512 = (((_http_json(_r512) or {}).get("responseData") or {}).get("translatedText") or "").strip()
                 if _cand512 and "MYMEMORY WARNING" not in _cand512.upper():
                     _out512 = _cand512
         except Exception:
@@ -10802,11 +10831,11 @@ def _espn_rss_league_news(league, team_full="", limit=8):
         out=[]
         for url in urls:
             try:
-                r=requests.get(url,timeout=8,headers={"User-Agent":"Mozilla/5.0"})
-                if not r.content: continue
+                r=_http_get(url,timeout=8,headers={"User-Agent":"Mozilla/5.0"})
+                if r is None or not r.content: continue
                 # JSON-Variante (site api)
                 try:
-                    d=r.json()
+                    d=_http_json(r) or {}
                     for a in (d.get("articles") or [])[:limit]:
                         hl=(a.get("headline") or "").strip()
                         if not hl: continue
@@ -10844,7 +10873,8 @@ def _google_news_rss(team_full, league, limit=8):
         _all_out=[]
         for q in _queries:
             url="https://news.google.com/rss/search?q="+_up.quote(q)+"&hl=en-US&gl=US&ceid=US:en"
-            r=requests.get(url,timeout=8,headers={"User-Agent":"Mozilla/5.0"})
+            r=_http_get(url,timeout=8,headers={"User-Agent":"Mozilla/5.0"})
+            if r is None: continue
             root=_ET.fromstring(r.content or b"")
             out=[]
             for it in root.iter("item"):
@@ -10947,9 +10977,8 @@ def espn_news(league, limit=8):
     # ESPN News API: nur Headline + Link! Kein Text, kein Spam!
     try:
         sp, lg = _ESPN_NEWS_SPORT.get(league, ("football","nfl"))
-        import requests as _rq
-        r=_rq.get(f"https://site.api.espn.com/apis/site/v2/sports/{sp}/{lg}/news", params={"limit": limit}, timeout=8)
-        d=r.json() or {}
+        r=_http_get(f"https://site.api.espn.com/apis/site/v2/sports/{sp}/{lg}/news", params={"limit": limit}, timeout=8)
+        d=_http_json(r) or {}
         out=[]
         for a in (d.get("articles") or [])[:limit]:
             hl=(a.get("headline") or "").strip()
@@ -10992,8 +11021,8 @@ async def news_league_cmd(update, ctx, league):
                 import urllib.parse as _up2, xml.etree.ElementTree as _ET2
                 q=f"{league} news"
                 url="https://news.google.com/rss/search?q="+_up2.quote(q)+"&hl=en-US&gl=US&ceid=US:en"
-                r=await asyncio.to_thread(requests.get, url, timeout=8, headers={"User-Agent":"Mozilla/5.0"})
-                root=_ET2.fromstring(r.content or b"")
+                r=await asyncio.to_thread(_http_get, url, timeout=8, headers={"User-Agent":"Mozilla/5.0"})
+                root=_ET2.fromstring((r.content if r is not None else b"") or b"")
                 for it in root.iter("item"):
                     tt=it.findtext("title") or ""; lk=it.findtext("link") or ""; _pd=it.findtext("pubDate") or ""
                     if " - " in tt: tt=tt.rsplit(" - ",1)[0]
@@ -12543,8 +12572,8 @@ def get_expert_stats_text(eid, lg):
         if lg not in ("NFL", "NCAAF"): return ""
         key = LEAGUES[lg]["espn"]
         url = f"https://site.api.espn.com/apis/site/v2/sports/football/{key}/summary"
-        r = requests.get(url, params={"event": eid}, timeout=12)
-        data = r.json()
+        r = _http_get(url, params={"event": eid}, timeout=12)
+        data = _http_json(r) or {}
         hdr = data.get("header", {}) or {}
         comps = hdr.get("competitions", []) or []
         comp = comps[0] if comps else {}
@@ -12967,8 +12996,8 @@ def _expert_generic(eid, lg):
         key = LEAGUES[lg]["espn"]
         sport = 'hockey' if lg=='NHL' else 'basketball' if lg=='NBA' else 'baseball'
         url = f"https://site.api.espn.com/apis/site/v2/sports/{sport}/{key}/summary"
-        r = requests.get(url, params={"event": eid}, timeout=12)
-        data = r.json()
+        r = _http_get(url, params={"event": eid}, timeout=12)
+        data = _http_json(r) or {}
         hdr = data.get("header", {}) or {}
         comps = hdr.get("competitions", []) or []
         comp = comps[0] if comps else {}
@@ -13024,8 +13053,8 @@ def get_final_stats_text(eid, lg):
         key = LEAGUES[lg]["espn"]
         sport = 'hockey' if lg=='NHL' else 'basketball' if lg in ('NBA',) else 'football' if lg in ('NFL','NCAAF') else 'baseball'
         url = f"https://site.api.espn.com/apis/site/v2/sports/{sport}/{key}/summary"
-        r = requests.get(url, params={"event": eid}, timeout=12)
-        data = r.json()
+        r = _http_get(url, params={"event": eid}, timeout=12)
+        data = _http_json(r) or {}
         hdr = data.get("header", {}) or {}
         comps = hdr.get("competitions", []) or []
         comp = comps[0] if comps else {}
@@ -13274,7 +13303,7 @@ def _game_weather235(city, dt_kickoff, state):
         res = None
         for _q237 in (city, f"{city}, USA"):
             try:
-                g = requests.get("https://geocoding-api.open-meteo.com/v1/search", params={"name": _q237, "count": 1, "language": "de", "format": "json"}, timeout=8, headers=_HDR238).json()
+                g = _http_json(_http_get("https://geocoding-api.open-meteo.com/v1/search", params={"name": _q237, "count": 1, "language": "de", "format": "json"}, timeout=8, headers=_HDR238)) or {}
                 res = (g.get("results") or [None])[0]
                 if res: break
             except Exception: continue
@@ -13293,12 +13322,12 @@ def _game_weather235(city, dt_kickoff, state):
         # --- Quelle 1: Open-Meteo (V239: explizite Zeitzone statt auto!) ---
         try:
             if state == "in":
-                f = requests.get("https://api.open-meteo.com/v1/forecast", params={"latitude": lat, "longitude": lon, "current": "temperature_2m,weather_code", "timezone": tzname}, timeout=8, headers=_HDR238).json()
+                f = _http_json(_http_get("https://api.open-meteo.com/v1/forecast", params={"latitude": lat, "longitude": lon, "current": "temperature_2m,weather_code", "timezone": tzname}, timeout=8, headers=_HDR238)) or {}
                 cur = f.get("current") or {}
                 temp, code = cur.get("temperature_2m"), cur.get("weather_code")
                 _om_reason = str(f.get("reason") or "")[:60]
             else:
-                f = requests.get("https://api.open-meteo.com/v1/forecast", params={"latitude": lat, "longitude": lon, "hourly": "temperature_2m,weather_code", "current": "temperature_2m,weather_code", "timezone": tzname, "forecast_days": 3}, timeout=8, headers=_HDR238).json()
+                f = _http_json(_http_get("https://api.open-meteo.com/v1/forecast", params={"latitude": lat, "longitude": lon, "hourly": "temperature_2m,weather_code", "current": "temperature_2m,weather_code", "timezone": tzname, "forecast_days": 3}, timeout=8, headers=_HDR238)) or {}
                 _om_reason = str(f.get("reason") or "")[:60]
                 off = f.get("utc_offset_seconds", 0) or 0
                 from datetime import timezone as _tzmod235
@@ -13327,7 +13356,7 @@ def _game_weather235(city, dt_kickoff, state):
         # --- Quelle 2: wttr.in (V239: falls Open-Meteo leer ist!) ---
         _wt_reason = ""
         try:
-            w = requests.get(f"https://wttr.in/{city}", params={"format": "j1"}, timeout=8, headers=_HDR238).json()
+            w = _http_json(_http_get(f"https://wttr.in/{city}", params={"format": "j1"}, timeout=8, headers=_HDR238)) or {}
             _cc = ((w.get("current_condition") or [None])[0] or {})
             _tf, _tc = _cc.get("temp_F"), _cc.get("temp_C")
             _desc = ((_cc.get("weatherDesc") or [{}])[0] or {}).get("value") or ""
@@ -13800,9 +13829,9 @@ def _v214_team_standings_detail(league, team_full):
         tl = (team_full or "").lower()
         for u in urls:
             try:
-                r = requests.get(u, timeout=15, headers={"User-Agent": "Mozilla/5.0"})
-                if r.status_code != 200: continue
-                j = r.json()
+                r = _http_get(u, timeout=15, headers={"User-Agent": "Mozilla/5.0"})
+                if r is None: continue
+                j = _http_json(r) or {}
                 def walk(node):
                     if isinstance(node, dict):
                         st = node.get("standings") or {}
@@ -13937,8 +13966,8 @@ def _v214_team_leaders(league, team_full):
         out = []
         # 1) Dedizierter Leaders-Endpunkt!
         try:
-            r = requests.get(f"https://site.api.espn.com/apis/site/v2/sports/{sport}/{key}/teams/{tid}/leaders", timeout=12, headers={"User-Agent": "Mozilla/5.0"})
-            d = r.json() or {}
+            r = _http_get(f"https://site.api.espn.com/apis/site/v2/sports/{sport}/{key}/teams/{tid}/leaders", timeout=12, headers={"User-Agent": "Mozilla/5.0"})
+            d = _http_json(r) or {}
             cats = d.get("categories") or d.get("leaders") or (d.get("team") or {}).get("leaders") or []
             if isinstance(cats, dict): cats = list(cats.values())
             out = _v223_parse_leaders_cats(cats, _map)
@@ -13946,8 +13975,8 @@ def _v214_team_leaders(league, team_full):
         # 2) Fallback: eingebettete leaders aus Team-Endpunkt!
         if not out:
             try:
-                r2 = requests.get(f"https://site.api.espn.com/apis/site/v2/sports/{sport}/{key}/teams/{tid}", timeout=12, headers={"User-Agent": "Mozilla/5.0"})
-                d2 = r2.json() or {}
+                r2 = _http_get(f"https://site.api.espn.com/apis/site/v2/sports/{sport}/{key}/teams/{tid}", timeout=12, headers={"User-Agent": "Mozilla/5.0"})
+                d2 = _http_json(r2) or {}
                 leaders = ((d2.get("team") or {}).get("leaders") or [])
                 if isinstance(leaders, dict): leaders = list(leaders.values())
                 out = _v223_parse_leaders_cats(leaders, _map)
@@ -14206,9 +14235,9 @@ def _v215_nfl_overall_records():
     try:
         sy = _season_year("NFL")
         u = f"https://site.api.espn.com/apis/v2/sports/football/nfl/standings?season={sy}"
-        r = requests.get(u, timeout=15, headers={"User-Agent": "Mozilla/5.0"})
-        if r.status_code != 200: return {}
-        j = r.json() or {}
+        r = _http_get(u, timeout=15, headers={"User-Agent": "Mozilla/5.0"})
+        if r is None: return {}
+        j = _http_json(r) or {}
         best, fallback = {}, {}
         def walk(node):
             if isinstance(node, dict):
@@ -17391,8 +17420,8 @@ def _roster_live_fetch(league, teamkey):
         _t389 = ((NERD_TEAMS.get(league) or {}).get(teamkey) or (NFL_TEAMS_NERD.get(teamkey) if league == "NFL" else None) or {})
         _tid389 = _espn_team_id_for(league, _t389.get("name", teamkey))
         if not _tid389: return None
-        _r389 = requests.get(f"https://site.api.espn.com/apis/site/v2/sports/{_sp389}/{_lg389}/teams/{_tid389}/roster", params={"limit": 100}, timeout=8)
-        _j389 = _r389.json() or {}
+        _r389 = _http_get(f"https://site.api.espn.com/apis/site/v2/sports/{_sp389}/{_lg389}/teams/{_tid389}/roster", params={"limit": 100}, timeout=8)
+        _j389 = _http_json(_r389) or {}
         _live389 = _parse_roster_json(_j389)
         if _live389: _cache_set(_ROSTER_IDS_CACHE, (league, teamkey), _parse_roster_ids(_j389))  # V398: Athleten-IDs fuer Stats mitspeichern!
         return _live389 or None
@@ -17440,8 +17469,8 @@ def _roster_dc_st(league, teamkey):
         _t391 = ((NERD_TEAMS.get(league) or {}).get(teamkey) or (NFL_TEAMS_NERD.get(teamkey) if league == "NFL" else None) or {})
         _tid391 = _espn_team_id_for(league, _t391.get("name", teamkey))
         if _tid391:
-            _r391 = requests.get(f"https://site.api.espn.com/apis/site/v2/sports/{_sp391}/{_lg391}/teams/{_tid391}/depthcharts", timeout=8)
-            _out391 = _parse_dc_st(_r391.json() or {})
+            _r391 = _http_get(f"https://site.api.espn.com/apis/site/v2/sports/{_sp391}/{_lg391}/teams/{_tid391}/depthcharts", timeout=8)
+            _out391 = _parse_dc_st(_http_json(_r391) or {})
     except Exception: _out391 = {}
     if _out391: _cache_set(_ROSTER_DC_CACHE, (league, teamkey), _out391)
     return _out391
@@ -17509,8 +17538,8 @@ def _roster_dc_starters405(league, teamkey):
             try: _log_info("dc_starters409", f"INFO {league} {teamkey} DC: Keine ESPN-Team-ID gefunden - DC + Fallback konnten gar nicht erst starten!")
             except Exception: pass
         if _tid405:
-            _r405 = requests.get(f"https://site.api.espn.com/apis/site/v2/sports/{_sp405}/{_lg405}/teams/{_tid405}/depthcharts", timeout=8, headers=_HEADERS401)
-            _j405 = _r405.json() or {}
+            _r405 = _http_get(f"https://site.api.espn.com/apis/site/v2/sports/{_sp405}/{_lg405}/teams/{_tid405}/depthcharts", timeout=8, headers=_HEADERS401, quiet=True)
+            _j405 = _http_json(_r405) or {}
             _out405 = _parse_dc_starters405(_j405)
             if not _out405 and (league, teamkey) not in _DC_SHAPE_LOGGED406:  # V407: Kein Depth-Chart bei ESPN (v.a. NCAAF wie Navy) = Datenluecke, kein Bot-Fehler! Nur 1x loggen, und als Info-Text ohne Exception-Format, damit /fehler sauber bleibt. Top-Level-Keys voll zeigen (V406 schnitt nach 400 Zeichen ab)!
                 _DC_SHAPE_LOGGED406.add((league, teamkey))
@@ -17572,8 +17601,8 @@ def _roster_eingesetzt408(league, teamkey):
             _tsj413 = {}
             for _params413 in ({}, {"season": _season_year398()}, {"season": _season_year398(), "seasonType": 2}):
                 try:
-                    _r413 = requests.get(f"https://site.api.espn.com/apis/site/v2/sports/{_sp408}/{_lg408}/teams/{_tid408}/stats", params=_params413, headers=_HEADERS401, timeout=8)
-                    _tsj413 = _r413.json() or {}
+                    _r413 = _http_get(f"https://site.api.espn.com/apis/site/v2/sports/{_sp408}/{_lg408}/teams/{_tid408}/stats", params=_params413, headers=_HEADERS401, timeout=8, quiet=True)
+                    _tsj413 = _http_json(_r413) or {}
                     if _tsj413: break
                 except Exception: continue
             _walk_ts413(_tsj413)
@@ -17616,7 +17645,7 @@ def _roster_eingesetzt408(league, teamkey):
             except Exception: return 0.0
         for _eid412 in list(reversed(_eids408[-3:])):
             try:
-                _sj412 = requests.get(f"https://site.api.espn.com/apis/site/v2/sports/{_sp408}/{_lg408}/summary", params={"event": _eid412}, headers=_HEADERS401, timeout=8).json() or {}
+                _sj412 = _http_json(_http_get(f"https://site.api.espn.com/apis/site/v2/sports/{_sp408}/{_lg408}/summary", params={"event": _eid412}, headers=_HEADERS401, timeout=8, quiet=True)) or {}
                 _box412 = _sj412.get("boxscore", {}) or {}
                 _ath412 = 0; _st412 = 0; _out412 = set()
                 for _pgd408 in (_box412.get("players", []) or []):
@@ -17751,7 +17780,7 @@ def _player_stats_boxscore402(league, teamkey, idx, aid=None):
         _summ402 = 0; _seen402 = 0; _hits402 = 0; _sample402 = []; _idfound402 = False
         for _eid402 in _eids402:
             try:
-                _sj402 = requests.get(f"https://site.api.espn.com/apis/site/v2/sports/{_sp402}/{_lg402}/summary", params={"event": _eid402}, headers=_HEADERS401, timeout=6).json() or {}
+                _sj402 = _http_json(_http_get(f"https://site.api.espn.com/apis/site/v2/sports/{_sp402}/{_lg402}/summary", params={"event": _eid402}, headers=_HEADERS401, timeout=6, quiet=True)) or {}
                 _summ402 += 1
                 _box402 = _sj402.get("boxscore", {}) or {}
                 _hit402 = False
@@ -17828,9 +17857,9 @@ def _player_stats398(league, teamkey, idx, quiet414=False):
         ]
         for _name398, _url398 in _variants398:
             try:
-                _r398 = requests.get(_url398, timeout=6, headers=_HEADERS401)
+                _r398 = _http_get(_url398, timeout=6, headers=_HEADERS401, quiet=True)
                 _code398 = getattr(_r398, "status_code", 0)
-                try: _j398 = _r398.json() or {}
+                try: _j398 = _http_json(_r398) or {}
                 except Exception: _j398 = {}
                 if _code398 != 200:  # V401: ESPN-Fehlermeldung mitschreiben! code + message sagen genau, warum!
                     _err401 = str(_j398.get("code") or "") + "|" + str(_j398.get("message") or _j398.get("error") or "")[:100]
@@ -17954,9 +17983,9 @@ def _player_has_stats_fast419(league, teamkey, idx):
         _base419 = f"https://site.api.espn.com/apis/site/v2/sports/{_sp419}/{_lg419}/athletes/{_aid419}"
         for _name419, _url419 in [("bio", _base419), ("stats", f"{_base419}/stats")]:
             try:
-                _r419 = requests.get(_url419, timeout=2.5, headers=_HEADERS401)
+                _r419 = _http_get(_url419, timeout=2.5, headers=_HEADERS401, quiet=True, retries=0)
                 if getattr(_r419, "status_code", 0) != 200: continue
-                try: _j419 = _r419.json() or {}
+                try: _j419 = _http_json(_r419) or {}
                 except Exception: _j419 = {}
                 _tmp419 = []
                 _walk_stats398(_j419, None, _tmp419)
