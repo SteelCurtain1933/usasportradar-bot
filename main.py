@@ -8,6 +8,7 @@
 # - Änderung 6: FIX Top 10 leer (Regression durch Technik 1): Session war prozessweit geteilt, aber requests.Session ist NICHT thread-sicher - _VERIFY_POOL (10 Worker, Top-10-Verifizierung) + to_thread haben sich eine Session geteilt -> kaputte Abrufe -> "Keine Spiele in den naechsten 7 Tagen" trotz Week 15! Jetzt: pro Thread eigene Session (threading.local) + User-Agent Mozilla/5.0 (wie Rest der Datei) statt eigener UA, den ESPN evtl. blockt, betroffene Funktion: alle Daten-Abrufe
 # - Änderung 7: FIX Top 10 leer (2. Versuch): Wenn der Range-Abruf fehlschlaegt (HTTP-Fehler/Timeout), ist espn_scoreboard bisher SOFORT mit [] rausgesprungen - die Tag-fuer-Tag-Verifizierung (V370), die das retten sollte, lief nie! Jetzt: bei Fehler _evs=[] setzen + Verifizierung trotzdem laufen lassen (Sonden -> alle Tage), danach nur noch alter Cache-Stand derselben Range als Notfall! + HTTP-Client loggt jetzt finalen Status (403/429/500) nach /fehler, damit man sieht, WAS ESPN antwortet, betroffene Funktion: alle Scoreboard-Abrufe
 # - Änderung 8: FIX /fehler HTTP 400: ESPN lehnt Range-Abrufe (dates=AAA-BBB) mit HTTP 400 ab (siehe /fehler 14.12. 22:02) - Range wird gar nicht mehr gefragt, direkt Tag-fuer-Tag per Verifizierung (Sonden -> alle Tage)! verify=False nutzt niemand mehr (geprueft)! Alter Range-Cache-Notfall entfernt (toter Code - Range wird nie mehr direkt gefragt, und alter Stand wuerde Phantom-Spiele zeigen)! Betroffene Funktion: alle Scoreboard-Abrufe
+# - Änderung 21: Cache-GRENZEN (RAM-Schutz auf Render)! Caches wuchsen bisher ewig: _SCORE_CACHE (Eintraege nie geloescht, nur 30s-TTL beim Lesen!), _cache_set (V247/ROSTER/Spieler - ohne Cap!), _MORNING_SENT/_WEEKLY_SENT (1 Eintrag pro User pro Tag/Woche, nie geloescht!), _ESPN_REC_CACHE + _V223_LEADERS_CACHE (nie geloescht)! Jetzt: _cache_set max. 500 (aeltester raus), _SCORE_CACHE abgelaufene raus + max. 200, MORNING/WEEKLY nur aktueller Tag/Woche (neuer Helfer _prune_sent_set), REC abgelaufene (6h) raus + max. 300, LEADERS nur heute + max. 300! NICHT angefasst: _LIVE_SEEN (Live-State - Loeschen wuerde V432-Crash zurueckbringen!), _SILENT_* (schon auf 30 begrenzt!), pro-User-Maps (durch Userzahl begrenzt)! Betroffene Funktion: Technik (Caches)
 # - Änderung 20: Tippspiel-BUTTONS UMBENANNT (Verwechslung)! Im Startmenue hiess der Punkte-Button "🏆 Tippspiel" - genau wie die Kategorie + fast wie "Meine Tipps"! Jetzt heisst er ueberall "🏆 Meine Punkte": Startmenue-Untermenue (via _tippspiel_label), "Mehr Infos"-Button + Panel-Titel! Untermenue ist jetzt: ✏️ Tippen / 📋 Meine Tipps (Liste) / 🏆 Meine Punkte (Punkte-Panel) / 🏆 Rangliste! Betroffene Funktion: Tippspiel (Menue/Labels)
 # - Änderung 19: Tippspiel UEBERSICHTLICHER! 1) "1/1 richtig" war missverstaendlich (zaehlt nur abgerechnete Tipps, offene laufen weiter!) -> jetzt "1/1 abgerechnet richtig"! 2) Jeder abgerechnete Tipp zeigt jetzt den GRUND: "(3 Pkt – exakt! 🎯)" / "(1 Pkt – Sieger richtig)" / "(0 Pkt – falsch)" - in "Meine Punkte", "Meine Tipps" + Editor! 3) Pro Liga zeigt jetzt auch die Tendenz-Zahl: "NFL: 1 Pkt (0× exakt, 1× Sieger richtig, 1 Tipp)"! Betroffene Funktion: Tippspiel (Meine Punkte / Meine Tipps / Editor)
 # - Änderung 18: FIX Tippspiel-Button: Startmenue-Button zeigte alte Zahlen ("0 Pkt • 3 offen") obwohl das Panel schon "1 Pkt • 2 offen" sagte! Button-Labels in schon gesendeten Nachrichten frieren ein - live Zahlen gehoeren nur ins Panel (wird bei jedem Oeffnen frisch berechnet)! Jetzt: Button-Label statisch "🏆 Tippspiel", Zahlen nur noch im Panel! + FIX "1 Tipps" -> "1 Tipp" in "Nach Liga"! Betroffene Funktion: Tippspiel (Startmenue-Button / Mein Tippspiel)
@@ -20,7 +21,7 @@
 # - Änderung 11: FIX Log-Spam: Scoreboard-Warnung (ESPN langsam/Fehler) nur noch max. 1x pro Liga pro 10 Min! Vorher: 45 parallele Tages-Abrufe = 45x dieselbe Warnung in 1 Sekunde (Render-Logs voll, /fehler voll)! Mit Lock, damit die 10 Verify-Worker nicht alle gleichzeitig durchrutschen! Erster Fehler bleibt sichtbar (Render + /fehler), Rest still! Betroffene Funktion: alle Ansichten mit Scoreboard
 # - Änderung 10: Technik 1b: Restliche 43 requests-Stellen auf zentralen Client migriert (Tabellen, CFBD, CFP, Roster, Depth Charts, Spieler-Stats, Expert-Stats, Translate, RSS, Wetter, Sleeper, YT-Buttons, Live-Stats, ESPN-News)! Neu: quiet=True fuer erwartete Fehlschlaege in Fallback-Ketten (CFBD-Bowls, Schedule-Varianten, CFP, Translate, Spieler-Stats) - die loggen NICHT nach /fehler! Verhalten sonst 1:1 (gleiche Timeouts/Params/Header, None statt Exception)! Spieler-Schnellcheck ohne Retries (fast bleibt fast)! Betroffene Funktion: alle Ansichten mit Daten
 # - Änderung 9: FIX /fehler voll mit Test-Fehlern: Selbsttest simuliert Fehler (404/500/Timeout) - die landeten seit Aenderung 7 in /fehler (10 Fake-Eintraege bei jedem Start)! Jetzt: _startup_notify merkt sich den Stand vor den Tests und schneidet Test-Rauschen danach wieder weg (echte Fehler vorher bleiben)! Echte Test-Fehler landen weiter in _fails362 + Start-Nachricht! Betroffene Funktion: /fehler + Start
-# TESTEN: Tippspiel aufklappen → Rangliste → Woche/Saison wechseln, Platz + Serie + bester Tipp prüfen | Punkt 2: Benachrichtigungen → Favoriten-Änderungen AN → bei nächster wichtiger News/schwerer Verletzung bei einem Favoriten muss 1 Nachricht kommen, sonst nix; Schalter AUS = Stille | Technik 1: Bot normal nutzen (Top 10, Next Games, News, Verletzungen) - alles muss wie vorher laden, nur stabiler bei ESPN-Hickups | FIX: Top 10 NFL muss Week-15-Spiele (17.-22.12.) zeigen, NICHT "Keine Spiele" - gleicher Check fuer Next Games / Meine Woche | FIX 2: Top 10 NFL muss Week-15-Spiele zeigen; /fehler darf nach Top-10-Klick keine espn_scoreboard:NFL-Fehler zeigen - wenn doch, Screenshot an mich (da steht jetzt der HTTP-Status drin) | FIX 3: /fehler darf nach Top-10-Klick keine HTTP-400 mehr zeigen - Top 10 muss weiterhin Week-15-Spiele zeigen | FIX 4: Nach Neustart muss /fehler LEER sein (0 Eintraege) - erst bei echtem Fehler darf was auftauchen; /version muss weiter Selbsttest OK sagen | Technik 1b: Tabellen (alle Ligen), Kader, News, Wetter, Translate, CFP Top 25, Spieler-Stats durchklicken - alles muss wie vorher laden; /fehler darf nur ECHTE Fehler zeigen, keine Fallback-Versuche | FIX Log-Spam: Bei ESPN-Hickup darf in den Render-Logs max. 1x "ESPN langsam / Fehler bei NFL" pro 10 Min stehen - NICHT 45x in 1 Sekunde! | FIX Loeschen-Button: Naechste "Neues bei deinen Favoriten"-Meldung muss unten einen "🗑️ Nachricht löschen"-Button haben - tippen = Meldung weg! | FIX Simulationen: /test -> News -> Breaking-Verletzung schicken - die SIMULATION-Meldung muss jetzt einen "🗑️ Nachricht löschen"-Button haben! Dev-Engine "Schließen"-Buttons muessen ROTES ❌ zeigen (nicht mehr das fast unsichtbare schwarze ✖️)! | Live-Job: Selbsttest muss "live_board_once" enthalten + OK sein; Live-Pushes (Score/Fuehrung/Endstand) muessen weiter wie vorher kommen - nur 1x pro Liga geladen! | Tippspiel: Bot NEU STARTEN, dann direkt (OHNE vorher Tippen zu oeffnen!) in "Meine Tipps" einen Tipp antippen - der Editor muss aufgehen (kein "Spiel nicht mehr gefunden!")! Auch: Tipp aendern + speichern + loeschen muss gehen! | Tippspiel falsche Tipps: In "Meine Tipps" muss jetzt unter den offenen Tipps "Abgerechnet:" stehen - mit ❌ fuer falsche Tipps (Tipp -> Endstand + 0 Pkt)! Wenn keine offenen Tipps da sind, stehen trotzdem die abgerechneten da! | Tippspiel-Auswertung: Nach dem Upload muss in "Meine Tipps" PIT @ JAX als ABGERECHNET auftauchen (❌, Tipp -> Endstand + 0 Pkt) - und in "Meine Punkte" darf nicht mehr 0/0 stehen! | Tippspiel-Button: Im Startmenue steht jetzt nur noch "🏆 Tippspiel" (ohne Zahlen) - das Panel darunter zeigt die frischen Zahlen (1 Pkt • 2 offen)! "Nach Liga" muss "1 Tipp" sagen, nicht "1 Tipps"! | Tippspiel UEBERSICHT: "Meine Punkte" muss jetzt sagen: "1/1 abgerechnet richtig", "NFL: 1 Pkt (0× exakt, 1× Sieger richtig, 1 Tipp)" und bei PIT @ JAX "(1 Pkt – Sieger richtig)"! "Meine Tipps" zeigt bei abgerechneten Tipps denselben Grund! | Tippspiel-BUTTONS: Im aufgeklappten Tippspiel-Menue muss jetzt "🏆 Meine Punkte" stehen (nicht mehr "🏆 Tippspiel") - "📋 Meine Tipps" (Liste) und "🏆 Meine Punkte" (Punkte-Panel) sind jetzt klar verschieden! Der Panel-Titel oben muss auch "🏆 Meine Punkte" heissen!
+# TESTEN: Tippspiel aufklappen → Rangliste → Woche/Saison wechseln, Platz + Serie + bester Tipp prüfen | Punkt 2: Benachrichtigungen → Favoriten-Änderungen AN → bei nächster wichtiger News/schwerer Verletzung bei einem Favoriten muss 1 Nachricht kommen, sonst nix; Schalter AUS = Stille | Technik 1: Bot normal nutzen (Top 10, Next Games, News, Verletzungen) - alles muss wie vorher laden, nur stabiler bei ESPN-Hickups | FIX: Top 10 NFL muss Week-15-Spiele (17.-22.12.) zeigen, NICHT "Keine Spiele" - gleicher Check fuer Next Games / Meine Woche | FIX 2: Top 10 NFL muss Week-15-Spiele zeigen; /fehler darf nach Top-10-Klick keine espn_scoreboard:NFL-Fehler zeigen - wenn doch, Screenshot an mich (da steht jetzt der HTTP-Status drin) | FIX 3: /fehler darf nach Top-10-Klick keine HTTP-400 mehr zeigen - Top 10 muss weiterhin Week-15-Spiele zeigen | FIX 4: Nach Neustart muss /fehler LEER sein (0 Eintraege) - erst bei echtem Fehler darf was auftauchen; /version muss weiter Selbsttest OK sagen | Technik 1b: Tabellen (alle Ligen), Kader, News, Wetter, Translate, CFP Top 25, Spieler-Stats durchklicken - alles muss wie vorher laden; /fehler darf nur ECHTE Fehler zeigen, keine Fallback-Versuche | FIX Log-Spam: Bei ESPN-Hickup darf in den Render-Logs max. 1x "ESPN langsam / Fehler bei NFL" pro 10 Min stehen - NICHT 45x in 1 Sekunde! | FIX Loeschen-Button: Naechste "Neues bei deinen Favoriten"-Meldung muss unten einen "🗑️ Nachricht löschen"-Button haben - tippen = Meldung weg! | FIX Simulationen: /test -> News -> Breaking-Verletzung schicken - die SIMULATION-Meldung muss jetzt einen "🗑️ Nachricht löschen"-Button haben! Dev-Engine "Schließen"-Buttons muessen ROTES ❌ zeigen (nicht mehr das fast unsichtbare schwarze ✖️)! | Live-Job: Selbsttest muss "live_board_once" enthalten + OK sein; Live-Pushes (Score/Fuehrung/Endstand) muessen weiter wie vorher kommen - nur 1x pro Liga geladen! | Tippspiel: Bot NEU STARTEN, dann direkt (OHNE vorher Tippen zu oeffnen!) in "Meine Tipps" einen Tipp antippen - der Editor muss aufgehen (kein "Spiel nicht mehr gefunden!")! Auch: Tipp aendern + speichern + loeschen muss gehen! | Tippspiel falsche Tipps: In "Meine Tipps" muss jetzt unter den offenen Tipps "Abgerechnet:" stehen - mit ❌ fuer falsche Tipps (Tipp -> Endstand + 0 Pkt)! Wenn keine offenen Tipps da sind, stehen trotzdem die abgerechneten da! | Tippspiel-Auswertung: Nach dem Upload muss in "Meine Tipps" PIT @ JAX als ABGERECHNET auftauchen (❌, Tipp -> Endstand + 0 Pkt) - und in "Meine Punkte" darf nicht mehr 0/0 stehen! | Tippspiel-Button: Im Startmenue steht jetzt nur noch "🏆 Tippspiel" (ohne Zahlen) - das Panel darunter zeigt die frischen Zahlen (1 Pkt • 2 offen)! "Nach Liga" muss "1 Tipp" sagen, nicht "1 Tipps"! | Tippspiel UEBERSICHT: "Meine Punkte" muss jetzt sagen: "1/1 abgerechnet richtig", "NFL: 1 Pkt (0× exakt, 1× Sieger richtig, 1 Tipp)" und bei PIT @ JAX "(1 Pkt – Sieger richtig)"! "Meine Tipps" zeigt bei abgerechneten Tipps denselben Grund! | Tippspiel-BUTTONS: Im aufgeklappten Tippspiel-Menue muss jetzt "🏆 Meine Punkte" stehen (nicht mehr "🏆 Tippspiel") - "📋 Meine Tipps" (Liste) und "🏆 Meine Punkte" (Punkte-Panel) sind jetzt klar verschieden! Der Panel-Titel oben muss auch "🏆 Meine Punkte" heissen! | Cache-GRENZEN: /version -> V519, Selbsttest OK (inkl. neuem Test "cache_limits")! /start + 1x Tippen + 1x Meine Woche + 1x Team-Fenster oeffnen = alles laeuft wie vorher (Caches duerfen nur nicht mehr ewig wachsen)!
 # OFFEN/RISIKEN: Rangliste sieht nur Nutzer aus Einstellungen/Favoriten (Tipps ohne Einstellungen/Favoriten tauchen nicht auf); Fremd-Tipps werden nicht neu ausgewertet (nur gespeicherte Punkte) | Punkt 2: "Wichtig" ist eine Keyword-Heuristik (Trade/Signing/Verletzung/Coach/Sperre/...) - unklare Headlines werden nicht gepusht; league_breaking steuert weiter nur die News-Ansicht | Technik 1: Restliche ~40 requests-Aufrufe jetzt migriert (Aenderung 10) | FIX 2: Falls ESPN den Range-Abruf mit 403 ablehnt, zeigt /fehler es jetzt - dann schauen wir weiter | FIX 3: Falls ESPN Einzeltage auch mit 400 ablehnt, zeigt /fehler es - dann schauen wir weiter | FIX 4: /fehler-Zeiten sind UTC (Render), Telegram zeigt Berlin-Zeit (+1h) - kein Fehler | Technik 1b: NCAAF-Records nutzt weiter Range-Abruf (dates=AAA-BBB) - falls ESPN den mit 400 ablehnt, liefert die Funktion leer (wie vorher) - eigener Fix, falls /fehler das zeigt
 # V519: Tipps 30 Minuten vor Spielbeginn gesperrt (Saschas Entscheidung)! Ab dann kein Aendern, Speichern oder Loeschen mehr, Editor zeigt Schloss und Restzeit! Rest 1:1 gleich!
 # V518: Tippspiel-Zurueckweg aus Favoriten (Sascha: aus Nur Favoriten ging Zurueck in die Liga statt zur Favoriten-Ansicht)! Herkunft wird gemerkt, Zurueck fuehrt wieder zu Nur Favoriten bzw. in die Liga-Liste! Rest 1:1 gleich!
@@ -596,7 +597,12 @@ def _morning_sent_redis_key(uid, day):
     return f"morning_briefing_sent_{uid}_{day}"
 def _morning_already_sent(uid, day):
     return (uid, day) in _MORNING_SENT or bool(_redis_get(_morning_sent_redis_key(uid, day)))
+def _prune_sent_set(s, keep):
+    # Cache-Grenzen: Sent-Sets (Morgen/Woche) nur aktuellen Tag/Woche behalten - sonst 1 Eintrag pro User pro Tag/Woche = RAM waechst auf Render ewig! Redis-Marker bleiben (Redeploy-Schutz)!
+    try: s.difference_update({x for x in s if x[1] != keep})
+    except Exception: pass
 def _morning_mark_sent(uid, day):
+    _prune_sent_set(_MORNING_SENT, day)
     _MORNING_SENT.add((uid, day))
     _redis_set(_morning_sent_redis_key(uid, day), "1")
 def _morning_game_in_window(dt, now):
@@ -1014,7 +1020,9 @@ def espn_scoreboard(league, days=7, dates=None, limit=100, verify=True):
     # gespeichert -> Pass 2 (verify=True) bekam das Leere aus dem Cache und hat NIE verifiziert (Pirates-Bug)!
     # Verifizierte Ergebnisse + nicht-leere Ergebnisse werden normal gecacht.
     try:
-        if verify or _evs: _SCORE_CACHE[_ck] = (_time2.time(), _evs)
+        if verify or _evs:
+            _cache_prune(_SCORE_CACHE, 30, 200)  # Cache-Grenzen: Abgelaufene (30s-TTL) raus + max. 200 Eintraege!
+            _SCORE_CACHE[_ck] = (_time2.time(), _evs)
     except Exception as _e362c: _log_silent("espn_scoreboard:cache", _e362c)
     return _evs
 
@@ -1031,6 +1039,17 @@ def _espn_injuries_uncached(league):
         return []
 
 _CACHE_MISS = object()
+def _cache_prune(cache, ttl, max_entries):
+    # Cache-Grenzen: Abgelaufene Eintraege raus + Max-Groesse (aelteste zuerst raus, dict = Einfuege-Reihenfolge) - sonst waechst RAM auf Render ewig!
+    try:
+        import time as _t362
+        _now = _t362.time()
+        for _k in [k for k, (_ts, _d) in cache.items() if (_now - _ts) >= ttl]:
+            cache.pop(_k, None)
+        while len(cache) >= max_entries:
+            try: cache.pop(next(iter(cache)))
+            except Exception: break
+    except Exception: pass
 def _cache_get(cache, key, ttl):
     # V377: Cache-Check war 4x identisch (Injuries/Summary/Standings/News) -> 1x!
     try:
@@ -1043,8 +1062,12 @@ def _cache_get(cache, key, ttl):
     return _CACHE_MISS
 def _cache_set(cache, key, value):
     # V377: Cache-Set war 4x identisch -> 1x!
+    # Cache-Grenzen: Max. 500 Eintraege pro Cache (V247/ROSTER/Spieler/...) - aeltester Eintrag fliegt raus, sonst waechst RAM auf Render ewig! TTL gilt weiter beim Lesen!
     try:
         import time as _t377
+        if key not in cache and len(cache) >= 500:
+            try: cache.pop(next(iter(cache)))
+            except Exception: pass
         cache[key] = (_t377.time(), value)
     except Exception: pass
     return value
@@ -2295,6 +2318,52 @@ def _selftest_board():
     assert _e["near"] == 1, f"Rangliste: Knapp daneben = 1 (24:21 vs 24:20)! {_e['near']}"
     assert _tip_board_anon(123, 123) == "👉 Du", "Rangliste: Selbst = Du!"
     assert _tip_board_anon(123456789, 123) == "Spieler ••••6789", f"Rangliste: Anonym = letzte 4! {_tip_board_anon(123456789, 123)!r}"
+    return True
+def _selftest_cache_limits():
+    # Cache-Grenzen: Caches duerfen auf Render nicht ewig wachsen! _cache_set max. 500, _SCORE_CACHE max. 200 + abgelaufene raus, MORNING nur aktueller Tag, REC/LEADERS nur frische Eintraege!
+    _c = {}
+    for _i in range(600): _cache_set(_c, f"k{_i}", _i)
+    assert len(_c) == 500 and "k0" not in _c and "k599" in _c, f"Cache-Grenzen: _cache_set max. 500! {len(_c)}"
+    _orig_morning = set(_MORNING_SENT); _orig_redis_set = globals().get("_redis_set")
+    _orig_score = dict(globals().get("_SCORE_CACHE", {})); _orig_http = globals().get("_http_get")
+    _orig_rec = dict(_ESPN_REC_CACHE); _orig_sb = globals().get("espn_scoreboard")
+    _orig_leaders = dict(_V223_LEADERS_CACHE); _orig_tid = globals().get("_espn_team_id_for")
+    try:
+        globals()["_redis_set"] = lambda k, v: True
+        _MORNING_SENT.clear()
+        _morning_mark_sent(1, "2026-12-13")
+        _morning_mark_sent(2, "2026-12-14")
+        assert (1, "2026-12-13") not in _MORNING_SENT and (2, "2026-12-14") in _MORNING_SENT, f"Cache-Grenzen: MORNING nur heute! {_MORNING_SENT!r}"
+        import time as _t362
+        globals()["_SCORE_CACHE"] = {f"old{i}": (0.0, []) for i in range(5)}
+        for _i in range(250): globals()["_SCORE_CACHE"][f"fresh{_i}"] = (_t362.time(), [])
+        class _FakeResp362:
+            def json(self): return {"events": []}
+        globals()["_http_get"] = lambda *a, **k: _FakeResp362()
+        espn_scoreboard("NFL")
+        _sc = globals().get("_SCORE_CACHE", {})
+        assert len(_sc) <= 200 and not any(str(k).startswith("old") for k in _sc), f"Cache-Grenzen: SCORE_CACHE max. 200 + abgelaufene raus! {len(_sc)}"
+        globals()["_ESPN_REC_CACHE"] = {("nfl", f"team{i}"): (0.0, (1, 1)) for i in range(5)}
+        for _i in range(350): globals()["_ESPN_REC_CACHE"][("nfl", f"fresh{_i}")] = (_t362.time(), (1, 1))
+        _fake_ev = {"date": "2026-12-15T00:00:00Z", "competitions": [{"competitors": [{"team": {"displayName": "Pittsburgh Steelers"}, "homeAway": "home", "score": "27", "records": [{"type": "total", "summary": "10-2"}]}, {"team": {"displayName": "Baltimore Ravens"}, "homeAway": "away", "score": "9", "records": []}]}]}
+        globals()["espn_scoreboard"] = lambda *a, **k: [_fake_ev]
+        assert _espn_record_fallback("NFL", "Pittsburgh Steelers") == (10, 2), "Cache-Grenzen: REC-Fallback muss Treffer liefern!"
+        _rc = globals().get("_ESPN_REC_CACHE", {})
+        assert len(_rc) <= 300 and ("nfl", "team0") not in _rc, f"Cache-Grenzen: REC_CACHE max. 300 + abgelaufene raus! {len(_rc)}"
+        _today362 = datetime.now(BERLIN).date().isoformat()
+        globals()["_V223_LEADERS_CACHE"] = {("NFL", "1", "2026-01-01"): []}
+        for _i in range(350): globals()["_V223_LEADERS_CACHE"][("NFL", str(1000 + _i), _today362)] = []
+        globals()["_espn_team_id_for"] = lambda league, team: "123"
+        globals()["_http_get"] = lambda *a, **k: _FakeResp362()
+        _v214_team_leaders("NFL", "Pittsburgh Steelers")
+        _lc = globals().get("_V223_LEADERS_CACHE", {})
+        assert len(_lc) <= 300 and ("NFL", "1", "2026-01-01") not in _lc and ("NFL", "123", _today362) in _lc, f"Cache-Grenzen: LEADERS nur heute + max. 300! {len(_lc)}"
+    finally:
+        _MORNING_SENT.clear(); _MORNING_SENT.update(_orig_morning)
+        globals()["_redis_set"] = _orig_redis_set
+        globals()["_SCORE_CACHE"] = _orig_score; globals()["_http_get"] = _orig_http
+        globals()["_ESPN_REC_CACHE"] = _orig_rec; globals()["espn_scoreboard"] = _orig_sb
+        globals()["_V223_LEADERS_CACHE"] = _orig_leaders; globals()["_espn_team_id_for"] = _orig_tid
     return True
 def _selftest_v519():
     # V519: 30-Minuten-Sperre!
@@ -5637,7 +5706,9 @@ def _espn_record_fallback(league, team_full):
                                 _res256=(int(_w), int(_l))
                                 try:
                                     import time as _t256c
-                                    if _key256: _ESPN_REC_CACHE[_key256]=(_t256c.time(), _res256)
+                                    if _key256:
+                                        _cache_prune(_ESPN_REC_CACHE, 21600, 300)  # Cache-Grenzen: Abgelaufene (6h) raus + max. 300 Eintraege!
+                                        _ESPN_REC_CACHE[_key256]=(_t256c.time(), _res256)
                                 except Exception: pass
                                 return _res256
                             except Exception: pass
@@ -12155,6 +12226,7 @@ async def weekly_preview_job(context):
                 if not _uniq466: continue  # Diese Woche nix = keine Vorschau! Kein "diese Woche ist nix"-Spam!
                 _msg466 = _weekly_lines(_uniq466)
                 if not _msg466: continue
+                _prune_sent_set(_WEEKLY_SENT, _wk466)
                 _WEEKLY_SENT.add(_key466)
                 try: await asyncio.to_thread(_redis_set, f"weekly_preview_sent_{uid}_{_wk466}", "1")  # V476: Redis im Thread!
                 except Exception: pass
@@ -14152,6 +14224,13 @@ def _v214_team_leaders(league, team_full):
                 if isinstance(leaders, dict): leaders = list(leaders.values())
                 out = _v223_parse_leaders_cats(leaders, _map)
             except Exception: pass
+        try:  # Cache-Grenzen: Nur heutiges Datum behalten + max. 300 Eintraege (1 Eintrag pro Team pro Tag)!
+            for _k223 in [k for k in _V223_LEADERS_CACHE if k[2] != _today]:
+                _V223_LEADERS_CACHE.pop(_k223, None)
+            while len(_V223_LEADERS_CACHE) >= 300:
+                try: _V223_LEADERS_CACHE.pop(next(iter(_V223_LEADERS_CACHE)))
+                except Exception: break
+        except Exception: pass
         _V223_LEADERS_CACHE[_ck] = list(out)
         return out
     except Exception: return []
@@ -19874,7 +19953,7 @@ async def _startup_notify(app):
     global _SELFTEST362
     _fails362 = []
     _nerr_before362 = len(_SILENT_ERRORS); _ninf_before362 = len(_SILENT_INFOS)  # FIX: Selbsttest simuliert Fehler (404/500/Timeout) - die duerfen /fehler nicht zumuellen!
-    for _name362, _fn362 in [("_btn_help", _btn_help), ("_btn_close", _btn_close), ("_btn_back", _btn_back), ("small_kb", small_kb), ("main_kb", lambda: main_kb()), ("myweek_kb", lambda: _myweek_kb(True)), ("bowl_countdown", _bowl_countdown_text), ("cfbd_bowl_filter", _selftest_cfbd_bowl_filter), ("legacy_teams", lambda: _resolve_legacy_team("Arizona Coyotes (NHL)")), ("bowl_gating", _selftest_bowl_gating), ("season_events", _selftest_season_events), ("menu_kbs", lambda: (_menu_my_teams_kb(), _menu_games_kb(), _menu_playoffs_kb(999999999), _menu_news_kb(), _menu_settings_kb())), ("menu_accordion", _selftest_menu_accordion), ("v448_nonblocking", _selftest_v448), ("v449_myweek_buttons", _selftest_v449), ("v450_myweek_text", _selftest_v450), ("v452_buttons_close", _selftest_v452), ("v453_no_est", _selftest_v453), ("v454_reminder_cleanup", _selftest_v454), ("v455_myweek_accordion", _selftest_v455), ("v456_morning_briefing", _selftest_v456), ("v457_morning_night_games", _selftest_v457), ("v459_morning_dual_time", _selftest_v459), ("v460_reminder_per_league_injuries", _selftest_v460), ("v461_gameday_countdown", _selftest_v461), ("v462_reminder_persist", _selftest_v462), ("v465_gameday_lines", _selftest_v465), ("v464_mlb_season_over", _selftest_v464), ("v466_head_to_head_weekly", _selftest_v466), ("v467_tippspiel", _selftest_v467), ("v468_tippspiel_menu", _selftest_v468), ("v469_tippspiel_toggle", _selftest_v469), ("v470_live_rolling", _selftest_v470), ("v471_live_scoreboard", _selftest_v471), ("v472_live_auto_update", _selftest_v472), ("v473a_tippspiel_big", _selftest_v473a), ("v473b_per_game_live", _selftest_v473b), ("v474_tippspiel_all_games", _selftest_v474), ("v475_tippspiel_list", _selftest_v475), ("v476_stability", _selftest_v476), ("v477_main_menu_stays", _selftest_v477), ("v478_tip_scoring_steps", _selftest_v478), ("v479_tip_7day_limit", _selftest_v479), ("v480_tip_dedupe", _selftest_v480), ("v481_tip_editor_layout", _selftest_v481), ("v482_fav_star", _selftest_v482), ("v483_league_filter_main_team", _selftest_v483), ("v484_myweek_auto_once", _selftest_v484), ("v485_myweek_layout", _selftest_v485), ("v486_pick_buttons", _selftest_v486), ("v487_league_filter_everywhere", _selftest_v487), ("v488_top10_window", _selftest_v488), ("v489_pick_buttons2", _selftest_v489), ("v490_top10_detail_compact", _selftest_v490), ("v491_top10_game_buttons", _selftest_v491), ("v493_radar_rating_paging", _selftest_v493), ("v494_fav_star_team", _selftest_v494), ("v495_onboarding", _selftest_v495), ("v496_no_pittsburgh_preset", _selftest_v496), ("v497_onboarding_dnd_compact", _selftest_v497), ("v498_onboarding_dnd_custom", _selftest_v498), ("v499_buttons_everywhere", _selftest_v499), ("v500_live_back_navigation", _selftest_v500), ("v501_live_back_same_window", _selftest_v501), ("v502_game_stakes", _selftest_v502), ("v503_next_games_stakes", _selftest_v503), ("v504_top10_live", _selftest_v504), ("v505_weekly_times", _selftest_v505), ("v506_halftime", _selftest_v506), ("v507_top10_compact", _selftest_v507), ("v508_quarter_end", _selftest_v508), ("v511_no_team_hub", _selftest_v511), ("v512_german_news", _selftest_v512), ("v513_german_news_fallback", _selftest_v513), ("v514_idiomatic_news", _selftest_v514), ("v515_pronoun_fix", _selftest_v515), ("v516_translation_polish", _selftest_v516), ("v517_tip_league_date", _selftest_v517), ("v518_tip_back_origin", _selftest_v518), ("v519_tip_lock_30", _selftest_v519), ("handoff1_rangliste", _selftest_board), ("handoff2_favchanges", _selftest_favchanges), ("handoff3_httpclient", _selftest_httpclient), ("handoff4_scoreboard_rescue", _selftest_scoreboard_rescue), ("live_board_once", _selftest_live_board_once), ("tip_find_fallback", _selftest_tip_find_fallback), ("tip_mine_lines", _selftest_tip_mine_lines), ("tips_settle_window", _selftest_tips_settle_window)]:  # V476: V466-V476 waren definiert, liefen aber nie beim Start!
+    for _name362, _fn362 in [("_btn_help", _btn_help), ("_btn_close", _btn_close), ("_btn_back", _btn_back), ("small_kb", small_kb), ("main_kb", lambda: main_kb()), ("myweek_kb", lambda: _myweek_kb(True)), ("bowl_countdown", _bowl_countdown_text), ("cfbd_bowl_filter", _selftest_cfbd_bowl_filter), ("legacy_teams", lambda: _resolve_legacy_team("Arizona Coyotes (NHL)")), ("bowl_gating", _selftest_bowl_gating), ("season_events", _selftest_season_events), ("menu_kbs", lambda: (_menu_my_teams_kb(), _menu_games_kb(), _menu_playoffs_kb(999999999), _menu_news_kb(), _menu_settings_kb())), ("menu_accordion", _selftest_menu_accordion), ("v448_nonblocking", _selftest_v448), ("v449_myweek_buttons", _selftest_v449), ("v450_myweek_text", _selftest_v450), ("v452_buttons_close", _selftest_v452), ("v453_no_est", _selftest_v453), ("v454_reminder_cleanup", _selftest_v454), ("v455_myweek_accordion", _selftest_v455), ("v456_morning_briefing", _selftest_v456), ("v457_morning_night_games", _selftest_v457), ("v459_morning_dual_time", _selftest_v459), ("v460_reminder_per_league_injuries", _selftest_v460), ("v461_gameday_countdown", _selftest_v461), ("v462_reminder_persist", _selftest_v462), ("v465_gameday_lines", _selftest_v465), ("v464_mlb_season_over", _selftest_v464), ("v466_head_to_head_weekly", _selftest_v466), ("v467_tippspiel", _selftest_v467), ("v468_tippspiel_menu", _selftest_v468), ("v469_tippspiel_toggle", _selftest_v469), ("v470_live_rolling", _selftest_v470), ("v471_live_scoreboard", _selftest_v471), ("v472_live_auto_update", _selftest_v472), ("v473a_tippspiel_big", _selftest_v473a), ("v473b_per_game_live", _selftest_v473b), ("v474_tippspiel_all_games", _selftest_v474), ("v475_tippspiel_list", _selftest_v475), ("v476_stability", _selftest_v476), ("v477_main_menu_stays", _selftest_v477), ("v478_tip_scoring_steps", _selftest_v478), ("v479_tip_7day_limit", _selftest_v479), ("v480_tip_dedupe", _selftest_v480), ("v481_tip_editor_layout", _selftest_v481), ("v482_fav_star", _selftest_v482), ("v483_league_filter_main_team", _selftest_v483), ("v484_myweek_auto_once", _selftest_v484), ("v485_myweek_layout", _selftest_v485), ("v486_pick_buttons", _selftest_v486), ("v487_league_filter_everywhere", _selftest_v487), ("v488_top10_window", _selftest_v488), ("v489_pick_buttons2", _selftest_v489), ("v490_top10_detail_compact", _selftest_v490), ("v491_top10_game_buttons", _selftest_v491), ("v493_radar_rating_paging", _selftest_v493), ("v494_fav_star_team", _selftest_v494), ("v495_onboarding", _selftest_v495), ("v496_no_pittsburgh_preset", _selftest_v496), ("v497_onboarding_dnd_compact", _selftest_v497), ("v498_onboarding_dnd_custom", _selftest_v498), ("v499_buttons_everywhere", _selftest_v499), ("v500_live_back_navigation", _selftest_v500), ("v501_live_back_same_window", _selftest_v501), ("v502_game_stakes", _selftest_v502), ("v503_next_games_stakes", _selftest_v503), ("v504_top10_live", _selftest_v504), ("v505_weekly_times", _selftest_v505), ("v506_halftime", _selftest_v506), ("v507_top10_compact", _selftest_v507), ("v508_quarter_end", _selftest_v508), ("v511_no_team_hub", _selftest_v511), ("v512_german_news", _selftest_v512), ("v513_german_news_fallback", _selftest_v513), ("v514_idiomatic_news", _selftest_v514), ("v515_pronoun_fix", _selftest_v515), ("v516_translation_polish", _selftest_v516), ("v517_tip_league_date", _selftest_v517), ("v518_tip_back_origin", _selftest_v518), ("v519_tip_lock_30", _selftest_v519), ("handoff1_rangliste", _selftest_board), ("handoff2_favchanges", _selftest_favchanges), ("handoff3_httpclient", _selftest_httpclient), ("handoff4_scoreboard_rescue", _selftest_scoreboard_rescue), ("live_board_once", _selftest_live_board_once), ("tip_find_fallback", _selftest_tip_find_fallback), ("tip_mine_lines", _selftest_tip_mine_lines), ("tips_settle_window", _selftest_tips_settle_window), ("cache_limits", _selftest_cache_limits)]:  # V476: V466-V476 waren definiert, liefen aber nie beim Start!
         try: _fn362()
         except Exception as _e362:
             _fails362.append(f"{_name362}: {type(_e362).__name__}: {str(_e362)[:80]}")
