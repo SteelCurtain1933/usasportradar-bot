@@ -8,6 +8,7 @@
 # - Änderung 6: FIX Top 10 leer (Regression durch Technik 1): Session war prozessweit geteilt, aber requests.Session ist NICHT thread-sicher - _VERIFY_POOL (10 Worker, Top-10-Verifizierung) + to_thread haben sich eine Session geteilt -> kaputte Abrufe -> "Keine Spiele in den naechsten 7 Tagen" trotz Week 15! Jetzt: pro Thread eigene Session (threading.local) + User-Agent Mozilla/5.0 (wie Rest der Datei) statt eigener UA, den ESPN evtl. blockt, betroffene Funktion: alle Daten-Abrufe
 # - Änderung 7: FIX Top 10 leer (2. Versuch): Wenn der Range-Abruf fehlschlaegt (HTTP-Fehler/Timeout), ist espn_scoreboard bisher SOFORT mit [] rausgesprungen - die Tag-fuer-Tag-Verifizierung (V370), die das retten sollte, lief nie! Jetzt: bei Fehler _evs=[] setzen + Verifizierung trotzdem laufen lassen (Sonden -> alle Tage), danach nur noch alter Cache-Stand derselben Range als Notfall! + HTTP-Client loggt jetzt finalen Status (403/429/500) nach /fehler, damit man sieht, WAS ESPN antwortet, betroffene Funktion: alle Scoreboard-Abrufe
 # - Änderung 8: FIX /fehler HTTP 400: ESPN lehnt Range-Abrufe (dates=AAA-BBB) mit HTTP 400 ab (siehe /fehler 14.12. 22:02) - Range wird gar nicht mehr gefragt, direkt Tag-fuer-Tag per Verifizierung (Sonden -> alle Tage)! verify=False nutzt niemand mehr (geprueft)! Alter Range-Cache-Notfall entfernt (toter Code - Range wird nie mehr direkt gefragt, und alter Stand wuerde Phantom-Spiele zeigen)! Betroffene Funktion: alle Scoreboard-Abrufe
+# - Änderung 19: Tippspiel UEBERSICHTLICHER! 1) "1/1 richtig" war missverstaendlich (zaehlt nur abgerechnete Tipps, offene laufen weiter!) -> jetzt "1/1 abgerechnet richtig"! 2) Jeder abgerechnete Tipp zeigt jetzt den GRUND: "(3 Pkt – exakt! 🎯)" / "(1 Pkt – Sieger richtig)" / "(0 Pkt – falsch)" - in "Meine Punkte", "Meine Tipps" + Editor! 3) Pro Liga zeigt jetzt auch die Tendenz-Zahl: "NFL: 1 Pkt (0× exakt, 1× Sieger richtig, 1 Tipp)"! Betroffene Funktion: Tippspiel (Meine Punkte / Meine Tipps / Editor)
 # - Änderung 18: FIX Tippspiel-Button: Startmenue-Button zeigte alte Zahlen ("0 Pkt • 3 offen") obwohl das Panel schon "1 Pkt • 2 offen" sagte! Button-Labels in schon gesendeten Nachrichten frieren ein - live Zahlen gehoeren nur ins Panel (wird bei jedem Oeffnen frisch berechnet)! Jetzt: Button-Label statisch "🏆 Tippspiel", Zahlen nur noch im Panel! + FIX "1 Tipps" -> "1 Tipp" in "Nach Liga"! Betroffene Funktion: Tippspiel (Startmenue-Button / Mein Tippspiel)
 # - Änderung 17: FIX Tippspiel-Auswertung: Abend-Spiele wurden NIE abgerechnet! ESPN sortiert Spiele nach US-Zeit (ET) - PIT @ JAX (Mo 20:15 ET) steht bei ESPN unter 20261214, der Tipp speichert aber den Berlin-Tag 20261215! Die Auswertung hat nur den exakten Berlin-Tag geladen -> Spiel nie gefunden -> Tipp ewig offen, 0/0, kein "Abgerechnet:"! Jetzt: Auswertung + Tipp-Fallback laden ein +-1-Tag-Fenster (3-Tage-Range) um den Tipp-Tag! Betroffene Funktion: Tippspiel (Auswertung / Meine Tipps / Meine Punkte)
 # - Änderung 16: Tippspiel: Falsche Tipps sichtbar! "Meine Tipps" hat bisher NUR offene Tipps gezeigt - abgerechnete (✅/❌) waren unsichtbar! Jetzt: "Meine Tipps" = offene Tipps (Buttons -> Editor) + "Abgerechnet:"-Abschnitt mit den letzten 10 abgerechneten Tipps (❌ = falsch, ✅ = richtig, mit Tipp -> Endstand + Punkten)! Kein neuer Menuepunkt, abgerechnete Tipps sind nur Text (nicht klickbar, weil eh nicht mehr aenderbar)! Neue reine Logik: _tip_mine_lines! Betroffene Funktion: Tippspiel (Meine Tipps)
@@ -18,7 +19,7 @@
 # - Änderung 11: FIX Log-Spam: Scoreboard-Warnung (ESPN langsam/Fehler) nur noch max. 1x pro Liga pro 10 Min! Vorher: 45 parallele Tages-Abrufe = 45x dieselbe Warnung in 1 Sekunde (Render-Logs voll, /fehler voll)! Mit Lock, damit die 10 Verify-Worker nicht alle gleichzeitig durchrutschen! Erster Fehler bleibt sichtbar (Render + /fehler), Rest still! Betroffene Funktion: alle Ansichten mit Scoreboard
 # - Änderung 10: Technik 1b: Restliche 43 requests-Stellen auf zentralen Client migriert (Tabellen, CFBD, CFP, Roster, Depth Charts, Spieler-Stats, Expert-Stats, Translate, RSS, Wetter, Sleeper, YT-Buttons, Live-Stats, ESPN-News)! Neu: quiet=True fuer erwartete Fehlschlaege in Fallback-Ketten (CFBD-Bowls, Schedule-Varianten, CFP, Translate, Spieler-Stats) - die loggen NICHT nach /fehler! Verhalten sonst 1:1 (gleiche Timeouts/Params/Header, None statt Exception)! Spieler-Schnellcheck ohne Retries (fast bleibt fast)! Betroffene Funktion: alle Ansichten mit Daten
 # - Änderung 9: FIX /fehler voll mit Test-Fehlern: Selbsttest simuliert Fehler (404/500/Timeout) - die landeten seit Aenderung 7 in /fehler (10 Fake-Eintraege bei jedem Start)! Jetzt: _startup_notify merkt sich den Stand vor den Tests und schneidet Test-Rauschen danach wieder weg (echte Fehler vorher bleiben)! Echte Test-Fehler landen weiter in _fails362 + Start-Nachricht! Betroffene Funktion: /fehler + Start
-# TESTEN: Tippspiel aufklappen → Rangliste → Woche/Saison wechseln, Platz + Serie + bester Tipp prüfen | Punkt 2: Benachrichtigungen → Favoriten-Änderungen AN → bei nächster wichtiger News/schwerer Verletzung bei einem Favoriten muss 1 Nachricht kommen, sonst nix; Schalter AUS = Stille | Technik 1: Bot normal nutzen (Top 10, Next Games, News, Verletzungen) - alles muss wie vorher laden, nur stabiler bei ESPN-Hickups | FIX: Top 10 NFL muss Week-15-Spiele (17.-22.12.) zeigen, NICHT "Keine Spiele" - gleicher Check fuer Next Games / Meine Woche | FIX 2: Top 10 NFL muss Week-15-Spiele zeigen; /fehler darf nach Top-10-Klick keine espn_scoreboard:NFL-Fehler zeigen - wenn doch, Screenshot an mich (da steht jetzt der HTTP-Status drin) | FIX 3: /fehler darf nach Top-10-Klick keine HTTP-400 mehr zeigen - Top 10 muss weiterhin Week-15-Spiele zeigen | FIX 4: Nach Neustart muss /fehler LEER sein (0 Eintraege) - erst bei echtem Fehler darf was auftauchen; /version muss weiter Selbsttest OK sagen | Technik 1b: Tabellen (alle Ligen), Kader, News, Wetter, Translate, CFP Top 25, Spieler-Stats durchklicken - alles muss wie vorher laden; /fehler darf nur ECHTE Fehler zeigen, keine Fallback-Versuche | FIX Log-Spam: Bei ESPN-Hickup darf in den Render-Logs max. 1x "ESPN langsam / Fehler bei NFL" pro 10 Min stehen - NICHT 45x in 1 Sekunde! | FIX Loeschen-Button: Naechste "Neues bei deinen Favoriten"-Meldung muss unten einen "🗑️ Nachricht löschen"-Button haben - tippen = Meldung weg! | FIX Simulationen: /test -> News -> Breaking-Verletzung schicken - die SIMULATION-Meldung muss jetzt einen "🗑️ Nachricht löschen"-Button haben! Dev-Engine "Schließen"-Buttons muessen ROTES ❌ zeigen (nicht mehr das fast unsichtbare schwarze ✖️)! | Live-Job: Selbsttest muss "live_board_once" enthalten + OK sein; Live-Pushes (Score/Fuehrung/Endstand) muessen weiter wie vorher kommen - nur 1x pro Liga geladen! | Tippspiel: Bot NEU STARTEN, dann direkt (OHNE vorher Tippen zu oeffnen!) in "Meine Tipps" einen Tipp antippen - der Editor muss aufgehen (kein "Spiel nicht mehr gefunden!")! Auch: Tipp aendern + speichern + loeschen muss gehen! | Tippspiel falsche Tipps: In "Meine Tipps" muss jetzt unter den offenen Tipps "Abgerechnet:" stehen - mit ❌ fuer falsche Tipps (Tipp -> Endstand + 0 Pkt)! Wenn keine offenen Tipps da sind, stehen trotzdem die abgerechneten da! | Tippspiel-Auswertung: Nach dem Upload muss in "Meine Tipps" PIT @ JAX als ABGERECHNET auftauchen (❌, Tipp -> Endstand + 0 Pkt) - und in "Meine Punkte" darf nicht mehr 0/0 stehen! | Tippspiel-Button: Im Startmenue steht jetzt nur noch "🏆 Tippspiel" (ohne Zahlen) - das Panel darunter zeigt die frischen Zahlen (1 Pkt • 2 offen)! "Nach Liga" muss "1 Tipp" sagen, nicht "1 Tipps"!
+# TESTEN: Tippspiel aufklappen → Rangliste → Woche/Saison wechseln, Platz + Serie + bester Tipp prüfen | Punkt 2: Benachrichtigungen → Favoriten-Änderungen AN → bei nächster wichtiger News/schwerer Verletzung bei einem Favoriten muss 1 Nachricht kommen, sonst nix; Schalter AUS = Stille | Technik 1: Bot normal nutzen (Top 10, Next Games, News, Verletzungen) - alles muss wie vorher laden, nur stabiler bei ESPN-Hickups | FIX: Top 10 NFL muss Week-15-Spiele (17.-22.12.) zeigen, NICHT "Keine Spiele" - gleicher Check fuer Next Games / Meine Woche | FIX 2: Top 10 NFL muss Week-15-Spiele zeigen; /fehler darf nach Top-10-Klick keine espn_scoreboard:NFL-Fehler zeigen - wenn doch, Screenshot an mich (da steht jetzt der HTTP-Status drin) | FIX 3: /fehler darf nach Top-10-Klick keine HTTP-400 mehr zeigen - Top 10 muss weiterhin Week-15-Spiele zeigen | FIX 4: Nach Neustart muss /fehler LEER sein (0 Eintraege) - erst bei echtem Fehler darf was auftauchen; /version muss weiter Selbsttest OK sagen | Technik 1b: Tabellen (alle Ligen), Kader, News, Wetter, Translate, CFP Top 25, Spieler-Stats durchklicken - alles muss wie vorher laden; /fehler darf nur ECHTE Fehler zeigen, keine Fallback-Versuche | FIX Log-Spam: Bei ESPN-Hickup darf in den Render-Logs max. 1x "ESPN langsam / Fehler bei NFL" pro 10 Min stehen - NICHT 45x in 1 Sekunde! | FIX Loeschen-Button: Naechste "Neues bei deinen Favoriten"-Meldung muss unten einen "🗑️ Nachricht löschen"-Button haben - tippen = Meldung weg! | FIX Simulationen: /test -> News -> Breaking-Verletzung schicken - die SIMULATION-Meldung muss jetzt einen "🗑️ Nachricht löschen"-Button haben! Dev-Engine "Schließen"-Buttons muessen ROTES ❌ zeigen (nicht mehr das fast unsichtbare schwarze ✖️)! | Live-Job: Selbsttest muss "live_board_once" enthalten + OK sein; Live-Pushes (Score/Fuehrung/Endstand) muessen weiter wie vorher kommen - nur 1x pro Liga geladen! | Tippspiel: Bot NEU STARTEN, dann direkt (OHNE vorher Tippen zu oeffnen!) in "Meine Tipps" einen Tipp antippen - der Editor muss aufgehen (kein "Spiel nicht mehr gefunden!")! Auch: Tipp aendern + speichern + loeschen muss gehen! | Tippspiel falsche Tipps: In "Meine Tipps" muss jetzt unter den offenen Tipps "Abgerechnet:" stehen - mit ❌ fuer falsche Tipps (Tipp -> Endstand + 0 Pkt)! Wenn keine offenen Tipps da sind, stehen trotzdem die abgerechneten da! | Tippspiel-Auswertung: Nach dem Upload muss in "Meine Tipps" PIT @ JAX als ABGERECHNET auftauchen (❌, Tipp -> Endstand + 0 Pkt) - und in "Meine Punkte" darf nicht mehr 0/0 stehen! | Tippspiel-Button: Im Startmenue steht jetzt nur noch "🏆 Tippspiel" (ohne Zahlen) - das Panel darunter zeigt die frischen Zahlen (1 Pkt • 2 offen)! "Nach Liga" muss "1 Tipp" sagen, nicht "1 Tipps"! | Tippspiel UEBERSICHT: "Meine Punkte" muss jetzt sagen: "1/1 abgerechnet richtig", "NFL: 1 Pkt (0× exakt, 1× Sieger richtig, 1 Tipp)" und bei PIT @ JAX "(1 Pkt – Sieger richtig)"! "Meine Tipps" zeigt bei abgerechneten Tipps denselben Grund!
 # OFFEN/RISIKEN: Rangliste sieht nur Nutzer aus Einstellungen/Favoriten (Tipps ohne Einstellungen/Favoriten tauchen nicht auf); Fremd-Tipps werden nicht neu ausgewertet (nur gespeicherte Punkte) | Punkt 2: "Wichtig" ist eine Keyword-Heuristik (Trade/Signing/Verletzung/Coach/Sperre/...) - unklare Headlines werden nicht gepusht; league_breaking steuert weiter nur die News-Ansicht | Technik 1: Restliche ~40 requests-Aufrufe jetzt migriert (Aenderung 10) | FIX 2: Falls ESPN den Range-Abruf mit 403 ablehnt, zeigt /fehler es jetzt - dann schauen wir weiter | FIX 3: Falls ESPN Einzeltage auch mit 400 ablehnt, zeigt /fehler es - dann schauen wir weiter | FIX 4: /fehler-Zeiten sind UTC (Render), Telegram zeigt Berlin-Zeit (+1h) - kein Fehler | Technik 1b: NCAAF-Records nutzt weiter Range-Abruf (dates=AAA-BBB) - falls ESPN den mit 400 ablehnt, liefert die Funktion leer (wie vorher) - eigener Fix, falls /fehler das zeigt
 # V519: Tipps 30 Minuten vor Spielbeginn gesperrt (Saschas Entscheidung)! Ab dann kein Aendern, Speichern oder Loeschen mehr, Editor zeigt Schloss und Restzeit! Rest 1:1 gleich!
 # V518: Tippspiel-Zurueckweg aus Favoriten (Sascha: aus Nur Favoriten ging Zurueck in die Liga statt zur Favoriten-Ansicht)! Herkunft wird gemerkt, Zurueck fuehrt wieder zu Nur Favoriten bzw. in die Liga-Liste! Rest 1:1 gleich!
@@ -2149,12 +2150,14 @@ def _selftest_tip_mine_lines():
         "1": {"game": "BAL @ PIT", "date": "2026-12-13T18:00:00Z", "settled": False, "away_score": 7, "home_score": 21, "lg": "NFL"},
         "2": {"game": "PIT @ JAX", "date": "2026-12-14T18:00:00Z", "settled": True, "correct": False, "exact": False, "away_score": 17, "home_score": 21, "final": "24:17", "points": 0, "lg": "NFL"},
         "3": {"game": "BOIS @ TEX", "date": "2026-12-15T18:00:00Z", "settled": True, "correct": True, "exact": True, "away_score": 10, "home_score": 14, "final": "10:14", "points": 3, "lg": "NCAAF"},
+        "4": {"game": "DAL @ PHI", "date": "2026-12-16T18:00:00Z", "settled": True, "correct": True, "exact": False, "away_score": 17, "home_score": 21, "final": "9:27", "points": 1, "lg": "NFL"},
     }
     _lines, _open = _tip_mine_lines(_tips)
     _t = "\n".join(_lines)
     assert "⏳ BAL @ PIT → 7:21" in _t, "Tippspiel: offener Tipp muss da sein!"
-    assert "❌ PIT @ JAX → 17:21 • End 24:17 (0 Pkt)" in _t, "Tippspiel: falscher Tipp muss sichtbar sein!"
+    assert "❌ PIT @ JAX → 17:21 • End 24:17 (0 Pkt – falsch)" in _t, "Tippspiel: falscher Tipp muss sichtbar sein!"
     assert "✅ BOIS @ TEX → 10:14 • End 10:14 (3 Pkt – exakt! 🎯)" in _t, "Tippspiel: richtiger/exakter Tipp muss da sein!"
+    assert "✅ DAL @ PHI → 17:21 • End 9:27 (1 Pkt – Sieger richtig)" in _t, "Tippspiel: Tendenz-Tipp muss Grund zeigen!"
     assert set(_open) == {"1"}, "Tippspiel: nur offene Tipps = Buttons!"
     _lines2, _open2 = _tip_mine_lines({"2": _tips["2"]})
     _t2 = "\n".join(_lines2)
@@ -2766,12 +2769,15 @@ def _selftest_v473a():
     _t473f = _tips_settle_one({"pick": "TB", "lg": "NHL", "game": "PIT @ TB", "date": "2026-12-13T20:00:00Z", "settled": False}, _ev473(4, 2))
     assert _t473f["points"] == 0, f"V473: Alter Tipp falsch = 0 Pkt! {_t473f!r}"
     _st473 = _tips_stats({"1": _t473, "2": _t473b, "3": _t473c, "4": {"settled": False, "lg": "NHL", "game": "PIT @ TB", "date": "2026-12-20T20:00:00Z"}})
-    assert _st473["points"] == 4 and _st473["exact"] == 1 and _st473["total"] == 3 and _st473["per_league"]["NHL"] == (4, 3, 1), f"V473: Stats! {_st473!r}"
+    assert _st473["points"] == 4 and _st473["exact"] == 1 and _st473["total"] == 3 and _st473["per_league"]["NHL"] == (4, 3, 1, 1), f"V473: Stats! {_st473!r}"
     assert _tippspiel_label({"1": _t473, "2": {"settled": False}}) == "🏆 Tippspiel", f"V473: Label statisch (keine eingefrorenen Zahlen)! {_tippspiel_label({'1': _t473, '2': {'settled': False}})!r}"
     _l473p = _tips_lines({"1": _t473})
     assert any("1 Tipp)" in _x for _x in _l473p) and not any("1 Tipps" in _x for _x in _l473p), f"V473: 'Nach Liga' muss 1 Tipp sagen, nicht 1 Tipps! {_l473p!r}"
     _l473 = _tips_lines({"1": _t473, "2": _t473b})
     assert any("exakt! 🎯" in _x for _x in _l473), f"V473: Linien zeigen exakt! {_l473!r}"
+    assert "abgerechnet" in _l473[1], f"V473: Header muss 'abgerechnet' sagen! {_l473!r}"
+    assert any("Sieger richtig" in _x for _x in _l473), f"V473: Linien zeigen Tendenz-Grund! {_l473!r}"
+    assert any("1× Sieger richtig" in _x for _x in _l473), f"V473: Pro-Liga zeigt Tendenz! {_l473!r}"
     return True
 def _selftest_v473b():
     # V473: Per-Game-Live-Spielstand! Job editiert alle 60 Sek, bei Endstand letzte Edit + Job aus, Event weg = Job aus!
@@ -2963,10 +2969,11 @@ def _selftest_v467():
                 "3": {"pick": "PIT", "lg": "NHL", "game": "PIT @ TB", "date": "2026-12-20T00:00:00Z", "settled": False, "correct": None}}
     _st467 = _tips_stats(_tips467)
     assert _st467["points"] == 1 and _st467["correct"] == 1 and _st467["total"] == 2, f"V467: Stats: {_st467!r}"
-    assert _st467["per_league"]["NHL"] == (1, 1, 0) and _st467["per_league"]["NCAAF"] == (0, 1, 0), f"V467: pro Liga: {_st467!r}"
+    assert _st467["per_league"]["NHL"] == (1, 1, 0, 1) and _st467["per_league"]["NCAAF"] == (0, 1, 0, 0), f"V467: pro Liga: {_st467!r}"
     assert _st467["streak"] == 0, "V467: Letzter Tipp falsch = keine Serie!"
     _l467 = _tips_lines(_tips467)
-    assert _l467[0] == "🏆 Mein Tippspiel" and "Punkte: 1 • 1/2 richtig (50%)" in _l467[1], f"V467: Linien: {_l467!r}"
+    assert _l467[0] == "🏆 Mein Tippspiel" and "Punkte: 1 • 1/2 abgerechnet richtig (50%)" in _l467[1], f"V467: Linien: {_l467!r}"
+    assert any("Sieger richtig" in _x for _x in _l467), f"V467: Tendenz-Grund sichtbar! {_l467!r}"
     assert any("⏳ PIT @ TB → Sieg PIT" in _x for _x in _l467), "V467: Offener Tipp mit ⏳!"
     assert _tips_lines({})[1].startswith("\nNoch keine Tipps!"), "V467: Leer = Hinweis!"
     _kb467 = _game_detail_kb("1", "NHL", False, "PIT", None, "PIT", "TB", "pre")
@@ -7247,7 +7254,7 @@ def _tips_settle(uid, tips):
         return _t
     except Exception: return tips
 def _tips_stats(tips):
-    # V473: Punkte = Summe (Exakt 3, Tendenz 1)! Pro Liga: (Punkte, Tipps, exakt)! Serie = Tendenz-richtig in Folge (neueste zuerst)!
+    # V473: Punkte = Summe (Exakt 3, Tendenz 1)! Pro Liga: (Punkte, Tipps, exakt, Tendenz)! Serie = Tendenz-richtig in Folge (neueste zuerst)!
     _settled = [v for v in (tips or {}).values() if v.get("settled")]
     _points = sum(_tip_points(_v) for _v in _settled)
     _correct = sum(1 for v in _settled if v.get("correct"))
@@ -7255,8 +7262,8 @@ def _tips_stats(tips):
     _per = {}
     for _v in _settled:
         _lg = _v.get("lg", "?")
-        _pp, _tt, _ex = _per.get(_lg, (0, 0, 0))
-        _per[_lg] = (_pp + _tip_points(_v), _tt + 1, _ex + (1 if _v.get("exact") else 0))
+        _pp, _tt, _ex, _te = _per.get(_lg, (0, 0, 0, 0))
+        _per[_lg] = (_pp + _tip_points(_v), _tt + 1, _ex + (1 if _v.get("exact") else 0), _te + (1 if _v.get("correct") and not _v.get("exact") else 0))
     _streak = 0
     for _v in sorted(_settled, key=lambda x: x.get("date", ""), reverse=True):
         if _v.get("correct"): _streak += 1
@@ -7271,14 +7278,14 @@ def _tips_lines(tips):
         return _lines
     _open = sum(1 for _v in (tips or {}).values() if not _v.get("settled"))
     _q = round(100 * _st["correct"] / _st["total"]) if _st["total"] else 0
-    _lines.append(f"\nPunkte: {_st['points']} • {_st['correct']}/{_st['total']} richtig ({_q}%) • {_st['exact']}× exakt 🎯")
+    _lines.append(f"\nPunkte: {_st['points']} • {_st['correct']}/{_st['total']} abgerechnet richtig ({_q}%) • {_st['exact']}× exakt 🎯")
     if _open: _lines.append(f"⏳ {_open} Tipp{'s' if _open != 1 else ''} offen!")
     if _st["streak"] >= 2: _lines.append(f"🔥 Serie: {_st['streak']} richtig in Folge!")
     if _st["per_league"]:
         _lines.append("\nNach Liga:")
         for _lg in sorted(_st["per_league"]):
-            _pp, _tt, _ex = _st["per_league"][_lg]
-            _lines.append(f"{LEAGUES.get(_lg, {}).get('emoji', '🏅')} {_lg}: {_pp} Pkt ({_ex}× exakt, {_tt} Tipp{'s' if _tt != 1 else ''})")
+            _pp, _tt, _ex, _te = _st["per_league"][_lg]
+            _lines.append(f"{LEAGUES.get(_lg, {}).get('emoji', '🏅')} {_lg}: {_pp} Pkt ({_ex}× exakt, {_te}× Sieger richtig, {_tt} Tipp{'s' if _tt != 1 else ''})")
     _lines.append("\nLetzte Tipps:")
     for _v in sorted((tips or {}).values(), key=lambda x: x.get("date", ""), reverse=True)[:5]:
         if _v.get("away_score") is not None and _v.get("home_score") is not None:
@@ -7287,8 +7294,8 @@ def _tips_lines(tips):
         else: _tip_s = "?"
         if _v.get("settled"):
             _em = "✅" if _v.get("correct") else "❌"
-            _ex = " – exakt! 🎯" if _v.get("exact") else ""
-            _lines.append(f"{_em} {_v.get('game', '?')} → {_tip_s} • End {_v.get('final', '?')} ({_tip_points(_v)} Pkt{_ex})")
+            _why = " – exakt! 🎯" if _v.get("exact") else (" – Sieger richtig" if _v.get("correct") else " – falsch")
+            _lines.append(f"{_em} {_v.get('game', '?')} → {_tip_s} • End {_v.get('final', '?')} ({_tip_points(_v)} Pkt{_why})")
         else:
             _lines.append(f"⏳ {_v.get('game', '?')} → {_tip_s}")
     return _lines
@@ -7569,7 +7576,7 @@ async def tip_game_cmd(update, ctx, eid, lg):
         if _st != "pre":
             _a, _h, _, _ = _gameday_abbr_scores(_ev)
             _lines = [f"🏆 Tipp: {_a} @ {_h}", "", "Zu spät – Spiel läuft schon / ist vorbei! 😅"]
-            if _ex and _ex.get("settled"): _lines.append(f"Dein Tipp: {_ex.get('away_score', '?')}:{_ex.get('home_score', '?')} • End {_ex.get('final', '?')} → {_tip_points(_ex)} Pkt!")
+            if _ex and _ex.get("settled"): _lines.append(f"Dein Tipp: {_ex.get('away_score', '?')}:{_ex.get('home_score', '?')} • End {_ex.get('final', '?')} → {_tip_points(_ex)} Pkt{' – exakt! 🎯' if _ex.get('exact') else (' – Sieger richtig' if _ex.get('correct') else ' – falsch')}!")
             elif _ex: _lines.append(f"Dein Tipp: {_ex.get('away_score', '?')}:{_ex.get('home_score', '?')} (wird ausgewertet, wenn das Spiel vorbei ist!)")
             await _cb_edit(update, "\n".join(_lines), InlineKeyboardMarkup([[InlineKeyboardButton("⬅️ Zurück zu den Spielen", callback_data="tip_games")], [_btn_close()]])); return
         _draft = {"a": int(_ex.get("away_score", 0) or 0), "h": int(_ex.get("home_score", 0) or 0)} if _ex.get("away_score") is not None else {"a": 0, "h": 0}
@@ -7680,8 +7687,8 @@ def _tip_mine_lines(tips):
             elif _v.get("pick"): _tip_s = f"Sieg {_v.get('pick')}"
             else: _tip_s = "?"
             _em = "✅" if _v.get("correct") else "❌"
-            _ex = " – exakt! 🎯" if _v.get("exact") else ""
-            _lines.append(f"{_em} {_v.get('game', '?')} → {_tip_s} • End {_v.get('final', '?')} ({_tip_points(_v)} Pkt{_ex})")
+            _why = " – exakt! 🎯" if _v.get("exact") else (" – Sieger richtig" if _v.get("correct") else " – falsch")
+            _lines.append(f"{_em} {_v.get('game', '?')} → {_tip_s} • End {_v.get('final', '?')} ({_tip_points(_v)} Pkt{_why})")
     return _lines, _open
 async def tip_mine_cmd(update, ctx):
     # V473: Meine Tipps! Offen (Button -> Editor) + abgerechnet (✅/❌)! Auswertung vorher (faellige Tipps werden abgerechnet)!
