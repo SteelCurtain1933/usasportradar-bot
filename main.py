@@ -8,6 +8,8 @@
 # - Änderung 6: FIX Top 10 leer (Regression durch Technik 1): Session war prozessweit geteilt, aber requests.Session ist NICHT thread-sicher - _VERIFY_POOL (10 Worker, Top-10-Verifizierung) + to_thread haben sich eine Session geteilt -> kaputte Abrufe -> "Keine Spiele in den naechsten 7 Tagen" trotz Week 15! Jetzt: pro Thread eigene Session (threading.local) + User-Agent Mozilla/5.0 (wie Rest der Datei) statt eigener UA, den ESPN evtl. blockt, betroffene Funktion: alle Daten-Abrufe
 # - Änderung 7: FIX Top 10 leer (2. Versuch): Wenn der Range-Abruf fehlschlaegt (HTTP-Fehler/Timeout), ist espn_scoreboard bisher SOFORT mit [] rausgesprungen - die Tag-fuer-Tag-Verifizierung (V370), die das retten sollte, lief nie! Jetzt: bei Fehler _evs=[] setzen + Verifizierung trotzdem laufen lassen (Sonden -> alle Tage), danach nur noch alter Cache-Stand derselben Range als Notfall! + HTTP-Client loggt jetzt finalen Status (403/429/500) nach /fehler, damit man sieht, WAS ESPN antwortet, betroffene Funktion: alle Scoreboard-Abrufe
 # - Änderung 8: FIX /fehler HTTP 400: ESPN lehnt Range-Abrufe (dates=AAA-BBB) mit HTTP 400 ab (siehe /fehler 14.12. 22:02) - Range wird gar nicht mehr gefragt, direkt Tag-fuer-Tag per Verifizierung (Sonden -> alle Tage)! verify=False nutzt niemand mehr (geprueft)! Alter Range-Cache-Notfall entfernt (toter Code - Range wird nie mehr direkt gefragt, und alter Stand wuerde Phantom-Spiele zeigen)! Betroffene Funktion: alle Scoreboard-Abrufe
+# - Änderung 35: CFP Playoffs + CFP Top 25 KOMPLETT AUSGEBLENDET (kein Platzhalter mehr zum Antippen)! Nur sichtbar, wenn ein Ranking existiert: vom ersten Ranking (~01.11.) bis zur Selection Show! Sonst weg - ueberall (Auswahl, Bracket, Bowls, Meine Woche, Tabellen)! Bowl-Button: nur in der Bowl-Saison (01.12. bis 05.01.), danach weg bis zur naechsten Bowl-Saison! Uebrig: bis Anfang Januar Bracket + Bowls, danach nur noch Bracket! AUTOMATISCH: alles kommt von allein wieder (Ranking ab ~01.11., Bowls ab 01.12.)! Sicherheitsnetz: Platzhalter bleiben im Code (alte Nachrichten mit altem Button zeigen weiter den kurzen Platzhalter statt der falschen Liste)! Check-Fix: alter Lock (now >= selts) haette die Buttons schon im JANUAR wieder gezeigt - weil _cfp_sel_info immer gegen die Show im Dezember desselben Jahres rechnet! Neu: Saison-Jahr-Logik (Jan-Aug = Vorjahr)! Betroffene Funktionen: CFP Playoffs + CFP Top 25 + Bowl Games (Buttons)
+# - Änderung 34: CFP Playoffs = Platzhalter (KEINE Top 12 mehr)! Nach der Selection Show ist die Top-12-Liste sinnlos (Playoffs laufen!) UND falsch (ESPN zeigt USC #12 statt Boise State, "Noch im Rennen" ist gelogen - alle sind raus)! Jetzt: CFP Playoffs zeigt nur noch "Die Playoffs laufen! Feld steht, Top 12 braucht keiner mehr - hier gehts weiter: Bracket" + Bracket-Button! AUTOMATISCH: Vor der naechsten Selection Show (naechste Saison) kommt die alte Ansicht (Top 12 + Noch im Rennen + Warnung) von allein wieder! Auswahl-Texte gleich mit angepasst (kein "Wer ist in den Top 12" / "Offizielles Committee-Ranking" mehr versprechen - stattdessen "Die Playoffs laufen" / "Top 25 pausiert")! Betroffene Funktion: CFP Playoffs
 # - Änderung 33: Bowl Gesamtansicht UEBERSICHTLICH (geblaettert)! Die "Alle Tage"-Ansicht war eine Riesen-Liste (alle ~40 Bowls) + 18 Tages-Buttons untereinander = ewig lang! Jetzt: Nachricht KURZ (nur Header + "Tippe auf einen Tag" + "Seite X von Y", KEINE Bowl-Liste mehr!) + Tages-Buttons im Raster 2 nebeneinander (5 Tage pro Seite = 2+2+1) + ⬅️/➡️ Pfeile zum Blaettern! Pfeil-Tippen aendert Nachricht UND Buttons in der gleichen Nachricht (In-Place, _cb_edit)! Tag antippen -> wie bisher Tages-Ansicht! Betroffene Funktion: Bowl Games (Gesamtansicht)
 # - Änderung 32: CFP Bracket Zurueck: KEIN neues Fenster mehr! Bracket hat per _send_tracked IMMER eine neue Nachricht geschickt, und sein Zurueck-Ziel (Playoffs-Auswahl) per reply_text auch -> jeder Klick ein neues Fenster! Jetzt: Bracket oeffnen UND Zurueck bearbeiten die gleiche Nachricht (In-Place, _cb_edit), genau wie die Bowl-Tage! Hauptmenue + Meine Woche bleiben wie bisher (da schickt _cb_edit weiter neue Nachrichten, damit die oben stehen bleiben)! Betroffene Funktion: CFP Bracket
 # - Änderung 31: CFP Top 25 pausiert nach Selection Show (NICHT geloescht!): Nach der Selection Show ist die Top 25 eingefroren (Bracket steht) -> wer jetzt auf CFP Top 25 tippt, sieht nur noch einen kurzen Platzhalter ("Playoff-Spielplan steht fest, Top 25 erst wieder ab naechster Saison") + Bracket-Button! AUTOMATISCH: _cfp_sel_info rechnet die Selection Show jedes Jahr neu -> vor der naechsten Selection Show (Dez 2027) zeigt der Button von allein wieder das echte Ranking, kein Handgriff! Button + Handler + Daten bleiben drin, nur der Text ist getauscht! Betroffene Funktion: CFP Top 25
@@ -33,7 +35,7 @@
 # - Änderung 11: FIX Log-Spam: Scoreboard-Warnung (ESPN langsam/Fehler) nur noch max. 1x pro Liga pro 10 Min! Vorher: 45 parallele Tages-Abrufe = 45x dieselbe Warnung in 1 Sekunde (Render-Logs voll, /fehler voll)! Mit Lock, damit die 10 Verify-Worker nicht alle gleichzeitig durchrutschen! Erster Fehler bleibt sichtbar (Render + /fehler), Rest still! Betroffene Funktion: alle Ansichten mit Scoreboard
 # - Änderung 10: Technik 1b: Restliche 43 requests-Stellen auf zentralen Client migriert (Tabellen, CFBD, CFP, Roster, Depth Charts, Spieler-Stats, Expert-Stats, Translate, RSS, Wetter, Sleeper, YT-Buttons, Live-Stats, ESPN-News)! Neu: quiet=True fuer erwartete Fehlschlaege in Fallback-Ketten (CFBD-Bowls, Schedule-Varianten, CFP, Translate, Spieler-Stats) - die loggen NICHT nach /fehler! Verhalten sonst 1:1 (gleiche Timeouts/Params/Header, None statt Exception)! Spieler-Schnellcheck ohne Retries (fast bleibt fast)! Betroffene Funktion: alle Ansichten mit Daten
 # - Änderung 9: FIX /fehler voll mit Test-Fehlern: Selbsttest simuliert Fehler (404/500/Timeout) - die landeten seit Aenderung 7 in /fehler (10 Fake-Eintraege bei jedem Start)! Jetzt: _startup_notify merkt sich den Stand vor den Tests und schneidet Test-Rauschen danach wieder weg (echte Fehler vorher bleiben)! Echte Test-Fehler landen weiter in _fails362 + Start-Nachricht! Betroffene Funktion: /fehler + Start
-# TESTEN: Tippspiel aufklappen → Rangliste → Woche/Saison wechseln, Platz + Serie + bester Tipp prüfen | Punkt 2: Benachrichtigungen → Favoriten-Änderungen AN → bei nächster wichtiger News/schwerer Verletzung bei einem Favoriten muss 1 Nachricht kommen, sonst nix; Schalter AUS = Stille | Technik 1: Bot normal nutzen (Top 10, Next Games, News, Verletzungen) - alles muss wie vorher laden, nur stabiler bei ESPN-Hickups | FIX: Top 10 NFL muss Week-15-Spiele (17.-22.12.) zeigen, NICHT "Keine Spiele" - gleicher Check fuer Next Games / Meine Woche | FIX 2: Top 10 NFL muss Week-15-Spiele zeigen; /fehler darf nach Top-10-Klick keine espn_scoreboard:NFL-Fehler zeigen - wenn doch, Screenshot an mich (da steht jetzt der HTTP-Status drin) | FIX 3: /fehler darf nach Top-10-Klick keine HTTP-400 mehr zeigen - Top 10 muss weiterhin Week-15-Spiele zeigen | FIX 4: Nach Neustart muss /fehler LEER sein (0 Eintraege) - erst bei echtem Fehler darf was auftauchen; /version muss weiter Selbsttest OK sagen | Technik 1b: Tabellen (alle Ligen), Kader, News, Wetter, Translate, CFP Top 25, Spieler-Stats durchklicken - alles muss wie vorher laden; /fehler darf nur ECHTE Fehler zeigen, keine Fallback-Versuche | FIX Log-Spam: Bei ESPN-Hickup darf in den Render-Logs max. 1x "ESPN langsam / Fehler bei NFL" pro 10 Min stehen - NICHT 45x in 1 Sekunde! | FIX Loeschen-Button: Naechste "Neues bei deinen Favoriten"-Meldung muss unten einen "🗑️ Nachricht löschen"-Button haben - tippen = Meldung weg! | FIX Simulationen: /test -> News -> Breaking-Verletzung schicken - die SIMULATION-Meldung muss jetzt einen "🗑️ Nachricht löschen"-Button haben! Dev-Engine "Schließen"-Buttons muessen ROTES ❌ zeigen (nicht mehr das fast unsichtbare schwarze ✖️)! | Live-Job: Selbsttest muss "live_board_once" enthalten + OK sein; Live-Pushes (Score/Fuehrung/Endstand) muessen weiter wie vorher kommen - nur 1x pro Liga geladen! | Tippspiel: Bot NEU STARTEN, dann direkt (OHNE vorher Tippen zu oeffnen!) in "Meine Tipps" einen Tipp antippen - der Editor muss aufgehen (kein "Spiel nicht mehr gefunden!")! Auch: Tipp aendern + speichern + loeschen muss gehen! | Tippspiel falsche Tipps: In "Meine Tipps" muss jetzt unter den offenen Tipps "Abgerechnet:" stehen - mit ❌ fuer falsche Tipps (Tipp -> Endstand + 0 Pkt)! Wenn keine offenen Tipps da sind, stehen trotzdem die abgerechneten da! | Tippspiel-Auswertung: Nach dem Upload muss in "Meine Tipps" PIT @ JAX als ABGERECHNET auftauchen (❌, Tipp -> Endstand + 0 Pkt) - und in "Meine Punkte" darf nicht mehr 0/0 stehen! | Tippspiel-Button: Im Startmenue steht jetzt nur noch "🏆 Tippspiel" (ohne Zahlen) - das Panel darunter zeigt die frischen Zahlen (1 Pkt • 2 offen)! "Nach Liga" muss "1 Tipp" sagen, nicht "1 Tipps"! | Tippspiel UEBERSICHT: "Meine Punkte" muss jetzt sagen: "1/1 abgerechnet richtig", "NFL: 1 Pkt (0× exakt, 1× Sieger richtig, 1 Tipp)" und bei PIT @ JAX "(1 Pkt – Sieger richtig)"! "Meine Tipps" zeigt bei abgerechneten Tipps denselben Grund! | Tippspiel-BUTTONS: Im aufgeklappten Tippspiel-Menue muss jetzt "🏆 Meine Punkte" stehen (nicht mehr "🏆 Tippspiel") - "📋 Meine Tipps" (Liste) und "🏆 Meine Punkte" (Punkte-Panel) sind jetzt klar verschieden! Der Panel-Titel oben muss auch "🏆 Meine Punkte" heissen! | Cache-GRENZEN: /version -> V519, Selbsttest OK (inkl. neuem Test "cache_limits")! /start + 1x Tippen + 1x Meine Woche + 1x Team-Fenster oeffnen = alles laeuft wie vorher (Caches duerfen nur nicht mehr ewig wachsen)! | Bowl-Stakes: Next Games -> ein NCAAF-Bowl-Spiel (z.B. Camellia Bowl) oeffnen -> unter "Was steht auf dem Spiel?" muss jetzt "🥣 Camellia Bowl! Hier geht's um den Bowl-Sieg ..." stehen, NICHT mehr "bereits Bowl-eligible"! Regular-Season-Spiel: Eligibility-Zeile weiter da! | Bowl-Liste: Playoffs -> Bowl Games oeffnen -> jede Zeile muss jetzt kurz sein (nur Uhrzeit + Teams + Bowl, KEIN Stadion, KEIN Datum)! Drauf tippen -> Details zeigen das Stadion weiter! | Bowl-Buttons: Playoffs -> Bowl Games oeffnen -> unten duerfen nur noch TAGES-Buttons stehen ("📅 26.12. (4 Bowls)" usw., ~13 statt ~40)! Auf einen Tag tippen -> Tages-Seite mit nur den Bowls des Tages als Buttons! Auf einen Bowl tippen -> Details wie vorher! Zurueck -> "🥣 Alle Bowl Games"! | Bowl-Tages-Ansicht: Playoffs -> Bowl Games oeffnen -> jetzt kommt direkt EIN Tag (naechster Spieltag, z.B. 26.12.), NICHT mehr die ganze Liste! Text = nur die Bowls des Tages (max. 4 Zeilen)! Buttons = nur die Bowls + ⬅️/➡️ Tag-Navigation + "📅 Alle Tage"! ⬅️/➡️ blaettern durch die Tage! "📅 Alle Tage" -> ganze Liste wie vorher (Opt-in)! | Bowl-Fenster: Playoffs -> Bowl Games oeffnen -> ⬅️/➡️ tippen -> die GLEICHE Nachricht muss sich aendern, es darf KEINE zweite Nachricht unten auftauchen! Genauso: Tag tippen, Bowl tippen, Zurueck tippen, "📅 Alle Tage" tippen -> alles in EINEM Fenster! Nur aus Hauptmenue / Meine Woche darf ein neues Fenster aufgehen! | Selbsttest muss OK sein (vorher: bowl_edit_in_place RuntimeError -> "Selbsttest FEHLER" beim Start)! | Bowl-LIVE: Wenn ein Bowl gerade laeuft (z.B. Veterans Bowl), muss die Detail-Ansicht "🔴 LIVE: Kennesaw State 23 - 29 Tulsa" zeigen, NICHT "⏰ 15.12. 23:30 Uhr"! Genauso in der Tages-Ansicht! Nach Spielende muss "✅ Final: ..." stehen! | Bowl-Frisco: In Bowl Games muss jetzt auch der Frisco Football Classic (Buffalo @ North Texas, 35-44) aufgelistet sein - unter dem 16.12. (03:00 Berlin-Zeit)! | CFP: Playoffs -> CFP Playoffs -> CFP Bracket muss jetzt den VOLLEN Spielplan zeigen (1. Runde: Indiana @ BYU Sa 19.12. 02:00, Iowa @ Tennessee 18:00, Boise State @ Texas 21:30, Texas Tech @ Miami So 20.12. 01:30; Viertelfinale: Fiesta/Cotton/Peach/Rose; Halbfinale: Orange/Sugar; Finale: Di 26.01. 01:30 Las Vegas)! In der Ranking-Ansicht muss oben ein "🏆 CFP Bracket"-Button stehen! | Bowl Gesamtansicht ("Alle Tage"): Nachricht muss KURZ sein (keine Bowl-Liste mehr, nur "Seite X von Y") + Tages-Buttons 2 nebeneinander (2+2+1) + Pfeile! ➡️ antippen -> Seite 2 (Nachricht UND Buttons aendern sich, kein neues Fenster!) + ⬅️ zurueck! | CFP Bracket: Oeffnen + Zurueck muessen die gleiche Nachricht bearbeiten - KEIN neues Fenster! Playoffs-Auswahl -> Bracket -> Zurueck -> Auswahl, alles in EINEM Fenster! | CFP Top 25: muss jetzt nur noch den Platzhalter zeigen ("Playoff-Spielplan steht fest, Top 25 erst wieder ab naechster Saison") + Bracket-Button! Nichts geloescht - Button bleibt! Nächste Saison automatisch wieder echtes Ranking!
+# TESTEN: Tippspiel aufklappen → Rangliste → Woche/Saison wechseln, Platz + Serie + bester Tipp prüfen | Punkt 2: Benachrichtigungen → Favoriten-Änderungen AN → bei nächster wichtiger News/schwerer Verletzung bei einem Favoriten muss 1 Nachricht kommen, sonst nix; Schalter AUS = Stille | Technik 1: Bot normal nutzen (Top 10, Next Games, News, Verletzungen) - alles muss wie vorher laden, nur stabiler bei ESPN-Hickups | FIX: Top 10 NFL muss Week-15-Spiele (17.-22.12.) zeigen, NICHT "Keine Spiele" - gleicher Check fuer Next Games / Meine Woche | FIX 2: Top 10 NFL muss Week-15-Spiele zeigen; /fehler darf nach Top-10-Klick keine espn_scoreboard:NFL-Fehler zeigen - wenn doch, Screenshot an mich (da steht jetzt der HTTP-Status drin) | FIX 3: /fehler darf nach Top-10-Klick keine HTTP-400 mehr zeigen - Top 10 muss weiterhin Week-15-Spiele zeigen | FIX 4: Nach Neustart muss /fehler LEER sein (0 Eintraege) - erst bei echtem Fehler darf was auftauchen; /version muss weiter Selbsttest OK sagen | Technik 1b: Tabellen (alle Ligen), Kader, News, Wetter, Translate, CFP Top 25, Spieler-Stats durchklicken - alles muss wie vorher laden; /fehler darf nur ECHTE Fehler zeigen, keine Fallback-Versuche | FIX Log-Spam: Bei ESPN-Hickup darf in den Render-Logs max. 1x "ESPN langsam / Fehler bei NFL" pro 10 Min stehen - NICHT 45x in 1 Sekunde! | FIX Loeschen-Button: Naechste "Neues bei deinen Favoriten"-Meldung muss unten einen "🗑️ Nachricht löschen"-Button haben - tippen = Meldung weg! | FIX Simulationen: /test -> News -> Breaking-Verletzung schicken - die SIMULATION-Meldung muss jetzt einen "🗑️ Nachricht löschen"-Button haben! Dev-Engine "Schließen"-Buttons muessen ROTES ❌ zeigen (nicht mehr das fast unsichtbare schwarze ✖️)! | Live-Job: Selbsttest muss "live_board_once" enthalten + OK sein; Live-Pushes (Score/Fuehrung/Endstand) muessen weiter wie vorher kommen - nur 1x pro Liga geladen! | Tippspiel: Bot NEU STARTEN, dann direkt (OHNE vorher Tippen zu oeffnen!) in "Meine Tipps" einen Tipp antippen - der Editor muss aufgehen (kein "Spiel nicht mehr gefunden!")! Auch: Tipp aendern + speichern + loeschen muss gehen! | Tippspiel falsche Tipps: In "Meine Tipps" muss jetzt unter den offenen Tipps "Abgerechnet:" stehen - mit ❌ fuer falsche Tipps (Tipp -> Endstand + 0 Pkt)! Wenn keine offenen Tipps da sind, stehen trotzdem die abgerechneten da! | Tippspiel-Auswertung: Nach dem Upload muss in "Meine Tipps" PIT @ JAX als ABGERECHNET auftauchen (❌, Tipp -> Endstand + 0 Pkt) - und in "Meine Punkte" darf nicht mehr 0/0 stehen! | Tippspiel-Button: Im Startmenue steht jetzt nur noch "🏆 Tippspiel" (ohne Zahlen) - das Panel darunter zeigt die frischen Zahlen (1 Pkt • 2 offen)! "Nach Liga" muss "1 Tipp" sagen, nicht "1 Tipps"! | Tippspiel UEBERSICHT: "Meine Punkte" muss jetzt sagen: "1/1 abgerechnet richtig", "NFL: 1 Pkt (0× exakt, 1× Sieger richtig, 1 Tipp)" und bei PIT @ JAX "(1 Pkt – Sieger richtig)"! "Meine Tipps" zeigt bei abgerechneten Tipps denselben Grund! | Tippspiel-BUTTONS: Im aufgeklappten Tippspiel-Menue muss jetzt "🏆 Meine Punkte" stehen (nicht mehr "🏆 Tippspiel") - "📋 Meine Tipps" (Liste) und "🏆 Meine Punkte" (Punkte-Panel) sind jetzt klar verschieden! Der Panel-Titel oben muss auch "🏆 Meine Punkte" heissen! | Cache-GRENZEN: /version -> V519, Selbsttest OK (inkl. neuem Test "cache_limits")! /start + 1x Tippen + 1x Meine Woche + 1x Team-Fenster oeffnen = alles laeuft wie vorher (Caches duerfen nur nicht mehr ewig wachsen)! | Bowl-Stakes: Next Games -> ein NCAAF-Bowl-Spiel (z.B. Camellia Bowl) oeffnen -> unter "Was steht auf dem Spiel?" muss jetzt "🥣 Camellia Bowl! Hier geht's um den Bowl-Sieg ..." stehen, NICHT mehr "bereits Bowl-eligible"! Regular-Season-Spiel: Eligibility-Zeile weiter da! | Bowl-Liste: Playoffs -> Bowl Games oeffnen -> jede Zeile muss jetzt kurz sein (nur Uhrzeit + Teams + Bowl, KEIN Stadion, KEIN Datum)! Drauf tippen -> Details zeigen das Stadion weiter! | Bowl-Buttons: Playoffs -> Bowl Games oeffnen -> unten duerfen nur noch TAGES-Buttons stehen ("📅 26.12. (4 Bowls)" usw., ~13 statt ~40)! Auf einen Tag tippen -> Tages-Seite mit nur den Bowls des Tages als Buttons! Auf einen Bowl tippen -> Details wie vorher! Zurueck -> "🥣 Alle Bowl Games"! | Bowl-Tages-Ansicht: Playoffs -> Bowl Games oeffnen -> jetzt kommt direkt EIN Tag (naechster Spieltag, z.B. 26.12.), NICHT mehr die ganze Liste! Text = nur die Bowls des Tages (max. 4 Zeilen)! Buttons = nur die Bowls + ⬅️/➡️ Tag-Navigation + "📅 Alle Tage"! ⬅️/➡️ blaettern durch die Tage! "📅 Alle Tage" -> ganze Liste wie vorher (Opt-in)! | Bowl-Fenster: Playoffs -> Bowl Games oeffnen -> ⬅️/➡️ tippen -> die GLEICHE Nachricht muss sich aendern, es darf KEINE zweite Nachricht unten auftauchen! Genauso: Tag tippen, Bowl tippen, Zurueck tippen, "📅 Alle Tage" tippen -> alles in EINEM Fenster! Nur aus Hauptmenue / Meine Woche darf ein neues Fenster aufgehen! | Selbsttest muss OK sein (vorher: bowl_edit_in_place RuntimeError -> "Selbsttest FEHLER" beim Start)! | Bowl-LIVE: Wenn ein Bowl gerade laeuft (z.B. Veterans Bowl), muss die Detail-Ansicht "🔴 LIVE: Kennesaw State 23 - 29 Tulsa" zeigen, NICHT "⏰ 15.12. 23:30 Uhr"! Genauso in der Tages-Ansicht! Nach Spielende muss "✅ Final: ..." stehen! | Bowl-Frisco: In Bowl Games muss jetzt auch der Frisco Football Classic (Buffalo @ North Texas, 35-44) aufgelistet sein - unter dem 16.12. (03:00 Berlin-Zeit)! | CFP: Playoffs -> CFP Playoffs -> CFP Bracket muss jetzt den VOLLEN Spielplan zeigen (1. Runde: Indiana @ BYU Sa 19.12. 02:00, Iowa @ Tennessee 18:00, Boise State @ Texas 21:30, Texas Tech @ Miami So 20.12. 01:30; Viertelfinale: Fiesta/Cotton/Peach/Rose; Halbfinale: Orange/Sugar; Finale: Di 26.01. 01:30 Las Vegas)! In der Ranking-Ansicht muss oben ein "🏆 CFP Bracket"-Button stehen! | CFP-Buttons: Auswahl / Bracket / Bowls / Meine Woche duerfen KEINEN CFP-Playoffs- oder Top-25-Button mehr zeigen (nur Bracket + Bowls)! Bowl-Button: JETZT da, ab 10.01. weg! | CFP Playoffs: muss nur noch den Platzhalter zeigen ("Die Playoffs laufen! Top 12 braucht keiner mehr") + Bracket-Button! KEINE Top-12-Liste, KEIN "Noch im Rennen", KEIN USC! Auswahl: muss "Die Playoffs laufen" + "Top 25 pausiert" sagen! | Bowl Gesamtansicht ("Alle Tage"): Nachricht muss KURZ sein (keine Bowl-Liste mehr, nur "Seite X von Y") + Tages-Buttons 2 nebeneinander (2+2+1) + Pfeile! ➡️ antippen -> Seite 2 (Nachricht UND Buttons aendern sich, kein neues Fenster!) + ⬅️ zurueck! | CFP Bracket: Oeffnen + Zurueck muessen die gleiche Nachricht bearbeiten - KEIN neues Fenster! Playoffs-Auswahl -> Bracket -> Zurueck -> Auswahl, alles in EINEM Fenster! | CFP Top 25: muss jetzt nur noch den Platzhalter zeigen ("Playoff-Spielplan steht fest, Top 25 erst wieder ab naechster Saison") + Bracket-Button! Nichts geloescht - Button bleibt! Nächste Saison automatisch wieder echtes Ranking!
 # OFFEN/RISIKEN: Rangliste sieht nur Nutzer aus Einstellungen/Favoriten (Tipps ohne Einstellungen/Favoriten tauchen nicht auf); Fremd-Tipps werden nicht neu ausgewertet (nur gespeicherte Punkte) | Punkt 2: "Wichtig" ist eine Keyword-Heuristik (Trade/Signing/Verletzung/Coach/Sperre/...) - unklare Headlines werden nicht gepusht; league_breaking steuert weiter nur die News-Ansicht | Technik 1: Restliche ~40 requests-Aufrufe jetzt migriert (Aenderung 10) | FIX 2: Falls ESPN den Range-Abruf mit 403 ablehnt, zeigt /fehler es jetzt - dann schauen wir weiter | FIX 3: Falls ESPN Einzeltage auch mit 400 ablehnt, zeigt /fehler es - dann schauen wir weiter | FIX 4: /fehler-Zeiten sind UTC (Render), Telegram zeigt Berlin-Zeit (+1h) - kein Fehler | Technik 1b: NCAAF-Records nutzt weiter Range-Abruf (dates=AAA-BBB) - falls ESPN den mit 400 ablehnt, liefert die Funktion leer (wie vorher) - eigener Fix, falls /fehler das zeigt
 # V519: Tipps 30 Minuten vor Spielbeginn gesperrt (Saschas Entscheidung)! Ab dann kein Aendern, Speichern oder Loeschen mehr, Editor zeigt Schloss und Restzeit! Rest 1:1 gleich!
 # V518: Tippspiel-Zurueckweg aus Favoriten (Sascha: aus Nur Favoriten ging Zurueck in die Liga statt zur Favoriten-Ansicht)! Herkunft wird gemerkt, Zurueck fuehrt wieder zu Nur Favoriten bzw. in die Liga-Liste! Rest 1:1 gleich!
@@ -3543,10 +3545,11 @@ def _menu_playoffs_kb(uid=None):
     try:
         _has = _has_ncaaf_fav(uid) if uid else False
         if _has:
-            _bl = _bowl_countdown_label(has_ncaaf=True)
-            if _bl: _rows.append([InlineKeyboardButton(_bl, callback_data="playoffs_bowls:NCAAF")])
-            else: _rows.append([InlineKeyboardButton("🥣 Bowl Games", callback_data="playoffs_bowls:NCAAF")])
-            _rows.append([InlineKeyboardButton("🏆 CFP Top 25", callback_data="cfp_top25:NCAAF")])
+            if _bowls_visible(datetime.now(BERLIN)):
+                _bl = _bowl_countdown_label(has_ncaaf=True)
+                if _bl: _rows.append([InlineKeyboardButton(_bl, callback_data="playoffs_bowls:NCAAF")])
+                else: _rows.append([InlineKeyboardButton("🥣 Bowl Games", callback_data="playoffs_bowls:NCAAF")])
+            if not _cfp_fields_hidden(datetime.now(BERLIN)): _rows.append([InlineKeyboardButton("🏆 CFP Top 25", callback_data="cfp_top25:NCAAF")])
             _rows.append([InlineKeyboardButton("🏆 CFP Bracket", callback_data="cfp_bracket")])
     except Exception: pass
     try:
@@ -3603,10 +3606,12 @@ def main_kb(with_close=True, uid=None, expanded=None, gameday=0):
         rows.append([InlineKeyboardButton("  ↳ 🏆 Playoffs", callback_data="playoffs"), InlineKeyboardButton("  ↳ 🏆 Top 10", callback_data="top10")])
         try:
             if uid and _has_ncaaf_fav(uid):
-                _bl = _bowl_countdown_label(has_ncaaf=True)
-                if _bl: rows.append([InlineKeyboardButton(f"  ↳ {_bl}", callback_data="playoffs_bowls:NCAAF")])
-                else: rows.append([InlineKeyboardButton("  ↳ 🥣 Bowl Games", callback_data="playoffs_bowls:NCAAF")])
-                rows.append([InlineKeyboardButton("  ↳ 🏆 CFP Top 25", callback_data="cfp_top25:NCAAF"), InlineKeyboardButton("  ↳ 🏆 CFP Bracket", callback_data="cfp_bracket")])
+                if _bowls_visible(datetime.now(BERLIN)):
+                    _bl = _bowl_countdown_label(has_ncaaf=True)
+                    if _bl: rows.append([InlineKeyboardButton(f"  ↳ {_bl}", callback_data="playoffs_bowls:NCAAF")])
+                    else: rows.append([InlineKeyboardButton("  ↳ 🥣 Bowl Games", callback_data="playoffs_bowls:NCAAF")])
+                if not _cfp_fields_hidden(datetime.now(BERLIN)): rows.append([InlineKeyboardButton("  ↳ 🏆 CFP Top 25", callback_data="cfp_top25:NCAAF"), InlineKeyboardButton("  ↳ 🏆 CFP Bracket", callback_data="cfp_bracket")])
+                else: rows.append([InlineKeyboardButton("  ↳ 🏆 CFP Bracket", callback_data="cfp_bracket")])
         except Exception: pass
         try:
             _dl = _draft_label()
@@ -6149,7 +6154,10 @@ async def playoffs_bowls_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE, lea
             except Exception: pass
             # EIN Tag auf einmal! Ganze Liste nur noch ueber "📅 Alle Tage" (Opt-in)!
             await _cfbd_bowl_day_view(update, ctx, target, _cfbd_bowls439, _cfbd_bowl_start_day(_cfbd_bowls439)); return
-        kb = InlineKeyboardMarkup([[InlineKeyboardButton("🏆 CFP Playoffs", callback_data="playoffs_cfp:NCAAF")], [_btn_back()]])
+        _rows442 = []
+        if not _cfp_fields_hidden(datetime.now(BERLIN)): _rows442.append([InlineKeyboardButton("🏆 CFP Playoffs", callback_data="playoffs_cfp:NCAAF")])
+        _rows442.append([_btn_back()])
+        kb = InlineKeyboardMarkup(_rows442)
         try:
             _sun438, _fr438, _ts438 = _cfp_sel_info(datetime.now(BERLIN).date())
             _after438 = datetime.now(BERLIN) >= _ts438
@@ -6170,7 +6178,11 @@ async def playoffs_bowls_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE, lea
             _last_day = _day
         _bn_txt = f" — {_bn}" if _bn else " — Bowl Game"
         lines.append(f"{LEAGUES[league]['emoji']} {game_line(ev, league, show_broadcast=True)}{_bn_txt}")
-    kb = InlineKeyboardMarkup([[InlineKeyboardButton("🏆 CFP Playoffs", callback_data="playoffs_cfp:NCAAF")], [InlineKeyboardButton("🏆 Andere Liga", callback_data="playoffs")], [_btn_back()]])
+    _rows442 = []
+    if not _cfp_fields_hidden(datetime.now(BERLIN)): _rows442.append([InlineKeyboardButton("🏆 CFP Playoffs", callback_data="playoffs_cfp:NCAAF")])
+    _rows442.append([InlineKeyboardButton("🏆 Andere Liga", callback_data="playoffs")])
+    _rows442.append([_btn_back()])
+    kb = InlineKeyboardMarkup(_rows442)
     _m201 = await _cb_edit(update, "\n".join(lines), kb)
 async def cfbd_bowl_detail_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE, idx: int):
     # V440: Detail-Seite fuer EINEN CFBD-Bowl! Kein ESPN-Event noetig!
@@ -6210,7 +6222,10 @@ async def cfbd_bowl_detail_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE, i
     else:
         _lines440.append("\n📡 Quelle: CollegeFootballData (ESPN hat das Spiel noch nicht).")
         _lines440.append("🔴 Live-Score + 🔔 Reminder kommen automatisch, sobald ESPN das Spiel hat - dann steht es bei Heute / Live / Next Games!")
-    _kb440=InlineKeyboardMarkup([[InlineKeyboardButton("🥣 Zurück zu Bowl Games", callback_data="playoffs_bowls:NCAAF")], [InlineKeyboardButton("🏆 CFP Playoffs", callback_data="playoffs_cfp:NCAAF")], [_btn_back()]])
+    _rows442 = [[InlineKeyboardButton("🥣 Zurück zu Bowl Games", callback_data="playoffs_bowls:NCAAF")]]
+    if not _cfp_fields_hidden(datetime.now(BERLIN)): _rows442.append([InlineKeyboardButton("🏆 CFP Playoffs", callback_data="playoffs_cfp:NCAAF")])
+    _rows442.append([_btn_back()])
+    _kb440=InlineKeyboardMarkup(_rows442)
     await _cb_edit(update, "\n".join(_lines440), _kb440)
 async def _cfbd_bowl_day_view(update, ctx, target, bowls, day):
     # EIN Tag auf einmal! Text = nur die Bowls des Tages, Buttons = nur die Bowls + Tag-Navigation! Vorher: alle ~40 Bowls + ~13 Tages-Buttons = endlos lang!
@@ -6232,7 +6247,7 @@ async def _cfbd_bowl_day_view(update, ctx, target, bowls, day):
     if _pos < len(_days) - 1: _nav.append(InlineKeyboardButton(f"{_days[_pos+1]} ➡️", callback_data=f"cfbd_bowl_day:{_days[_pos+1]}"))
     if _nav: _rows.append(_nav)
     _rows.append([InlineKeyboardButton("📅 Alle Tage", callback_data="cfbd_bowls_all")])
-    _rows.append([InlineKeyboardButton("🏆 CFP Playoffs", callback_data="playoffs_cfp:NCAAF")])
+    if not _cfp_fields_hidden(datetime.now(BERLIN)): _rows.append([InlineKeyboardButton("🏆 CFP Playoffs", callback_data="playoffs_cfp:NCAAF")])
     _rows.append([InlineKeyboardButton("🏆 Andere Liga", callback_data="playoffs")])
     _rows.append([_btn_back()])
     await _cb_edit(update, "\n".join(_lines), InlineKeyboardMarkup(_rows))
@@ -6266,7 +6281,7 @@ def _bowl_all_rows(groups, page, per_page=5):
     if _pg > 0: _nav.append(InlineKeyboardButton("⬅️", callback_data=f"cfbd_bowls_all:{_pg - 1}"))
     if _pg < _count - 1: _nav.append(InlineKeyboardButton("➡️", callback_data=f"cfbd_bowls_all:{_pg + 1}"))
     if _nav: _rows.append(_nav)
-    _rows.append([InlineKeyboardButton("🏆 CFP Playoffs", callback_data="playoffs_cfp:NCAAF")])
+    if not _cfp_fields_hidden(datetime.now(BERLIN)): _rows.append([InlineKeyboardButton("🏆 CFP Playoffs", callback_data="playoffs_cfp:NCAAF")])
     _rows.append([InlineKeyboardButton("🏆 Andere Liga", callback_data="playoffs")])
     _rows.append([_btn_back()])
     return _rows, _pg, _count
@@ -6341,18 +6356,114 @@ async def cfbd_bowls_all_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE, pag
     _rows440, _pg440, _cnt440 = _bowl_all_rows(_groups440, page)  # V440: Gesamtansicht UEBERSICHTLICH: kurze Nachricht + Raster 2+2+1 + Pfeile!
     _lines440 = ["🥣 Bowl Games - 🎓🏈 NCAAF\n", "👇 Tippe auf einen Tag für die Bowls des Tages!\n", f"📄 Seite {_pg440 + 1} von {_cnt440}"]
     await _cb_edit(update, "\n".join(_lines440), InlineKeyboardMarkup(_rows440))
+def _selftest_cfp_playoffs_placeholder():
+    # V441: CFP Playoffs nach der Show = Platzhalter (KEINE Top 12, KEIN "Noch im Rennen") + Auswahl-Texte wahrheitsgemaess!
+    def _pump(_coro, _depth=0):
+        assert _depth < 50, "CFP-Playoffs-Test: Await-Kette zu tief!"
+        _val = None
+        while True:
+            try: _awaited = _coro.send(_val)
+            except StopIteration as _done: return _done.value
+            _val = _pump(_awaited, _depth + 1) if hasattr(_awaited, "send") else _awaited
+    class _FakeMsg:
+        def __init__(self, text): self.text = text; self.message_id = 42; self.edits = []; self.markups = []; self.replies = []
+        async def edit_text(self, text, reply_markup=None): self.edits.append(text); self.markups.append(reply_markup)
+        async def reply_text(self, text, reply_markup=None): self.replies.append(text); return self
+    class _FakeQ:
+        def __init__(self, msg): self.message = msg; self.data = "playoffs_cfp:NCAAF"; self.bot = None
+    class _FakeUser:
+        id = 1
+    class _FakeUpd:
+        def __init__(self, q): self.callback_query = q; self.effective_user = _FakeUser(); self.message = None
+    # 1) CFP Playoffs antippen -> Platzhalter, KEINE Top-12-Liste, KEIN "Noch im Rennen", Bracket-Button da!
+    _msg1 = _FakeMsg("🏆 Playoffs - 🎓🏈 NCAAF\n\nWas willst du sehen?")
+    _pump(playoffs_league_cmd(_FakeUpd(_FakeQ(_msg1)), None, "NCAAF", force_cfp=True))
+    assert len(_msg1.edits) == 1, f"CFP Playoffs muss BEARBEITEN! edits={len(_msg1.edits)} replies={len(_msg1.replies)}"
+    assert "Die Playoffs laufen!" in _msg1.edits[0], f"Platzhalter muss 'Die Playoffs laufen!' sagen! {_msg1.edits[0]!r}"
+    assert "✅ CFP Top 12:" not in _msg1.edits[0] and "Noch im Rennen" not in _msg1.edits[0], "Nach der Show darf KEINE Top-12-Liste / KEIN 'Noch im Rennen' mehr stehen!"
+    assert "USC" not in _msg1.edits[0], "Falsches Feld (USC statt Boise State) darf gar nicht erst auftauchen!"
+    _kb1 = _msg1.markups[0].inline_keyboard
+    assert any(b.callback_data == "cfp_bracket" for r in _kb1 for b in r), "Platzhalter braucht den Bracket-Button!"
+    assert _msg1.replies == [], "CFP Playoffs darf KEINE neue Nachricht schicken!"
+    # 2) Auswahl -> V442: CFP-Buttons KOMPLETT WEG (ausgeblendet), nur Bracket + Bowls!
+    _msg2 = _FakeMsg("🏆 Playoffs")
+    _pump(playoffs_league_cmd(_FakeUpd(_FakeQ(_msg2)), None, "NCAAF", force_cfp=False))
+    _cbs2 = [b.callback_data for r in _msg2.markups[0].inline_keyboard for b in r]
+    assert "playoffs_cfp:NCAAF" not in _cbs2 and "cfp_top25:NCAAF" not in _cbs2, f"Auswahl darf KEINE CFP-Buttons mehr zeigen! {_cbs2}"
+    assert "playoffs_bowls:NCAAF" in _cbs2 and "cfp_bracket" in _cbs2, f"Auswahl muss Bracket + Bowls zeigen! {_cbs2}"
+    assert "CFP Playoffs" not in _msg2.edits[0] and "CFP Top 25" not in _msg2.edits[0], "Auswahl-Text darf CFP Playoffs / Top 25 nicht mehr erwaehnen!"
+    return True
+def _selftest_cfp_hide_fields():
+    # V442: CFP-Buttons NUR mit Ranking (01.11. bis Show), Bowl-Button NUR in der Bowl-Saison (01.12. bis 05.01.)!
+    from datetime import datetime as _dtm442
+    assert _cfp_fields_hidden(_dtm442(2026, 12, 16, 20, 0, tzinfo=BERLIN)) is True  # Jetzt: nach der Show -> versteckt!
+    assert _cfp_fields_hidden(_dtm442(2027, 1, 15, 20, 0, tzinfo=BERLIN)) is True  # Januar: noch kein Ranking -> versteckt (alter Check haette hier schon sichtbar gezeigt)!
+    assert _cfp_fields_hidden(_dtm442(2027, 9, 15, 20, 0, tzinfo=BERLIN)) is True  # September: Saison laeuft, aber noch kein Ranking -> versteckt!
+    assert _cfp_fields_hidden(_dtm442(2027, 11, 15, 20, 0, tzinfo=BERLIN)) is False  # November: Ranking da -> sichtbar!
+    assert _cfp_fields_hidden(_dtm442(2027, 12, 5, 17, 0, tzinfo=BERLIN)) is False  # Kurz vor der Show -> sichtbar!
+    assert _cfp_fields_hidden(_dtm442(2027, 12, 5, 19, 0, tzinfo=BERLIN)) is True  # Nach der Show -> versteckt!
+    assert _bowls_visible(_dtm442(2026, 12, 16, 20, 0, tzinfo=BERLIN)) is True  # Jetzt: Bowls laufen -> sichtbar!
+    assert _bowls_visible(_dtm442(2027, 1, 3, 20, 0, tzinfo=BERLIN)) is True  # 03.01.: letzter Bowl noch nicht vorbei!
+    assert _bowls_visible(_dtm442(2027, 1, 10, 20, 0, tzinfo=BERLIN)) is False  # 10.01.: Bowls vorbei -> versteckt!
+    assert _bowls_visible(_dtm442(2027, 6, 15, 20, 0, tzinfo=BERLIN)) is False  # Sommer: keine Bowls!
+    assert _bowls_visible(_dtm442(2027, 12, 1, 20, 0, tzinfo=BERLIN)) is True  # Naechste Bowl-Saison -> sichtbar!
+    # Auswahl-Verdrahtung JETZT: KEINE CFP-Buttons mehr, Bowl-Button da!
+    def _pump(_coro, _depth=0):
+        assert _depth < 50, "CFP-Hide-Test: Await-Kette zu tief!"
+        _val = None
+        while True:
+            try: _awaited = _coro.send(_val)
+            except StopIteration as _done: return _done.value
+            _val = _pump(_awaited, _depth + 1) if hasattr(_awaited, "send") else _awaited
+    class _FakeMsg:
+        def __init__(self, text): self.text = text; self.message_id = 42; self.edits = []; self.markups = []; self.replies = []
+        async def edit_text(self, text, reply_markup=None): self.edits.append(text); self.markups.append(reply_markup)
+        async def reply_text(self, text, reply_markup=None): self.replies.append(text); return self
+    class _FakeQ:
+        def __init__(self, msg): self.message = msg; self.data = "playoffs:NCAAF"; self.bot = None
+    class _FakeUser:
+        id = 1
+    class _FakeUpd:
+        def __init__(self, q): self.callback_query = q; self.effective_user = _FakeUser(); self.message = None
+    _msg = _FakeMsg("🏆 Playoffs")
+    _pump(playoffs_league_cmd(_FakeUpd(_FakeQ(_msg)), None, "NCAAF", force_cfp=False))
+    assert len(_msg.edits) == 1, f"Auswahl muss BEARBEITEN! edits={len(_msg.edits)}"
+    _cbs = [b.callback_data for r in _msg.markups[0].inline_keyboard for b in r]
+    assert "playoffs_cfp:NCAAF" not in _cbs and "cfp_top25:NCAAF" not in _cbs, f"Auswahl darf KEINE CFP-Buttons mehr zeigen! {_cbs}"
+    assert "playoffs_bowls:NCAAF" in _cbs, f"Auswahl muss den Bowl-Button zeigen (Bowls laufen)! {_cbs}"
+    assert "cfp_bracket" in _cbs, "Auswahl muss den Bracket-Button zeigen!"
+    assert "CFP Playoffs" not in _msg.edits[0] and "CFP Top 25" not in _msg.edits[0], "Auswahl-Text darf CFP Playoffs / Top 25 nicht mehr erwaehnen!"
+    assert _msg.replies == [], "Auswahl darf KEINE neue Nachricht schicken!"
+    return True
 async def playoffs_league_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE, league: str, force_cfp: bool = False):
     target = update.message or update.callback_query.message
     # NCAAF -> erst Auswahl! CFP Playoffs vs. Bowl Games! Bowls sind keine Playoffs!
     if league == "NCAAF" and not force_cfp:
-        kb = InlineKeyboardMarkup([
-            [InlineKeyboardButton("🏆 CFP Playoffs", callback_data="playoffs_cfp:NCAAF")],
-            [InlineKeyboardButton("🏆 CFP Bracket", callback_data="cfp_bracket")],
-            [InlineKeyboardButton("🏆 CFP Top 25", callback_data="cfp_top25:NCAAF")],
-            [InlineKeyboardButton("🥣 Bowl Games", callback_data="playoffs_bowls:NCAAF")],
-            [_btn_back()],
-        ])
-        await _cb_edit(update, "🏆 Playoffs - 🎓🏈 NCAAF\n\nWas willst du sehen?\n🏆 CFP Playoffs = Wer ist in den Top 12, wer ist sicher, wer ist raus!\n🏆 CFP Bracket = Der echte Spielplan: 1. Runde, Viertelfinale, Halbfinale, Finale!\n🏆 CFP Top 25 = Offizielles Committee-Ranking, ⭐ = Dein Favorit!\n🥣 Bowl Games = Alle Bowl Games mit Bowl-Namen!", kb); return  # V439: Zurueck aus dem Bracket bearbeitet die Nachricht (In-Place) - KEIN neues Fenster mehr!
+        # V442: CFP-Buttons NUR, wenn ein Ranking existiert; Bowl-Button NUR in der Bowl-Saison! Sonst komplett weg! Text + Buttons aus denselben Flags - kein Drift!
+        _now442 = datetime.now(BERLIN)
+        _cfp_vis442 = not _cfp_fields_hidden(_now442)
+        _bowl_vis442 = _bowls_visible(_now442)
+        _rows442 = []
+        _txt442 = []
+        if _cfp_vis442:
+            _rows442.append([InlineKeyboardButton("🏆 CFP Playoffs", callback_data="playoffs_cfp:NCAAF")])
+            _txt442.append("🏆 CFP Playoffs = Wer ist in den Top 12, wer ist sicher, wer ist raus!")
+        _rows442.append([InlineKeyboardButton("🏆 CFP Bracket", callback_data="cfp_bracket")])
+        _txt442.append("🏆 CFP Bracket = Der echte Spielplan: 1. Runde, Viertelfinale, Halbfinale, Finale!")
+        if _cfp_vis442:
+            _rows442.append([InlineKeyboardButton("🏆 CFP Top 25", callback_data="cfp_top25:NCAAF")])
+            _txt442.append("🏆 CFP Top 25 = Offizielles Committee-Ranking, ⭐ = Dein Favorit!")
+        if _bowl_vis442:
+            _rows442.append([InlineKeyboardButton("🥣 Bowl Games", callback_data="playoffs_bowls:NCAAF")])
+            _txt442.append("🥣 Bowl Games = Alle Bowl Games mit Bowl-Namen!")
+        _rows442.append([_btn_back()])
+        await _cb_edit(update, "🏆 Playoffs - 🎓🏈 NCAAF\n\nWas willst du sehen?\n" + "\n".join(_txt442), InlineKeyboardMarkup(_rows442)); return  # V439: Zurueck aus dem Bracket bearbeitet die Nachricht (In-Place) - KEIN neues Fenster mehr!
+    # V441+V442: Nach der Selection Show braucht CFP Playoffs KEINE Top 12 mehr (Playoffs laufen!) -> Platzhalter + Bracket-Button! Naechste Saison (Ranking da) automatisch wieder alte Ansicht! Check = derselbe wie beim Ausblenden!
+    if league == "NCAAF" and force_cfp:
+        try:
+            if _cfp_fields_hidden(datetime.now(BERLIN)):
+                await _cb_edit(update, "🏆 CFP Playoffs\n\n✅ Die Playoffs laufen!\nDas Feld steht, Top 12 braucht keiner mehr — hier geht's weiter: 🏆 CFP Bracket", InlineKeyboardMarkup([[InlineKeyboardButton("🏆 CFP Bracket", callback_data="cfp_bracket")], [_btn_back("playoffs_league:NCAAF")]])); return
+        except Exception: pass
     _load_pl = await _loading_start(target, "⏳ Ich hole den Playoff-Stand... einen Moment")
     _uid_pl = update.effective_user.id if update.effective_user else 0
     from datetime import date as _date
@@ -6400,7 +6511,11 @@ async def playoffs_league_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE, le
                 _bn = _bowl_name(ev)
                 _bn_txt = f" — {_bn}" if _bn else ""
                 lines.append(f"{LEAGUES[league]['emoji']} {game_line(ev, league, show_broadcast=True)}{_bn_txt}")
-            kb = InlineKeyboardMarkup([[InlineKeyboardButton("🥣 Bowl Games", callback_data="playoffs_bowls:NCAAF")], [InlineKeyboardButton("🏆 Andere Liga", callback_data="playoffs")], [_btn_back()]])
+            _rows442 = []
+            if _bowls_visible(datetime.now(BERLIN)): _rows442.append([InlineKeyboardButton("🥣 Bowl Games", callback_data="playoffs_bowls:NCAAF")])
+            _rows442.append([InlineKeyboardButton("🏆 Andere Liga", callback_data="playoffs")])
+            _rows442.append([_btn_back()])
+            kb = InlineKeyboardMarkup(_rows442)
             await _loading_done(ctx, _uid_pl, _load_pl)
             _m201 = await _send_tracked(update, target, lines, kb)
             return
@@ -6530,7 +6645,11 @@ async def playoffs_league_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE, le
                 if len(_rennen) > 12: lines.append(f"... und {len(_rennen)-12} weitere!")
     # NCAAF CFP -> Bowl-Button dazu! + CFP-Bracket-Button (vorher war der Bracket von der Ranking-Ansicht aus gar nicht erreichbar)!
     if league == "NCAAF" and force_cfp:
-        kb = InlineKeyboardMarkup([[InlineKeyboardButton("🏆 CFP Bracket", callback_data="cfp_bracket")], [InlineKeyboardButton("🥣 Bowl Games", callback_data="playoffs_bowls:NCAAF")], [InlineKeyboardButton("🏆 Andere Liga", callback_data="playoffs")], [_btn_back()]])
+        _rows442 = [[InlineKeyboardButton("🏆 CFP Bracket", callback_data="cfp_bracket")]]
+        if _bowls_visible(datetime.now(BERLIN)): _rows442.append([InlineKeyboardButton("🥣 Bowl Games", callback_data="playoffs_bowls:NCAAF")])
+        _rows442.append([InlineKeyboardButton("🏆 Andere Liga", callback_data="playoffs")])
+        _rows442.append([_btn_back()])
+        kb = InlineKeyboardMarkup(_rows442)
         await _loading_done(ctx, _uid_pl, _load_pl)
         _m201 = await _send_tracked(update, target, lines, kb)
         return
@@ -10787,6 +10906,26 @@ def _cfp_top25_locked(now, selts):
     # V437: Reine Logik, damit Selbsttest sie ohne Netz testen kann! Nach der Selection Show ist die Top 25 eingefroren (Bracket steht) -> Platzhalter! Vor der NAECHSTEN Selection Show (selts rechnet _cfp_sel_info jedes Jahr neu) -> wieder echtes Ranking! Automatisch, kein Handgriff!
     try: return now >= selts
     except Exception: return False
+def _cfp_season_year(now):
+    # V442: Saison-Jahr! Jan-Aug gehoert zur Saison, die im Herbst des VORJahres startete (Show im Dez des Vorjahres)! Sep-Dec = aktuelles Jahr!
+    return now.year - 1 if now.month < 9 else now.year
+def _cfp_fields_hidden(now):
+    # V442: CFP Playoffs + CFP Top 25 sind NUR sichtbar, wenn ein Ranking existiert: vom ersten Ranking (~01.11.) bis zur Selection Show! Sonst komplett ausgeblendet!
+    # Alter Check (now >= selts, selts = Show im DEZEMBER desselben Jahres) haette die Buttons schon im JANUAR wieder gezeigt - weil _cfp_sel_info immer gegen die Show im Dezember rechnet!
+    try:
+        _yr442 = _cfp_season_year(now)
+        from datetime import date as _dd442
+        _sun442, _, _selts442 = _cfp_sel_info(_dd442(_yr442, 6, 1))  # Show des Saison-Jahres!
+        _nov1442 = datetime(_yr442, 11, 1, 0, 0, tzinfo=BERLIN)  # erstes Ranking dieser Saison!
+        return not (_nov1442 <= now < _selts442)
+    except Exception: return False
+def _bowls_visible(now):
+    # V442: Bowl-Button nur in der Bowl-Saison: 01.12. bis 05.01.! Danach nur noch Playoffs (Bracket), bis zur naechsten Bowl-Saison!
+    try:
+        if now.month == 12: return True  # Dezember: Bowl-Saison laeuft!
+        if now.month == 1: return now.day <= 5  # Januar: nur bis 05.01. (letzter Bowl)!
+        return False  # Feb-Nov: keine Bowls!
+    except Exception: return False
 def _cfp_top25_placeholder_lines():
     # V437: Platzhalter-Text, wenn die Top 25 pausiert (nach Selection Show bis naechste Saison)!
     return ["🏆 CFP Top 25\n",
@@ -10805,10 +10944,9 @@ def _selftest_cfp_top25_locked():
 async def cfp_top25_cmd(update, ctx):
     target = update.message or update.callback_query.message
     user = update.effective_user or (update.callback_query.from_user if update.callback_query else None)
-    # V437: Nach der Selection Show ist die Top 25 eingefroren (Bracket steht) -> Platzhalter statt Ranking! Naechste Saison (selts = NAECHSTE Selection Show, _cfp_sel_info rechnet jedes Jahr neu) automatisch wieder echtes Ranking!
+    # V437+V442: Top 25 ist eingefroren (Bracket steht) -> Platzhalter statt Ranking! Wieder da, sobald es ein Ranking gibt (derselbe Check wie beim Ausblenden - sonst wuerde im Januar das alte Ranking wieder auftauchen)!
     try:
-        _sun437, _fr437, _selts437 = _cfp_sel_info(datetime.now(BERLIN).date())
-        if _cfp_top25_locked(datetime.now(BERLIN), _selts437):
+        if _cfp_fields_hidden(datetime.now(BERLIN)):
             await _cb_edit(update, "\n".join(_cfp_top25_placeholder_lines()), InlineKeyboardMarkup([[InlineKeyboardButton("🏆 CFP Bracket", callback_data="cfp_bracket")], [_btn_back("playoffs_league:NCAAF")]])); return
     except Exception: pass
     _load = await _loading_start(target, "⏳ Ich hole die CFP Top 25... einen Moment")
@@ -10909,7 +11047,11 @@ async def cfp_top25_cmd(update, ctx):
             if _k in _seen: continue
             _seen.add(_k); _outs_clean.append(_o)
         lines.append("👋 Raus: "+", ".join(_outs_clean[:6]))
-    kb=InlineKeyboardMarkup([[InlineKeyboardButton("🏆 CFP Bracket", callback_data="cfp_bracket")],[InlineKeyboardButton("🏆 CFP Playoffs", callback_data="playoffs_cfp:NCAAF")],[InlineKeyboardButton("🥣 Bowl Games", callback_data="playoffs_bowls:NCAAF")],[_btn_back("playoffs_league:NCAAF")]])
+    _rows442=[[InlineKeyboardButton("🏆 CFP Bracket", callback_data="cfp_bracket")]]
+    if not _cfp_fields_hidden(datetime.now(BERLIN)): _rows442.append([InlineKeyboardButton("🏆 CFP Playoffs", callback_data="playoffs_cfp:NCAAF")])
+    if _bowls_visible(datetime.now(BERLIN)): _rows442.append([InlineKeyboardButton("🥣 Bowl Games", callback_data="playoffs_bowls:NCAAF")])
+    _rows442.append([_btn_back("playoffs_league:NCAAF")])
+    kb=InlineKeyboardMarkup(_rows442)
     await _cb_edit(update, "\n".join(lines), kb)
 
 def _cfp_sel_info(today):
@@ -11047,7 +11189,12 @@ async def cfp_bracket_cmd(update, ctx):
         if _dt and _dt.month == 12 and _dt.day <= 21: return (1, "🏟️ 1. Runde (Campus)")
         if _dt and _dt.month == 12: return (2, "🎯 Viertelfinale")
         return (0, "🏆 CFP")
-    _kb422 = InlineKeyboardMarkup([[InlineKeyboardButton("🏆 CFP Playoffs", callback_data="playoffs_cfp:NCAAF")],[InlineKeyboardButton("🏆 CFP Top 25", callback_data="cfp_top25:NCAAF")],[InlineKeyboardButton("🥣 Bowl Games", callback_data="playoffs_bowls:NCAAF")],[_btn_back("playoffs_league:NCAAF")]])
+    _hid442 = _cfp_fields_hidden(datetime.now(BERLIN)); _rows442=[]
+    if not _hid442: _rows442.append([InlineKeyboardButton("🏆 CFP Playoffs", callback_data="playoffs_cfp:NCAAF")])
+    if not _hid442: _rows442.append([InlineKeyboardButton("🏆 CFP Top 25", callback_data="cfp_top25:NCAAF")])
+    if _bowls_visible(datetime.now(BERLIN)): _rows442.append([InlineKeyboardButton("🥣 Bowl Games", callback_data="playoffs_bowls:NCAAF")])
+    _rows442.append([_btn_back("playoffs_league:NCAAF")])
+    _kb422 = InlineKeyboardMarkup(_rows442)
     if not _games422:
         # Noch kein Bracket bei ESPN -> Top 12 als Projektion zeigen!
         _rows422, _lbl422 = await asyncio.to_thread(_espn_cfp_top25)  # V423-FIX: _aio352 ist nur lokal in cfp_top25_cmd importiert - hier gibt es ihn nicht!
@@ -14230,10 +14377,11 @@ def _myweek_kb(_has_ncaaf, expanded=False):
         _rows.append([InlineKeyboardButton("⏭️ Next Games", callback_data="next"), InlineKeyboardButton("📰 News", callback_data="news")])
         _row449 = []
         try:
-            _bl442 = _bowl_countdown_label(has_ncaaf=_has_ncaaf)
-            if _bl442: _row449.append(InlineKeyboardButton("🥣 Bowl Games", callback_data="playoffs_bowls:NCAAF"))
+            if _bowls_visible(datetime.now(BERLIN)):
+                _bl442 = _bowl_countdown_label(has_ncaaf=_has_ncaaf)
+                if _bl442: _row449.append(InlineKeyboardButton("🥣 Bowl Games", callback_data="playoffs_bowls:NCAAF"))
         except Exception: pass
-        if _has_ncaaf: _row449.append(InlineKeyboardButton("🏆 CFP Top 25", callback_data="cfp_top25:NCAAF"))
+        if _has_ncaaf and not _cfp_fields_hidden(datetime.now(BERLIN)): _row449.append(InlineKeyboardButton("🏆 CFP Top 25", callback_data="cfp_top25:NCAAF"))
         if _row449: _rows.append(_row449)  # Bowl + CFP nebeneinander! Nur einer da = allein in der Reihe, keiner da = Reihe weg!
         _rows.append([InlineKeyboardButton("📊 Tabellen", callback_data="tables"), InlineKeyboardButton("🔄 Aktualisieren", callback_data="myweek_refresh")])  # Tabellen + Aktualisieren nebeneinander - gehoeren zusammen!
     _rows.append([_btn_back()])
@@ -20404,7 +20552,7 @@ async def _startup_notify(app):
     global _SELFTEST362
     _fails362 = []
     _nerr_before362 = len(_SILENT_ERRORS); _ninf_before362 = len(_SILENT_INFOS)  # FIX: Selbsttest simuliert Fehler (404/500/Timeout) - die duerfen /fehler nicht zumuellen!
-    for _name362, _fn362 in [("_btn_help", _btn_help), ("_btn_close", _btn_close), ("_btn_back", _btn_back), ("small_kb", small_kb), ("main_kb", lambda: main_kb()), ("myweek_kb", lambda: _myweek_kb(True)), ("bowl_countdown", _bowl_countdown_text), ("cfbd_bowl_filter", _selftest_cfbd_bowl_filter), ("legacy_teams", lambda: _resolve_legacy_team("Arizona Coyotes (NHL)")), ("bowl_gating", _selftest_bowl_gating), ("season_events", _selftest_season_events), ("menu_kbs", lambda: (_menu_my_teams_kb(), _menu_games_kb(), _menu_playoffs_kb(999999999), _menu_news_kb(), _menu_settings_kb())), ("menu_accordion", _selftest_menu_accordion), ("v448_nonblocking", _selftest_v448), ("v449_myweek_buttons", _selftest_v449), ("v450_myweek_text", _selftest_v450), ("v452_buttons_close", _selftest_v452), ("v453_no_est", _selftest_v453), ("v454_reminder_cleanup", _selftest_v454), ("v455_myweek_accordion", _selftest_v455), ("v456_morning_briefing", _selftest_v456), ("v457_morning_night_games", _selftest_v457), ("v459_morning_dual_time", _selftest_v459), ("v460_reminder_per_league_injuries", _selftest_v460), ("v461_gameday_countdown", _selftest_v461), ("v462_reminder_persist", _selftest_v462), ("v465_gameday_lines", _selftest_v465), ("v464_mlb_season_over", _selftest_v464), ("v466_head_to_head_weekly", _selftest_v466), ("v467_tippspiel", _selftest_v467), ("v468_tippspiel_menu", _selftest_v468), ("v469_tippspiel_toggle", _selftest_v469), ("v470_live_rolling", _selftest_v470), ("v471_live_scoreboard", _selftest_v471), ("v472_live_auto_update", _selftest_v472), ("v473a_tippspiel_big", _selftest_v473a), ("v473b_per_game_live", _selftest_v473b), ("v474_tippspiel_all_games", _selftest_v474), ("v475_tippspiel_list", _selftest_v475), ("v476_stability", _selftest_v476), ("v477_main_menu_stays", _selftest_v477), ("v478_tip_scoring_steps", _selftest_v478), ("v479_tip_7day_limit", _selftest_v479), ("v480_tip_dedupe", _selftest_v480), ("v481_tip_editor_layout", _selftest_v481), ("v482_fav_star", _selftest_v482), ("v483_league_filter_main_team", _selftest_v483), ("v484_myweek_auto_once", _selftest_v484), ("v485_myweek_layout", _selftest_v485), ("v486_pick_buttons", _selftest_v486), ("v487_league_filter_everywhere", _selftest_v487), ("v488_top10_window", _selftest_v488), ("v489_pick_buttons2", _selftest_v489), ("v490_top10_detail_compact", _selftest_v490), ("v491_top10_game_buttons", _selftest_v491), ("v493_radar_rating_paging", _selftest_v493), ("v494_fav_star_team", _selftest_v494), ("v495_onboarding", _selftest_v495), ("v496_no_pittsburgh_preset", _selftest_v496), ("v497_onboarding_dnd_compact", _selftest_v497), ("v498_onboarding_dnd_custom", _selftest_v498), ("v499_buttons_everywhere", _selftest_v499), ("v500_live_back_navigation", _selftest_v500), ("v501_live_back_same_window", _selftest_v501), ("v502_game_stakes", _selftest_v502), ("v503_next_games_stakes", _selftest_v503), ("v504_top10_live", _selftest_v504), ("v505_weekly_times", _selftest_v505), ("v506_halftime", _selftest_v506), ("v507_top10_compact", _selftest_v507), ("v508_quarter_end", _selftest_v508), ("v511_no_team_hub", _selftest_v511), ("v512_german_news", _selftest_v512), ("v513_german_news_fallback", _selftest_v513), ("v514_idiomatic_news", _selftest_v514), ("v515_pronoun_fix", _selftest_v515), ("v516_translation_polish", _selftest_v516), ("v517_tip_league_date", _selftest_v517), ("v518_tip_back_origin", _selftest_v518), ("v519_tip_lock_30", _selftest_v519), ("handoff1_rangliste", _selftest_board), ("handoff2_favchanges", _selftest_favchanges), ("handoff3_httpclient", _selftest_httpclient), ("handoff4_scoreboard_rescue", _selftest_scoreboard_rescue), ("live_board_once", _selftest_live_board_once), ("tip_find_fallback", _selftest_tip_find_fallback), ("tip_mine_lines", _selftest_tip_mine_lines), ("tips_settle_window", _selftest_tips_settle_window), ("cache_limits", _selftest_cache_limits), ("bowl_stakes", _selftest_bowl_stakes), ("bowl_list_short", _selftest_bowl_list_short), ("bowl_day_buttons", _selftest_bowl_day_buttons), ("bowl_day_view", _selftest_bowl_day_view), ("bowl_edit_in_place", _selftest_bowl_edit_in_place), ("bowl_live_score", _selftest_bowl_live_score), ("cfp_bracket_schedule", _selftest_cfp_bracket_schedule), ("cfp_top25_locked", _selftest_cfp_top25_locked), ("cfp_bracket_back_in_place", _selftest_cfp_bracket_back_in_place), ("bowl_all_pages", _selftest_bowl_all_pages)]:  # V476: V466-V476 waren definiert, liefen aber nie beim Start!
+    for _name362, _fn362 in [("_btn_help", _btn_help), ("_btn_close", _btn_close), ("_btn_back", _btn_back), ("small_kb", small_kb), ("main_kb", lambda: main_kb()), ("myweek_kb", lambda: _myweek_kb(True)), ("bowl_countdown", _bowl_countdown_text), ("cfbd_bowl_filter", _selftest_cfbd_bowl_filter), ("legacy_teams", lambda: _resolve_legacy_team("Arizona Coyotes (NHL)")), ("bowl_gating", _selftest_bowl_gating), ("season_events", _selftest_season_events), ("menu_kbs", lambda: (_menu_my_teams_kb(), _menu_games_kb(), _menu_playoffs_kb(999999999), _menu_news_kb(), _menu_settings_kb())), ("menu_accordion", _selftest_menu_accordion), ("v448_nonblocking", _selftest_v448), ("v449_myweek_buttons", _selftest_v449), ("v450_myweek_text", _selftest_v450), ("v452_buttons_close", _selftest_v452), ("v453_no_est", _selftest_v453), ("v454_reminder_cleanup", _selftest_v454), ("v455_myweek_accordion", _selftest_v455), ("v456_morning_briefing", _selftest_v456), ("v457_morning_night_games", _selftest_v457), ("v459_morning_dual_time", _selftest_v459), ("v460_reminder_per_league_injuries", _selftest_v460), ("v461_gameday_countdown", _selftest_v461), ("v462_reminder_persist", _selftest_v462), ("v465_gameday_lines", _selftest_v465), ("v464_mlb_season_over", _selftest_v464), ("v466_head_to_head_weekly", _selftest_v466), ("v467_tippspiel", _selftest_v467), ("v468_tippspiel_menu", _selftest_v468), ("v469_tippspiel_toggle", _selftest_v469), ("v470_live_rolling", _selftest_v470), ("v471_live_scoreboard", _selftest_v471), ("v472_live_auto_update", _selftest_v472), ("v473a_tippspiel_big", _selftest_v473a), ("v473b_per_game_live", _selftest_v473b), ("v474_tippspiel_all_games", _selftest_v474), ("v475_tippspiel_list", _selftest_v475), ("v476_stability", _selftest_v476), ("v477_main_menu_stays", _selftest_v477), ("v478_tip_scoring_steps", _selftest_v478), ("v479_tip_7day_limit", _selftest_v479), ("v480_tip_dedupe", _selftest_v480), ("v481_tip_editor_layout", _selftest_v481), ("v482_fav_star", _selftest_v482), ("v483_league_filter_main_team", _selftest_v483), ("v484_myweek_auto_once", _selftest_v484), ("v485_myweek_layout", _selftest_v485), ("v486_pick_buttons", _selftest_v486), ("v487_league_filter_everywhere", _selftest_v487), ("v488_top10_window", _selftest_v488), ("v489_pick_buttons2", _selftest_v489), ("v490_top10_detail_compact", _selftest_v490), ("v491_top10_game_buttons", _selftest_v491), ("v493_radar_rating_paging", _selftest_v493), ("v494_fav_star_team", _selftest_v494), ("v495_onboarding", _selftest_v495), ("v496_no_pittsburgh_preset", _selftest_v496), ("v497_onboarding_dnd_compact", _selftest_v497), ("v498_onboarding_dnd_custom", _selftest_v498), ("v499_buttons_everywhere", _selftest_v499), ("v500_live_back_navigation", _selftest_v500), ("v501_live_back_same_window", _selftest_v501), ("v502_game_stakes", _selftest_v502), ("v503_next_games_stakes", _selftest_v503), ("v504_top10_live", _selftest_v504), ("v505_weekly_times", _selftest_v505), ("v506_halftime", _selftest_v506), ("v507_top10_compact", _selftest_v507), ("v508_quarter_end", _selftest_v508), ("v511_no_team_hub", _selftest_v511), ("v512_german_news", _selftest_v512), ("v513_german_news_fallback", _selftest_v513), ("v514_idiomatic_news", _selftest_v514), ("v515_pronoun_fix", _selftest_v515), ("v516_translation_polish", _selftest_v516), ("v517_tip_league_date", _selftest_v517), ("v518_tip_back_origin", _selftest_v518), ("v519_tip_lock_30", _selftest_v519), ("handoff1_rangliste", _selftest_board), ("handoff2_favchanges", _selftest_favchanges), ("handoff3_httpclient", _selftest_httpclient), ("handoff4_scoreboard_rescue", _selftest_scoreboard_rescue), ("live_board_once", _selftest_live_board_once), ("tip_find_fallback", _selftest_tip_find_fallback), ("tip_mine_lines", _selftest_tip_mine_lines), ("tips_settle_window", _selftest_tips_settle_window), ("cache_limits", _selftest_cache_limits), ("bowl_stakes", _selftest_bowl_stakes), ("bowl_list_short", _selftest_bowl_list_short), ("bowl_day_buttons", _selftest_bowl_day_buttons), ("bowl_day_view", _selftest_bowl_day_view), ("bowl_edit_in_place", _selftest_bowl_edit_in_place), ("bowl_live_score", _selftest_bowl_live_score), ("cfp_bracket_schedule", _selftest_cfp_bracket_schedule), ("cfp_top25_locked", _selftest_cfp_top25_locked), ("cfp_bracket_back_in_place", _selftest_cfp_bracket_back_in_place), ("bowl_all_pages", _selftest_bowl_all_pages), ("cfp_playoffs_placeholder", _selftest_cfp_playoffs_placeholder), ("cfp_hide_fields", _selftest_cfp_hide_fields)]:  # V476: V466-V476 waren definiert, liefen aber nie beim Start!
         try: _fn362()
         except Exception as _e362:
             _fails362.append(f"{_name362}: {type(_e362).__name__}: {str(_e362)[:80]}")
