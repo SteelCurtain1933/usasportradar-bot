@@ -1,5 +1,6 @@
 # USA Sport Radar - V519
 # ÄNDERUNGEN VON SASCHA (17.12.2026):
+# - Änderung 43: START-COUNTDOWN AKTUALISIERT SICH SELBST (Sascha: laesst man /start stehen, bleibt "in 10 Std. 26 Min" fuer immer stehen)! Start-Nachricht wird alle 60 Sek im selben Fenster editiert, nur wenn sich die Countdown-Zeile wirklich geaendert hat (kein Edit-Spam)! Erster Klick in dieser Nachricht (Kategorie aufklappen etc.) stoppt das Auto-Update sofort, damit nix wieder zugeklappt wird! Neues /start ersetzt das alte Auto-Update, max. 48 Std, geloeschte Nachricht stoppt still! Spiel gestartet -> Zeile springt aufs naechste Spiel! Text-Bau aus start() in _start_text43() ausgelagert, gleicher Text wie vorher! Betroffene Funktion: /start Hauptmenue
 # - Änderung 42: ECHTER HEALTH CHECK /health (Sascha: 14 Std down am 15.12., Render Health Check Path war LEER, Instanz lautlos gestorben, erst manueller Deploy hat gerettet)! Neuer Endpunkt /health (+ /healthz als Alias): 200 nur wenn Heartbeat (JobQueue, alle 60 Sek) juenger als 5 Min, sonst 503 -> Render startet neu statt 14 Std 503! Start-Schonfrist 10 Min (Selftest/Startup darf dauern, kein Neustart-Loop)! Body zeigt Version, Laufzeit, Heartbeat-Alter, Selftest-Status! "/" bleibt IMMER 200 (UptimeRobot pingt da, soll nur wachhalten, nicht alarmieren wenn Bot kurz haengt)! Heartbeat-Job nicht registriert (kein APScheduler) -> /health meldet trotzdem 200, sonst Endlos-Neustart! NACH Deploy bei Render Settings -> Health Checks -> /health eintragen + Save! Betroffene Funktion: Health Server / Start
 # - Änderung 41: NFL Picture kompakt (Sascha-Screenshot: "Noch im Rennen" wiederholte alle Seeds + Jets/Ravens)! "Noch im Rennen" bei NFL mit Picture RAUS, dafür "✅ Sicher: ..." + "❌ Sicher raus: ..." je 1 Zeile Kurznamen! Quelle: ESPN-Markierung (clincher x/y/z=sicher, e=raus) aus derselben Standings-Antwort wie die Seeds, Fallback eigene Rechnung! Beide Listen verschwinden automatisch, sobald alle 14 Playoff-Plätze sicher sind oder die Regular Season vorbei ist (alle 17 Spiele) - dann sind die Seeds das echte Feld! Dazu rohe "**NFC**" im Screenshot gefixt -> "🏈 NFC" (kein Markdown-Parse in der Ansicht)! Andere Ligen unverändert! Betroffene Funktion: Playoffs NFL
 # - Änderung 40: Do 22:00 + Fr 02:30 Seed-Zeitpunkte NUR an Thanksgiving (Sascha: "welche Spiele enden Donnerstag um 22 Uhr?" - normal gar keine, keine unnötigen API-Aufrufe)! Thanksgiving = 4. Donnerstag im November (22.-28.11.), wird automatisch erkannt, nur dann gelten die beiden Frühspiel-Zeitpunkte! Sonst Ruhe von Di 06:15 bis Fr 06:15 (Thursday Night Game)! Betroffene Funktion: Playoffs NFL (Playoff Picture)
@@ -3734,6 +3735,66 @@ Beispiel: Sabres 8-7-4 (OT1 • 20 PTS)
 Sortiert wird nach Punkten, nicht nach Siegen!"""
 
 NHL_LEGEND_SHORT = "💡 W-L-OTL = Siege - Niederlagen - Overtime-Niederlagen • PTS = Punkte"
+# Aenderung 43: Start-Countdown Auto-Update! Registry uid -> Eintrag der laufenden Start-Nachricht.
+_START_AUTO43 = {}
+async def _start_text43(uid):
+    # Gleicher Text wie vorher in start(): Countdown-Zeile oben + START_TEXT. Rueckgabe (Text, Spieltag-Anzahl).
+    _text = START_TEXT; _gd = 0
+    try:
+        if uid:
+            _today = await asyncio.to_thread(_gameday_today_games, uid, False)
+            _gd = len(_today)
+            if _today:
+                _line = _gameday_start_line(_today, datetime.now(BERLIN))
+                if _line: _text = f"{_line}\n━━━━━━━━━━━━\n\n{_text}"
+            else:
+                _fav_map = []
+                for _f in (load_favs().get(str(uid), []) or []):
+                    _n = _f.split(" (")[0].strip()
+                    _l = _f.split(" (")[-1].replace(")", "").strip() if " (" in _f else None
+                    _fav_map.append((_l, _n.lower()))
+                _nx = await asyncio.to_thread(_next_game_hint282, _fav_map)
+                if _nx: _text = f"{_nx.strip()}\n━━━━━━━━━━━━\n\n{_text}"
+    except Exception:
+        pass
+    return _text, _gd
+def _start_auto_stop43(uid, msg_id=None):
+    _e = _START_AUTO43.get(uid)
+    if not _e: return
+    if msg_id is not None and _e.get("msg_id") != msg_id: return
+    _START_AUTO43.pop(uid, None)
+    _t = _e.get("task")
+    if _t is not None and not _t.done():
+        try: _t.cancel()
+        except Exception: pass
+async def _start_auto_loop43(bot, uid, chat_id, msg_id, last_text):
+    try:
+        for _ in range(2880):  # max. 48 Std, danach ist eh ein neues /start faellig
+            await asyncio.sleep(60)
+            _e = _START_AUTO43.get(uid)
+            if not _e or _e.get("msg_id") != msg_id: return  # ersetzt oder per Klick gestoppt
+            _text, _gd = await _start_text43(uid)
+            if _text == last_text: continue  # nix geaendert -> kein Edit
+            try:
+                await bot.edit_message_text(chat_id=chat_id, message_id=msg_id, text=_text,
+                    reply_markup=main_kb(with_close=False, uid=uid, gameday=_gd))
+                last_text = _text
+            except Exception as _err:
+                if "not modified" in str(_err).lower():
+                    last_text = _text; continue
+                return  # Nachricht geloescht o.ae. -> still aufhoeren
+    except asyncio.CancelledError:
+        return
+    finally:
+        _e = _START_AUTO43.get(uid)
+        if _e and _e.get("msg_id") == msg_id: _START_AUTO43.pop(uid, None)
+def _start_auto_begin43(bot, uid, chat_id, msg_id, text):
+    if not uid or not chat_id or not msg_id: return
+    _start_auto_stop43(uid)  # altes /start-Fenster nicht weiter pflegen
+    _task = asyncio.create_task(_start_auto_loop43(bot, uid, chat_id, msg_id, text))
+    _START_AUTO43[uid] = {"msg_id": msg_id, "task": _task}
+    _BG_TASKS.add(_task); _task.add_done_callback(_BG_TASKS.discard)
+
 async def start(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     try: ctx.user_data['last_section'] = 'main'; ctx.user_data['main_expanded'] = None
     except Exception: pass
@@ -3750,29 +3811,13 @@ async def start(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
                 _t495 = asyncio.create_task(asyncio.to_thread(set_onboarding_done, _uid495, True))
                 _BG_TASKS.add(_t495); _t495.add_done_callback(_BG_TASKS.discard)
     except Exception as _e495: _log_silent("start:onboarding", _e495)
-    _text461 = START_TEXT
-    # V461: Countdown im Hauptmenue! V463: Zeile GANZ OBEN (vorher unten im Text = untergegangen)!
-    _gd_count463 = 0
-    try:
-        _uid461 = update.effective_user.id if update.effective_user else 0
-        if _uid461:
-            _today461 = await asyncio.to_thread(_gameday_today_games, _uid461, False)
-            _gd_count463 = len(_today461)
-            if _today461:
-                _line463 = _gameday_start_line(_today461, datetime.now(BERLIN))
-                if _line463: _text461 = f"{_line463}\n━━━━━━━━━━━━\n\n{_text461}"
-            else:
-                _fav_map461 = []
-                for _f461 in (load_favs().get(str(_uid461), []) or []):
-                    _n461 = _f461.split(" (")[0].strip()
-                    _l461 = _f461.split(" (")[-1].replace(")", "").strip() if " (" in _f461 else None
-                    _fav_map461.append((_l461, _n461.lower()))
-                _nx461 = (await asyncio.to_thread(_next_game_hint282, _fav_map461))
-                if _nx461: _text461 = f"{_nx461.strip()}\n━━━━━━━━━━━━\n\n{_text461}"
-            try: ctx.user_data['main_gameday'] = _gd_count463
-            except Exception: pass
+    _uid461 = update.effective_user.id if update.effective_user else 0
+    _text461, _gd_count463 = await _start_text43(_uid461)
+    try: ctx.user_data['main_gameday'] = _gd_count463
     except Exception: pass
-    await update.message.reply_text(_text461, reply_markup=main_kb(with_close=False, uid=update.effective_user.id if update.effective_user else None, gameday=_gd_count463))
+    _sent43 = await update.message.reply_text(_text461, reply_markup=main_kb(with_close=False, uid=_uid461 or None, gameday=_gd_count463))
+    try: _start_auto_begin43(ctx.bot, _uid461, _sent43.chat_id, _sent43.message_id, _text461)
+    except Exception: pass
     # V448: /start blockiert NICHT mehr auf Meine Woche! Vorher: await myweek_cmd() -> /start-Handler war bis zum Ende von Meine Woche beschaeftigt -> PTB (sequentiell!) hat alle weiteren Klicks (Aufklapp-Menue!) erst DANACH verarbeitet -> fuehlte sich an wie "Bot ueberfordert"!
     # Jetzt: Hauptmenue ist schon raus (oben!), Meine Woche startet als Hintergrund-Task und /start ist SOFORT fertig -> Aufklappen geht sofort, auch waehrend Meine Woche noch laedt!
     try:
@@ -20003,6 +20048,10 @@ async def on_cb_inner(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
             else: _log_silent("q.answer", _e352b)
         except Exception: pass
     data=q.data
+    try:  # Aenderung 43: Erster Klick in der Start-Nachricht stoppt den Countdown-Auto-Update!
+        if q.message is not None:
+            _start_auto_stop43(update.effective_user.id if update.effective_user else 0, q.message.message_id)
+    except Exception: pass
     # Auto-Schliessen FIX - zentral hier, weil die meisten Listen per reply_text direkt schicken und den _cb_edit-Hook aus V248 nie sehen! Klick aus Hauptmenue -> alte Fenster zu! Klick aus Meine Woche (News/Next/Tabellen/CFP) -> alte Fenster zu, Meine Woche bleibt! Detail-Fenster per Zahl + Back bleiben unberuehrt (kein Callback aus Hauptmenue)!
     try:
         if data not in ("close", "close_all", "back") and not (data or "").startswith("menu_toggle:") and (data or "") not in ("menu_my_teams", "menu_games", "menu_playoffs", "menu_news", "menu_settings"):
