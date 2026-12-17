@@ -1,5 +1,6 @@
 # USA Sport Radar - V519
-# ÄNDERUNGEN VON SASCHA (14.12.2026):
+# ÄNDERUNGEN VON SASCHA (17.12.2026):
+# - Änderung 42: ECHTER HEALTH CHECK /health (Sascha: 14 Std down am 15.12., Render Health Check Path war LEER, Instanz lautlos gestorben, erst manueller Deploy hat gerettet)! Neuer Endpunkt /health (+ /healthz als Alias): 200 nur wenn Heartbeat (JobQueue, alle 60 Sek) juenger als 5 Min, sonst 503 -> Render startet neu statt 14 Std 503! Start-Schonfrist 10 Min (Selftest/Startup darf dauern, kein Neustart-Loop)! Body zeigt Version, Laufzeit, Heartbeat-Alter, Selftest-Status! "/" bleibt IMMER 200 (UptimeRobot pingt da, soll nur wachhalten, nicht alarmieren wenn Bot kurz haengt)! Heartbeat-Job nicht registriert (kein APScheduler) -> /health meldet trotzdem 200, sonst Endlos-Neustart! NACH Deploy bei Render Settings -> Health Checks -> /health eintragen + Save! Betroffene Funktion: Health Server / Start
 # - Änderung 41: NFL Picture kompakt (Sascha-Screenshot: "Noch im Rennen" wiederholte alle Seeds + Jets/Ravens)! "Noch im Rennen" bei NFL mit Picture RAUS, dafür "✅ Sicher: ..." + "❌ Sicher raus: ..." je 1 Zeile Kurznamen! Quelle: ESPN-Markierung (clincher x/y/z=sicher, e=raus) aus derselben Standings-Antwort wie die Seeds, Fallback eigene Rechnung! Beide Listen verschwinden automatisch, sobald alle 14 Playoff-Plätze sicher sind oder die Regular Season vorbei ist (alle 17 Spiele) - dann sind die Seeds das echte Feld! Dazu rohe "**NFC**" im Screenshot gefixt -> "🏈 NFC" (kein Markdown-Parse in der Ansicht)! Andere Ligen unverändert! Betroffene Funktion: Playoffs NFL
 # - Änderung 40: Do 22:00 + Fr 02:30 Seed-Zeitpunkte NUR an Thanksgiving (Sascha: "welche Spiele enden Donnerstag um 22 Uhr?" - normal gar keine, keine unnötigen API-Aufrufe)! Thanksgiving = 4. Donnerstag im November (22.-28.11.), wird automatisch erkannt, nur dann gelten die beiden Frühspiel-Zeitpunkte! Sonst Ruhe von Di 06:15 bis Fr 06:15 (Thursday Night Game)! Betroffene Funktion: Playoffs NFL (Playoff Picture)
 # - Änderung 39: Seed-Cache mit FESTEN Zeitpunkten statt 5 Min (Sascha: "wenn keine Spiele sind oder Spiele noch nicht zu Ende sind, ändert sich am Playoff-Stand eh nichts")! Aktualisiert wird nur beim Öffnen NACH einem festen Zeitpunkt (Berliner Zeit, kurz nach jedem Spiel-Fenster, Puffer für Overtime): Do 22:00, Fr 02:30 + 06:15, Sa 23:15, So 02:30 + 06:15 + 19:00 + 23:15, Mo 02:15 + 06:15, Di 06:15 - danach Ruhe bis Do 22:00! Kein Hintergrund-Job, nur lazy beim Öffnen! Leer-Ergebnis (ESPN-Aussetzer) nur 30 Min gemerkt, damit kein Aussetzer bis zum nächsten Zeitpunkt sperrt! Betroffene Funktion: Playoffs NFL (Playoff Picture)
@@ -20786,13 +20787,46 @@ async def _global_error_handler(update, context):
 
 # --- Health Server fuer Render Free Web Service ---
 # Winziger eingebauter Webserver, kein Flask - klaut dem Bot keinen Event-Loop.
+# Aenderung 42: /health = echter Check mit Heartbeat (Render Health Check Path),
+# "/" bleibt immer 200 fuer UptimeRobot (nur wachhalten).
+_HEALTH42 = {"start": None, "beat": None, "job": False}
+def _health_now42():
+    return datetime.now(timezone.utc).timestamp()
+async def _heartbeat_job42(ctx):
+    _HEALTH42["beat"] = _health_now42()
+def _health_status42():
+    _now = _health_now42()
+    _start = _HEALTH42["start"] or _now
+    _up = int(_now - _start)
+    _beat = _HEALTH42["beat"]
+    _age = int(_now - _beat) if _beat else None
+    # OK wenn: Start-Schonfrist (10 Min) ODER kein Heartbeat-Job (sonst Neustart-Loop)
+    # ODER Heartbeat juenger als 5 Min. Sonst 503 -> Render startet neu.
+    _ok = (_up < 600) or (not _HEALTH42["job"]) or (_age is not None and _age < 300)
+    _body = (f"{'OK' if _ok else 'FEHLER'} {BOT_VERSION} laufzeit={_up}s "
+             f"heartbeat={str(_age)+'s' if _age is not None else 'nie'} "
+             f"selftest={_SELFTEST362}")
+    return (200 if _ok else 503), _body
 def _run_health_server():
+    _HEALTH42["start"] = _health_now42()
     class H(BaseHTTPRequestHandler):
+        def _reply(self, head_only=False):
+            _path = (self.path or "/").split("?")[0].rstrip("/") or "/"
+            if _path in ("/health", "/healthz"):
+                _code, _body = _health_status42()
+            else:
+                _code, _body = 200, "USA Sport Radar laeuft!"
+            _data = _body.encode("utf-8", "replace")
+            self.send_response(_code)
+            self.send_header("Content-Type", "text/plain; charset=utf-8")
+            self.send_header("Content-Length", str(len(_data)))
+            self.end_headers()
+            if not head_only:
+                self.wfile.write(_data)
         def do_GET(self):
-            self.send_response(200); self.send_header("Content-Type","text/plain"); self.end_headers()
-            self.wfile.write(b"USA Sport Radar laeuft!")
+            self._reply(False)
         def do_HEAD(self):  # V429: UptimeRobot (Free) pingt oft per HEAD - vorher 501 -> Monitor evtl. "Down"!
-            self.send_response(200); self.send_header("Content-Type","text/plain"); self.end_headers()
+            self._reply(True)
         def log_message(self, *a): pass
     port = int(os.getenv("PORT", "10000"))
     try:
@@ -20866,6 +20900,8 @@ def main():
     try:
         _jq = getattr(app, "job_queue", None)
         if _jq is not None:
+            _jq.run_repeating(_heartbeat_job42, interval=60, first=5)  # Aenderung 42: Heartbeat fuer /health!
+            _HEALTH42["job"] = True; _HEALTH42["beat"] = _health_now42()
             _jq.run_repeating(reminder_job, interval=900, first=10)
             _jq.run_repeating(live_score_job, interval=60, first=20)  # V89-FIX: 60 Sek statt 120 Sek - so schnell wie moeglich ohne ESPN-Block (429)!
             _jq.run_repeating(dnd_summary_job, interval=300, first=60)  # V203: Auto-Zusammenfassung wenn DND endet!
