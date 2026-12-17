@@ -1,5 +1,7 @@
 # USA Sport Radar - V519
 # ÄNDERUNGEN VON SASCHA (17.12.2026):
+# - Änderung 49: TOP 10 ZU SPIELE (Sascha: passt Top 10 besser zu Spiele oder Playoffs?)! Top 10 Spiele der Woche = "was guck ich diese Woche" -> Spiele: Live|Spielstaende, Next Games|Top 10, Spieltag|Ergebnisse, Tabellen allein! Playoffs & Saison dafuer eine Reihe kuerzer: Playoffs|Bowl Games, CFP Bracket|NFL Draft (Label kurz "NFL Draft (133 Tage)" statt Draft-Vorschau, sonst passt es nicht zu zweit)! Ohne NCAAF-Favorit: Playoffs|NFL Draft! Nov: Playoffs|CFP Bracket, CFP Top 25|NFL Draft! Alte Untermenues _menu_games_kb/_menu_playoffs_kb gleich mitgezogen! Betroffene Funktion: Hauptmenue
+# - Änderung 48: COUNTDOWN CFP-FINALE-ANKER (vorgemerkt, jetzt mitgemacht)! 19.01. (Finale letzte Saison) -> 26.01. (Finale 25.01.2027 Las Vegas = 26.01. 01:30 Berlin, wie im Bracket)! Countdown sagt jetzt "noch 40 Tage (26.01.)"! Betroffene Funktion: Countdown
 # - Änderung 47: MEINE WOCHE CFP-STATUS DYNAMISCH (Sascha: Texas "noch drin" aendert sich ja nix mehr, Playoffs gehen los)! Vor Selection Show wie bisher (noch drin/Rennen laeuft/CFP raus)! Nach Selection Show: Seed 1-12 -> Runde aus naechstem Spiel (1. Runde/Viertelfinale/Halbfinale/Finale + Seed), Playoff-Niederlage -> "CFP ausgeschieden", Final-Sieg -> "CFP Champion"! Nicht qualifiziert (Pitt/Navy): kein "CFP raus" mehr, nur Bilanz (Bowl/Saison vorbei steht drunter)! Extra-Abruf nur fuer qualifizierte Teams nach Selection! Neuer Helfer _cfp_myweek_status + Selbsttest cfp_myweek_status! Betroffene Funktion: Meine Woche
 # - Änderung 46: COUNTDOWN BOWL-ANKER KORRIGIERT (Sascha: erste Bowls waren schon, Countdown sagte "morgen")! Bowl Season Start 18.12. -> 15.12. (Salute to Veterans 15.12., Frisco 16.12. waren schon gespielt)! Danach springt Countdown aufs CFP Finale! Betroffene Funktion: Countdown (Meine Woche + Saison-Events)
 # - Änderung 45: MEINE WOCHE NAECHSTES-ZEILE KUERZER (Sascha-Screenshot: Datum doppelt bei gleichem Tag)! US-Datum nur noch wenn anderer Kalendertag als DE: "So 20.12. 19:00 DE / 13:00 US" statt "So 20.12. 19:00 DE / So 20.12. 13:00 US"! Nachtspiele unveraendert mit beiden Daten "Fr 18.12. 01:00 DE / Do 17.12. 19:00 US"! Betroffene Funktion: Meine Woche
@@ -1924,7 +1926,7 @@ def _has_ncaaf_fav(uid):
 _SEASON_EVENTS = {
     # V446: Preseason / Spring Training + Signature-Events einheitlich! Thanksgiving / Rivalry / Army-Navy werden exakt berechnet (s. _season_events_for), nicht als fester Anker!
     "NFL": [(8, 6, "NFL Preseason"), (9, 10, "NFL Kickoff"), (12, 25, "NFL Christmas Games"), (1, 10, "NFL Playoffs"), (2, 14, "Super Bowl"), (4, 29, "NFL Draft")],
-    "NCAAF": [(8, 29, "NCAAF Saisonstart"), (12, 15, "Bowl Season Start"), (1, 19, "CFP Finale")],
+    "NCAAF": [(8, 29, "NCAAF Saisonstart"), (12, 15, "Bowl Season Start"), (1, 26, "CFP Finale")],
     "NBA": [(10, 3, "NBA Preseason"), (10, 20, "NBA Saisonstart"), (12, 25, "NBA Christmas Games"), (1, 19, "NBA MLK Day Games"), (2, 15, "NBA All-Star Game"), (4, 18, "NBA Playoffs"), (6, 4, "NBA Finals"), (6, 25, "NBA Draft")],
     "NHL": [(9, 20, "NHL Preseason"), (10, 7, "NHL Saisonstart"), (1, 1, "NHL Winter Classic"), (2, 7, "NHL Stadium Series"), (4, 15, "NHL Playoffs"), (6, 3, "Stanley Cup Finale"), (6, 26, "NHL Draft")],
     "MLB": [(2, 14, "MLB Spring Training"), (3, 26, "MLB Opening Day"), (4, 15, "MLB Jackie Robinson Day"), (7, 4, "MLB 4th of July Games"), (7, 14, "MLB All-Star Game"), (8, 16, "MLB Little League Classic"), (9, 29, "MLB Playoffs"), (10, 24, "World Series"), (7, 12, "MLB Draft")],
@@ -3549,25 +3551,24 @@ def _menu_my_teams_kb():
     # V446: Untermenue Meine Teams!
     return InlineKeyboardMarkup([[InlineKeyboardButton("⭐ Meine Favoriten", callback_data="fav_list")], [InlineKeyboardButton("📅 Meine Woche", callback_data="myweek")], [_btn_back()], [_btn_close()]])
 def _menu_games_kb():
-    # V446: Untermenue Spiele!
-    return InlineKeyboardMarkup([[InlineKeyboardButton("🔴 Live", callback_data="live"), InlineKeyboardButton("⏭️ Next Games", callback_data="next")], [InlineKeyboardButton("✅ Ergebnisse", callback_data="results"), InlineKeyboardButton("📊 Tabellen", callback_data="tables")], [_btn_back()], [_btn_close()]])
+    # V446: Untermenue Spiele! Aenderung 49: Top 10 hierher (Spiele der Woche)!
+    return InlineKeyboardMarkup([[InlineKeyboardButton("🔴 Live", callback_data="live"), InlineKeyboardButton("📺 Spielstände", callback_data="live_scoreboard")], [InlineKeyboardButton("⏭️ Next Games", callback_data="next"), InlineKeyboardButton("🏆 Top 10", callback_data="top10")], [InlineKeyboardButton("🏟️ Spieltag", callback_data="gameday"), InlineKeyboardButton("✅ Ergebnisse", callback_data="results")], [InlineKeyboardButton("📊 Tabellen", callback_data="tables")], [_btn_back()], [_btn_close()]])
 def _menu_playoffs_kb(uid=None):
     # V446: Untermenue Playoffs & Saison! Bowl-Gating bleibt: Bowl + CFP nur mit NCAAF-Favorit!
-    _rows = [[InlineKeyboardButton("🏆 Playoffs", callback_data="playoffs"), InlineKeyboardButton("🏆 Top 10", callback_data="top10")]]
+    # Aenderung 49: Top 10 raus (jetzt bei Spiele)! Alles zu zweit packen, Draft-Label kurz!
+    _pb = [InlineKeyboardButton("🏆 Playoffs", callback_data="playoffs")]
     try:
         _has = _has_ncaaf_fav(uid) if uid else False
         if _has:
-            # Aenderung 36: Bowl + Bracket (+ Top 25) zu zweit packen, Label kurz ("- Bowl Season laeuft!" raus)!
-            _pb = []
             if _bowls_visible(datetime.now(BERLIN)): _pb.append(InlineKeyboardButton("🥣 Bowl Games", callback_data="playoffs_bowls:NCAAF"))
             _pb.append(InlineKeyboardButton("🏆 CFP Bracket", callback_data="cfp_bracket"))
             if not _cfp_fields_hidden(datetime.now(BERLIN)): _pb.append(InlineKeyboardButton("🏆 CFP Top 25", callback_data="cfp_top25:NCAAF"))
-            for _i in range(0, len(_pb), 2): _rows.append(_pb[_i:_i+2])
     except Exception: pass
     try:
         _dl = _draft_label()
-        if _dl: _rows.append([InlineKeyboardButton(_dl, callback_data="draft_preview")])
+        if _dl: _pb.append(InlineKeyboardButton(_dl.replace("NFL Draft-Vorschau", "NFL Draft"), callback_data="draft_preview"))
     except Exception: pass
+    _rows = [_pb[_i:_i+2] for _i in range(0, len(_pb), 2)]
     _rows.append([_btn_back()])
     _rows.append([_btn_close()])
     return InlineKeyboardMarkup(_rows)
@@ -3599,8 +3600,10 @@ def main_kb(with_close=True, uid=None, expanded=None, gameday=0):
     rows.append(_cat_row("🏟️ Spiele", "games"))
     if expanded == "games":
         rows.append([InlineKeyboardButton("  ↳ 🔴 Live", callback_data="live"), InlineKeyboardButton("  ↳ 📺 Spielstände", callback_data="live_scoreboard")])
-        rows.append([InlineKeyboardButton("  ↳ ⏭️ Next Games", callback_data="next"), InlineKeyboardButton("  ↳ 🏟️ Spieltag", callback_data="gameday")])
-        rows.append([InlineKeyboardButton("  ↳ ✅ Ergebnisse", callback_data="results"), InlineKeyboardButton("  ↳ 📊 Tabellen", callback_data="tables")])
+        # Aenderung 49: Top 10 bei Spiele (Spiele der Woche)! Tabellen allein volle Breite!
+        rows.append([InlineKeyboardButton("  ↳ ⏭️ Next Games", callback_data="next"), InlineKeyboardButton("  ↳ 🏆 Top 10", callback_data="top10")])
+        rows.append([InlineKeyboardButton("  ↳ 🏟️ Spieltag", callback_data="gameday"), InlineKeyboardButton("  ↳ ✅ Ergebnisse", callback_data="results")])
+        rows.append([InlineKeyboardButton("  ↳ 📊 Tabellen", callback_data="tables")])
     # 🏆 Tippspiel (nur wenn eingeschaltet): machen (Tippen+Meine Tipps) / Punkte-Stand (Meine Punkte+Rangliste)
     try: _show473 = True if uid is None else get_tippspiel(uid)
     except Exception: _show473 = True
@@ -3614,20 +3617,19 @@ def main_kb(with_close=True, uid=None, expanded=None, gameday=0):
     # 🏆 Playoffs & Saison
     rows.append(_cat_row("🏆 Playoffs & Saison", "playoffs"))
     if expanded == "playoffs":
-        rows.append([InlineKeyboardButton("  ↳ 🏆 Playoffs", callback_data="playoffs"), InlineKeyboardButton("  ↳ 🏆 Top 10", callback_data="top10")])
+        # Aenderung 49: Top 10 raus (bei Spiele)! Playoffs|Bowl, CFP Bracket|NFL Draft (Label kurz)!
+        _pb = [InlineKeyboardButton("  ↳ 🏆 Playoffs", callback_data="playoffs")]
         try:
             if uid and _has_ncaaf_fav(uid):
-                # Bowl + Bracket in eine Reihe, Label kurz! Top 25 kommt automatisch dazu (Nov: Bracket|Top 25, Dez: Bowl|Bracket + Top 25 allein)!
-                _pb = []
                 if _bowls_visible(datetime.now(BERLIN)): _pb.append(InlineKeyboardButton("  ↳ 🥣 Bowl Games", callback_data="playoffs_bowls:NCAAF"))
                 _pb.append(InlineKeyboardButton("  ↳ 🏆 CFP Bracket", callback_data="cfp_bracket"))
                 if not _cfp_fields_hidden(datetime.now(BERLIN)): _pb.append(InlineKeyboardButton("  ↳ 🏆 CFP Top 25", callback_data="cfp_top25:NCAAF"))
-                for _i in range(0, len(_pb), 2): rows.append(_pb[_i:_i+2])
         except Exception: pass
         try:
             _dl = _draft_label()
-            if _dl: rows.append([InlineKeyboardButton(f"  ↳ {_dl}", callback_data="draft_preview")])
+            if _dl: _pb.append(InlineKeyboardButton(f"  ↳ {_dl.replace('NFL Draft-Vorschau', 'NFL Draft')}", callback_data="draft_preview"))
         except Exception: pass
+        for _i in range(0, len(_pb), 2): rows.append(_pb[_i:_i+2])
     # 📰 News & Wissen
     rows.append(_cat_row("📰 News & Wissen", "news"))
     if expanded == "news":
