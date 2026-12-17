@@ -1,5 +1,6 @@
 # USA Sport Radar - V519
 # ÄNDERUNGEN VON SASCHA (17.12.2026):
+# - Änderung 44: MEINE WOCHE + COUNTDOWN FEINSCHLIFF (Sascha-Screenshot, alle 5 Punkte)! 1) Start-Countdown Heim/Auswaerts war geraten (Reihenfolge statt homeAway) -> "Penguins @ Kings" vs Meine Woche "vs Kings", jetzt echtes homeAway wie ueberall! 2) Kein naechstes Spiel in 14 Tagen: erst 60-Tage-Blick (echtes naechstes Spiel zeigen statt "kein Spiel in 14 Tagen" - macht keinen Sinn), gar keins + letztes Spiel vor max. 45 Tagen -> "Saison vorbei", sonst keine Zeile! Extra-Abruf nur in diesem Fall! 3) NCAAF "raus" -> "CFP raus" (Pitt spielt noch Bowl, war verwirrend)! 4) Kuerzer gegen haessliche Umbrueche: "noch im Rennen!" -> "Rennen laeuft", Metropolitan -> Metro, Naechstes-Zeile DE-Zeit zuerst "Fr 18.12. 01:00 DE / Do 17.12. 19:00 US"! 5) Letztes Spiel mit Datum "PIT 9 @ JAX 27 - So 14.12."! Betroffene Funktionen: /start Countdown, Meine Woche
 # - Änderung 43: START-COUNTDOWN AKTUALISIERT SICH SELBST (Sascha: laesst man /start stehen, bleibt "in 10 Std. 26 Min" fuer immer stehen)! Start-Nachricht wird alle 60 Sek im selben Fenster editiert, nur wenn sich die Countdown-Zeile wirklich geaendert hat (kein Edit-Spam)! Erster Klick in dieser Nachricht (Kategorie aufklappen etc.) stoppt das Auto-Update sofort, damit nix wieder zugeklappt wird! Neues /start ersetzt das alte Auto-Update, max. 48 Std, geloeschte Nachricht stoppt still! Spiel gestartet -> Zeile springt aufs naechste Spiel! Text-Bau aus start() in _start_text43() ausgelagert, gleicher Text wie vorher! Betroffene Funktion: /start Hauptmenue
 # - Änderung 42: ECHTER HEALTH CHECK /health (Sascha: 14 Std down am 15.12., Render Health Check Path war LEER, Instanz lautlos gestorben, erst manueller Deploy hat gerettet)! Neuer Endpunkt /health (+ /healthz als Alias): 200 nur wenn Heartbeat (JobQueue, alle 60 Sek) juenger als 5 Min, sonst 503 -> Render startet neu statt 14 Std 503! Start-Schonfrist 10 Min (Selftest/Startup darf dauern, kein Neustart-Loop)! Body zeigt Version, Laufzeit, Heartbeat-Alter, Selftest-Status! "/" bleibt IMMER 200 (UptimeRobot pingt da, soll nur wachhalten, nicht alarmieren wenn Bot kurz haengt)! Heartbeat-Job nicht registriert (kein APScheduler) -> /health meldet trotzdem 200, sonst Endlos-Neustart! NACH Deploy bei Render Settings -> Health Checks -> /health eintragen + Save! Betroffene Funktion: Health Server / Start
 # - Änderung 41: NFL Picture kompakt (Sascha-Screenshot: "Noch im Rennen" wiederholte alle Seeds + Jets/Ravens)! "Noch im Rennen" bei NFL mit Picture RAUS, dafür "✅ Sicher: ..." + "❌ Sicher raus: ..." je 1 Zeile Kurznamen! Quelle: ESPN-Markierung (clincher x/y/z=sicher, e=raus) aus derselben Standings-Antwort wie die Seeds, Fallback eigene Rechnung! Beide Listen verschwinden automatisch, sobald alle 14 Playoff-Plätze sicher sind oder die Regular Season vorbei ist (alle 17 Spiele) - dann sind die Seeds das echte Feld! Dazu rohe "**NFC**" im Screenshot gefixt -> "🏈 NFC" (kein Markdown-Parse in der Ansicht)! Andere Ligen unverändert! Betroffene Funktion: Playoffs NFL
@@ -7803,7 +7804,7 @@ def _fav_next_games(user_id):
     _today=_date.today()
     for _lg in LEAGUES:
         # V369 SPEED: 1 Range-Abruf pro Liga statt 15 Tages-Abrufe (Favoriten-Spiele)! Finale Sortierung bleibt!
-        for _ev in espn_scoreboard(_lg, dates=f"{_today.strftime('%Y%m%d')}-{(_today+timedelta(days=14)).strftime('%Y%m%d')}", limit=1000):
+        for _ev in espn_scoreboard(_lg, dates=f"{_today.strftime('%Y%m%d')}-{(_today+timedelta(days=days)).strftime('%Y%m%d')}", limit=1000):
             _eid=_ev.get("id")
             if _eid in _seen: continue
             _seen.add(_eid)
@@ -9676,15 +9677,17 @@ def _next_game_hint282(fav_map=None):
         _h, _m = divmod(_mins, 60)
         _d = _dt.date(); _today = _now.date()
         _when = "heute" if _d == _today else "morgen" if _d == _today + timedelta(days=1) else _dt.strftime("%d.%m.")
-        _away = _teams[0][0] if len(_teams)>0 else ""
-        _home = _teams[1][0] if len(_teams)>1 else ""
+        # Aenderung 44: Echtes homeAway statt Reihenfolge-Raten (ESPN listet oft Heim zuerst)!
+        _away = next((x[0] for x in _teams if (x[1] or "").lower() == "away"), _teams[0][0] if _teams else "")
+        _home = next((x[0] for x in _teams if (x[1] or "").lower() == "home"), _teams[1][0] if len(_teams) > 1 else "")
+        _away_full44, _home_full44 = _away, _home
         _ea = _team_emoji280(_away, _lg); _eh = _team_emoji280(_home, _lg)
         _away = _away.split()[-1] if _away else _away
         _home = _home.split()[-1] if _home else _home
         # Zwei-Woerter: Trail Blazers etc.
         for _k in ("Trail Blazers", "Blue Jackets", "Maple Leafs", "White Sox", "Red Sox", "Blue Jays", "Golden Knights", "Red Wings"):
-            if _teams[0][0].endswith(_k): _away = _k
-            if len(_teams)>1 and _teams[1][0].endswith(_k): _home = _k
+            if _away_full44.endswith(_k): _away = _k
+            if _home_full44.endswith(_k): _home = _k
         _cd = f"in {_h} Std. {_m} Min" if _h>0 else f"in {_m} Min"
         return f"\n⏭️ Nächstes Spiel {_cd}:\n{_ea} {_away} @ {_eh} {_home} — {_when} {_dt.strftime('%H:%M')} Uhr"
     except Exception:
@@ -14674,9 +14677,9 @@ async def _myweek_cmd_inner(update, ctx, force=False):
             _rec=f" {_ov[0]}-{_ov[1]}" if _ov else ""
             _st485 = (f"{_rec.strip()} • " if _rec.strip() else "")
             if _r and _r<=12: _st485 += f"CFP #{_r} • noch drin! ✅"
-            elif _r: _st485 += f"CFP #{_r} • noch im Rennen!"
-            elif _ov and _ov[1]>=3: _st485 += "raus 😔"
-            elif _ov: _st485 += "noch im Rennen!"
+            elif _r: _st485 += f"CFP #{_r} • Rennen läuft"
+            elif _ov and _ov[1]>=3: _st485 += "CFP raus 😔"
+            elif _ov: _st485 += "Rennen läuft"
             else: _st485 += "Stand gerade nicht verfügbar"  # V255: KEIN Raten!
             lines.append(_myweek_team_header(_em, _short, _st485, _crown485))  # V485: Eine Zeile!
         else:
@@ -14713,10 +14716,10 @@ async def _myweek_cmd_inner(update, ctx, force=False):
                 try:
                     if (await asyncio.to_thread(_playoff_mode, _flg)):
                         if _rk==1: _kurs=" - Playoff-Kurs! ✅"
-                        elif _rk<=3: _kurs=" - noch im Rennen!"
+                        elif _rk<=3: _kurs=" - Rennen läuft"
                         else: _kurs=" - schwer!"
                 except Exception: pass
-                lines.append(_myweek_team_header(_em, _name, f"{_rec.strip()} • {_div} #{_rk}" + (f" • {_extra[3:]}" if _extra.startswith(" - ") else _extra) + (f" • {_kurs[3:]}" if _kurs.startswith(" - ") else _kurs), _crown485))  # V485: Name + Stats eine Zeile!
+                lines.append(_myweek_team_header(_em, _name, f"{_rec.strip()} • {str(_div).replace(chr(77)+'etropolitan', 'Metro')} #{_rk}" + (f" • {_extra[3:]}" if _extra.startswith(" - ") else _extra) + (f" • {_kurs[3:]}" if _kurs.startswith(" - ") else _kurs), _crown485))  # V485: Name + Stats eine Zeile!
             else:
                 lines.append(_myweek_team_header(_em, _name, _flg, _crown485))
         # News-Zeile nur wenn in Einstellungen an!
@@ -14751,13 +14754,28 @@ async def _myweek_cmd_inner(update, ctx, force=False):
                         if (_c254.get("homeAway", "") or "").lower() == "away": _a_ab254, _a_sc254 = _ab254, _c254.get("score", "")
                         else: _h_ab254, _h_sc254 = _ab254, _c254.get("score", "")
                     if _a_ab254 and _h_ab254:
-                        lines.append(f"⏮ Letztes: {_a_ab254} {_a_sc254} @ {_h_ab254} {_h_sc254}")  # V485
+                        _ld44 = ""
+                        try:
+                            _, _ldt44 = fmt_dt(_ev254.get("date", ""))
+                            if _ldt44: _ld44 = f" • {['Mo','Di','Mi','Do','Fr','Sa','So'][_ldt44.weekday()]} {_ldt44.strftime('%d.%m.')}"
+                        except Exception: pass
+                        lines.append(f"⏮ Letztes: {_a_ab254} {_a_sc254} @ {_h_ab254} {_h_sc254}{_ld44}")  # V485 + Aenderung 44 Datum
             except Exception: pass
         # Naechstes-Spiel-Zeile nur wenn in Einstellungen an!
         if _cfg254.get("next", True):
             # Naechstes Spiel des Favoriten dazu! Nur wenn es eins in den naechsten 14 Tagen gibt - sonst keine Zeile, kein Zuemllen!
             try:
                 _nx253 = (await asyncio.to_thread(_v214_team_next_games, _flg, _name, n=1))
+                if not _nx253:
+                    # Aenderung 44: 60-Tage-Blick statt "kein Spiel in 14 Tagen" (macht keinen Sinn)!
+                    _nx253 = (await asyncio.to_thread(_v214_team_next_games, _flg, _name, n=1, days=60))
+                    if not _nx253:
+                        # Wirklich vorbei? Nur wenn letztes Spiel max. 45 Tage her (Saison gerade geendet)!
+                        _last44 = (await asyncio.to_thread(_v214_team_last_results, _flg, _name, n=1))
+                        if _last44:
+                            _, _ldt44b = fmt_dt(_last44[0].get("date", ""))
+                            if _ldt44b and (datetime.now(BERLIN) - _ldt44b).days <= 45:
+                                lines.append("⏭️ Saison vorbei")
                 if _nx253:
                     _ev253 = _nx253[0]
                     _comp253 = (_ev253.get("competitions", [{}])[0] or {})
@@ -14785,8 +14803,9 @@ async def _myweek_cmd_inner(update, ctx, force=False):
                             _abbr253 = _ko253.strftime("%Z") or "ET"
                             _wd253 = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"]
                             _day_us253 = f"{_wd253[_ko253.weekday()]} {_ko253.strftime('%d.%m.')}"
-                            _day_de253 = f"{_wd253[_dt253.weekday()]} " if _dt253.weekday() != _ko253.weekday() else ""
-                            lines.append(f"⏭ Nächstes: {_vs253} {_opp253} • {_day_us253} {_ko253.strftime('%H:%M')} 🇺🇸 / {_day_de253}{_dt253.strftime('%H:%M')} 🇩🇪")  # V485: US + DE in einer Zeile!
+                            _day_de253 = f"{_wd253[_dt253.weekday()]} {_dt253.strftime('%d.%m.')}"
+                            # Aenderung 44: DE-Zeit zuerst (zaehlt fuer Sascha), US dahinter!
+                            lines.append(f"⏭ Nächstes: {_vs253} {_opp253} • {_day_de253} {_dt253.strftime('%H:%M')} 🇩🇪 / {_day_us253} {_ko253.strftime('%H:%M')} 🇺🇸")
             except Exception: pass
         # V460: Verletzungen kompakt! Nur wenn wer verletzt ist (kein "keine Verletzten"-Spam)! Max 2 Namen + "+N weitere"!
         if _cfg254.get("inj", True) and _flg != "NCAAF":
@@ -14939,8 +14958,8 @@ def _v214_team_standings_detail(league, team_full):
         return {}
     except Exception: return {}
 
-def _v214_team_next_games(league, team_full, n=3):
-    # Naechste n Spiele des Teams (Scoreboard, naechste 14 Tage)!
+def _v214_team_next_games(league, team_full, n=3, days=14):
+    # Naechste n Spiele des Teams (Scoreboard, naechste `days` Tage, Standard 14)!
     try:
         from datetime import date as _d214
         out = []
