@@ -1,5 +1,6 @@
 # USA Sport Radar - V519
 # ÄNDERUNGEN VON SASCHA (17.12.2026):
+# - Änderung 45: MEINE WOCHE NAECHSTES-ZEILE KUERZER (Sascha-Screenshot: Datum doppelt bei gleichem Tag)! US-Datum nur noch wenn anderer Kalendertag als DE: "So 20.12. 19:00 DE / 13:00 US" statt "So 20.12. 19:00 DE / So 20.12. 13:00 US"! Nachtspiele unveraendert mit beiden Daten "Fr 18.12. 01:00 DE / Do 17.12. 19:00 US"! Betroffene Funktion: Meine Woche
 # - Änderung 44: MEINE WOCHE + COUNTDOWN FEINSCHLIFF (Sascha-Screenshot, alle 5 Punkte)! 1) Start-Countdown Heim/Auswaerts war geraten (Reihenfolge statt homeAway) -> "Penguins @ Kings" vs Meine Woche "vs Kings", jetzt echtes homeAway wie ueberall! 2) Kein naechstes Spiel in 14 Tagen: erst 60-Tage-Blick (echtes naechstes Spiel zeigen statt "kein Spiel in 14 Tagen" - macht keinen Sinn), gar keins + letztes Spiel vor max. 45 Tagen -> "Saison vorbei", sonst keine Zeile! Extra-Abruf nur in diesem Fall! 3) NCAAF "raus" -> "CFP raus" (Pitt spielt noch Bowl, war verwirrend)! 4) Kuerzer gegen haessliche Umbrueche: "noch im Rennen!" -> "Rennen laeuft", Metropolitan -> Metro, Naechstes-Zeile DE-Zeit zuerst "Fr 18.12. 01:00 DE / Do 17.12. 19:00 US"! 5) Letztes Spiel mit Datum "PIT 9 @ JAX 27 - So 14.12."! Betroffene Funktionen: /start Countdown, Meine Woche
 # - Änderung 43: START-COUNTDOWN AKTUALISIERT SICH SELBST (Sascha: laesst man /start stehen, bleibt "in 10 Std. 26 Min" fuer immer stehen)! Start-Nachricht wird alle 60 Sek im selben Fenster editiert, nur wenn sich die Countdown-Zeile wirklich geaendert hat (kein Edit-Spam)! Erster Klick in dieser Nachricht (Kategorie aufklappen etc.) stoppt das Auto-Update sofort, damit nix wieder zugeklappt wird! Neues /start ersetzt das alte Auto-Update, max. 48 Std, geloeschte Nachricht stoppt still! Spiel gestartet -> Zeile springt aufs naechste Spiel! Text-Bau aus start() in _start_text43() ausgelagert, gleicher Text wie vorher! Betroffene Funktion: /start Hauptmenue
 # - Änderung 42: ECHTER HEALTH CHECK /health (Sascha: 14 Std down am 15.12., Render Health Check Path war LEER, Instanz lautlos gestorben, erst manueller Deploy hat gerettet)! Neuer Endpunkt /health (+ /healthz als Alias): 200 nur wenn Heartbeat (JobQueue, alle 60 Sek) juenger als 5 Min, sonst 503 -> Render startet neu statt 14 Std 503! Start-Schonfrist 10 Min (Selftest/Startup darf dauern, kein Neustart-Loop)! Body zeigt Version, Laufzeit, Heartbeat-Alter, Selftest-Status! "/" bleibt IMMER 200 (UptimeRobot pingt da, soll nur wachhalten, nicht alarmieren wenn Bot kurz haengt)! Heartbeat-Job nicht registriert (kein APScheduler) -> /health meldet trotzdem 200, sonst Endlos-Neustart! NACH Deploy bei Render Settings -> Health Checks -> /health eintragen + Save! Betroffene Funktion: Health Server / Start
@@ -14802,10 +14803,11 @@ async def _myweek_cmd_inner(update, ctx, force=False):
                             _ko253 = _dt253.astimezone(_tz253)
                             _abbr253 = _ko253.strftime("%Z") or "ET"
                             _wd253 = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"]
-                            _day_us253 = f"{_wd253[_ko253.weekday()]} {_ko253.strftime('%d.%m.')}"
                             _day_de253 = f"{_wd253[_dt253.weekday()]} {_dt253.strftime('%d.%m.')}"
+                            # Aenderung 45: US-Datum nur bei anderem Kalendertag (Nachtspiele), sonst doppelt!
+                            _us253 = (f"{_wd253[_ko253.weekday()]} {_ko253.strftime('%d.%m.')} " if _ko253.date() != _dt253.date() else "") + _ko253.strftime('%H:%M')
                             # Aenderung 44: DE-Zeit zuerst (zaehlt fuer Sascha), US dahinter!
-                            lines.append(f"⏭ Nächstes: {_vs253} {_opp253} • {_day_de253} {_dt253.strftime('%H:%M')} 🇩🇪 / {_day_us253} {_ko253.strftime('%H:%M')} 🇺🇸")
+                            lines.append(f"⏭ Nächstes: {_vs253} {_opp253} • {_day_de253} {_dt253.strftime('%H:%M')} 🇩🇪 / {_us253} 🇺🇸")
             except Exception: pass
         # V460: Verletzungen kompakt! Nur wenn wer verletzt ist (kein "keine Verletzten"-Spam)! Max 2 Namen + "+N weitere"!
         if _cfg254.get("inj", True) and _flg != "NCAAF":
