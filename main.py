@@ -1,5 +1,7 @@
 # USA Sport Radar - V519
 # ÄNDERUNGEN VON SASCHA (17.12.2026):
+# - Änderung 47: MEINE WOCHE CFP-STATUS DYNAMISCH (Sascha: Texas "noch drin" aendert sich ja nix mehr, Playoffs gehen los)! Vor Selection Show wie bisher (noch drin/Rennen laeuft/CFP raus)! Nach Selection Show: Seed 1-12 -> Runde aus naechstem Spiel (1. Runde/Viertelfinale/Halbfinale/Finale + Seed), Playoff-Niederlage -> "CFP ausgeschieden", Final-Sieg -> "CFP Champion"! Nicht qualifiziert (Pitt/Navy): kein "CFP raus" mehr, nur Bilanz (Bowl/Saison vorbei steht drunter)! Extra-Abruf nur fuer qualifizierte Teams nach Selection! Neuer Helfer _cfp_myweek_status + Selbsttest cfp_myweek_status! Betroffene Funktion: Meine Woche
+# - Änderung 46: COUNTDOWN BOWL-ANKER KORRIGIERT (Sascha: erste Bowls waren schon, Countdown sagte "morgen")! Bowl Season Start 18.12. -> 15.12. (Salute to Veterans 15.12., Frisco 16.12. waren schon gespielt)! Danach springt Countdown aufs CFP Finale! Betroffene Funktion: Countdown (Meine Woche + Saison-Events)
 # - Änderung 45: MEINE WOCHE NAECHSTES-ZEILE KUERZER (Sascha-Screenshot: Datum doppelt bei gleichem Tag)! US-Datum nur noch wenn anderer Kalendertag als DE: "So 20.12. 19:00 DE / 13:00 US" statt "So 20.12. 19:00 DE / So 20.12. 13:00 US"! Nachtspiele unveraendert mit beiden Daten "Fr 18.12. 01:00 DE / Do 17.12. 19:00 US"! Betroffene Funktion: Meine Woche
 # - Änderung 44: MEINE WOCHE + COUNTDOWN FEINSCHLIFF (Sascha-Screenshot, alle 5 Punkte)! 1) Start-Countdown Heim/Auswaerts war geraten (Reihenfolge statt homeAway) -> "Penguins @ Kings" vs Meine Woche "vs Kings", jetzt echtes homeAway wie ueberall! 2) Kein naechstes Spiel in 14 Tagen: erst 60-Tage-Blick (echtes naechstes Spiel zeigen statt "kein Spiel in 14 Tagen" - macht keinen Sinn), gar keins + letztes Spiel vor max. 45 Tagen -> "Saison vorbei", sonst keine Zeile! Extra-Abruf nur in diesem Fall! 3) NCAAF "raus" -> "CFP raus" (Pitt spielt noch Bowl, war verwirrend)! 4) Kuerzer gegen haessliche Umbrueche: "noch im Rennen!" -> "Rennen laeuft", Metropolitan -> Metro, Naechstes-Zeile DE-Zeit zuerst "Fr 18.12. 01:00 DE / Do 17.12. 19:00 US"! 5) Letztes Spiel mit Datum "PIT 9 @ JAX 27 - So 14.12."! Betroffene Funktionen: /start Countdown, Meine Woche
 # - Änderung 43: START-COUNTDOWN AKTUALISIERT SICH SELBST (Sascha: laesst man /start stehen, bleibt "in 10 Std. 26 Min" fuer immer stehen)! Start-Nachricht wird alle 60 Sek im selben Fenster editiert, nur wenn sich die Countdown-Zeile wirklich geaendert hat (kein Edit-Spam)! Erster Klick in dieser Nachricht (Kategorie aufklappen etc.) stoppt das Auto-Update sofort, damit nix wieder zugeklappt wird! Neues /start ersetzt das alte Auto-Update, max. 48 Std, geloeschte Nachricht stoppt still! Spiel gestartet -> Zeile springt aufs naechste Spiel! Text-Bau aus start() in _start_text43() ausgelagert, gleicher Text wie vorher! Betroffene Funktion: /start Hauptmenue
@@ -1922,7 +1924,7 @@ def _has_ncaaf_fav(uid):
 _SEASON_EVENTS = {
     # V446: Preseason / Spring Training + Signature-Events einheitlich! Thanksgiving / Rivalry / Army-Navy werden exakt berechnet (s. _season_events_for), nicht als fester Anker!
     "NFL": [(8, 6, "NFL Preseason"), (9, 10, "NFL Kickoff"), (12, 25, "NFL Christmas Games"), (1, 10, "NFL Playoffs"), (2, 14, "Super Bowl"), (4, 29, "NFL Draft")],
-    "NCAAF": [(8, 29, "NCAAF Saisonstart"), (12, 18, "Bowl Season Start"), (1, 19, "CFP Finale")],
+    "NCAAF": [(8, 29, "NCAAF Saisonstart"), (12, 15, "Bowl Season Start"), (1, 19, "CFP Finale")],
     "NBA": [(10, 3, "NBA Preseason"), (10, 20, "NBA Saisonstart"), (12, 25, "NBA Christmas Games"), (1, 19, "NBA MLK Day Games"), (2, 15, "NBA All-Star Game"), (4, 18, "NBA Playoffs"), (6, 4, "NBA Finals"), (6, 25, "NBA Draft")],
     "NHL": [(9, 20, "NHL Preseason"), (10, 7, "NHL Saisonstart"), (1, 1, "NHL Winter Classic"), (2, 7, "NHL Stadium Series"), (4, 15, "NHL Playoffs"), (6, 3, "Stanley Cup Finale"), (6, 26, "NHL Draft")],
     "MLB": [(2, 14, "MLB Spring Training"), (3, 26, "MLB Opening Day"), (4, 15, "MLB Jackie Robinson Day"), (7, 4, "MLB 4th of July Games"), (7, 14, "MLB All-Star Game"), (8, 16, "MLB Little League Classic"), (9, 29, "MLB Playoffs"), (10, 24, "World Series"), (7, 12, "MLB Draft")],
@@ -11298,6 +11300,51 @@ def _cfp_sel_info(today):
     fr_txt = f"{fri.day}. und {sat.day}.{sat.month}."  # V436: "18./19.12." wurde von Telegram als Befehl blau eingefaerbt!
     ts = _dtm(sun.year, sun.month, sun.day, 18, 0, tzinfo=BERLIN)  # 12:00 ET = 18:00 bei uns
     return sun, fr_txt, ts
+def _cfp_myweek_status(rank, ov, today, next_date=None, last_date=None, last_won=None):
+    # Aenderung 47: CFP-Status Meine Woche dynamisch! rank=Top25-Platz/Seed, ov=(W,L), Daten=date oder None!
+    try:
+        _sel, _, _ = _cfp_sel_info(today)
+        # Saison-Logik: Jan/Feb gehoert zur Selection im Dezember davor!
+        if today.month <= 2:
+            from datetime import date as _d47
+            _sel, _, _ = _cfp_sel_info(_d47(today.year - 1, 12, 1))
+        if today < _sel:
+            if rank and rank <= 12: return f"CFP #{rank} • noch drin! ✅"
+            if rank: return f"CFP #{rank} • Rennen läuft"
+            if ov and ov[1] >= 3: return "CFP raus 😔"
+            if ov: return "Rennen läuft"
+            return "Stand gerade nicht verfügbar"
+        # Nach Selection Show ist alles entschieden!
+        if not rank or rank > 12: return ""  # Pitt/Navy: kein CFP raus mehr!
+        def _round(_d):
+            _x = (_d - _sel).days
+            if _x <= 14: return "1. Runde"
+            if _x <= 28: return "Viertelfinale"
+            if _x <= 42: return "Halbfinale"
+            if _x <= 52: return "Finale"
+            return None
+        if last_date and _round(last_date) == "Finale" and last_won is not None:
+            return "CFP Champion 🏆" if last_won else "CFP ausgeschieden 😔"
+        if next_date and _round(next_date):
+            return f"CFP {_round(next_date)} • Seed #{rank} 🏆"
+        if last_date and (last_date - _sel).days >= 12 and last_won is False:
+            return "CFP ausgeschieden 😔"
+        if last_date and last_won:
+            _nxt = {"1. Runde": "Viertelfinale", "Viertelfinale": "Halbfinale", "Halbfinale": "Finale"}.get(_round(last_date))
+            if _nxt: return f"CFP {_nxt} • Seed #{rank} 🏆"
+        return f"CFP Playoffs • Seed #{rank} 🏆"
+    except Exception:
+        return f"CFP #{rank} • noch drin! ✅" if rank and rank <= 12 else ""
+def _selftest_cfp_myweek_status():
+    from datetime import date as _d47t
+    assert _cfp_myweek_status(5, (10,3), _d47t(2026,12,1)) == "CFP #5 • noch drin! ✅"
+    assert _cfp_myweek_status(None, (6,6), _d47t(2026,12,1)) == "CFP raus 😔"
+    assert _cfp_myweek_status(5, (10,3), _d47t(2026,12,17), next_date=_d47t(2026,12,19)) == "CFP 1. Runde • Seed #5 🏆"
+    assert _cfp_myweek_status(None, (6,6), _d47t(2026,12,17), next_date=_d47t(2026,12,26)) == ""
+    assert _cfp_myweek_status(5, (11,3), _d47t(2026,12,20), next_date=_d47t(2027,1,2), last_date=_d47t(2026,12,19), last_won=True) == "CFP Viertelfinale • Seed #5 🏆"
+    assert _cfp_myweek_status(5, (10,4), _d47t(2026,12,20), last_date=_d47t(2026,12,19), last_won=False) == "CFP ausgeschieden 😔"
+    assert _cfp_myweek_status(5, (14,3), _d47t(2027,1,26), last_date=_d47t(2027,1,26), last_won=True) == "CFP Champion 🏆"
+    return True
 def _cfp_bracket_schedule_lines(_o, _fs):
     # V436: Reine Text-Logik, damit Selbsttest sie ohne Netz testen kann! Offizieller Spielplan der Selection Show (06.12.2026) - alle Zeiten = Berlin-Zeit!
     # _o = Setzliste (12 Teams, Index 0 = Seed 1)! _fs = Funktion Teamname -> "⭐ " (Favorit) oder ""!
@@ -14676,12 +14723,27 @@ async def _myweek_cmd_inner(update, ctx, force=False):
             _ov=(await asyncio.to_thread(_cfbd_overall_for, _name, _cfbd))
             if _ov is None: _ov=(await asyncio.to_thread(_espn_record_fallback, "NCAAF", _name))  # V255: CFBD-Ausfall -> Bilanz aus ESPN-Scoreboard!
             _rec=f" {_ov[0]}-{_ov[1]}" if _ov else ""
-            _st485 = (f"{_rec.strip()} • " if _rec.strip() else "")
-            if _r and _r<=12: _st485 += f"CFP #{_r} • noch drin! ✅"
-            elif _r: _st485 += f"CFP #{_r} • Rennen läuft"
-            elif _ov and _ov[1]>=3: _st485 += "CFP raus 😔"
-            elif _ov: _st485 += "Rennen läuft"
-            else: _st485 += "Stand gerade nicht verfügbar"  # V255: KEIN Raten!
+            # Aenderung 47: CFP-Status dynamisch (Selection Show = Schalter)!
+            _nx47 = _last47 = None; _won47 = None
+            try:
+                _today47 = _now485.date()
+                _sel47, _, _ = _cfp_sel_info(_today47 if _today47.month > 2 else _today47.replace(year=_today47.year-1, month=12, day=1))
+                if _today47 >= _sel47 and _r and _r <= 12:
+                    _nxev47 = (await asyncio.to_thread(_v214_team_next_games, "NCAAF", _name, n=1)) or []
+                    if _nxev47:
+                        _, _ndt47 = fmt_dt(_nxev47[0].get("date", ""))
+                        _nx47 = _ndt47.date() if _ndt47 else None
+                    _lastev47 = (await asyncio.to_thread(_v214_team_last_results, "NCAAF", _name, n=1)) or []
+                    if _lastev47:
+                        _, _ldt47 = fmt_dt(_lastev47[0].get("date", ""))
+                        _last47 = _ldt47.date() if _ldt47 else None
+                        for _c47 in ((_lastev47[0].get("competitions", [{}])[0] or {}).get("competitors", []) or []):
+                            _dn47 = ((_c47.get("team", {}) or {}).get("displayName", "") or "")
+                            if _name.lower() in _dn47.lower() or _dn47.lower() in _name.lower():
+                                if _c47.get("winner") is not None: _won47 = bool(_c47.get("winner"))
+            except Exception: pass
+            _cfp47 = _cfp_myweek_status(_r, _ov, _now485.date(), _nx47, _last47, _won47)
+            _st485 = _rec.strip() + (f" • {_cfp47}" if _cfp47 else "")
             lines.append(_myweek_team_header(_em, _short, _st485, _crown485))  # V485: Eine Zeile!
         else:
             # Pro Liga Ranking aus Tabelle! _standings_row_for = (Division, Platz in Division, W, L, T, Rows)!
@@ -20910,7 +20972,7 @@ async def _startup_notify(app):
     global _SELFTEST362
     _fails362 = []
     _nerr_before362 = len(_SILENT_ERRORS); _ninf_before362 = len(_SILENT_INFOS)  # FIX: Selbsttest simuliert Fehler (404/500/Timeout) - die duerfen /fehler nicht zumuellen!
-    for _name362, _fn362 in [("_btn_help", _btn_help), ("_btn_close", _btn_close), ("_btn_back", _btn_back), ("small_kb", small_kb), ("main_kb", lambda: main_kb()), ("myweek_kb", lambda: _myweek_kb(True)), ("bowl_countdown", _bowl_countdown_text), ("cfbd_bowl_filter", _selftest_cfbd_bowl_filter), ("legacy_teams", lambda: _resolve_legacy_team("Arizona Coyotes (NHL)")), ("bowl_gating", _selftest_bowl_gating), ("season_events", _selftest_season_events), ("menu_kbs", lambda: (_menu_my_teams_kb(), _menu_games_kb(), _menu_playoffs_kb(999999999), _menu_news_kb(), _menu_settings_kb())), ("menu_accordion", _selftest_menu_accordion), ("v448_nonblocking", _selftest_v448), ("v449_myweek_buttons", _selftest_v449), ("v450_myweek_text", _selftest_v450), ("v452_buttons_close", _selftest_v452), ("v453_no_est", _selftest_v453), ("v454_reminder_cleanup", _selftest_v454), ("v455_myweek_accordion", _selftest_v455), ("v456_morning_briefing", _selftest_v456), ("v457_morning_night_games", _selftest_v457), ("v459_morning_dual_time", _selftest_v459), ("v460_reminder_per_league_injuries", _selftest_v460), ("v461_gameday_countdown", _selftest_v461), ("v462_reminder_persist", _selftest_v462), ("v465_gameday_lines", _selftest_v465), ("v464_mlb_season_over", _selftest_v464), ("v466_head_to_head_weekly", _selftest_v466), ("v467_tippspiel", _selftest_v467), ("v468_tippspiel_menu", _selftest_v468), ("v469_tippspiel_toggle", _selftest_v469), ("v470_live_rolling", _selftest_v470), ("v471_live_scoreboard", _selftest_v471), ("v472_live_auto_update", _selftest_v472), ("v473a_tippspiel_big", _selftest_v473a), ("v473b_per_game_live", _selftest_v473b), ("v474_tippspiel_all_games", _selftest_v474), ("v475_tippspiel_list", _selftest_v475), ("v476_stability", _selftest_v476), ("v477_main_menu_stays", _selftest_v477), ("v478_tip_scoring_steps", _selftest_v478), ("v479_tip_7day_limit", _selftest_v479), ("v480_tip_dedupe", _selftest_v480), ("v481_tip_editor_layout", _selftest_v481), ("v482_fav_star", _selftest_v482), ("v483_league_filter_main_team", _selftest_v483), ("v484_myweek_auto_once", _selftest_v484), ("v485_myweek_layout", _selftest_v485), ("v486_pick_buttons", _selftest_v486), ("v487_league_filter_everywhere", _selftest_v487), ("v488_top10_window", _selftest_v488), ("v489_pick_buttons2", _selftest_v489), ("v490_top10_detail_compact", _selftest_v490), ("v491_top10_game_buttons", _selftest_v491), ("v493_radar_rating_paging", _selftest_v493), ("v494_fav_star_team", _selftest_v494), ("v495_onboarding", _selftest_v495), ("v496_no_pittsburgh_preset", _selftest_v496), ("v497_onboarding_dnd_compact", _selftest_v497), ("v498_onboarding_dnd_custom", _selftest_v498), ("v499_buttons_everywhere", _selftest_v499), ("v500_live_back_navigation", _selftest_v500), ("v501_live_back_same_window", _selftest_v501), ("v502_game_stakes", _selftest_v502), ("v503_next_games_stakes", _selftest_v503), ("v504_top10_live", _selftest_v504), ("v505_weekly_times", _selftest_v505), ("v506_halftime", _selftest_v506), ("v507_top10_compact", _selftest_v507), ("v508_quarter_end", _selftest_v508), ("v511_no_team_hub", _selftest_v511), ("v512_german_news", _selftest_v512), ("v513_german_news_fallback", _selftest_v513), ("v514_idiomatic_news", _selftest_v514), ("v515_pronoun_fix", _selftest_v515), ("v516_translation_polish", _selftest_v516), ("v517_tip_league_date", _selftest_v517), ("v518_tip_back_origin", _selftest_v518), ("v519_tip_lock_30", _selftest_v519), ("handoff1_rangliste", _selftest_board), ("handoff2_favchanges", _selftest_favchanges), ("handoff3_httpclient", _selftest_httpclient), ("handoff4_scoreboard_rescue", _selftest_scoreboard_rescue), ("live_board_once", _selftest_live_board_once), ("tip_find_fallback", _selftest_tip_find_fallback), ("tip_mine_lines", _selftest_tip_mine_lines), ("tips_settle_window", _selftest_tips_settle_window), ("cache_limits", _selftest_cache_limits), ("bowl_stakes", _selftest_bowl_stakes), ("bowl_list_short", _selftest_bowl_list_short), ("bowl_day_buttons", _selftest_bowl_day_buttons), ("bowl_day_view", _selftest_bowl_day_view), ("bowl_edit_in_place", _selftest_bowl_edit_in_place), ("bowl_live_score", _selftest_bowl_live_score), ("cfp_bracket_schedule", _selftest_cfp_bracket_schedule), ("cfp_top25_locked", _selftest_cfp_top25_locked), ("cfp_bracket_back_in_place", _selftest_cfp_bracket_back_in_place), ("bowl_all_pages", _selftest_bowl_all_pages), ("cfp_playoffs_placeholder", _selftest_cfp_playoffs_placeholder), ("cfp_hide_fields", _selftest_cfp_hide_fields), ("prospects_auto37", _selftest_prospects37), ("nfl_picture38", _selftest_nfl_picture38)]:  # V476: V466-V476 waren definiert, liefen aber nie beim Start!
+    for _name362, _fn362 in [("_btn_help", _btn_help), ("_btn_close", _btn_close), ("_btn_back", _btn_back), ("small_kb", small_kb), ("main_kb", lambda: main_kb()), ("myweek_kb", lambda: _myweek_kb(True)), ("bowl_countdown", _bowl_countdown_text), ("cfbd_bowl_filter", _selftest_cfbd_bowl_filter), ("legacy_teams", lambda: _resolve_legacy_team("Arizona Coyotes (NHL)")), ("bowl_gating", _selftest_bowl_gating), ("season_events", _selftest_season_events), ("menu_kbs", lambda: (_menu_my_teams_kb(), _menu_games_kb(), _menu_playoffs_kb(999999999), _menu_news_kb(), _menu_settings_kb())), ("menu_accordion", _selftest_menu_accordion), ("v448_nonblocking", _selftest_v448), ("v449_myweek_buttons", _selftest_v449), ("v450_myweek_text", _selftest_v450), ("v452_buttons_close", _selftest_v452), ("v453_no_est", _selftest_v453), ("v454_reminder_cleanup", _selftest_v454), ("v455_myweek_accordion", _selftest_v455), ("v456_morning_briefing", _selftest_v456), ("v457_morning_night_games", _selftest_v457), ("v459_morning_dual_time", _selftest_v459), ("v460_reminder_per_league_injuries", _selftest_v460), ("v461_gameday_countdown", _selftest_v461), ("v462_reminder_persist", _selftest_v462), ("v465_gameday_lines", _selftest_v465), ("v464_mlb_season_over", _selftest_v464), ("v466_head_to_head_weekly", _selftest_v466), ("v467_tippspiel", _selftest_v467), ("v468_tippspiel_menu", _selftest_v468), ("v469_tippspiel_toggle", _selftest_v469), ("v470_live_rolling", _selftest_v470), ("v471_live_scoreboard", _selftest_v471), ("v472_live_auto_update", _selftest_v472), ("v473a_tippspiel_big", _selftest_v473a), ("v473b_per_game_live", _selftest_v473b), ("v474_tippspiel_all_games", _selftest_v474), ("v475_tippspiel_list", _selftest_v475), ("v476_stability", _selftest_v476), ("v477_main_menu_stays", _selftest_v477), ("v478_tip_scoring_steps", _selftest_v478), ("v479_tip_7day_limit", _selftest_v479), ("v480_tip_dedupe", _selftest_v480), ("v481_tip_editor_layout", _selftest_v481), ("v482_fav_star", _selftest_v482), ("v483_league_filter_main_team", _selftest_v483), ("v484_myweek_auto_once", _selftest_v484), ("v485_myweek_layout", _selftest_v485), ("v486_pick_buttons", _selftest_v486), ("v487_league_filter_everywhere", _selftest_v487), ("v488_top10_window", _selftest_v488), ("v489_pick_buttons2", _selftest_v489), ("v490_top10_detail_compact", _selftest_v490), ("v491_top10_game_buttons", _selftest_v491), ("v493_radar_rating_paging", _selftest_v493), ("v494_fav_star_team", _selftest_v494), ("v495_onboarding", _selftest_v495), ("v496_no_pittsburgh_preset", _selftest_v496), ("v497_onboarding_dnd_compact", _selftest_v497), ("v498_onboarding_dnd_custom", _selftest_v498), ("v499_buttons_everywhere", _selftest_v499), ("v500_live_back_navigation", _selftest_v500), ("v501_live_back_same_window", _selftest_v501), ("v502_game_stakes", _selftest_v502), ("v503_next_games_stakes", _selftest_v503), ("v504_top10_live", _selftest_v504), ("v505_weekly_times", _selftest_v505), ("v506_halftime", _selftest_v506), ("v507_top10_compact", _selftest_v507), ("v508_quarter_end", _selftest_v508), ("v511_no_team_hub", _selftest_v511), ("v512_german_news", _selftest_v512), ("v513_german_news_fallback", _selftest_v513), ("v514_idiomatic_news", _selftest_v514), ("v515_pronoun_fix", _selftest_v515), ("v516_translation_polish", _selftest_v516), ("v517_tip_league_date", _selftest_v517), ("v518_tip_back_origin", _selftest_v518), ("v519_tip_lock_30", _selftest_v519), ("handoff1_rangliste", _selftest_board), ("handoff2_favchanges", _selftest_favchanges), ("handoff3_httpclient", _selftest_httpclient), ("handoff4_scoreboard_rescue", _selftest_scoreboard_rescue), ("live_board_once", _selftest_live_board_once), ("tip_find_fallback", _selftest_tip_find_fallback), ("tip_mine_lines", _selftest_tip_mine_lines), ("tips_settle_window", _selftest_tips_settle_window), ("cache_limits", _selftest_cache_limits), ("bowl_stakes", _selftest_bowl_stakes), ("bowl_list_short", _selftest_bowl_list_short), ("bowl_day_buttons", _selftest_bowl_day_buttons), ("bowl_day_view", _selftest_bowl_day_view), ("bowl_edit_in_place", _selftest_bowl_edit_in_place), ("bowl_live_score", _selftest_bowl_live_score), ("cfp_bracket_schedule", _selftest_cfp_bracket_schedule), ("cfp_myweek_status", _selftest_cfp_myweek_status), ("cfp_top25_locked", _selftest_cfp_top25_locked), ("cfp_bracket_back_in_place", _selftest_cfp_bracket_back_in_place), ("bowl_all_pages", _selftest_bowl_all_pages), ("cfp_playoffs_placeholder", _selftest_cfp_playoffs_placeholder), ("cfp_hide_fields", _selftest_cfp_hide_fields), ("prospects_auto37", _selftest_prospects37), ("nfl_picture38", _selftest_nfl_picture38)]:  # V476: V466-V476 waren definiert, liefen aber nie beim Start!
         try: _fn362()
         except Exception as _e362:
             _fails362.append(f"{_name362}: {type(_e362).__name__}: {str(_e362)[:80]}")
