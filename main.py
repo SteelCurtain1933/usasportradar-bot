@@ -1,5 +1,6 @@
 # USA Sport Radar - V519
 # ÄNDERUNGEN VON SASCHA (17.12.2026):
+# - Änderung 50: DRAFT-LABEL NOCH KUERZER (Sascha-Screenshot: "NFL Draft (133 Tage" abgeschnitten, Klammer fehlte)! Jetzt "🏈 Draft (133 Tage)" (Football davor, es gibt ja mehrere Drafts: spaeter 🏀 NBA / 🏒 NHL / ⚾ MLB) im Playoffs-Menue (Hauptmenue + altes Untermenue), passt zu zweit neben CFP Bracket! Betroffene Funktion: Hauptmenue
 # - Änderung 49: TOP 10 ZU SPIELE (Sascha: passt Top 10 besser zu Spiele oder Playoffs?)! Top 10 Spiele der Woche = "was guck ich diese Woche" -> Spiele: Live|Spielstaende, Next Games|Top 10, Spieltag|Ergebnisse, Tabellen allein! Playoffs & Saison dafuer eine Reihe kuerzer: Playoffs|Bowl Games, CFP Bracket|NFL Draft (Label kurz "NFL Draft (133 Tage)" statt Draft-Vorschau, sonst passt es nicht zu zweit)! Ohne NCAAF-Favorit: Playoffs|NFL Draft! Nov: Playoffs|CFP Bracket, CFP Top 25|NFL Draft! Alte Untermenues _menu_games_kb/_menu_playoffs_kb gleich mitgezogen! Betroffene Funktion: Hauptmenue
 # - Änderung 48: COUNTDOWN CFP-FINALE-ANKER (vorgemerkt, jetzt mitgemacht)! 19.01. (Finale letzte Saison) -> 26.01. (Finale 25.01.2027 Las Vegas = 26.01. 01:30 Berlin, wie im Bracket)! Countdown sagt jetzt "noch 40 Tage (26.01.)"! Betroffene Funktion: Countdown
 # - Änderung 47: MEINE WOCHE CFP-STATUS DYNAMISCH (Sascha: Texas "noch drin" aendert sich ja nix mehr, Playoffs gehen los)! Vor Selection Show wie bisher (noch drin/Rennen laeuft/CFP raus)! Nach Selection Show: Seed 1-12 -> Runde aus naechstem Spiel (1. Runde/Viertelfinale/Halbfinale/Finale + Seed), Playoff-Niederlage -> "CFP ausgeschieden", Final-Sieg -> "CFP Champion"! Nicht qualifiziert (Pitt/Navy): kein "CFP raus" mehr, nur Bilanz (Bowl/Saison vorbei steht drunter)! Extra-Abruf nur fuer qualifizierte Teams nach Selection! Neuer Helfer _cfp_myweek_status + Selbsttest cfp_myweek_status! Betroffene Funktion: Meine Woche
@@ -3566,7 +3567,7 @@ def _menu_playoffs_kb(uid=None):
     except Exception: pass
     try:
         _dl = _draft_label()
-        if _dl: _pb.append(InlineKeyboardButton(_dl.replace("NFL Draft-Vorschau", "NFL Draft"), callback_data="draft_preview"))
+        if _dl: _pb.append(InlineKeyboardButton(_dl.replace("🏆 NFL Draft-Vorschau", "🏈 Draft").replace("🏆 NFL Draft 2027", "🏈 Draft 2027"), callback_data="draft_preview"))
     except Exception: pass
     _rows = [_pb[_i:_i+2] for _i in range(0, len(_pb), 2)]
     _rows.append([_btn_back()])
@@ -3627,7 +3628,7 @@ def main_kb(with_close=True, uid=None, expanded=None, gameday=0):
         except Exception: pass
         try:
             _dl = _draft_label()
-            if _dl: _pb.append(InlineKeyboardButton(f"  ↳ {_dl.replace('NFL Draft-Vorschau', 'NFL Draft')}", callback_data="draft_preview"))
+            if _dl: _pb.append(InlineKeyboardButton(f"  ↳ {_dl.replace('🏆 NFL Draft-Vorschau', '🏈 Draft').replace('🏆 NFL Draft 2027', '🏈 Draft 2027')}", callback_data="draft_preview"))
         except Exception: pass
         for _i in range(0, len(_pb), 2): rows.append(_pb[_i:_i+2])
     # 📰 News & Wissen
