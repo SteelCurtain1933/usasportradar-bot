@@ -1,5 +1,7 @@
-# USA Sport Radar - V519
+# USA Sport Radar - V520
 # ÄNDERUNGEN VON SASCHA (17.12.2026):
+# AGENDA 1-17 erledigt in V520 (Änderung 51)!
+# - Änderung 51: SAMMEL-FIX TESTRUNDE (Sascha 17./18.12., Agenda 1-17): ändern-Schreibweise, Reminder-Löschen-Button, max. 2 Sender, Playoffs-Picker kurze Emojis + In-Place, Draft-Stand mit Datum (geholt am), Top 10 In-Place + Kopfzeilen-Datum bis Cutoff + Leeransicht-Buttons, News 2 nebeneinander + Kurznamen + Lade-Toast/Edit + chronologisch + Schließen-Button, Liga-News-Tippfehler weg, Countdown nach Neustart wieder aufnehmen (Redis), Einstellungen/Ligen/Hilfe kompakt 2 nebeneinander, Hilfe-Texte aktuell + Tippspiel/Playoffs-Hilfe! Betroffene Funktionen: Tippspiel, Reminder, Sender, Playoffs, Draft, Top 10, News, Start, Einstellungen, Hilfe
 # - Änderung 50: DRAFT-LABEL NOCH KUERZER (Sascha-Screenshot: "NFL Draft (133 Tage" abgeschnitten, Klammer fehlte)! Jetzt "🏈 Draft (133 Tage)" (Football davor, es gibt ja mehrere Drafts: spaeter 🏀 NBA / 🏒 NHL / ⚾ MLB) im Playoffs-Menue (Hauptmenue + altes Untermenue), passt zu zweit neben CFP Bracket! Betroffene Funktion: Hauptmenue
 # - Änderung 49: TOP 10 ZU SPIELE (Sascha: passt Top 10 besser zu Spiele oder Playoffs?)! Top 10 Spiele der Woche = "was guck ich diese Woche" -> Spiele: Live|Spielstaende, Next Games|Top 10, Spieltag|Ergebnisse, Tabellen allein! Playoffs & Saison dafuer eine Reihe kuerzer: Playoffs|Bowl Games, CFP Bracket|NFL Draft (Label kurz "NFL Draft (133 Tage)" statt Draft-Vorschau, sonst passt es nicht zu zweit)! Ohne NCAAF-Favorit: Playoffs|NFL Draft! Nov: Playoffs|CFP Bracket, CFP Top 25|NFL Draft! Alte Untermenues _menu_games_kb/_menu_playoffs_kb gleich mitgezogen! Betroffene Funktion: Hauptmenue
 # - Änderung 48: COUNTDOWN CFP-FINALE-ANKER (vorgemerkt, jetzt mitgemacht)! 19.01. (Finale letzte Saison) -> 26.01. (Finale 25.01.2027 Las Vegas = 26.01. 01:30 Berlin, wie im Bracket)! Countdown sagt jetzt "noch 40 Tage (26.01.)"! Betroffene Funktion: Countdown
@@ -50,9 +52,9 @@
 # - Änderung 11: FIX Log-Spam: Scoreboard-Warnung (ESPN langsam/Fehler) nur noch max. 1x pro Liga pro 10 Min! Vorher: 45 parallele Tages-Abrufe = 45x dieselbe Warnung in 1 Sekunde (Render-Logs voll, /fehler voll)! Mit Lock, damit die 10 Verify-Worker nicht alle gleichzeitig durchrutschen! Erster Fehler bleibt sichtbar (Render + /fehler), Rest still! Betroffene Funktion: alle Ansichten mit Scoreboard
 # - Änderung 10: Technik 1b: Restliche 43 requests-Stellen auf zentralen Client migriert (Tabellen, CFBD, CFP, Roster, Depth Charts, Spieler-Stats, Expert-Stats, Translate, RSS, Wetter, Sleeper, YT-Buttons, Live-Stats, ESPN-News)! Neu: quiet=True fuer erwartete Fehlschlaege in Fallback-Ketten (CFBD-Bowls, Schedule-Varianten, CFP, Translate, Spieler-Stats) - die loggen NICHT nach /fehler! Verhalten sonst 1:1 (gleiche Timeouts/Params/Header, None statt Exception)! Spieler-Schnellcheck ohne Retries (fast bleibt fast)! Betroffene Funktion: alle Ansichten mit Daten
 # - Änderung 9: FIX /fehler voll mit Test-Fehlern: Selbsttest simuliert Fehler (404/500/Timeout) - die landeten seit Aenderung 7 in /fehler (10 Fake-Eintraege bei jedem Start)! Jetzt: _startup_notify merkt sich den Stand vor den Tests und schneidet Test-Rauschen danach wieder weg (echte Fehler vorher bleiben)! Echte Test-Fehler landen weiter in _fails362 + Start-Nachricht! Betroffene Funktion: /fehler + Start
-# TESTEN: NFL Picture kompakt: Playoffs -> NFL -> KEIN "Noch im Rennen" mehr, dafür "✅ Sicher: ..." + "❌ Sicher raus: ..." als je 1 Zeile, Header "🏈 AFC/NFC" ohne **! Screenshot an mich, ob Sicher/Sicher-raus von ESPN kommt (mehr als nur 49ers sicher?)! Selbsttest "nfl_picture38" muss OK sein! | Thanksgiving-Zeitpunkte: heute (normaler Do) gilt nach 22 Uhr weiter der Di-Stand, kein Neu-Abruf! Selbsttest "nfl_picture38" prüft normaler Do/Fr = kein Zeitpunkt + Thanksgiving 26./27.11. = Zeitpunkte gelten, muss OK sein! | Feste Seed-Zeitpunkte: Playoffs -> NFL zweimal öffnen -> zweites Mal sofort (Cache bis nächster fester Zeitpunkt, z.B. Do 22:00)! Selbsttest "nfl_picture38" prüft jetzt auch die Zeitpunkte (Mi=Di-Stand, So 20 Uhr=19-Uhr-Stand usw.) und muss OK sein! | NFL-Playoff-Picture: Playoffs -> NFL öffnen -> oben "Wenn die Saison heute enden würde" mit AFC/NFC 1-7 (Bills/49ers Bye, Steelers 7 Wild Card ⭐ + "Steelers @ Broncos" bei Wild Card AFC), darunter Sicher/Rennen wie bisher! Steht "Tiebreaker ungefähr" drunter, hat ESPN keinen Seed geliefert -> Screenshot an mich! Selbsttest muss "nfl_picture38" OK enthalten! | Prospects-Auto: Playoffs -> NFL Draft-Vorschau öffnen -> Top 10 muss DraftTek-Stand zeigen (z.B. "Stand: 14.12.2026 (DraftTek Big Board)", Stewart drin, Carr nicht in Top 10) ODER Fallback ESPN Dez (Hampton/Seaton drin) falls Abruf nicht klappt - Screenshot an mich, dann guck ich! Zweites Öffnen muss sofort kommen (Redis)! Selbsttest muss "prospects_auto37" OK enthalten! | Menü B: /start -> Reihenfolge Meine Teams, Spiele, Tippspiel, Playoffs, News, Einstellungen; jede Kategorie aufklappen -> Buttons zu zweit wie besprochen, Bowl Games|CFP Bracket in einer Reihe ohne "- Bowl Season laeuft!", Hilfe mit ↳; /version -> V519, Selbsttest OK | Tippspiel aufklappen → Rangliste → Woche/Saison wechseln, Platz + Serie + bester Tipp prüfen | Punkt 2: Benachrichtigungen → Favoriten-Änderungen AN → bei nächster wichtiger News/schwerer Verletzung bei einem Favoriten muss 1 Nachricht kommen, sonst nix; Schalter AUS = Stille | Technik 1: Bot normal nutzen (Top 10, Next Games, News, Verletzungen) - alles muss wie vorher laden, nur stabiler bei ESPN-Hickups | FIX: Top 10 NFL muss Week-15-Spiele (17.-22.12.) zeigen, NICHT "Keine Spiele" - gleicher Check fuer Next Games / Meine Woche | FIX 2: Top 10 NFL muss Week-15-Spiele zeigen; /fehler darf nach Top-10-Klick keine espn_scoreboard:NFL-Fehler zeigen - wenn doch, Screenshot an mich (da steht jetzt der HTTP-Status drin) | FIX 3: /fehler darf nach Top-10-Klick keine HTTP-400 mehr zeigen - Top 10 muss weiterhin Week-15-Spiele zeigen | FIX 4: Nach Neustart muss /fehler LEER sein (0 Eintraege) - erst bei echtem Fehler darf was auftauchen; /version muss weiter Selbsttest OK sagen | Technik 1b: Tabellen (alle Ligen), Kader, News, Wetter, Translate, CFP Top 25, Spieler-Stats durchklicken - alles muss wie vorher laden; /fehler darf nur ECHTE Fehler zeigen, keine Fallback-Versuche | FIX Log-Spam: Bei ESPN-Hickup darf in den Render-Logs max. 1x "ESPN langsam / Fehler bei NFL" pro 10 Min stehen - NICHT 45x in 1 Sekunde! | FIX Loeschen-Button: Naechste "Neues bei deinen Favoriten"-Meldung muss unten einen "🗑️ Nachricht löschen"-Button haben - tippen = Meldung weg! | FIX Simulationen: /test -> News -> Breaking-Verletzung schicken - die SIMULATION-Meldung muss jetzt einen "🗑️ Nachricht löschen"-Button haben! Dev-Engine "Schließen"-Buttons muessen ROTES ❌ zeigen (nicht mehr das fast unsichtbare schwarze ✖️)! | Live-Job: Selbsttest muss "live_board_once" enthalten + OK sein; Live-Pushes (Score/Fuehrung/Endstand) muessen weiter wie vorher kommen - nur 1x pro Liga geladen! | Tippspiel: Bot NEU STARTEN, dann direkt (OHNE vorher Tippen zu oeffnen!) in "Meine Tipps" einen Tipp antippen - der Editor muss aufgehen (kein "Spiel nicht mehr gefunden!")! Auch: Tipp aendern + speichern + loeschen muss gehen! | Tippspiel falsche Tipps: In "Meine Tipps" muss jetzt unter den offenen Tipps "Abgerechnet:" stehen - mit ❌ fuer falsche Tipps (Tipp -> Endstand + 0 Pkt)! Wenn keine offenen Tipps da sind, stehen trotzdem die abgerechneten da! | Tippspiel-Auswertung: Nach dem Upload muss in "Meine Tipps" PIT @ JAX als ABGERECHNET auftauchen (❌, Tipp -> Endstand + 0 Pkt) - und in "Meine Punkte" darf nicht mehr 0/0 stehen! | Tippspiel-Button: Im Startmenue steht jetzt nur noch "🏆 Tippspiel" (ohne Zahlen) - das Panel darunter zeigt die frischen Zahlen (1 Pkt • 2 offen)! "Nach Liga" muss "1 Tipp" sagen, nicht "1 Tipps"! | Tippspiel UEBERSICHT: "Meine Punkte" muss jetzt sagen: "1/1 abgerechnet richtig", "NFL: 1 Pkt (0× exakt, 1× Sieger richtig, 1 Tipp)" und bei PIT @ JAX "(1 Pkt – Sieger richtig)"! "Meine Tipps" zeigt bei abgerechneten Tipps denselben Grund! | Tippspiel-BUTTONS: Im aufgeklappten Tippspiel-Menue muss jetzt "🏆 Meine Punkte" stehen (nicht mehr "🏆 Tippspiel") - "📋 Meine Tipps" (Liste) und "🏆 Meine Punkte" (Punkte-Panel) sind jetzt klar verschieden! Der Panel-Titel oben muss auch "🏆 Meine Punkte" heissen! | Cache-GRENZEN: /version -> V519, Selbsttest OK (inkl. neuem Test "cache_limits")! /start + 1x Tippen + 1x Meine Woche + 1x Team-Fenster oeffnen = alles laeuft wie vorher (Caches duerfen nur nicht mehr ewig wachsen)! | Bowl-Stakes: Next Games -> ein NCAAF-Bowl-Spiel (z.B. Camellia Bowl) oeffnen -> unter "Was steht auf dem Spiel?" muss jetzt "🥣 Camellia Bowl! Hier geht's um den Bowl-Sieg ..." stehen, NICHT mehr "bereits Bowl-eligible"! Regular-Season-Spiel: Eligibility-Zeile weiter da! | Bowl-Liste: Playoffs -> Bowl Games oeffnen -> jede Zeile muss jetzt kurz sein (nur Uhrzeit + Teams + Bowl, KEIN Stadion, KEIN Datum)! Drauf tippen -> Details zeigen das Stadion weiter! | Bowl-Buttons: Playoffs -> Bowl Games oeffnen -> unten duerfen nur noch TAGES-Buttons stehen ("📅 26.12. (4 Bowls)" usw., ~13 statt ~40)! Auf einen Tag tippen -> Tages-Seite mit nur den Bowls des Tages als Buttons! Auf einen Bowl tippen -> Details wie vorher! Zurueck -> "🥣 Alle Bowl Games"! | Bowl-Tages-Ansicht: Playoffs -> Bowl Games oeffnen -> jetzt kommt direkt EIN Tag (naechster Spieltag, z.B. 26.12.), NICHT mehr die ganze Liste! Text = nur die Bowls des Tages (max. 4 Zeilen)! Buttons = nur die Bowls + ⬅️/➡️ Tag-Navigation + "📅 Alle Tage"! ⬅️/➡️ blaettern durch die Tage! "📅 Alle Tage" -> ganze Liste wie vorher (Opt-in)! | Bowl-Fenster: Playoffs -> Bowl Games oeffnen -> ⬅️/➡️ tippen -> die GLEICHE Nachricht muss sich aendern, es darf KEINE zweite Nachricht unten auftauchen! Genauso: Tag tippen, Bowl tippen, Zurueck tippen, "📅 Alle Tage" tippen -> alles in EINEM Fenster! Nur aus Hauptmenue / Meine Woche darf ein neues Fenster aufgehen! | Selbsttest muss OK sein (vorher: bowl_edit_in_place RuntimeError -> "Selbsttest FEHLER" beim Start)! | Bowl-LIVE: Wenn ein Bowl gerade laeuft (z.B. Veterans Bowl), muss die Detail-Ansicht "🔴 LIVE: Kennesaw State 23 - 29 Tulsa" zeigen, NICHT "⏰ 15.12. 23:30 Uhr"! Genauso in der Tages-Ansicht! Nach Spielende muss "✅ Final: ..." stehen! | Bowl-Frisco: In Bowl Games muss jetzt auch der Frisco Football Classic (Buffalo @ North Texas, 35-44) aufgelistet sein - unter dem 16.12. (03:00 Berlin-Zeit)! | CFP: Playoffs -> CFP Playoffs -> CFP Bracket muss jetzt den VOLLEN Spielplan zeigen (1. Runde: Indiana @ BYU Sa 19.12. 02:00, Iowa @ Tennessee 18:00, Boise State @ Texas 21:30, Texas Tech @ Miami So 20.12. 01:30; Viertelfinale: Fiesta/Cotton/Peach/Rose; Halbfinale: Orange/Sugar; Finale: Di 26.01. 01:30 Las Vegas)! In der Ranking-Ansicht muss oben ein "🏆 CFP Bracket"-Button stehen! | CFP-Buttons: Auswahl / Bracket / Bowls / Meine Woche duerfen KEINEN CFP-Playoffs- oder Top-25-Button mehr zeigen (nur Bracket + Bowls)! Bowl-Button: JETZT da, ab 10.01. weg! | CFP Playoffs: muss nur noch den Platzhalter zeigen ("Die Playoffs laufen! Top 12 braucht keiner mehr") + Bracket-Button! KEINE Top-12-Liste, KEIN "Noch im Rennen", KEIN USC! Auswahl: muss "Die Playoffs laufen" + "Top 25 pausiert" sagen! | Bowl Gesamtansicht ("Alle Tage"): Nachricht muss KURZ sein (keine Bowl-Liste mehr, nur "Seite X von Y") + Tages-Buttons 2 nebeneinander (2+2+1) + Pfeile! ➡️ antippen -> Seite 2 (Nachricht UND Buttons aendern sich, kein neues Fenster!) + ⬅️ zurueck! | CFP Bracket: Oeffnen + Zurueck muessen die gleiche Nachricht bearbeiten - KEIN neues Fenster! Playoffs-Auswahl -> Bracket -> Zurueck -> Auswahl, alles in EINEM Fenster! | CFP Top 25: muss jetzt nur noch den Platzhalter zeigen ("Playoff-Spielplan steht fest, Top 25 erst wieder ab naechster Saison") + Bracket-Button! Nichts geloescht - Button bleibt! Nächste Saison automatisch wieder echtes Ranking!
+# TESTEN: NFL Picture kompakt: Playoffs -> NFL -> KEIN "Noch im Rennen" mehr, dafür "✅ Sicher: ..." + "❌ Sicher raus: ..." als je 1 Zeile, Header "🏈 AFC/NFC" ohne **! Screenshot an mich, ob Sicher/Sicher-raus von ESPN kommt (mehr als nur 49ers sicher?)! Selbsttest "nfl_picture38" muss OK sein! | Thanksgiving-Zeitpunkte: heute (normaler Do) gilt nach 22 Uhr weiter der Di-Stand, kein Neu-Abruf! Selbsttest "nfl_picture38" prüft normaler Do/Fr = kein Zeitpunkt + Thanksgiving 26./27.11. = Zeitpunkte gelten, muss OK sein! | Feste Seed-Zeitpunkte: Playoffs -> NFL zweimal öffnen -> zweites Mal sofort (Cache bis nächster fester Zeitpunkt, z.B. Do 22:00)! Selbsttest "nfl_picture38" prüft jetzt auch die Zeitpunkte (Mi=Di-Stand, So 20 Uhr=19-Uhr-Stand usw.) und muss OK sein! | NFL-Playoff-Picture: Playoffs -> NFL öffnen -> oben "Wenn die Saison heute enden würde" mit AFC/NFC 1-7 (Bills/49ers Bye, Steelers 7 Wild Card ⭐ + "Steelers @ Broncos" bei Wild Card AFC), darunter Sicher/Rennen wie bisher! Steht "Tiebreaker ungefähr" drunter, hat ESPN keinen Seed geliefert -> Screenshot an mich! Selbsttest muss "nfl_picture38" OK enthalten! | Prospects-Auto: Playoffs -> NFL Draft-Vorschau öffnen -> Top 10 muss DraftTek-Stand zeigen (z.B. "Stand: 14.12.2026 (DraftTek Big Board)", Stewart drin, Carr nicht in Top 10) ODER Fallback ESPN Dez (Hampton/Seaton drin) falls Abruf nicht klappt - Screenshot an mich, dann guck ich! Zweites Öffnen muss sofort kommen (Redis)! Selbsttest muss "prospects_auto37" OK enthalten! | Menü B: /start -> Reihenfolge Meine Teams, Spiele, Tippspiel, Playoffs, News, Einstellungen; jede Kategorie aufklappen -> Buttons zu zweit wie besprochen, Bowl Games|CFP Bracket in einer Reihe ohne "- Bowl Season laeuft!", Hilfe mit ↳; /version -> V520, Selbsttest OK | Tippspiel aufklappen → Rangliste → Woche/Saison wechseln, Platz + Serie + bester Tipp prüfen | Punkt 2: Benachrichtigungen → Favoriten-Änderungen AN → bei nächster wichtiger News/schwerer Verletzung bei einem Favoriten muss 1 Nachricht kommen, sonst nix; Schalter AUS = Stille | Technik 1: Bot normal nutzen (Top 10, Next Games, News, Verletzungen) - alles muss wie vorher laden, nur stabiler bei ESPN-Hickups | FIX: Top 10 NFL muss Week-15-Spiele (17.-22.12.) zeigen, NICHT "Keine Spiele" - gleicher Check fuer Next Games / Meine Woche | FIX 2: Top 10 NFL muss Week-15-Spiele zeigen; /fehler darf nach Top-10-Klick keine espn_scoreboard:NFL-Fehler zeigen - wenn doch, Screenshot an mich (da steht jetzt der HTTP-Status drin) | FIX 3: /fehler darf nach Top-10-Klick keine HTTP-400 mehr zeigen - Top 10 muss weiterhin Week-15-Spiele zeigen | FIX 4: Nach Neustart muss /fehler LEER sein (0 Eintraege) - erst bei echtem Fehler darf was auftauchen; /version muss weiter Selbsttest OK sagen | Technik 1b: Tabellen (alle Ligen), Kader, News, Wetter, Translate, CFP Top 25, Spieler-Stats durchklicken - alles muss wie vorher laden; /fehler darf nur ECHTE Fehler zeigen, keine Fallback-Versuche | FIX Log-Spam: Bei ESPN-Hickup darf in den Render-Logs max. 1x "ESPN langsam / Fehler bei NFL" pro 10 Min stehen - NICHT 45x in 1 Sekunde! | FIX Loeschen-Button: Naechste "Neues bei deinen Favoriten"-Meldung muss unten einen "🗑️ Nachricht löschen"-Button haben - tippen = Meldung weg! | FIX Simulationen: /test -> News -> Breaking-Verletzung schicken - die SIMULATION-Meldung muss jetzt einen "🗑️ Nachricht löschen"-Button haben! Dev-Engine "Schließen"-Buttons muessen ROTES ❌ zeigen (nicht mehr das fast unsichtbare schwarze ✖️)! | Live-Job: Selbsttest muss "live_board_once" enthalten + OK sein; Live-Pushes (Score/Fuehrung/Endstand) muessen weiter wie vorher kommen - nur 1x pro Liga geladen! | Tippspiel: Bot NEU STARTEN, dann direkt (OHNE vorher Tippen zu oeffnen!) in "Meine Tipps" einen Tipp antippen - der Editor muss aufgehen (kein "Spiel nicht mehr gefunden!")! Auch: Tipp aendern + speichern + loeschen muss gehen! | Tippspiel falsche Tipps: In "Meine Tipps" muss jetzt unter den offenen Tipps "Abgerechnet:" stehen - mit ❌ fuer falsche Tipps (Tipp -> Endstand + 0 Pkt)! Wenn keine offenen Tipps da sind, stehen trotzdem die abgerechneten da! | Tippspiel-Auswertung: Nach dem Upload muss in "Meine Tipps" PIT @ JAX als ABGERECHNET auftauchen (❌, Tipp -> Endstand + 0 Pkt) - und in "Meine Punkte" darf nicht mehr 0/0 stehen! | Tippspiel-Button: Im Startmenue steht jetzt nur noch "🏆 Tippspiel" (ohne Zahlen) - das Panel darunter zeigt die frischen Zahlen (1 Pkt • 2 offen)! "Nach Liga" muss "1 Tipp" sagen, nicht "1 Tipps"! | Tippspiel UEBERSICHT: "Meine Punkte" muss jetzt sagen: "1/1 abgerechnet richtig", "NFL: 1 Pkt (0× exakt, 1× Sieger richtig, 1 Tipp)" und bei PIT @ JAX "(1 Pkt – Sieger richtig)"! "Meine Tipps" zeigt bei abgerechneten Tipps denselben Grund! | Tippspiel-BUTTONS: Im aufgeklappten Tippspiel-Menue muss jetzt "🏆 Meine Punkte" stehen (nicht mehr "🏆 Tippspiel") - "📋 Meine Tipps" (Liste) und "🏆 Meine Punkte" (Punkte-Panel) sind jetzt klar verschieden! Der Panel-Titel oben muss auch "🏆 Meine Punkte" heissen! | Cache-GRENZEN: /version -> V520, Selbsttest OK (inkl. neuem Test "cache_limits")! /start + 1x Tippen + 1x Meine Woche + 1x Team-Fenster oeffnen = alles laeuft wie vorher (Caches duerfen nur nicht mehr ewig wachsen)! | Bowl-Stakes: Next Games -> ein NCAAF-Bowl-Spiel (z.B. Camellia Bowl) oeffnen -> unter "Was steht auf dem Spiel?" muss jetzt "🥣 Camellia Bowl! Hier geht's um den Bowl-Sieg ..." stehen, NICHT mehr "bereits Bowl-eligible"! Regular-Season-Spiel: Eligibility-Zeile weiter da! | Bowl-Liste: Playoffs -> Bowl Games oeffnen -> jede Zeile muss jetzt kurz sein (nur Uhrzeit + Teams + Bowl, KEIN Stadion, KEIN Datum)! Drauf tippen -> Details zeigen das Stadion weiter! | Bowl-Buttons: Playoffs -> Bowl Games oeffnen -> unten duerfen nur noch TAGES-Buttons stehen ("📅 26.12. (4 Bowls)" usw., ~13 statt ~40)! Auf einen Tag tippen -> Tages-Seite mit nur den Bowls des Tages als Buttons! Auf einen Bowl tippen -> Details wie vorher! Zurueck -> "🥣 Alle Bowl Games"! | Bowl-Tages-Ansicht: Playoffs -> Bowl Games oeffnen -> jetzt kommt direkt EIN Tag (naechster Spieltag, z.B. 26.12.), NICHT mehr die ganze Liste! Text = nur die Bowls des Tages (max. 4 Zeilen)! Buttons = nur die Bowls + ⬅️/➡️ Tag-Navigation + "📅 Alle Tage"! ⬅️/➡️ blaettern durch die Tage! "📅 Alle Tage" -> ganze Liste wie vorher (Opt-in)! | Bowl-Fenster: Playoffs -> Bowl Games oeffnen -> ⬅️/➡️ tippen -> die GLEICHE Nachricht muss sich aendern, es darf KEINE zweite Nachricht unten auftauchen! Genauso: Tag tippen, Bowl tippen, Zurueck tippen, "📅 Alle Tage" tippen -> alles in EINEM Fenster! Nur aus Hauptmenue / Meine Woche darf ein neues Fenster aufgehen! | Selbsttest muss OK sein (vorher: bowl_edit_in_place RuntimeError -> "Selbsttest FEHLER" beim Start)! | Bowl-LIVE: Wenn ein Bowl gerade laeuft (z.B. Veterans Bowl), muss die Detail-Ansicht "🔴 LIVE: Kennesaw State 23 - 29 Tulsa" zeigen, NICHT "⏰ 15.12. 23:30 Uhr"! Genauso in der Tages-Ansicht! Nach Spielende muss "✅ Final: ..." stehen! | Bowl-Frisco: In Bowl Games muss jetzt auch der Frisco Football Classic (Buffalo @ North Texas, 35-44) aufgelistet sein - unter dem 16.12. (03:00 Berlin-Zeit)! | CFP: Playoffs -> CFP Playoffs -> CFP Bracket muss jetzt den VOLLEN Spielplan zeigen (1. Runde: Indiana @ BYU Sa 19.12. 02:00, Iowa @ Tennessee 18:00, Boise State @ Texas 21:30, Texas Tech @ Miami So 20.12. 01:30; Viertelfinale: Fiesta/Cotton/Peach/Rose; Halbfinale: Orange/Sugar; Finale: Di 26.01. 01:30 Las Vegas)! In der Ranking-Ansicht muss oben ein "🏆 CFP Bracket"-Button stehen! | CFP-Buttons: Auswahl / Bracket / Bowls / Meine Woche duerfen KEINEN CFP-Playoffs- oder Top-25-Button mehr zeigen (nur Bracket + Bowls)! Bowl-Button: JETZT da, ab 10.01. weg! | CFP Playoffs: muss nur noch den Platzhalter zeigen ("Die Playoffs laufen! Top 12 braucht keiner mehr") + Bracket-Button! KEINE Top-12-Liste, KEIN "Noch im Rennen", KEIN USC! Auswahl: muss "Die Playoffs laufen" + "Top 25 pausiert" sagen! | Bowl Gesamtansicht ("Alle Tage"): Nachricht muss KURZ sein (keine Bowl-Liste mehr, nur "Seite X von Y") + Tages-Buttons 2 nebeneinander (2+2+1) + Pfeile! ➡️ antippen -> Seite 2 (Nachricht UND Buttons aendern sich, kein neues Fenster!) + ⬅️ zurueck! | CFP Bracket: Oeffnen + Zurueck muessen die gleiche Nachricht bearbeiten - KEIN neues Fenster! Playoffs-Auswahl -> Bracket -> Zurueck -> Auswahl, alles in EINEM Fenster! | CFP Top 25: muss jetzt nur noch den Platzhalter zeigen ("Playoff-Spielplan steht fest, Top 25 erst wieder ab naechster Saison") + Bracket-Button! Nichts geloescht - Button bleibt! Nächste Saison automatisch wieder echtes Ranking!
 # OFFEN/RISIKEN: Rangliste sieht nur Nutzer aus Einstellungen/Favoriten (Tipps ohne Einstellungen/Favoriten tauchen nicht auf); Fremd-Tipps werden nicht neu ausgewertet (nur gespeicherte Punkte) | Punkt 2: "Wichtig" ist eine Keyword-Heuristik (Trade/Signing/Verletzung/Coach/Sperre/...) - unklare Headlines werden nicht gepusht; league_breaking steuert weiter nur die News-Ansicht | Technik 1: Restliche ~40 requests-Aufrufe jetzt migriert (Aenderung 10) | FIX 2: Falls ESPN den Range-Abruf mit 403 ablehnt, zeigt /fehler es jetzt - dann schauen wir weiter | FIX 3: Falls ESPN Einzeltage auch mit 400 ablehnt, zeigt /fehler es - dann schauen wir weiter | FIX 4: /fehler-Zeiten sind UTC (Render), Telegram zeigt Berlin-Zeit (+1h) - kein Fehler | Technik 1b: NCAAF-Records nutzt weiter Range-Abruf (dates=AAA-BBB) - falls ESPN den mit 400 ablehnt, liefert die Funktion leer (wie vorher) - eigener Fix, falls /fehler das zeigt
-# V519: Tipps 30 Minuten vor Spielbeginn gesperrt (Saschas Entscheidung)! Ab dann kein Aendern, Speichern oder Loeschen mehr, Editor zeigt Schloss und Restzeit! Rest 1:1 gleich!
+# V520: Tipps 30 Minuten vor Spielbeginn gesperrt (Saschas Entscheidung)! Ab dann kein Aendern, Speichern oder Loeschen mehr, Editor zeigt Schloss und Restzeit! Rest 1:1 gleich!
 # V518: Tippspiel-Zurueckweg aus Favoriten (Sascha: aus Nur Favoriten ging Zurueck in die Liga statt zur Favoriten-Ansicht)! Herkunft wird gemerkt, Zurueck fuehrt wieder zu Nur Favoriten bzw. in die Liga-Liste! Rest 1:1 gleich!
 # V517: Tippspiel-Buttons mit Liga und Datum (Saschas Screenshot: nur PIT @ JAX 02:15, Liga/Datum fehlten)! Jetzt z.B. NFL Di 15.12. PIT @ JAX 02:15, auch in Liga-Listen mit Datum! Ausnahme von Bot-Pause, weil stoerender Anzeige-Bug! Rest 1:1 gleich!
 # V516: Letzter Uebersetzungs-Feinschliff (Saschas Screenshot Artikel 7: "Steelers Erhalten Sie positives Update zu Two Tight Ends")! Good-news-Glossar raus, Zahlen und Sie-Form im Deutschen korrigiert! Danach kein ewiges Anpassen einzelner Headlines mehr, nur noch wiederkehrende Muster! Rest 1:1 gleich!
@@ -207,7 +209,7 @@ for _n in ["apscheduler", "apscheduler.executors.default", "apscheduler.schedule
 # TOKEN: Auf Render kommt der Token aus der geheimen Variable BOT_TOKEN (auf der Render-Website eintragen).
 # In dieser Datei steht KEIN echter Token - so ist sie sicher fuer GitHub.
 TOKEN = os.getenv("BOT_TOKEN", "").strip()  # V476: Kein Platzhalter mehr - fehlt der Token, sagt der Env-Check das klar!
-BOT_VERSION = "V519"
+BOT_VERSION = "V520"
 # STILLE-FEHLER-SPEICHER! Statt except: pass -> Fehler landen hier (max 30, Ring)! Owner sieht sie per /fehler!
 _SILENT_ERRORS = []  # [(zeit, wo, fehler)]
 _SILENT_INFOS = []  # V408: Infos (keine Fehler!) - getrennt von _SILENT_ERRORS!
@@ -584,7 +586,8 @@ def _league_pick_rows(uid, prefix, per=2):
     _lgs487 = visible_leagues(uid)
     _rows487 = []
     for _i487 in range(0, len(_lgs487), per):
-        _rows487.append([InlineKeyboardButton(f"{LEAGUES[_lg487]['emoji']} {_lg487}", callback_data=f"{prefix}:{_lg487}") for _lg487 in _lgs487[_i487:_i487+per]])
+        _em520 = {"NFL":"🏈","NBA":"🏀","NHL":"🏒","MLB":"⚾","NCAAF":"🎓"}
+        _rows487.append([InlineKeyboardButton(f"{_em520.get(_lg487, LEAGUES[_lg487]['emoji'])} {_lg487}", callback_data=f"{prefix}:{_lg487}") for _lg487 in _lgs487[_i487:_i487+per]])
     return _rows487
 def toggle_hidden_league(user_id, league):
     # V483: Liga an/aus! Letzte sichtbare Liga kann nicht aus (sonst leerer Bot)!
@@ -1797,14 +1800,15 @@ def broadcast_line(ev):
         comp = ev.get("competitions", [{}])[0]
         bcs = comp.get("broadcasts", []) or []
         if not bcs: return ""
+        _names520 = []
         for b in bcs:
-            names = b.get("names") or []
-            name = names[0] if names else b.get("name","") or b.get("shortName","")
-            if not name and isinstance(b.get("media"), dict):
-                name = b.get("media",{}).get("shortName","")
-            if name and str(name).strip():
-                return str(name).strip()
-        return ""
+            _cands520 = list(b.get("names") or []) or [b.get("name","") or b.get("shortName","")]
+            if not any(_cands520) and isinstance(b.get("media"), dict):
+                _cands520 = [b.get("media",{}).get("shortName","")]
+            for _n520 in _cands520:
+                _n520 = str(_n520 or "").strip()
+                if _n520 and _n520 not in _names520: _names520.append(_n520)
+        return " / ".join(_names520[:2])
     except Exception:
         return ""
 def game_line(ev, league, show_venue=False, compact_home_first=True, show_broadcast=False):
@@ -2531,14 +2535,14 @@ def _selftest_bowl_live_score():
         _aio.to_thread = _orig_to_thread
     return True
 def _selftest_v519():
-    # V519: 30-Minuten-Sperre!
+    # V520: 30-Minuten-Sperre!
     from datetime import datetime as _dt519, timedelta as _td519
     _now519 = _dt519.now(BERLIN)
-    assert _tip_locked519({"date": (_now519 + _td519(minutes=20)).isoformat()}) is True, "V519: 20 Min = gesperrt!"
-    assert _tip_locked519({"date": (_now519 + _td519(minutes=40)).isoformat()}) is False, "V519: 40 Min = offen!"
+    assert _tip_locked519({"date": (_now519 + _td519(minutes=20)).isoformat()}) is True, "V520: 20 Min = gesperrt!"
+    assert _tip_locked519({"date": (_now519 + _td519(minutes=40)).isoformat()}) is False, "V520: 40 Min = offen!"
     _kb519 = _tip_editor_kb("1", "NFL", "PIT", "JAX", {"a": 21, "h": 14}, "tip_games:fav", locked=True)
     _btns519 = [b.text for row in _kb519.inline_keyboard for b in row]
-    assert _btns519 == ["⬅️ Zurück zu den Spielen"], f"V519: Gesperrt nur Zurueck! {_btns519!r}"
+    assert _btns519 == ["⬅️ Zurück zu den Spielen"], f"V520: Gesperrt nur Zurueck! {_btns519!r}"
     return True
 def _selftest_v518():
     # V518: Zurueck aus Favoriten bleibt bei Favoriten!
@@ -3777,7 +3781,7 @@ def _start_auto_stop43(uid, msg_id=None):
 async def _start_auto_loop43(bot, uid, chat_id, msg_id, last_text):
     try:
         for _ in range(2880):  # max. 48 Std, danach ist eh ein neues /start faellig
-            await asyncio.sleep(60)
+            await asyncio.sleep(5 if not last_text else 60)  # V520: Nach Neustart sofort frisch editieren!
             _e = _START_AUTO43.get(uid)
             if not _e or _e.get("msg_id") != msg_id: return  # ersetzt oder per Klick gestoppt
             _text, _gd = await _start_text43(uid)
@@ -3801,6 +3805,32 @@ def _start_auto_begin43(bot, uid, chat_id, msg_id, text):
     _task = asyncio.create_task(_start_auto_loop43(bot, uid, chat_id, msg_id, text))
     _START_AUTO43[uid] = {"msg_id": msg_id, "task": _task}
     _BG_TASKS.add(_task); _task.add_done_callback(_BG_TASKS.discard)
+    try:
+        _t520 = asyncio.create_task(asyncio.to_thread(_start_menu_save520, uid, chat_id, msg_id))
+        _BG_TASKS.add(_t520); _t520.add_done_callback(_BG_TASKS.discard)
+    except Exception: pass
+def _start_menu_save520(uid, chat_id, msg_id):
+    # V520: Start-Menue merken (Redis), damit der Countdown nach Deploy weiterlaeuft!
+    try:
+        import time as _t520
+        _d520 = _redis_get("start_menus") or {}
+        if not isinstance(_d520, dict): _d520 = {}
+        _d520[str(uid)] = [int(chat_id), int(msg_id), _t520.time()]
+        _redis_set("start_menus", _d520)
+    except Exception: pass
+async def _start_menus_resume520(bot):
+    # V520: Nach Neustart alle gemerkten Start-Menues (<48 Std) wieder pflegen!
+    try:
+        import time as _t520
+        _d520 = await asyncio.to_thread(_redis_get, "start_menus") or {}
+        if not isinstance(_d520, dict): return
+        for _uid520, _v520 in list(_d520.items()):
+            try:
+                _chat520, _msg520, _ts520 = int(_v520[0]), int(_v520[1]), float(_v520[2])
+                if _t520.time() - _ts520 > 48 * 3600: continue
+                _start_auto_begin43(bot, int(_uid520), _chat520, _msg520, "")
+            except Exception: continue
+    except Exception: pass
 
 async def start(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     try: ctx.user_data['last_section'] = 'main'; ctx.user_data['main_expanded'] = None
@@ -5178,7 +5208,10 @@ async def top10_league_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE, leagu
     _title_league = "Alle Ligen" if league=="ALL" else league
     _load = None
     try:
-        _load = await target.reply_text(f"🏆 Ich suche die {_title_league} Top 10... einen Moment ⏳")
+        if update.callback_query:
+            try: await update.callback_query.answer("⏳ Hole Top 10 …")
+            except Exception: pass
+        await _cb_edit(update, f"🏆 Ich suche die {_title_league} Top 10... einen Moment ⏳", InlineKeyboardMarkup([[_btn_back()]]))
     except Exception:
         pass
     try:
@@ -5228,16 +5261,11 @@ async def top10_league_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE, leagu
         top = all_games[:10]
         ctx.user_data["top10_list"] = [(s, lg, ev, bd) for s, lg, ev, bd in top]; ctx.user_data["await_live_stats_pick"] = False  # V246: Live-Flag aus! Diese Liste gewinnt jetzt!
         title = "Alle Ligen" if league=="ALL" else league
-        lines=[f"🏆 Top 10 {title} • {today.strftime('%d.%m.')}–{_fetch_end488.strftime('%d.%m.')}\n💡 Zahl tippen = Details • ⭐ Favorit • 🔴 live\n"]
+        lines=[f"🏆 Top 10 {title} • {today.strftime('%d.%m.')}–{_cutoff488.strftime('%d.%m.')}\n💡 Zahl tippen = Details • ⭐ Favorit • 🔴 live\n"]
         if not top:
             lines.append("Keine Spiele in den nächsten 7 Tagen gefunden.")
-            _live_kb = InlineKeyboardMarkup([[InlineKeyboardButton("🔴 Meine Live-Spiele", callback_data="my_live_games")],[_btn_back()]])
-            try:
-                if _load: await ctx.bot.delete_message(chat_id=update.effective_user.id, message_id=_load.message_id)
-            except Exception: pass
-            _m201 = await target.reply_text("\n".join(lines), reply_markup=_live_kb)
-            try: _chain_add(update.effective_user.id if update.effective_user else 0, _m201.message_id)
-            except Exception: pass
+            _live_kb = InlineKeyboardMarkup([[InlineKeyboardButton("🔴 Meine Live-Spiele", callback_data="my_live_games"), InlineKeyboardButton("🏆 Andere Liga", callback_data="top10")],[_btn_help()],[_btn_back()]])
+            await _cb_edit(update, "\n".join(lines), _live_kb)
             return
         _fav_map493 = _fav_map_for(update.effective_user.id if update.effective_user else 0)
         for rank, (score, lg, ev, bd) in enumerate(top, 1):
@@ -5263,16 +5291,10 @@ async def top10_league_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE, leagu
                 lines.append(_top10_list_line(rank, _matchup494, ev, lg, dt2, today, bc, league_all=(league == "ALL")))
             except Exception:
                 continue
-        kb = InlineKeyboardMarkup(_pick_rows(len(top)) + [[InlineKeyboardButton("🏆 Andere Liga", callback_data="top10")],[_btn_help()],[_btn_back()],])  # V486: Zahlen-Buttons!
-        try:
-            if _load: await ctx.bot.delete_message(chat_id=update.effective_user.id, message_id=_load.message_id)
-        except Exception: pass
-        _m201 = await _send_tracked(update, target, lines, kb)
+        kb = InlineKeyboardMarkup(_pick_rows(len(top)) + [[InlineKeyboardButton("🏆 Andere Liga", callback_data="top10"), _btn_help()],[_btn_back()],])
+        await _cb_edit(update, "\n".join(lines), kb)
     except Exception as e:
-        try:
-            if _load: await ctx.bot.delete_message(chat_id=update.effective_user.id, message_id=_load.message_id)
-        except Exception: pass
-        try: await target.reply_text(f"🏆 Top 10 - {_title_league}\n\nUps, ESPN war gerade langsam. Tippe nochmal auf Top 10 und wähle die Liga nochmal!", reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton("🏆 Top 10", callback_data="top10")],[_btn_back()]]))
+        try: await _cb_edit(update, f"🏆 Top 10 - {_title_league}\n\nUps, ESPN war gerade langsam. Tippe nochmal auf Top 10 und wähle die Liga nochmal!", InlineKeyboardMarkup([[InlineKeyboardButton("🏆 Top 10", callback_data="top10")],[_btn_back()]]))
         except Exception: pass
 def _standings_row_for(lg, team_full):
     # Findet ein Team in espn_standings(lg): -> (div_short, rank_in_div, W, L, T, leader_row)
@@ -6151,7 +6173,7 @@ async def playoffs_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         [_btn_help()],
         [_btn_back()],
     ])  # V487
-    await target.reply_text("🏆 Playoffs\n\nWelche Liga?", reply_markup=kb)
+    await _cb_edit(update, "🏆 Playoffs\n\nWelche Liga?", kb)
 def _season_name(ev):
     # V371 FIX: ESPN liefert season.type bei NCAAF als INT (1=Preseason, 2=Regular, 3=Postseason, 4=Offseason), bei anderen Ligen als Dict! .get("name") auf INT = Crash!
     _s = ev.get("season", {}) or {}
@@ -8110,7 +8132,7 @@ def _tip_find_event(ctx, eid, lg, tip_date=None):
         except Exception: pass
     return None
 def _tip_locked519(ev):
-    # V519: Ab 30 Minuten vor Spielbeginn ist der Tipp fix!
+    # V520: Ab 30 Minuten vor Spielbeginn ist der Tipp fix!
     try:
         _, _dt519 = fmt_dt((ev or {}).get("date", ""))
         return bool(_dt519 and datetime.now(BERLIN) >= _dt519 - timedelta(minutes=30))
@@ -8128,7 +8150,7 @@ def _tip_editor_text(ev, lg, draft, existing):
     if existing and existing.get("settled"):
         _lines.append(f"\nAusgewertet: End {existing.get('final', '?')} → {_tip_points(existing)} Pkt!")
     elif existing and existing.get("away_score") is not None:
-        _lines.append(f"\n✅ Gespeichert: {existing.get('away_score')}:{existing.get('home_score')}" + ("" if _tip_locked519(ev) else " – aendern mit + / −, dann ✅ Tipp abgeben!"))
+        _lines.append(f"\n✅ Gespeichert: {existing.get('away_score')}:{existing.get('home_score')}" + ("" if _tip_locked519(ev) else " – ändern mit + / −, dann ✅ Tipp abgeben!"))
     elif existing and existing.get("pick"):
         _lines.append(f"\nAlter Tipp (nur Sieger): {existing.get('pick')} – stell jetzt den genauen Score ein!")
     else:
@@ -8438,7 +8460,7 @@ def _tip_mine_lines(tips):
     _settled = sorted([v for v in (tips or {}).values() if v.get("settled")], key=lambda x: x.get("date", ""), reverse=True)[:10]
     _lines = ["🏆 Tippspiel → 📋 Meine Tipps\n"]
     if _open:
-        _lines.append("Deine offenen Tipps – tippe einen an, um ihn zu aendern!")
+        _lines.append("Deine offenen Tipps – tippe einen an, um ihn zu ändern!")
         for _k, _v in sorted(_open.items(), key=lambda x: x[1].get("date", "")):
             _tip_s = f"{_v.get('away_score')}:{_v.get('home_score')}" if _v.get("away_score") is not None else (f"Sieg {_v.get('pick')}" if _v.get("pick") else "?")
             _lines.append(f"⏳ {_v.get('game', '?')} → {_tip_s}")
@@ -10182,15 +10204,10 @@ async def settings_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     uid = update.effective_user.id if update.effective_user else 0
     rm = get_reminder_minutes(uid)
     kb = InlineKeyboardMarkup([
-        [InlineKeyboardButton("🚀 Einrichtung / Onboarding", callback_data="onboard:start")],
-        [InlineKeyboardButton("⭐ Favoriten verwalten", callback_data="fav_list")],
-        [InlineKeyboardButton("🔔 Benachrichtigungen", callback_data="notif")],
-        [InlineKeyboardButton("🔕 Nicht stören", callback_data="dnd")],
-        [InlineKeyboardButton(f"🧹 Alte Fenster auto-schließen: {'✅ AN' if get_autoclose(uid) else '❌ AUS'}", callback_data="autoclose_toggle")],
-        [InlineKeyboardButton(f"🏆 Tippspiel: {'✅ AN' if get_tippspiel(uid) else '❌ AUS'}", callback_data="tippspiel_toggle")],
-        [InlineKeyboardButton("🎛️ Ligen & Hauptteam", callback_data="leagues_cfg")],
-        [InlineKeyboardButton("📅 Meine Woche anpassen", callback_data="myweek_cfg")],
-        [InlineKeyboardButton("❓ Allgemeine Hilfe", callback_data="help")],
+        [InlineKeyboardButton("⭐ Favoriten", callback_data="fav_list"), InlineKeyboardButton("🔔 Benachrichtigungen", callback_data="notif")],
+        [InlineKeyboardButton("🔕 Nicht stören", callback_data="dnd"), InlineKeyboardButton(f"🧹 Fenster auto: {'✅ AN' if get_autoclose(uid) else '❌ AUS'}", callback_data="autoclose_toggle")],
+        [InlineKeyboardButton(f"🏆 Tippspiel: {'✅ AN' if get_tippspiel(uid) else '❌ AUS'}", callback_data="tippspiel_toggle"), InlineKeyboardButton("🎛️ Ligen & Hauptteam", callback_data="leagues_cfg")],
+        [InlineKeyboardButton("📅 Meine Woche", callback_data="myweek_cfg"), InlineKeyboardButton("🚀 Einrichtung", callback_data="onboard:start")],
         [_btn_back()],
     ])
     await _cb_edit(update, "⚙️ Einstellungen\n\nWas willst du einstellen?", kb)
@@ -10198,15 +10215,19 @@ async def leagues_cfg_cmd(update, ctx):
     # V483: Ligen ein-/ausblenden + Hauptteam waehlen!
     uid = update.effective_user.id if update.effective_user else 0
     _hidden = set(get_hidden_leagues(uid)); _main = get_main_team(uid); _favs = favs_for(uid)
-    _rows = []
-    for _lg in LEAGUES:
-        _on = _lg not in _hidden
-        _rows.append([InlineKeyboardButton(f"{LEAGUES[_lg]['emoji']} {_lg}: {'✅ sichtbar' if _on else '🙈 ausgeblendet'}", callback_data=f"league_toggle:{_lg}")])
-    _rows.append([InlineKeyboardButton("👑 Hauptteam wählen (steht in Meine Woche oben):", callback_data="leagues_cfg")])
-    for _i, _f in enumerate(_favs):
-        _rows.append([InlineKeyboardButton(f"{'👑 ' if _f == _main else ''}{_f}", callback_data=f"main_team_set:{_i}")])
+    _rows = []; _em520 = {"NFL":"🏈","NBA":"🏀","NHL":"🏒","MLB":"⚾","NCAAF":"🎓"}
+    _lgs520 = list(LEAGUES)
+    for _i520 in range(0, len(_lgs520), 2):
+        _rows.append([InlineKeyboardButton(f"{_em520.get(_lg,'')} {_lg} {'✅' if _lg not in _hidden else '🙈'}", callback_data=f"league_toggle:{_lg}") for _lg in _lgs520[_i520:_i520+2]])
+    for _i520 in range(0, len(_favs), 2):
+        _row520 = []
+        for _i in range(_i520, min(_i520+2, len(_favs))):
+            _f = _favs[_i]; _nm520 = _f.split(" (")[0]; _lg520 = _f.split(" (")[-1].replace(")","") if " (" in _f else ""
+            _short520 = _nm520.split()[-1] if _nm520.split() else _nm520
+            _row520.append(InlineKeyboardButton(f"{'👑 ' if _f == _main else ''}{_short520} ({_lg520})", callback_data=f"main_team_set:{_i}"))
+        _rows.append(_row520)
     if _main: _rows.append([InlineKeyboardButton("👑 Hauptteam entfernen", callback_data="main_team_clear")])
-    _rows.append([InlineKeyboardButton("⬅️ Zurück zu Einstellungen", callback_data="settings")])
+    _rows.append([InlineKeyboardButton("⬅️ Zurück", callback_data="settings")])
     await _cb_edit(update, "🎛️ Ligen & Hauptteam\n\nTippe eine Liga an, um sie ein- oder auszublenden. Ausgeblendete Ligen verschwinden aus Tippspiel und Meine Woche.\n\nDein Hauptteam steht in Meine Woche immer ganz oben.", InlineKeyboardMarkup(_rows))
 async def myweek_cfg_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     # Meine Woche anpassen - 5 Schalter! Alles sofort gespeichert, Meine Woche baut danach neu!
@@ -10572,8 +10593,8 @@ def _with_close(kb):
     try:
         rows = [list(r) for r in kb.inline_keyboard]
         if any(getattr(b, "callback_data", None) == "close" for r in rows for b in r): return kb
-        if rows and len(rows[-1]) == 1 and getattr(rows[-1][0], "callback_data", None) == "back":
-            rows[-1] = rows[-1] + [_btn_close()]
+        if rows and len(rows[-1]) == 1 and ("Zurück" in (getattr(rows[-1][0], "text", "") or "") or getattr(rows[-1][0], "callback_data", None) == "back"):
+            rows[-1] = rows[-1] + [InlineKeyboardButton("❌ Schließen", callback_data="close")]
         else:
             rows.append([_btn_close()])
         return InlineKeyboardMarkup(rows)
@@ -12108,16 +12129,40 @@ def set_league_breaking(uid, val):
         s=load_settings(); s.setdefault(str(uid),{})["league_breaking"]=bool(val); save_settings(s)
     except Exception: pass
 
+def _news_sort520(arts):
+    # V520: Neueste zuerst! published kann ISO (ESPN) oder RSS-Datum (Google) sein!
+    def _k520(a):
+        _p = str((a or {}).get("published","") or "")
+        try:
+            from email.utils import parsedate_to_datetime as _pd520
+            _d = _pd520(_p)
+            if _d: return _d.timestamp()
+        except Exception: pass
+        try:
+            _d = datetime.fromisoformat(_p.replace("Z","+00:00"))
+            return _d.timestamp()
+        except Exception: return 0
+    return sorted(list(arts or []), key=_k520, reverse=True)
+async def _news_loading520(update, label):
+    # V520: Sofort Rueckmeldung statt Stille: Toast + Fenster auf Lade-Text editieren!
+    try:
+        if update.callback_query:
+            try: await update.callback_query.answer("⏳ Hole News …")
+            except Exception: pass
+            await _cb_edit(update, f"📰 {label}\n\n⏳ Hole News … einen Moment", InlineKeyboardMarkup([[InlineKeyboardButton("⬅️ Zurück zu News", callback_data="news")]]))
+    except Exception: pass
 async def news_league_menu_cmd(update, ctx):
     # Liga-News Auswahl - nur Reingucken, kein Push!
     rows=[]
     _em={"NFL":"🏈","NBA":"🏀","NHL":"🏒","MLB":"⚾","NCAAF":"🎓"}
-    for _lg in ["NFL","NBA","NHL","MLB","NCAAF"]:
-        rows.append([InlineKeyboardButton(f"{_em.get(_lg,'📰')} Liga-News: {_lg}", callback_data=f"news_league:{_lg}")])
+    _lgs520 = visible_leagues(update.effective_user.id if update.effective_user else 0)
+    for _i520 in range(0, len(_lgs520), 2):
+        rows.append([InlineKeyboardButton(f"{_em.get(_lg,'📰')} {_lg}", callback_data=f"news_league:{_lg}") for _lg in _lgs520[_i520:_i520+2]])
     rows.append([InlineKeyboardButton("⬅️ Zurück zu News", callback_data="news")])
     await _cb_edit(update, "📰 Liga-News\n\nTippe eine Liga an - nur zum Reingucken, kein Push!\nEnglische Headline mit deutscher Kurzfassung darunter, Original-Link bleibt.", InlineKeyboardMarkup(rows))
 async def news_league_cmd(update, ctx, league):
     # Liga-News on-demand, gleiche Filter wie Team-News!
+    await _news_loading520(update, f"Liga-News - {league}")
     try:
         arts=espn_news(league, limit=8) or []
         arts=[a for a in arts if not _v136_is_scam_news(a.get("headline",""), a.get("link","")) and not _news_is_filler(a.get("headline",""))]
@@ -12150,7 +12195,7 @@ async def news_league_cmd(update, ctx, league):
                 if len(_merged)>=8: break
             arts=_merged
             _src="ESPN + Google" if _keep and len(arts)>len(_keep) else ("Google News (ESPN leer)" if arts else "ESPN")
-        arts=_dedupe_news(arts)
+        arts=_news_sort520(_dedupe_news(arts))
         arts=await asyncio.to_thread(_news_add_german512, arts)
         if not arts:
             await _cb_edit(update, f"📰 Liga-News - {league}\n\nGerade keine neuen {league}-News.\nCheck später nochmal!", InlineKeyboardMarkup([[InlineKeyboardButton("⬅️ Zurück zu Liga-News", callback_data="news_league_menu")]])); return
@@ -12158,7 +12203,7 @@ async def news_league_cmd(update, ctx, league):
         lines=[f"📰 Liga-News - {league}\n", f"Tippe auf die Headline · 🇩🇪 Kurzfassung darunter · Quelle: {_src}\n"]
         for i,a in enumerate(arts,1):
             lines.append(_news_line(i, a, _html2.escape))
-        _kb=InlineKeyboardMarkup([[InlineKeyboardButton("⬅️ Zurück zu Liga-News", callback_data="news_league_menu")]])
+        _kb=InlineKeyboardMarkup([[InlineKeyboardButton("⬅️ Zurück zu Liga-News", callback_data="news_league_menu"), _btn_close()]])
         _txt="\n".join(lines)
         try:
             q=update.callback_query
@@ -12181,14 +12226,20 @@ async def news_cmd(update, ctx):
     _open = get_news_league_open(uid)
     _on_list = [lg for lg,_v in _lb_map.items() if _v]
     _on_txt = f" ({len(_on_list)} an: {', '.join(_on_list)})" if not _open else ""
-    rows=[[InlineKeyboardButton(f"🌍 Liga-Breaking {'▾' if _open else '▸'}{_on_txt}", callback_data="news_league_expand")],
-     [InlineKeyboardButton("📰 Liga-News ▸", callback_data="news_league_menu")]]
+    rows=[[InlineKeyboardButton(f"🌍 Liga-Breaking {'▾' if _open else '▸'}{_on_txt}", callback_data="news_league_expand"), InlineKeyboardButton("📰 Liga-News ▸", callback_data="news_league_menu")]]
     if _open:
         _em={"NFL":"🏈","NBA":"🏀","NHL":"🏒","MLB":"⚾","NCAAF":"🎓"}
-        for _lg in ["NFL","NBA","NHL","MLB","NCAAF"]:
-            rows.append([InlineKeyboardButton(f"{'✅' if _lb_map.get(_lg) else '❌'} {_em[_lg]} {_lg}", callback_data=f"news_league_toggle:{_lg}")])
+        _lgs520 = visible_leagues(uid)
+        for _i520 in range(0, len(_lgs520), 2):
+            rows.append([InlineKeyboardButton(f"{'✅' if _lb_map.get(_lg) else '❌'} {_em[_lg]} {_lg}", callback_data=f"news_league_toggle:{_lg}") for _lg in _lgs520[_i520:_i520+2]])
         rows.append([InlineKeyboardButton("✖️ Zuklappen", callback_data="news_league_expand")])
-    for i,f in enumerate(favs): rows.append([InlineKeyboardButton(f"📰 {f}", callback_data=f"news_team:{i}")])
+    for _i520 in range(0, len(favs), 2):
+        _row520 = []
+        for i in range(_i520, min(_i520+2, len(favs))):
+            f = favs[i]; _nm520 = f.split(" (")[0]; _lg520 = f.split(" (")[-1].replace(")","") if " (" in f else ""
+            _short520 = _nm520.split()[-1] if _nm520.split() else _nm520
+            _row520.append(InlineKeyboardButton(f"📰 {_short520} ({_lg520})", callback_data=f"news_team:{i}"))
+        rows.append(_row520)
     rows.append([_btn_back()])
     await _cb_edit(update, "📰 News - Nur deine Favoriten!\n\n🌍 Liga-Breaking oben = Push für große Sachen (International Series, Schedule, Super Bowl, Playoffs, Trade Deadline)!\n\nTippe ein Team an, dann kriegst du die englische Headline mit deutscher Kurzfassung darunter! Quelle: ESPN!\n📰 Liga-News = Ligen zum Reingucken, kein Push!\nKein Push-Spam - News holst du dir, wenn du willst!", InlineKeyboardMarkup(rows))
 async def news_team_cmd(update, ctx, idx):
@@ -12197,10 +12248,11 @@ async def news_team_cmd(update, ctx, idx):
     if idx<0 or idx>=len(favs): await news_cmd(update, ctx); return
     f=favs[idx]; lg=f.split(" (")[-1].replace(")","").strip() if " (" in f else "NFL"
     _full = f.split(" (")[0].strip()
+    await _news_loading520(update, f"News - {f}")
     arts, _src = await asyncio.to_thread(_team_news_all, lg, _full, limit=8)
     # 3. Layer - Scam auch beim Anzeigen raus, falls Liste schon alt/cached war!
     arts=[a for a in arts if not _v136_is_scam_news(a.get("headline",""), a.get("link",""))]
-    arts=_dedupe_news(arts)
+    arts=_news_sort520(_dedupe_news(arts))
     arts=await asyncio.to_thread(_news_add_german512, arts)
     if not arts:
         await _cb_edit(update, f"📰 News - {f}\n\nGerade keine neuen {_full}-News.\nCheck später nochmal!", InlineKeyboardMarkup([[InlineKeyboardButton("⬅️ Zurück zu News", callback_data="news")]])); return
@@ -12208,7 +12260,7 @@ async def news_team_cmd(update, ctx, idx):
     lines=[f"📰 News - {f}\n", f"Tippe auf die Headline · 🇩🇪 Kurzfassung darunter · Quelle: {_src}\n"]
     for i,a in enumerate(arts,1):
         lines.append(_news_line(i, a, _html.escape))
-    _kb = InlineKeyboardMarkup([[InlineKeyboardButton("⬅️ Zurück zu News", callback_data="news")]])
+    _kb = InlineKeyboardMarkup([[InlineKeyboardButton("⬅️ Zurück zu News", callback_data="news"), _btn_close()]])
     _txt = "\n".join(lines)
     try:
         q=update.callback_query
@@ -13284,7 +13336,7 @@ async def reminder_job(context):
                     lines.append(f"{LEAGUES[league]['emoji']} {game_line(ev, league)}{btxt}")
                 lines.append("\nViel Spaß! 🍿")
                 try:
-                    _sent222 = await context.bot.send_message(chat_id=uid, text="\n".join(lines))
+                    _sent222 = await context.bot.send_message(chat_id=uid, text="\n".join(lines), reply_markup=InlineKeyboardMarkup([[_btn_close()]]))
                     # V454: Reminder raeumt sich selbst auf! Loesch-Job: Anpfiff + Spieldauer + 30 Min Puffer, dann ist die Nachricht weg - muss keiner mehr manuell loeschen!
                     try:
                         if _sent222 and getattr(_sent222, "message_id", None) and getattr(context, "job_queue", None):
@@ -13644,11 +13696,13 @@ async def on_text(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
 HELP_CATS = {
  "grund": "❓ Hilfe - Grundlagen\n\nGast @ Heim\nErstes Team = Auswärts, zweites = Heim!\nZ.B. Vikings @ Packers = Vikings spielt bei den Packers!\n\n⭐ = Dein Team\nDas ist einer deiner Favoriten!\n\n📺 = US-Sender\nSender in den USA (CBS / FOX / ESPN...). Deutsche Sender zeigen wir nicht, Rechte ändern sich ständig!\n\n📍 / 🏟️ = Stadion / Ort\nWo das Spiel stattfindet!\n\nKürzel in Listen\nSF = 49ers, MIN = Vikings, DAL = Cowboys - kurz + schnell! Volle Namen stehen im Detail!",
  "spiele": "❓ Hilfe - Spiele / Live / Next Games\n\n🔴 Live\nLäuft gerade! Scoreboard: Kürzel + Punktestand + Zeit! Scorer rollt rein, wenn einer punktet! Nach Spielende: Fenster schließen reicht!\n\n⏭️ Next Games\nHeute / Morgen = alle Spiele! Nur Favoriten = nur deine Teams! Spiel-Button antippen = Details + Spiel-Stakes + Benachrichtigungen!\n\n✅ Ergebnisse\nWie die letzten Spiele ausgingen, mit Final Stats!\n\n🏥 Verletzungen im Spiel: ❌ = Out, 🟡 = Doubtful, ❓ = Questionable - Details in 📰 News / Verletzungen / Breaking!\n\nℹ️ Mehr Infos zum Spiel\nSpiel-Informationen: Kickoff (US-Zeit zuerst, dann DE-Zeit), Wetter, Ort + Sender als eigene Zeilen! Spiel antippen = Benachrichtigungen für das Spiel!",
- "tabellen": "❓ Hilfe - Tabellen / Top 10\n\n📊 Tabellen\nW-L-OTL = Siege - Niederlagen - Overtime-Niederlagen.\nNHL: Sieg = 2 Punkte, Overtime-Niederlage = 1 Punkt!\n\n👉 Zahlen-Button antippen = Team-Fenster!\nIn der Tabelle den Button mit der Platznummer antippen → Platz, Bilanz, Punkte/GB, Heim/Auswärts, Streak, Letzte 10, nächste 3, letzte 3, News + Key Spieler!\n\n🏆 Top 10\nSpiel-Button tippen für Radar-Rating + Warum so bewertet! ⭐ vor einem Team = dein Favorit. 🔴 LIVE = Spiel läuft gerade, mit Score + Spielzeit!\nRadar-Rating (z.B. ⭐ 8,5/10) steht nur im Detail und ist unsere Einschätzung, kein offizielles Liga-Rating!\n\n🎓 CFP Top 25\nNur NCAAF: Die besten 25 College-Teams + nächstes Ranking!",
+ "tabellen": "❓ Hilfe - Tabellen / Top 10\n\n📊 Tabellen\nW-L-OTL = Siege - Niederlagen - Overtime-Niederlagen.\nNHL: Sieg = 2 Punkte, Overtime-Niederlage = 1 Punkt!\n\n👉 Zahlen-Button antippen = Team-Fenster!\nIn der Tabelle den Button mit der Platznummer antippen → Platz, Bilanz, Punkte/GB, Heim/Auswärts, Streak, Letzte 10, nächste 3, letzte 3, News + Key Spieler!\n\n🏆 Top 10\nSpiel-Button tippen für Radar-Rating + Warum so bewertet! ⭐ vor einem Team = dein Favorit. 🔴 LIVE = Spiel läuft gerade, mit Score + Spielzeit!\nRadar-Rating (z.B. ⭐ 8,5/10) steht nur im Detail und ist unsere Einschätzung, kein offizielles Liga-Rating!\n\n🎓 CFP Top 25\nNur NCAAF und nur solange das Ranking läuft: Die besten 25 College-Teams + nächstes Ranking! In den Playoffs pausiert es, dann zählt das Bracket!",
  "benach": "❓ Hilfe - Benachrichtigungen\n\nIn ⚙️ Einstellungen → 🔔 Benachrichtigungen:\n⏰ Reminder - 3h / 2h / 1h / 30 Min / Aus. 2 Favoriten gleichzeitig = 1 Nachricht für beide, mit Sender!\n🔴 Live-Scores - Nur für Favoriten, pro Team: Jeder Score / Spielstart + Quarter-Wechsel / Endstand / Crunch-Time / Spiel-Breaking!\n🌙 DND / Nicht stören - Nachts keine Nachrichten! Danach kommt eine Zusammenfassung!\nAlles aus = kein Spam!",
- "news": "❓ Hilfe - News / Verletzungen / Breaking\n\n📰 News - Nur deine Favoriten! Englische Headline mit deutscher Kurzfassung darunter, Original-Link bleibt.\nQuelle: ESPN!\nKein Push-Spam - du holst dir News, wenn du willst!\n\n🌍 Liga-Breaking - In News ganz oben als Toggle! Nur große Sachen: International Series, Schedule, Super Bowl, Playoffs, Trade Deadline! Push, aber nur 1x!\n\n🚨 Spiel-Breaking - Bei Favorit / Live-Spiel: Nur OUT / RULED OUT / Ejection! Nur 1x pro Spieler!\n\n🏥 Verletzungen - Daten von Sleeper (NFL) / ESPN (NBA, NHL, MLB). Offizielle Team-Apps können bis zu 15 Min schneller sein - Bot holt alle 15 Min neu!\n\n🏥 Was heißt was?\n❌ = Out - spielt NICHT! (auch IR / PUP)\n🟡 = Doubtful - sehr unwahrscheinlich, dass er spielt!\n❓ = Questionable - fraglich, Entscheidung kurz vorm Spiel!\n✅ = Keine Meldungen - nix bekannt!\n\nSortierung: Out zuerst, dann Doubtful, dann Questionable!\nMax 4 pro Team + \u2026 +X weitere - sonst wird es zu lang!\nWo steht das? In 📋 Spiel-Informationen (Next Games / Spiel antippen), in ℹ️ Mehr Infos zu den Spielen + in 🏥 Verletzungen meiner Teams!\nNCAAF: Kein offizieller Injury Report - da zeigen wir nix an, statt zu raten!",
+ "news": "❓ Hilfe - News / Verletzungen / Breaking\n\n📰 News - Deine Favoriten + Liga-News zum Reingucken! Englische Headline mit deutscher Kurzfassung darunter, Original-Link bleibt.\nQuelle: ESPN + Google! Neueste zuerst!\nKein Push-Spam - du holst dir News, wenn du willst!\n\n🌍 Liga-Breaking - In News ganz oben als Toggle! Nur große Sachen: International Series, Schedule, Super Bowl, Playoffs, Trade Deadline! Push, aber nur 1x!\n\n🚨 Spiel-Breaking - Bei Favorit / Live-Spiel: Nur OUT / RULED OUT / Ejection! Nur 1x pro Spieler!\n\n🏥 Verletzungen - Daten von Sleeper (NFL) / ESPN (NBA, NHL, MLB). Offizielle Team-Apps können bis zu 15 Min schneller sein - Bot holt alle 15 Min neu!\n\n🏥 Was heißt was?\n❌ = Out - spielt NICHT! (auch IR / PUP)\n🟡 = Doubtful - sehr unwahrscheinlich, dass er spielt!\n❓ = Questionable - fraglich, Entscheidung kurz vorm Spiel!\n✅ = Keine Meldungen - nix bekannt!\n\nSortierung: Out zuerst, dann Doubtful, dann Questionable!\nMax 4 pro Team + \u2026 +X weitere - sonst wird es zu lang!\nWo steht das? In 📋 Spiel-Informationen (Next Games / Spiel antippen), in ℹ️ Mehr Infos zu den Spielen + in 🏥 Verletzungen meiner Teams!\nNCAAF: Kein offizieller Injury Report - da zeigen wir nix an, statt zu raten!",
  "myweek": "❓ Hilfe - Meine Woche\n\n📅 Meine Woche\nAlle deine Favoriten auf einen Blick: Platz + Bilanz + neue News (24 Std.) + nächstes Spiel! Bei NCAAF auch CFP-Ranking!\n\nIn ⚙️ Einstellungen → 📅 Meine Woche anpassen stellst du ein, welche Zeilen du siehst (News / Nächstes Spiel / Letztes Ergebnis / CFP-Zeile)!\n\nKnöpfe\n⚙️ Aktionen aufklappen = Next Games / News / Tabellen / CFP Top 25 / Aktualisieren! Die öffnen sich als Unter-Fenster - Meine Woche bleibt stehen!\n\n🔄 Aktualisieren\nHolt alles neu! Innerhalb von 5 Min kommt der Cache (Stand-Zeit steht oben)!",
- "nerd": "❓ Hilfe - Nerd-Modus / Draft\n\n🧠 Nerd-Modus\nNFL, NBA, NHL + Hall of Famers: Pro Spieler Detail-Seite mit echten Werten (nix erfunden)! Ein Fenster, kein Stapel!\n\n🏆 NFL Draft-Vorschau\nDraft 29.04.-01.05.2027, Washington D.C.! Reihenfolge nach aktuellem Tabellenstand (schlechtestes Team zuerst) + Top-10-Prospects!",
+ "nerd": "❓ Hilfe - Nerd-Modus / Draft\n\n🧠 Nerd-Modus\nNFL, NBA, NHL, MLB, NCAAF + Hall of Famers: Pro Spieler Detail-Seite mit echten Werten (nix erfunden)! Ein Fenster, kein Stapel!\n\n🏆 NFL Draft-Vorschau\nDraft 29.04.-01.05.2027, Washington D.C.! Reihenfolge nach aktuellem Tabellenstand (schlechtestes Team zuerst) + Top-10-Prospects (DraftTek Big Board, wöchentlich frisch, Stand steht drunter)!",
+ "tippspiel": "❓ Hilfe - Tippspiel\n\n🏆 Tippen: Spiel antippen, genauen Score mit + / − einstellen, ✅ Tipp abgeben! Ändern geht bis zum Anpfiff, danach ist der Tipp gesperrt.\n📋 Meine Tipps: Offene + abgerechnete Tipps, antippen zum Ändern!\n🏅 Meine Punkte: Exakter Score = meiste Punkte, richtiger Sieger gibt auch was!\nAusgewertet wird automatisch nach Spielende!",
+ "playoffs": "❓ Hilfe - Playoffs / Bowl\n\n🏆 Playoffs: Liga wählen, dann Playoff-Bild + Bracket! Ausgeblendete Ligen tauchen hier nicht auf.\n🥣 Bowl Games: Nur NCAAF in der Bowl-Saison, ein Tag auf einmal, mit ⬅️ ➡️ blättern!\n🏆 CFP Bracket: Der echte Spielplan. CFP Top 25 pausiert, sobald die Playoffs laufen!",
  "fenster": "❓ Hilfe - Fenster\n\n🪟 Fenster\nAuswahl = Fenster ändert sich! Detail = neues Fenster! ✖️ = Fenster weg!\n\n🧹 Auto-Schließen\nIn ⚙️ Einstellungen → 🪟 Fenster: AN = altes Fenster schließt sich, wenn du aus dem Hauptmenü was Neues öffnest! Hauptmenü + Meine Woche bleiben immer! AUS = alles bleibt offen!\n\nEinfach auf Knöpfe drücken - kein @, kein Befehl nötig!",
 }
 HELP_SHORT = {
@@ -13665,16 +13719,13 @@ HELP_SHORT = {
 }
 
 def _help_cats_kb():
-    # EIN Kategorien-Menue fuer ueberall - Hauptmenue, /help, Einstellungen, Kontext-Hilfe!
+    # V520: 2 nebeneinander, kurze Labels! Zurueck allein -> _with_close haengt Schliessen daneben!
     return InlineKeyboardMarkup([
-        [InlineKeyboardButton("📖 Grundlagen (Gast @ Heim, ⭐, 📺)", callback_data="help_cat:grund")],
-        [InlineKeyboardButton("🏈 Spiele / Live / Next Games", callback_data="help_cat:spiele")],
-        [InlineKeyboardButton("📊 Tabellen / Top 10", callback_data="help_cat:tabellen")],
-        [InlineKeyboardButton("🔔 Benachrichtigungen", callback_data="help_cat:benach")],
-        [InlineKeyboardButton("📰 News / Verletzungen / Breaking", callback_data="help_cat:news")],
-        [InlineKeyboardButton("📅 Meine Woche", callback_data="help_cat:myweek")],
-        [InlineKeyboardButton("🧠 Nerd-Modus / Draft-Vorschau", callback_data="help_cat:nerd")],
-        [InlineKeyboardButton("🪟 Fenster", callback_data="help_cat:fenster")],
+        [InlineKeyboardButton("📖 Grundlagen", callback_data="help_cat:grund"), InlineKeyboardButton("🏈 Spiele / Live", callback_data="help_cat:spiele")],
+        [InlineKeyboardButton("📊 Tabellen / Top 10", callback_data="help_cat:tabellen"), InlineKeyboardButton("🔔 Benachrichtigungen", callback_data="help_cat:benach")],
+        [InlineKeyboardButton("📰 News / Verletzungen", callback_data="help_cat:news"), InlineKeyboardButton("📅 Meine Woche", callback_data="help_cat:myweek")],
+        [InlineKeyboardButton("🧠 Nerd / Draft", callback_data="help_cat:nerd"), InlineKeyboardButton("🏆 Tippspiel", callback_data="help_cat:tippspiel")],
+        [InlineKeyboardButton("🏆 Playoffs / Bowl", callback_data="help_cat:playoffs"), InlineKeyboardButton("🪟 Fenster", callback_data="help_cat:fenster")],
         [_btn_back()],
     ])
 
@@ -17924,13 +17975,17 @@ def _prospects_2027():
         if isinstance(_cached, dict) and _cached.get("items") and len(_cached["items"]) == 10:
             import time as _t37
             if _t37.time() - float(_cached.get("ts") or 0) < 7 * 86400:
-                return [tuple(_x) for _x in _cached["items"]], str(_cached.get("stand") or "DraftTek Big Board")
+                _st520 = str(_cached.get("stand") or "DraftTek Big Board")
+                if not any(_c520.isdigit() for _c520 in _st520):
+                    import time as _t520
+                    _st520 = f"DraftTek Big Board, geholt am {datetime.fromtimestamp(float(_cached.get('ts') or _t520.time()), BERLIN).strftime('%d.%m.')}"
+                return [tuple(_x) for _x in _cached["items"]], _st520
     except Exception: pass
     try:
         _r = _http_get(_DRAFTTEK_URL, timeout=12, quiet=True)
         _items, _stand = _parse_drafttek37(_r.text if _r is not None else "")
         if _items:
-            _stand_txt = f"{_stand} (DraftTek Big Board)" if _stand else "DraftTek Big Board"
+            _stand_txt = f"{_stand} (DraftTek Big Board)" if _stand else f"DraftTek Big Board, geholt am {datetime.now(BERLIN).strftime('%d.%m.')}"
             try:
                 import time as _t37
                 _redis_set("prospects2027", {"ts": _t37.time(), "stand": _stand_txt, "items": [list(_x) for _x in _items]})
@@ -20969,13 +21024,29 @@ def _run_health_server():
     except Exception as e:
         print("Health server:", e)
 
+def _selftest_v520():
+    # V520 Sammel-Fix: Sender max 2, News-Sortierung, Hilfe-Kategorien, Button-Reihen!
+    _ev520 = {"competitions": [{"broadcasts": [{"names": ["ESPN+", "SportsNet Pittsburgh"]}, {"names": ["TNT"]}]}]}
+    assert broadcast_line(_ev520) == "ESPN+ / SportsNet Pittsburgh", broadcast_line(_ev520)
+    _arts520 = [{"headline":"alt","published":"2026-12-16T10:00:00Z"},{"headline":"neu","published":"Thu, 17 Dec 2026 20:00:00 GMT"}]
+    assert _news_sort520(_arts520)[0]["headline"] == "neu"
+    assert "tippspiel" in HELP_CATS and "playoffs" in HELP_CATS
+    _rows520 = _help_cats_kb().inline_keyboard
+    assert all(len(_r520) == 2 for _r520 in _rows520[:-1]) and len(_rows520[-1]) == 1
+    _kb520 = _with_close(InlineKeyboardMarkup([[InlineKeyboardButton("⬅️ Zurück zu News", callback_data="news")]]))
+    assert [b.callback_data for b in _kb520.inline_keyboard[-1]] == ["news", "close"]
+    return True
 async def _startup_notify(app):
     # Start-Nachricht NUR an den Owner (OWNER_CHAT_ID)! Kein anderer kriegt sie - garantiert!
     # SELBSTTEST! Bot baut alle Haupt-Buttons/Menues einmal durch - kaputte Helper (wie V359!) fallen SOFORT auf, statt erst beim ersten Klick!
     global _SELFTEST362
+    try:
+        _t520 = asyncio.create_task(_start_menus_resume520(app.bot))
+        _BG_TASKS.add(_t520); _t520.add_done_callback(_BG_TASKS.discard)
+    except Exception: pass
     _fails362 = []
     _nerr_before362 = len(_SILENT_ERRORS); _ninf_before362 = len(_SILENT_INFOS)  # FIX: Selbsttest simuliert Fehler (404/500/Timeout) - die duerfen /fehler nicht zumuellen!
-    for _name362, _fn362 in [("_btn_help", _btn_help), ("_btn_close", _btn_close), ("_btn_back", _btn_back), ("small_kb", small_kb), ("main_kb", lambda: main_kb()), ("myweek_kb", lambda: _myweek_kb(True)), ("bowl_countdown", _bowl_countdown_text), ("cfbd_bowl_filter", _selftest_cfbd_bowl_filter), ("legacy_teams", lambda: _resolve_legacy_team("Arizona Coyotes (NHL)")), ("bowl_gating", _selftest_bowl_gating), ("season_events", _selftest_season_events), ("menu_kbs", lambda: (_menu_my_teams_kb(), _menu_games_kb(), _menu_playoffs_kb(999999999), _menu_news_kb(), _menu_settings_kb())), ("menu_accordion", _selftest_menu_accordion), ("v448_nonblocking", _selftest_v448), ("v449_myweek_buttons", _selftest_v449), ("v450_myweek_text", _selftest_v450), ("v452_buttons_close", _selftest_v452), ("v453_no_est", _selftest_v453), ("v454_reminder_cleanup", _selftest_v454), ("v455_myweek_accordion", _selftest_v455), ("v456_morning_briefing", _selftest_v456), ("v457_morning_night_games", _selftest_v457), ("v459_morning_dual_time", _selftest_v459), ("v460_reminder_per_league_injuries", _selftest_v460), ("v461_gameday_countdown", _selftest_v461), ("v462_reminder_persist", _selftest_v462), ("v465_gameday_lines", _selftest_v465), ("v464_mlb_season_over", _selftest_v464), ("v466_head_to_head_weekly", _selftest_v466), ("v467_tippspiel", _selftest_v467), ("v468_tippspiel_menu", _selftest_v468), ("v469_tippspiel_toggle", _selftest_v469), ("v470_live_rolling", _selftest_v470), ("v471_live_scoreboard", _selftest_v471), ("v472_live_auto_update", _selftest_v472), ("v473a_tippspiel_big", _selftest_v473a), ("v473b_per_game_live", _selftest_v473b), ("v474_tippspiel_all_games", _selftest_v474), ("v475_tippspiel_list", _selftest_v475), ("v476_stability", _selftest_v476), ("v477_main_menu_stays", _selftest_v477), ("v478_tip_scoring_steps", _selftest_v478), ("v479_tip_7day_limit", _selftest_v479), ("v480_tip_dedupe", _selftest_v480), ("v481_tip_editor_layout", _selftest_v481), ("v482_fav_star", _selftest_v482), ("v483_league_filter_main_team", _selftest_v483), ("v484_myweek_auto_once", _selftest_v484), ("v485_myweek_layout", _selftest_v485), ("v486_pick_buttons", _selftest_v486), ("v487_league_filter_everywhere", _selftest_v487), ("v488_top10_window", _selftest_v488), ("v489_pick_buttons2", _selftest_v489), ("v490_top10_detail_compact", _selftest_v490), ("v491_top10_game_buttons", _selftest_v491), ("v493_radar_rating_paging", _selftest_v493), ("v494_fav_star_team", _selftest_v494), ("v495_onboarding", _selftest_v495), ("v496_no_pittsburgh_preset", _selftest_v496), ("v497_onboarding_dnd_compact", _selftest_v497), ("v498_onboarding_dnd_custom", _selftest_v498), ("v499_buttons_everywhere", _selftest_v499), ("v500_live_back_navigation", _selftest_v500), ("v501_live_back_same_window", _selftest_v501), ("v502_game_stakes", _selftest_v502), ("v503_next_games_stakes", _selftest_v503), ("v504_top10_live", _selftest_v504), ("v505_weekly_times", _selftest_v505), ("v506_halftime", _selftest_v506), ("v507_top10_compact", _selftest_v507), ("v508_quarter_end", _selftest_v508), ("v511_no_team_hub", _selftest_v511), ("v512_german_news", _selftest_v512), ("v513_german_news_fallback", _selftest_v513), ("v514_idiomatic_news", _selftest_v514), ("v515_pronoun_fix", _selftest_v515), ("v516_translation_polish", _selftest_v516), ("v517_tip_league_date", _selftest_v517), ("v518_tip_back_origin", _selftest_v518), ("v519_tip_lock_30", _selftest_v519), ("handoff1_rangliste", _selftest_board), ("handoff2_favchanges", _selftest_favchanges), ("handoff3_httpclient", _selftest_httpclient), ("handoff4_scoreboard_rescue", _selftest_scoreboard_rescue), ("live_board_once", _selftest_live_board_once), ("tip_find_fallback", _selftest_tip_find_fallback), ("tip_mine_lines", _selftest_tip_mine_lines), ("tips_settle_window", _selftest_tips_settle_window), ("cache_limits", _selftest_cache_limits), ("bowl_stakes", _selftest_bowl_stakes), ("bowl_list_short", _selftest_bowl_list_short), ("bowl_day_buttons", _selftest_bowl_day_buttons), ("bowl_day_view", _selftest_bowl_day_view), ("bowl_edit_in_place", _selftest_bowl_edit_in_place), ("bowl_live_score", _selftest_bowl_live_score), ("cfp_bracket_schedule", _selftest_cfp_bracket_schedule), ("cfp_myweek_status", _selftest_cfp_myweek_status), ("cfp_top25_locked", _selftest_cfp_top25_locked), ("cfp_bracket_back_in_place", _selftest_cfp_bracket_back_in_place), ("bowl_all_pages", _selftest_bowl_all_pages), ("cfp_playoffs_placeholder", _selftest_cfp_playoffs_placeholder), ("cfp_hide_fields", _selftest_cfp_hide_fields), ("prospects_auto37", _selftest_prospects37), ("nfl_picture38", _selftest_nfl_picture38)]:  # V476: V466-V476 waren definiert, liefen aber nie beim Start!
+    for _name362, _fn362 in [("_btn_help", _btn_help), ("_btn_close", _btn_close), ("_btn_back", _btn_back), ("small_kb", small_kb), ("main_kb", lambda: main_kb()), ("myweek_kb", lambda: _myweek_kb(True)), ("bowl_countdown", _bowl_countdown_text), ("cfbd_bowl_filter", _selftest_cfbd_bowl_filter), ("legacy_teams", lambda: _resolve_legacy_team("Arizona Coyotes (NHL)")), ("bowl_gating", _selftest_bowl_gating), ("season_events", _selftest_season_events), ("menu_kbs", lambda: (_menu_my_teams_kb(), _menu_games_kb(), _menu_playoffs_kb(999999999), _menu_news_kb(), _menu_settings_kb())), ("menu_accordion", _selftest_menu_accordion), ("v448_nonblocking", _selftest_v448), ("v449_myweek_buttons", _selftest_v449), ("v450_myweek_text", _selftest_v450), ("v452_buttons_close", _selftest_v452), ("v453_no_est", _selftest_v453), ("v454_reminder_cleanup", _selftest_v454), ("v455_myweek_accordion", _selftest_v455), ("v456_morning_briefing", _selftest_v456), ("v457_morning_night_games", _selftest_v457), ("v459_morning_dual_time", _selftest_v459), ("v460_reminder_per_league_injuries", _selftest_v460), ("v461_gameday_countdown", _selftest_v461), ("v462_reminder_persist", _selftest_v462), ("v465_gameday_lines", _selftest_v465), ("v464_mlb_season_over", _selftest_v464), ("v466_head_to_head_weekly", _selftest_v466), ("v467_tippspiel", _selftest_v467), ("v468_tippspiel_menu", _selftest_v468), ("v469_tippspiel_toggle", _selftest_v469), ("v470_live_rolling", _selftest_v470), ("v471_live_scoreboard", _selftest_v471), ("v472_live_auto_update", _selftest_v472), ("v473a_tippspiel_big", _selftest_v473a), ("v473b_per_game_live", _selftest_v473b), ("v474_tippspiel_all_games", _selftest_v474), ("v475_tippspiel_list", _selftest_v475), ("v476_stability", _selftest_v476), ("v477_main_menu_stays", _selftest_v477), ("v478_tip_scoring_steps", _selftest_v478), ("v479_tip_7day_limit", _selftest_v479), ("v480_tip_dedupe", _selftest_v480), ("v481_tip_editor_layout", _selftest_v481), ("v482_fav_star", _selftest_v482), ("v483_league_filter_main_team", _selftest_v483), ("v484_myweek_auto_once", _selftest_v484), ("v485_myweek_layout", _selftest_v485), ("v486_pick_buttons", _selftest_v486), ("v487_league_filter_everywhere", _selftest_v487), ("v488_top10_window", _selftest_v488), ("v489_pick_buttons2", _selftest_v489), ("v490_top10_detail_compact", _selftest_v490), ("v491_top10_game_buttons", _selftest_v491), ("v493_radar_rating_paging", _selftest_v493), ("v494_fav_star_team", _selftest_v494), ("v495_onboarding", _selftest_v495), ("v496_no_pittsburgh_preset", _selftest_v496), ("v497_onboarding_dnd_compact", _selftest_v497), ("v498_onboarding_dnd_custom", _selftest_v498), ("v499_buttons_everywhere", _selftest_v499), ("v500_live_back_navigation", _selftest_v500), ("v501_live_back_same_window", _selftest_v501), ("v502_game_stakes", _selftest_v502), ("v503_next_games_stakes", _selftest_v503), ("v504_top10_live", _selftest_v504), ("v505_weekly_times", _selftest_v505), ("v506_halftime", _selftest_v506), ("v507_top10_compact", _selftest_v507), ("v508_quarter_end", _selftest_v508), ("v511_no_team_hub", _selftest_v511), ("v512_german_news", _selftest_v512), ("v513_german_news_fallback", _selftest_v513), ("v514_idiomatic_news", _selftest_v514), ("v515_pronoun_fix", _selftest_v515), ("v516_translation_polish", _selftest_v516), ("v517_tip_league_date", _selftest_v517), ("v518_tip_back_origin", _selftest_v518), ("v519_tip_lock_30", _selftest_v519), ("v520_sammel_fix", _selftest_v520), ("handoff1_rangliste", _selftest_board), ("handoff2_favchanges", _selftest_favchanges), ("handoff3_httpclient", _selftest_httpclient), ("handoff4_scoreboard_rescue", _selftest_scoreboard_rescue), ("live_board_once", _selftest_live_board_once), ("tip_find_fallback", _selftest_tip_find_fallback), ("tip_mine_lines", _selftest_tip_mine_lines), ("tips_settle_window", _selftest_tips_settle_window), ("cache_limits", _selftest_cache_limits), ("bowl_stakes", _selftest_bowl_stakes), ("bowl_list_short", _selftest_bowl_list_short), ("bowl_day_buttons", _selftest_bowl_day_buttons), ("bowl_day_view", _selftest_bowl_day_view), ("bowl_edit_in_place", _selftest_bowl_edit_in_place), ("bowl_live_score", _selftest_bowl_live_score), ("cfp_bracket_schedule", _selftest_cfp_bracket_schedule), ("cfp_myweek_status", _selftest_cfp_myweek_status), ("cfp_top25_locked", _selftest_cfp_top25_locked), ("cfp_bracket_back_in_place", _selftest_cfp_bracket_back_in_place), ("bowl_all_pages", _selftest_bowl_all_pages), ("cfp_playoffs_placeholder", _selftest_cfp_playoffs_placeholder), ("cfp_hide_fields", _selftest_cfp_hide_fields), ("prospects_auto37", _selftest_prospects37), ("nfl_picture38", _selftest_nfl_picture38)]:  # V476: V466-V476 waren definiert, liefen aber nie beim Start!
         try: _fn362()
         except Exception as _e362:
             _fails362.append(f"{_name362}: {type(_e362).__name__}: {str(_e362)[:80]}")
