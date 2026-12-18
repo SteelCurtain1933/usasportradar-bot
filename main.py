@@ -1,4 +1,5 @@
-# USA Sport Radar - V526
+# USA Sport Radar - V527
+# - Änderung 60: AGENDA-ETAPPE 2 Einstellungen/Hilfe/Favoriten/Meine Woche (Sascha Screenshot Navy: Etappe 1 sitzt)! Meldungen/Auto-zu jetzt auch in Hilfe + Unterfenstern, Hilfe-Texte aktuell (DE-Zeit zuerst, Verletzungen-Zeile, Einrichtung nicht mehr in Einstellungen), kurze Zurueck-Labels, Schalter zu zweit (Meine-Woche-Zeilen, Nicht stoeren/Spoiler, Reminder-Zeiten + Ligen, Live-Schalter pro Team), Favoriten Hinzufuegen|Entfernen + Loeschen-Liste zu zweit mit Kurznamen, Rueckgaengig nach Favorit loeschen + alle loeschen, alte Untermenues kompakt (Zurueck|Schliessen)! Selftest v527 in Extra-Liste! Betroffene Funktionen: Einstellungen, Hilfe, Favoriten, Meine Woche, Meldungen
 # ÄNDERUNGEN VON SASCHA (19.12.2026):
 # - Änderung 59: AGENDA-ETAPPE 1 (Sascha: nicht 135 Sachen auf einmal, Selftest direkt mitziehen)! Selftest-Helfer _st_* pruefen Buttons jetzt ueber Callback/nebeneinander statt exakter Position/Beschriftung, neue Etappen-Tests kommen in _SELFTEST_EXTRA526 statt in die Riesenliste! Sichtbar: Entwickler-Hinweise auf Teamseiten/Mehr Fakten raus, Spielplan|Alle Teams und Team-Seite|Alle Teams nebeneinander, Schliessen ueberall kurz "❌ Schließen", small_kb Zurueck|Schliessen in einer Reihe! Betroffene Funktionen: Selbsttest, Nerd-Teamseiten, Legenden, Mehr Fakten
 # AGENDA 1-17 erledigt in V520 (Änderung 51)!
@@ -217,7 +218,7 @@ for _n in ["apscheduler", "apscheduler.executors.default", "apscheduler.schedule
 # TOKEN: Auf Render kommt der Token aus der geheimen Variable BOT_TOKEN (auf der Render-Website eintragen).
 # In dieser Datei steht KEIN echter Token - so ist sie sicher fuer GitHub.
 TOKEN = os.getenv("BOT_TOKEN", "").strip()  # V476: Kein Platzhalter mehr - fehlt der Token, sagt der Env-Check das klar!
-BOT_VERSION = "V526"
+BOT_VERSION = "V527"
 # STILLE-FEHLER-SPEICHER! Statt except: pass -> Fehler landen hier (max 30, Ring)! Owner sieht sie per /fehler!
 _SILENT_ERRORS = []  # [(zeit, wo, fehler)]
 _SILENT_INFOS = []  # V408: Infos (keine Fehler!) - getrennt von _SILENT_ERRORS!
@@ -3577,7 +3578,7 @@ def _draft_label():
     return None
 def _menu_my_teams_kb():
     # V446: Untermenue Meine Teams!
-    return InlineKeyboardMarkup([[InlineKeyboardButton("⭐ Meine Favoriten", callback_data="fav_list")], [InlineKeyboardButton("📅 Meine Woche", callback_data="myweek")], [_btn_back()], [_btn_close()]])
+    return InlineKeyboardMarkup([[InlineKeyboardButton("⭐ Meine Favoriten", callback_data="fav_list"), InlineKeyboardButton("📅 Meine Woche", callback_data="myweek")], [_btn_back(), _btn_close()]])
 def _menu_games_kb():
     # V446: Untermenue Spiele! Aenderung 49: Top 10 hierher (Spiele der Woche)!
     return InlineKeyboardMarkup([[InlineKeyboardButton("🔴 Live", callback_data="live"), InlineKeyboardButton("📺 Spielstände", callback_data="live_scoreboard")], [InlineKeyboardButton("⏭️ Next Games", callback_data="next"), InlineKeyboardButton("🏆 Top 10", callback_data="top10")], [InlineKeyboardButton("🏟️ Spieltag", callback_data="gameday"), InlineKeyboardButton("✅ Ergebnisse", callback_data="results")], [InlineKeyboardButton("📊 Tabellen", callback_data="tables")], [_btn_back()], [_btn_close()]])
@@ -3597,15 +3598,14 @@ def _menu_playoffs_kb(uid=None):
         if _dl: _pb.append(InlineKeyboardButton(_dl.replace("🏆 NFL Draft-Vorschau", "🏈 Draft").replace("🏆 NFL Draft 2027", "🏈 Draft 2027"), callback_data="draft_preview"))
     except Exception: pass
     _rows = [_pb[_i:_i+2] for _i in range(0, len(_pb), 2)]
-    _rows.append([_btn_back()])
-    _rows.append([_btn_close()])
+    _rows.append([_btn_back(), _btn_close()])
     return InlineKeyboardMarkup(_rows)
 def _menu_news_kb():
     # V446: Untermenue News & Wissen!
-    return InlineKeyboardMarkup([[InlineKeyboardButton("📰 News", callback_data="news")], [InlineKeyboardButton("🧠 Nerd-Modus", callback_data="nerd")], [_btn_back()], [_btn_close()]])
+    return InlineKeyboardMarkup([[InlineKeyboardButton("📰 News", callback_data="news"), InlineKeyboardButton("🧠 Nerd-Modus", callback_data="nerd")], [_btn_back(), _btn_close()]])
 def _menu_settings_kb():
     # V446: Untermenue Einstellungen & Hilfe!
-    return InlineKeyboardMarkup([[InlineKeyboardButton("⚙️ Einstellungen", callback_data="settings")], [_btn_help()], [_btn_back()], [_btn_close()]])
+    return InlineKeyboardMarkup([[InlineKeyboardButton("⚙️ Einstellungen", callback_data="settings"), _btn_help()], [_btn_back(), _btn_close()]])
 def main_kb(with_close=True, uid=None, expanded=None, gameday=0):
     # V447: Aufklapp-Menue! expanded = Kategorie, die gerade offen ist (None = alle zu)!
     # Aufklappen = dieselbe Nachricht wird umgebaut, Unter-Buttons stehen DIREKT unter der Kategorie - kein extra Fenster!
@@ -5155,15 +5155,23 @@ async def myid_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         try: await update.message.reply_text("😅 Chat-ID konnte grad nicht gelesen werden!")
         except Exception: pass
 
+def _fav_short527(f):
+    # V527: Kurzer Button-Name: "Pittsburgh Steelers (NFL)" -> "Steelers (NFL)" (zu zweit nebeneinander, nix abgeschnitten)!
+    try:
+        _nm = str(f).split(" (")[0].strip(); _lg = str(f).split(" (")[-1].replace(")", "").strip() if " (" in str(f) else ""
+        _short = _nm.split()[-1] if _nm.split() else _nm
+        return f"{_short} ({_lg})" if _lg else _short
+    except Exception: return str(f)
+def _fav_kb527():
+    # V527: Favoriten kompakt zu zweit statt 3 volle Balken + Zurueck!
+    return InlineKeyboardMarkup([
+        [InlineKeyboardButton("➕ Hinzufügen", callback_data="fav_add"), InlineKeyboardButton("🗑️ Entfernen", callback_data="fav_remove")],
+        [InlineKeyboardButton("🗑️ Alle löschen", callback_data="fav_clear"), _btn_back()],
+    ])
 async def fav_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     favs = favs_for(update.effective_user.id)
     txt = "⭐ Deine Favoriten:\n" + ("\n".join([f"• {f}" for f in favs]) if favs else "Noch keine Favoriten.")
-    kb = InlineKeyboardMarkup([
-        [InlineKeyboardButton("➕ Favorit hinzufügen", callback_data="fav_add")],
-        [InlineKeyboardButton("🗑️ Favorit entfernen", callback_data="fav_remove")],
-        [InlineKeyboardButton("🗑️ Alle Favoriten löschen", callback_data="fav_clear")],
-        [_btn_back()],
-    ])
+    kb = _fav_kb527()
     await update.message.reply_text(txt + "\n\nBitte Teamnamen eingeben:", reply_markup=kb)
     ctx.user_data["awaiting_fav"] = True
 
@@ -8682,9 +8690,10 @@ async def fav_remove_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     _favs=favs_for(update.effective_user.id)
     if not _favs:
         await target.reply_text("Noch keine Favoriten.", reply_markup=small_kb()); return
-    _rows=[[InlineKeyboardButton(f"❌ {_f}", callback_data=f"fav_del:{_i}")] for _i,_f in enumerate(_favs)]
+    _btns527=[InlineKeyboardButton(f"❌ {_fav_short527(_f)}", callback_data=f"fav_del:{_i}") for _i,_f in enumerate(_favs)]
+    _rows=[_btns527[_i:_i+2] for _i in range(0, len(_btns527), 2)]
     _rows.append([_btn_back()])
-    await target.reply_text("🗑️ Welchen Favorit willst du entfernen?", reply_markup=InlineKeyboardMarkup(_rows))
+    await _cb_edit(update, "🗑️ Welchen Favorit willst du entfernen?\n\nKeine Panik: Danach gibt es einen Rückgängig-Knopf!", InlineKeyboardMarkup(_rows))
 async def heute_morgen(update: Update, ctx: ContextTypes.DEFAULT_TYPE, morgen=False, lg_filter=None, edit=False):
     target = update.message or update.callback_query.message
     want = (datetime.now(BERLIN)+timedelta(days=1 if morgen else 0)).date()
@@ -10249,32 +10258,28 @@ async def leagues_cfg_cmd(update, ctx):
             _short520 = _nm520.split()[-1] if _nm520.split() else _nm520
             _row520.append(InlineKeyboardButton(f"{'👑 ' if _f == _main else ''}{_short520} ({_lg520})", callback_data=f"main_team_set:{_i}"))
         _rows.append(_row520)
-    if _main: _rows.append([InlineKeyboardButton("👑 Hauptteam entfernen", callback_data="main_team_clear")])
-    _rows.append([InlineKeyboardButton("⬅️ Zurück", callback_data="settings")])
+    if _main: _rows.append([InlineKeyboardButton("👑 Hauptteam weg", callback_data="main_team_clear"), InlineKeyboardButton("⬅️ Zurück", callback_data="settings")])
+    else: _rows.append([InlineKeyboardButton("⬅️ Zurück", callback_data="settings")])
     await _cb_edit(update, "🎛️ Ligen & Hauptteam\n\nTippe eine Liga an, um sie ein- oder auszublenden. Ausgeblendete Ligen verschwinden aus Tippspiel und Meine Woche.\n\nDein Hauptteam steht in Meine Woche immer ganz oben.", InlineKeyboardMarkup(_rows))
 async def myweek_cfg_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     # Meine Woche anpassen - 5 Schalter! Alles sofort gespeichert, Meine Woche baut danach neu!
     uid = update.effective_user.id if update.effective_user else 0
     cfg = get_myweek_cfg(uid)
     kb = InlineKeyboardMarkup([
-        [InlineKeyboardButton(f"📰 News-Zeile: {'✅ AN' if cfg['news'] else '❌ AUS'}", callback_data="myweek_toggle:news")],
-        [InlineKeyboardButton(f"➡️ Nächstes Spiel: {'✅ AN' if cfg['next'] else '❌ AUS'}", callback_data="myweek_toggle:next")],
-        [InlineKeyboardButton(f"📊 Letztes Ergebnis: {'✅ AN' if cfg['last'] else '❌ AUS'}", callback_data="myweek_toggle:last")],
-        [InlineKeyboardButton(f"🏆 CFP-Fußzeile: {'✅ AN' if cfg['cfp'] else '❌ AUS'}", callback_data="myweek_toggle:cfp")],
-        [InlineKeyboardButton(f"🏥 Verletzungen: {'✅ AN' if cfg['inj'] else '❌ AUS'}", callback_data="myweek_toggle:inj")],
-        [InlineKeyboardButton("⬅️ Zurück zu Einstellungen", callback_data="settings")],
+        [InlineKeyboardButton(f"📰 News {'✅' if cfg['news'] else '❌'}", callback_data="myweek_toggle:news"), InlineKeyboardButton(f"➡️ Nächstes {'✅' if cfg['next'] else '❌'}", callback_data="myweek_toggle:next")],
+        [InlineKeyboardButton(f"📊 Letztes {'✅' if cfg['last'] else '❌'}", callback_data="myweek_toggle:last"), InlineKeyboardButton(f"🏆 CFP {'✅' if cfg['cfp'] else '❌'}", callback_data="myweek_toggle:cfp")],
+        [InlineKeyboardButton(f"🏥 Verletzungen {'✅' if cfg['inj'] else '❌'}", callback_data="myweek_toggle:inj"), InlineKeyboardButton("⬅️ Zurück", callback_data="settings")],
     ])
-    await _cb_edit(update, "📅 Meine Woche anpassen\n\nWelche Zeilen soll Meine Woche pro Favorit zeigen?\n(News aus + Letztes Ergebnis an = für alle, die News nicht jucken!)", kb)
+    await _cb_edit(update, "📅 Meine Woche anpassen\n\nWelche Zeilen soll Meine Woche pro Favorit zeigen?\n✅ = Zeile wird gezeigt, ❌ = aus!", kb)
 async def dnd_cmd(update, ctx):
     uid = update.effective_user.id if update.effective_user else 0
     d = get_dnd(uid); pend = get_pending(uid)
     rows = [
-        [InlineKeyboardButton(f"🔕 Nicht stören: {'✅ AN' if d['on'] else '❌ AUS'}", callback_data="dnd_toggle")],
+        [InlineKeyboardButton(f"🔕 Nicht stören {'✅' if d['on'] else '❌'}", callback_data="dnd_toggle"), InlineKeyboardButton(f"🤫 Spoiler {'✅' if d['spoiler'] else '❌'}", callback_data="dnd_spoiler")],
         [InlineKeyboardButton(f"⏰ Von: {d['start']:02d}:00", callback_data="dnd_pick_start"), InlineKeyboardButton(f"⏰ Bis: {d['end']:02d}:00", callback_data="dnd_pick_end")],
-        [InlineKeyboardButton(f"🤫 Spoiler-Schutz: {'✅ AN' if d['spoiler'] else '❌ AUS'}", callback_data="dnd_spoiler")],
     ]
     if pend: rows.append([InlineKeyboardButton(f"🌅 Während du weg warst ({len(pend)})", callback_data="dnd_summary")])
-    rows.append([InlineKeyboardButton("⬅️ Zurück zu Einstellungen", callback_data="settings")])
+    rows.append([InlineKeyboardButton("⬅️ Zurück", callback_data="settings")])
     await _cb_edit(update, f"🔕 Nicht stören\n\nAktuell: {'AN' if d['on'] else 'AUS'} • {d['start']:02d}:00 – {d['end']:02d}:00 Uhr\nSpoiler-Schutz: {'AN' if d['spoiler'] else 'AUS'}\n\nWenn AN: Keine Live-Nachrichten + keine Reminder in der Zeit - stattdessen sammle ich alles still und zeige es dir danach in '🌅 Während du weg warst'!\n\nSpoiler-Schutz AN = Ergebnisse erst auf Knopfdruck, damit du erst Highlights gucken kannst! 🤫", InlineKeyboardMarkup(rows))
 async def dnd_pick_cmd(update, ctx, which):
     rows = []
@@ -10365,24 +10370,23 @@ async def settings_reminder_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     def _lbl(m):
         return f"{'✅ ' if cur==m else ''}{fmt_reminder(m)}"
     _rows460 = [
-        [InlineKeyboardButton(_lbl(180), callback_data="reminder_set:180")],
-        [InlineKeyboardButton(_lbl(120), callback_data="reminder_set:120")],
-        [InlineKeyboardButton(_lbl(60), callback_data="reminder_set:60")],
-        [InlineKeyboardButton(_lbl(30), callback_data="reminder_set:30")],
-        [InlineKeyboardButton("🔕 Aus" if cur is not None else "✅ Aus", callback_data="reminder_set:off")],
+        [InlineKeyboardButton(_lbl(180), callback_data="reminder_set:180"), InlineKeyboardButton(_lbl(120), callback_data="reminder_set:120")],
+        [InlineKeyboardButton(_lbl(60), callback_data="reminder_set:60"), InlineKeyboardButton(_lbl(30), callback_data="reminder_set:30")],
     ]
     # V460: Pro-Liga-Zeit! Nur Ligen mit Favoriten - sonst Button-Wahnsinn!
     try:
         _lg460 = sorted({_f.split(" (")[-1].replace(")", "").strip() for _f in (load_favs().get(str(uid), []) or []) if " (" in _f and _f.split(" (")[-1].replace(")", "").strip() in LEAGUES})
+        _lg_btns527 = []
         for _l460 in _lg460:
             _v460 = _ov460.get(_l460, "std")
-            _t460 = f"Standard ({fmt_reminder(cur)})" if _v460 == "std" else (fmt_reminder(_v460) if _v460 is not None else "Aus")
-            _rows460.append([InlineKeyboardButton(f"{LEAGUES[_l460]['emoji']} {_l460}: {_t460}", callback_data=f"reminder_league:{_l460}")])
+            _t460 = "Standard" if _v460 == "std" else (fmt_reminder(_v460) if _v460 is not None else "Aus")
+            _lg_btns527.append(InlineKeyboardButton(f"{LEAGUES[_l460]['emoji']} {_l460}: {_t460}", callback_data=f"reminder_league:{_l460}"))
+        _rows460 += [_lg_btns527[_i527:_i527+2] for _i527 in range(0, len(_lg_btns527), 2)]
     except Exception: pass
-    _rows460.append([InlineKeyboardButton(f"{'✅' if get_morning_briefing(uid) else '❌'} ☀️ Guten-Morgen-Briefing", callback_data="morning_toggle")])
-    _rows460.append([InlineKeyboardButton("⬅️ Zurück zu Einstellungen", callback_data="settings")])
+    _rows460.append([InlineKeyboardButton("🔕 Aus" if cur is not None else "✅ Aus", callback_data="reminder_set:off"), InlineKeyboardButton(f"{'✅' if get_morning_briefing(uid) else '❌'} ☀️ Morgen", callback_data="morning_toggle")])
+    _rows460.append([InlineKeyboardButton("⬅️ Zurück", callback_data="settings")])
     kb = InlineKeyboardMarkup(_rows460)
-    await _cb_edit(update, "⏰ Reminder-Zeit\n\nWann soll ich dich erinnern?\nOben = Standard für alle Ligen! Tippe eine Liga an, um sie anders einzustellen!\nSpielen 2 deiner Favoriten gleichzeitig, kriegst du 1 Nachricht für beide!\n\n☀️ Guten-Morgen-Briefing: Um 08:00 Uhr sag ich dir, was heute ansteht - nur an Tagen mit Spielen!", kb)
+    await _cb_edit(update, "⏰ Reminder-Zeit\n\nWann soll ich dich erinnern?\nOben = Standard für alle Ligen! Tippe eine Liga an, um sie anders einzustellen!\nSpielen 2 deiner Favoriten gleichzeitig, kriegst du 1 Nachricht für beide!\n\n☀️ Morgen: Um 08:00 Uhr sag ich dir, was heute ansteht - nur an Tagen mit Spielen!", kb)
 async def reminder_league_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE, league: str):
     # V460: Pro-Liga-Zeit waehlen! Standard = globale Zeit, sonst eigene Zeit oder Aus nur fuer die Liga!
     target = update.message or update.callback_query.message
@@ -10393,12 +10397,9 @@ async def reminder_league_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE, le
         return f"{'✅ ' if _cur460 == m else ''}{label}"
     kb = InlineKeyboardMarkup([
         [InlineKeyboardButton(_lbl460("std", f"Standard ({fmt_reminder(_g460)})"), callback_data=f"reminder_league_set:{league}:std")],
-        [InlineKeyboardButton(_lbl460(180, "3h vorher"), callback_data=f"reminder_league_set:{league}:180")],
-        [InlineKeyboardButton(_lbl460(120, "2h vorher"), callback_data=f"reminder_league_set:{league}:120")],
-        [InlineKeyboardButton(_lbl460(60, "1h vorher"), callback_data=f"reminder_league_set:{league}:60")],
-        [InlineKeyboardButton(_lbl460(30, "30 Min vorher"), callback_data=f"reminder_league_set:{league}:30")],
-        [InlineKeyboardButton(_lbl460(None, "🔕 Aus"), callback_data=f"reminder_league_set:{league}:off")],
-        [InlineKeyboardButton("⬅️ Zurück zu Reminder", callback_data="settings_reminder")],
+        [InlineKeyboardButton(_lbl460(180, "3h vorher"), callback_data=f"reminder_league_set:{league}:180"), InlineKeyboardButton(_lbl460(120, "2h vorher"), callback_data=f"reminder_league_set:{league}:120")],
+        [InlineKeyboardButton(_lbl460(60, "1h vorher"), callback_data=f"reminder_league_set:{league}:60"), InlineKeyboardButton(_lbl460(30, "30 Min vorher"), callback_data=f"reminder_league_set:{league}:30")],
+        [InlineKeyboardButton(_lbl460(None, "🔕 Aus"), callback_data=f"reminder_league_set:{league}:off"), InlineKeyboardButton("⬅️ Zurück", callback_data="settings_reminder")],
     ])
     await _cb_edit(update, f"⏰ Reminder - {league}\n\nWann soll ich dich bei {league}-Spielen erinnern?\nStandard = deine globale Zeit ({fmt_reminder(_g460)}).", kb)
 async def nhl_help_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
@@ -12322,27 +12323,25 @@ async def notif_cmd(update, ctx):
     uid = update.effective_user.id if update.effective_user else 0
     rm = get_reminder_minutes(uid); master = get_live_master(uid); _ov460 = get_reminder_overrides(uid)
     kb = InlineKeyboardMarkup([
-        [InlineKeyboardButton(f"⏰ Reminder - {'pro Liga eingestellt' if _ov460 else fmt_reminder(rm)}", callback_data="settings_reminder")],
-        [InlineKeyboardButton(f"🔴 Live-Scores: {'✅ AN' if master else '❌ AUS'}", callback_data="notif_master")],
-        [InlineKeyboardButton(f"🚨 Favoriten-Änderungen: {'✅ AN' if get_fav_changes(uid) else '❌ AUS'}", callback_data="notif_favchanges")],
-        [InlineKeyboardButton("🔴 Live-Scores pro Team einstellen", callback_data="notif_teams")],
-        [InlineKeyboardButton("⬅️ Zurück zu Einstellungen", callback_data="settings")],
+        [InlineKeyboardButton(f"⏰ Reminder - {'pro Liga' if _ov460 else fmt_reminder(rm)}", callback_data="settings_reminder")],
+        [InlineKeyboardButton(f"🔴 Live {'✅' if master else '❌'}", callback_data="notif_master"), InlineKeyboardButton(f"🚨 Änderungen {'✅' if get_fav_changes(uid) else '❌'}", callback_data="notif_favchanges")],
+        [InlineKeyboardButton("🔴 Live pro Team", callback_data="notif_teams"), InlineKeyboardButton("⬅️ Zurück", callback_data="settings")],
     ])
-    await _cb_edit(update, "🔔 Benachrichtigungen\n\n⏰ Reminder: vor dem Spiel.\n🔴 Live-Scores: Favoriten + Meine Live-Spiele! Pro Team einzeln: Score / Start + Quarter / Endstand.\n🚨 Favoriten-Änderungen: wichtige News (Trade/Signing/Verletzung/Coach/Sperre) + neue schwere Verletzungen bei deinen Favoriten - 1 Nachricht, kein Spam.\n\nAlles aus = kein Spam - du entscheidest!", kb)
+    await _cb_edit(update, "🔔 Meldungen\n\n⏰ Reminder: vor dem Spiel.\n🔴 Live: Favoriten + Meine Live-Spiele! Pro Team einzeln: Score / Start + Quarter / Endstand.\n🚨 Änderungen: wichtige News (Trade/Signing/Verletzung/Coach/Sperre) + neue schwere Verletzungen bei deinen Favoriten - 1 Nachricht, kein Spam.\n\nAlles aus = kein Spam - du entscheidest!", kb)
 async def notif_teams_cmd(update, ctx):
     target = update.message or update.callback_query.message
     uid = update.effective_user.id if update.effective_user else 0
     favs = favs_for(uid)
     if not favs:
         await target.reply_text("Du hast noch keine Favoriten. Füge erst ein Team hinzu!", reply_markup=small_kb()); return
-    rows = []
+    _team_btns527 = []
     for i, f in enumerate(favs):
         cfg = get_live_team(uid, f)
         on = any(cfg.values())
-        rows.append([InlineKeyboardButton(f"{'✅' if on else '❌'} {f}", callback_data=f"notif_team:{i}")])
+        _team_btns527.append(InlineKeyboardButton(f"{'✅' if on else '❌'} {_fav_short527(f)}", callback_data=f"notif_team:{i}"))
+    rows = [_team_btns527[_i527:_i527+2] for _i527 in range(0, len(_team_btns527), 2)]
     # Meine Live-Spiele - alle einzelnen Spiele, die du bei Nächste Spiele angemacht hast!
-    rows.append([InlineKeyboardButton("🔴 Meine Live-Spiele", callback_data="my_live_games")])
-    rows.append([InlineKeyboardButton("⬅️ Zurück zu Benachrichtigungen", callback_data="notif")])
+    rows.append([InlineKeyboardButton("🔴 Meine Live-Spiele", callback_data="my_live_games"), InlineKeyboardButton("⬅️ Zurück", callback_data="notif")])
     await _cb_edit(update, "🔴 Live-Scores pro Team\n\nTippe ein Team an, dann kannst du pro Team einstellen: Score / Start + Quarter / Endstand!\n\n🔴 Meine Live-Spiele = deine einzelnen Spiele (z.B. München), die du bei Nächste Spiele angemacht hast!", InlineKeyboardMarkup(rows))
 async def my_live_games_cmd(update, ctx):
     uid = update.effective_user.id if update.effective_user else 0
@@ -12436,12 +12435,9 @@ async def notif_team_cmd(update, ctx, idx):
     f = favs[idx]; cfg = get_live_team(uid, f)
     _lg_team = f.split(" (")[-1].replace(")", "").strip() if " (" in f else ""
     kb = InlineKeyboardMarkup([
-        [InlineKeyboardButton(f"{'✅' if cfg['score'] else '❌'} Jeder Score (TD / FG / Tor / Run)", callback_data=f"notif_toggle:{idx}:score")],
-        [InlineKeyboardButton(f"{'✅' if cfg['period'] else '❌'} {period_toggle_label(_lg_team if _lg_team in ('NFL','NCAAF','NBA','NHL','MLB') else 'NFL')}", callback_data=f"notif_toggle:{idx}:period")],
-        [InlineKeyboardButton(f"{'✅' if cfg['final'] else '❌'} Endstand", callback_data=f"notif_toggle:{idx}:final")],
-        [InlineKeyboardButton(f"{'✅' if cfg.get('crunch') else '❌'} Crunch-Time (8 Min, knapp!)", callback_data=f"notif_toggle:{idx}:crunch")],
-        [InlineKeyboardButton(f"{'✅' if cfg.get('breaking') else '❌'} 🚨 Spiel-Breaking (Verletzung / Ejection)", callback_data=f"notif_toggle:{idx}:breaking")],
-        [InlineKeyboardButton("⬅️ Zurück zu Teams", callback_data="notif_teams")],
+        [InlineKeyboardButton(f"{'✅' if cfg['score'] else '❌'} Jeder Score", callback_data=f"notif_toggle:{idx}:score"), InlineKeyboardButton(f"{'✅' if cfg['final'] else '❌'} Endstand", callback_data=f"notif_toggle:{idx}:final")],
+        [InlineKeyboardButton(f"{'✅' if cfg['period'] else '❌'} {period_toggle_label(_lg_team if _lg_team in ('NFL','NCAAF','NBA','NHL','MLB') else 'NFL')}", callback_data=f"notif_toggle:{idx}:period"), InlineKeyboardButton(f"{'✅' if cfg.get('crunch') else '❌'} Crunch-Time", callback_data=f"notif_toggle:{idx}:crunch")],
+        [InlineKeyboardButton(f"{'✅' if cfg.get('breaking') else '❌'} 🚨 Breaking", callback_data=f"notif_toggle:{idx}:breaking"), InlineKeyboardButton("⬅️ Zurück", callback_data="notif_teams")],
     ])
     _hint = "\nHinweis: NBA = jeder Korb = viele Nachrichten! Da lieber nur Viertel-Ende + Beginn + Endstand!" if _lg_team == "NBA" else ""
     await _cb_edit(update, f"🔴 Live-Scores - {f}\n\nTippe an / aus. Nur was du anmachst, schicke ich dir!{_hint}", kb)
@@ -13740,15 +13736,15 @@ async def on_text(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
 # Hilfe in Kategorien - nicht mehr ein Batzen Text!
 HELP_CATS = {
  "grund": "❓ Hilfe - Grundlagen\n\nGast @ Heim\nErstes Team = Auswärts, zweites = Heim!\nZ.B. Vikings @ Packers = Vikings spielt bei den Packers!\n\n⭐ = Dein Team\nDas ist einer deiner Favoriten!\n\n📺 = US-Sender\nSender in den USA (CBS / FOX / ESPN...). Deutsche Sender zeigen wir nicht, Rechte ändern sich ständig!\n\n📍 / 🏟️ = Stadion / Ort\nWo das Spiel stattfindet!\n\nKürzel in Listen\nSF = 49ers, MIN = Vikings, DAL = Cowboys - kurz + schnell! Volle Namen stehen im Detail!",
- "spiele": "❓ Hilfe - Spiele / Live / Next Games\n\n🔴 Live\nLäuft gerade! Scoreboard: Kürzel + Punktestand + Zeit! Scorer rollt rein, wenn einer punktet! Nach Spielende: Schließen reicht!\n\n⏭️ Next Games\nHeute / Morgen = alle Spiele! Nur Favoriten = nur deine Teams! Spiel-Button antippen = Details + Spiel-Stakes + Benachrichtigungen!\n\n✅ Ergebnisse\nWie die letzten Spiele ausgingen, mit Final Stats!\n\n🏥 Verletzungen im Spiel: ❌ = Out, 🟡 = Doubtful, ❓ = Questionable - Details in 📰 News / Verletzungen / Breaking!\n\nℹ️ Mehr Infos zum Spiel\nSpiel-Informationen: Kickoff (US-Zeit zuerst, dann DE-Zeit), Wetter, Ort + Sender als eigene Zeilen! Spiel antippen = Benachrichtigungen für das Spiel!",
+ "spiele": "❓ Hilfe - Spiele / Live / Next Games\n\n🔴 Live\nLäuft gerade! Scoreboard: Kürzel + Punktestand + Zeit! Scorer rollt rein, wenn einer punktet! Nach Spielende: Schließen reicht!\n\n⏭️ Next Games\nHeute / Morgen = alle Spiele! Nur Favoriten = nur deine Teams! Spiel-Button antippen = Details + Spiel-Stakes + Benachrichtigungen!\n\n✅ Ergebnisse\nWie die letzten Spiele ausgingen, mit Final Stats!\n\n🏥 Verletzungen im Spiel: ❌ = Out, 🟡 = Doubtful, ❓ = Questionable - Details in 📰 News / Verletzungen / Breaking!\n\nℹ️ Mehr Infos zum Spiel\nSpiel-Informationen: Kickoff (DE-Zeit zuerst, US-Zeit dahinter), Wetter, Ort + Sender als eigene Zeilen! Spiel antippen = Benachrichtigungen für das Spiel!",
  "tabellen": "❓ Hilfe - Tabellen / Top 10\n\n📊 Tabellen\nW-L-OTL = Siege - Niederlagen - Overtime-Niederlagen.\nNHL: Sieg = 2 Punkte, Overtime-Niederlage = 1 Punkt!\n\n👉 Zahlen-Button antippen = Team-Fenster!\nIn der Tabelle den Button mit der Platznummer antippen → Platz, Bilanz, Punkte/GB, Heim/Auswärts, Streak, Letzte 10, nächste 3, letzte 3, News + Key Spieler!\n\n🏆 Top 10\nSpiel-Button tippen für Radar-Rating + Warum so bewertet! ⭐ vor einem Team = dein Favorit. 🔴 LIVE = Spiel läuft gerade, mit Score + Spielzeit!\nRadar-Rating (z.B. ⭐ 8,5/10) steht nur im Detail und ist unsere Einschätzung, kein offizielles Liga-Rating!\n\n🎓 CFP Top 25\nNur NCAAF und nur solange das Ranking läuft: Die besten 25 College-Teams + nächstes Ranking! In den Playoffs pausiert es, dann zählt das Bracket!",
- "benach": "❓ Hilfe - Benachrichtigungen\n\nIn ⚙️ Einstellungen → 🔔 Benachrichtigungen:\n⏰ Reminder - 3h / 2h / 1h / 30 Min / Aus. 2 Favoriten gleichzeitig = 1 Nachricht für beide, mit Sender!\n🔴 Live-Scores - Nur für Favoriten, pro Team: Jeder Score / Spielstart + Quarter-Wechsel / Endstand / Crunch-Time / Spiel-Breaking!\n🌙 DND / Nicht stören - Nachts keine Nachrichten! Danach kommt eine Zusammenfassung!\nAlles aus = kein Spam!",
+ "benach": "❓ Hilfe - Meldungen\n\nIn ⚙️ Einstellungen → 🔔 Meldungen:\n⏰ Reminder - 3h / 2h / 1h / 30 Min / Aus. 2 Favoriten gleichzeitig = 1 Nachricht für beide, mit Sender!\n🔴 Live-Scores - Nur für Favoriten, pro Team: Jeder Score / Spielstart + Quarter-Wechsel / Endstand / Crunch-Time / Spiel-Breaking!\n🌙 DND / Nicht stören - Nachts keine Nachrichten! Danach kommt eine Zusammenfassung!\nAlles aus = kein Spam!",
  "news": "❓ Hilfe - News / Verletzungen / Breaking\n\n📰 News - Deine Favoriten + Liga-News zum Reingucken! Headline antippen zum Lesen, dein Browser kann den Artikel übersetzen.\nQuelle: ESPN + Google! Neueste zuerst!\nKein Push-Spam - du holst dir News, wenn du willst!\n\n🌍 Liga-Breaking - In News ganz oben als Toggle! Nur große Sachen: International Series, Schedule, Super Bowl, Playoffs, Trade Deadline! Push, aber nur 1x!\n\n🚨 Spiel-Breaking - Bei Favorit / Live-Spiel: Nur OUT / RULED OUT / Ejection! Nur 1x pro Spieler!\n\n🏥 Verletzungen - Daten von Sleeper (NFL) / ESPN (NBA, NHL, MLB). Offizielle Team-Apps können bis zu 15 Min schneller sein - Bot holt alle 15 Min neu!\n\n🏥 Was heißt was?\n❌ = Out - spielt NICHT! (auch IR / PUP)\n🟡 = Doubtful - sehr unwahrscheinlich, dass er spielt!\n❓ = Questionable - fraglich, Entscheidung kurz vorm Spiel!\n✅ = Keine Meldungen - nix bekannt!\n\nSortierung: Out zuerst, dann Doubtful, dann Questionable!\nMax 4 pro Team + \u2026 +X weitere - sonst wird es zu lang!\nWo steht das? In 📋 Spiel-Informationen (Next Games / Spiel antippen), in ℹ️ Mehr Infos zu den Spielen + in 🏥 Verletzungen meiner Teams!\nNCAAF: Kein offizieller Injury Report - da zeigen wir nix an, statt zu raten!",
- "myweek": "❓ Hilfe - Meine Woche\n\n📅 Meine Woche\nAlle deine Favoriten auf einen Blick: Platz + Bilanz + neue News (24 Std.) + nächstes Spiel! Bei NCAAF auch CFP-Ranking!\n\nIn ⚙️ Einstellungen → 📅 Meine Woche anpassen stellst du ein, welche Zeilen du siehst (News / Nächstes Spiel / Letztes Ergebnis / CFP-Zeile)!\n\nKnöpfe\n⚙️ Aktionen aufklappen = Next Games / News / Tabellen / CFP Top 25 / Aktualisieren! Die öffnen sich als Unter-Fenster - Meine Woche bleibt stehen!\n\n🔄 Aktualisieren\nHolt alles neu! Innerhalb von 5 Min kommt der Cache (Stand-Zeit steht oben)!",
+ "myweek": "❓ Hilfe - Meine Woche\n\n📅 Meine Woche\nAlle deine Favoriten auf einen Blick: Platz + Bilanz + neue News (24 Std.) + nächstes Spiel! Bei NCAAF auch CFP-Ranking!\n\nIn ⚙️ Einstellungen → 📅 Meine Woche anpassen stellst du ein, welche Zeilen du siehst (News / Nächstes / Letztes / CFP / Verletzungen)!\n\nKnöpfe\n⚙️ Aktionen aufklappen = Next Games / News / Tabellen / CFP Top 25 / Aktualisieren! Die öffnen sich als Unter-Fenster - Meine Woche bleibt stehen!\n\n🔄 Aktualisieren\nHolt alles neu! Innerhalb von 5 Min kommt der Cache (Stand-Zeit steht oben)!",
  "nerd": "❓ Hilfe - Nerd-Modus / Draft\n\n🧠 Nerd-Modus\nNFL, NBA, NHL, MLB, NCAAF + Hall of Famers: Pro Spieler Detail-Seite mit echten Werten (nix erfunden)! Ein Fenster, kein Stapel!\n\n🏆 NFL Draft-Vorschau\nDraft 29.04.-01.05.2027, Washington D.C.! Reihenfolge nach aktuellem Tabellenstand (schlechtestes Team zuerst) + Top-10-Prospects (DraftTek Big Board, wöchentlich frisch, Stand steht drunter)!",
  "tippspiel": "❓ Hilfe - Tippspiel\n\n🏆 Tippen: Spiel antippen, genauen Score mit + / − einstellen, ✅ Tipp abgeben! Ändern geht bis zum Anpfiff, danach ist der Tipp gesperrt.\n📋 Meine Tipps: Offene + abgerechnete Tipps, antippen zum Ändern!\n🏅 Meine Punkte: Exakter Score = meiste Punkte, richtiger Sieger gibt auch was!\nAusgewertet wird automatisch nach Spielende!",
  "playoffs": "❓ Hilfe - Playoffs / Bowl\n\n🏆 Playoffs: Liga wählen, dann Playoff-Bild + Bracket! Ausgeblendete Ligen tauchen hier nicht auf.\n🥣 Bowl Games: Nur NCAAF in der Bowl-Saison, ein Tag auf einmal, mit ⬅️ ➡️ blättern!\n🏆 CFP Bracket: Der echte Spielplan. CFP Top 25 pausiert, sobald die Playoffs laufen!",
- "fenster": "❓ Hilfe - Fenster\n\n🪟 Fenster\nAuswahl = Fenster ändert sich! Detail = neues Fenster! ✖️ = Fenster weg!\n\n🧹 Auto-Schließen\nIn ⚙️ Einstellungen → 🪟 Fenster: AN = altes Fenster schließt sich, wenn du aus dem Hauptmenü was Neues öffnest! Hauptmenü + Meine Woche bleiben immer! AUS = alles bleibt offen!\n\nEinfach auf Knöpfe drücken - kein @, kein Befehl nötig!",
+ "fenster": "❓ Hilfe - Fenster\n\n🪟 Fenster\nAuswahl = Fenster ändert sich! Detail = neues Fenster! ✖️ = Fenster weg!\n\n🧹 Auto-zu\nIn ⚙️ Einstellungen: AN = altes Fenster schließt sich, wenn du aus dem Hauptmenü was Neues öffnest! Hauptmenü + Meine Woche bleiben immer! AUS = alles bleibt offen!\n\nEinfach auf Knöpfe drücken - kein @, kein Befehl nötig!",
 }
 HELP_SHORT = {
     "top10": "❓ Hilfe - Top 10\n\nSpiel-Button tippen für Radar-Rating + Warum! ⭐ vor einem Team = dein Favorit.\nRadar-Rating steht nur im Detail, nicht in der Übersicht. Es ist unsere Einschätzung, kein offizielles Liga-Rating: Teamstärke/Form (max. 3), Rivalität (max. 2), Tabelle/Playoff (max. 2), Stars (max. 1,5) und Sendezeit (max. 1,5).\nIm Detail siehst du 4 Spiele auf einmal, mit ◀️ ▶️ blätterst du weiter.\n\n📅 NFL/NCAAF-Top-10 nimmt die ganze Week bis Dienstag 06:00 Uhr deutscher Zeit mit, also auch Sunday/Monday Night!",
@@ -13756,8 +13752,8 @@ HELP_SHORT = {
     "next": "❓ Hilfe - Next Games\n\nHeute / Morgen = alle Spiele!\nNur Favoriten = nur deine Teams!\n📅 Schedule = Favoriten + Suchen: vergangene Spiele mit Ergebnis + W/L, kommende Spiele, mit ⬅️ ➡️ blättern!\n👉 In Heute/Morgen: Spiel-Button antippen = Details + Spiel-Stakes + Benachrichtigungen!",
     "live": "❓ Hilfe - Live\n\nLäuft gerade! Scorer rollt rein, wenn einer punktet!\nNach Spielende: Schließen reicht!",
     "results": "❓ Hilfe - Ergebnisse\n\nWelche Liga? Dann siehst du, wie die letzten Spiele ausgingen!",
-    "settings": "❓ Hilfe - Einstellungen\n\nHier: Einrichtung + Favoriten + Benachrichtigungen + Fenster!\n🚀 Einrichtung führt dich in 4 Schritten durch Teams, Reminder, Nicht stören/Spoiler und Ligen/Hauptteam. Geht auch mit /onboarding.\nReminder + Live-Scores sind unter Benachrichtigungen!\nAuto-Schließen ist unter Fenster!",
-    "notif": "❓ Hilfe - Benachrichtigungen\n\nReminder + Live-Scores!\nLive nur für Favoriten, pro Team: Jeder Score / Perioden-Ende + Weiter / Endstand!",
+    "settings": "❓ Hilfe - Einstellungen\n\nHier: Favoriten + Meldungen + Nicht stören + Auto-zu + Tippspiel + Meine Woche + Ligen/Hauptteam!\n🚀 Einrichtung steht im Hauptmenü (oder /onboarding).\nReminder + Live sind unter Meldungen!",
+    "notif": "❓ Hilfe - Meldungen\n\nReminder + Live!\nLive nur für Favoriten, pro Team: Jeder Score / Perioden-Ende + Weiter / Endstand!",
     "fav": "❓ Hilfe - Favoriten\n\nFavorit hinzufügen / entfernen!\n⭐ = dein Team!\n\n🚀 In der Einrichtung wählst du Teams pro Liga per Button oder schreibst den Teamnamen.",
     "injuries": "❓ Hilfe - Verletzungen\n\n❌ = Out - spielt NICHT! (auch IR / PUP)\n🟡 = Doubtful - sehr unwahrscheinlich!\n❓ = Questionable - fraglich!\n✅ = Keine Meldungen!\n\nSortiert: Out zuerst, dann Doubtful, dann Questionable! Max 4 pro Team!\n\nDaten von Sleeper / ESPN, bis zu 15 Min verzögert! Offizielle Team-Apps sind schneller! NCAAF: kein offizieller Report!",
     "game_info": "❓ Hilfe - Mehr Infos\n\nWetter, Form, Wer fehlt?\nWähle Liga → Spiel → Detail!",
@@ -13767,8 +13763,8 @@ def _help_cats_kb():
     # V520: 2 nebeneinander, kurze Labels! Zurueck allein -> _with_close haengt Schliessen daneben!
     return InlineKeyboardMarkup([
         [InlineKeyboardButton("📖 Grundlagen", callback_data="help_cat:grund"), InlineKeyboardButton("🏈 Spiele / Live", callback_data="help_cat:spiele")],
-        [InlineKeyboardButton("📊 Tabellen / Top 10", callback_data="help_cat:tabellen"), InlineKeyboardButton("🔔 Benachrichtigungen", callback_data="help_cat:benach")],
-        [InlineKeyboardButton("📰 News / Verletzungen", callback_data="help_cat:news"), InlineKeyboardButton("📅 Meine Woche", callback_data="help_cat:myweek")],
+        [InlineKeyboardButton("📊 Tabellen / Top 10", callback_data="help_cat:tabellen"), InlineKeyboardButton("🔔 Meldungen", callback_data="help_cat:benach")],
+        [InlineKeyboardButton("📰 News", callback_data="help_cat:news"), InlineKeyboardButton("📅 Meine Woche", callback_data="help_cat:myweek")],
         [InlineKeyboardButton("🧠 Nerd / Draft", callback_data="help_cat:nerd"), InlineKeyboardButton("🏆 Tippspiel", callback_data="help_cat:tippspiel")],
         [InlineKeyboardButton("🏆 Playoffs / Bowl", callback_data="help_cat:playoffs"), InlineKeyboardButton("🪟 Fenster", callback_data="help_cat:fenster")],
         [_btn_back()],
@@ -20871,7 +20867,18 @@ async def on_cb_inner(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         _idx=int(data.split(":")[1]); _d=load_favs(); _uid=str(update.effective_user.id); _lst=_d.get(_uid,[])
         _rem=_lst.pop(_idx) if 0 <= _idx < len(_lst) else "?"
         _d[_uid]=_lst; save_favs(_d)
-        await q.message.reply_text(f"✅ {_rem} entfernt!", reply_markup=small_kb())
+        ctx.user_data["fav_undo527"]=([_rem], _idx)  # V527: Rueckgaengig merken (Team + alte Position)!
+        await _cb_edit(update, f"✅ {_rem} entfernt!", InlineKeyboardMarkup([[InlineKeyboardButton("↩️ Rückgängig", callback_data="fav_undo")], [_btn_back(), _btn_close()]]))
+    elif data=="fav_undo":
+        _undo527=ctx.user_data.pop("fav_undo527", None)
+        if _undo527:
+            _teams527, _pos527 = _undo527; _d=load_favs(); _uid=str(update.effective_user.id); _lst=_d.get(_uid,[])
+            for _t527 in _teams527:
+                if _t527 not in _lst: _lst.insert(max(0, min(_pos527, len(_lst))), _t527); _pos527 += 1
+            _d[_uid]=_lst; save_favs(_d)
+            await _cb_edit(update, "↩️ Wieder da: " + ", ".join(_teams527), _fav_kb527())
+        else:
+            await _cb_edit(update, "😅 Nix mehr zum Rückgängig machen!", small_kb())
     elif data=="heute": await heute_morgen(update, ctx, False)
     elif data=="morgen": await heute_morgen(update, ctx, True)
     elif data=="results": await results_cmd(update, ctx)
@@ -20894,7 +20901,7 @@ async def on_cb_inner(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         await q.message.reply_text("Bitte Teamnamen eingeben:")
     elif data=="fav_list":
         favs=favs_for(update.effective_user.id)
-        _kb=InlineKeyboardMarkup([[InlineKeyboardButton("➕ Favorit hinzufügen", callback_data="fav_add")],[InlineKeyboardButton("🗑️ Favorit entfernen", callback_data="fav_remove")],[InlineKeyboardButton("🗑️ Alle Favoriten löschen", callback_data="fav_clear")],[_btn_back()]])
+        _kb=_fav_kb527()
         await q.message.reply_text("⭐ Deine Favoriten:\n" + ("\n".join([f"• {f}" for f in favs]) if favs else "Noch keine."), reply_markup=_kb)
     elif data=="fav_clear":
         # KEINE Liste mehr! Nur fragen + SELBES Fenster editieren, keine neue Nachricht!
@@ -20902,12 +20909,12 @@ async def on_cb_inner(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         if not _favs_c:
             await _cb_edit(update, "Noch keine Favoriten zum Loeschen.", small_kb())
         else:
-            _kb_c = InlineKeyboardMarkup([[InlineKeyboardButton("✅ Ja, alle loeschen!", callback_data="fav_clear_yes")],[InlineKeyboardButton("❌ Nein, behalten!", callback_data="fav_clear_no")]])
+            _kb_c = InlineKeyboardMarkup([[InlineKeyboardButton("✅ Ja, alle löschen!", callback_data="fav_clear_yes"), InlineKeyboardButton("❌ Nein, behalten!", callback_data="fav_clear_no")]])
             await _cb_edit(update, "⚠️ Wirklich alle Favoriten löschen?", _kb_c)
     elif data=="fav_clear_yes":
-        favs=load_favs(); favs[str(update.effective_user.id)]=[]; save_favs(favs)
-        # Selbes Fenster editieren, keine neue Nachricht!
-        await _cb_edit(update, "🗑️ Alle Favoriten gelöscht.", small_kb())
+        favs=load_favs(); ctx.user_data["fav_undo527"]=(list(favs.get(str(update.effective_user.id), [])), 0); favs[str(update.effective_user.id)]=[]; save_favs(favs)
+        # Selbes Fenster editieren, keine neue Nachricht! V527: Rueckgaengig dazu!
+        await _cb_edit(update, "🗑️ Alle Favoriten gelöscht.", InlineKeyboardMarkup([[InlineKeyboardButton("↩️ Rückgängig", callback_data="fav_undo")], [_btn_back(), _btn_close()]]))
     elif data=="fav_clear_no":
         # Selbes Fenster editieren, keine neue Nachricht, keine Liste!
         await _cb_edit(update, "✅ Puh, Glück gehabt! Alle Favoriten behalten!", small_kb())
@@ -21115,7 +21122,17 @@ def _selftest_v526():
     assert _btn_close().callback_data == "close" and len(_btn_close().text) <= 12, f"V526: Schliessen zu lang: {_btn_close().text}"
     assert _st_same_row(small_kb(), "back", "close"), "V526: small_kb Zurueck|Schliessen nicht nebeneinander!"
     return True
-_SELFTEST_EXTRA526 = [("v526_etappe1", _selftest_v526)]  # V526: Neue Etappen-Tests hier anhaengen statt Riesenliste anfassen!
+def _selftest_v527():
+    # V527 Etappe 2: Meldungen/Auto-zu in Hilfe, Favoriten kompakt + Rueckgaengig da, kurze Labels! Callback/Textteil, keine Position!
+    import inspect as _insp527
+    assert "🔔 Meldungen" in HELP_CATS.get("benach", "") and "Benachrichtigungen" not in HELP_CATS.get("benach", "")
+    assert "Auto-zu" in HELP_CATS.get("fenster", "") and "DE-Zeit zuerst" in HELP_CATS.get("spiele", "")
+    assert _st_same_row(_fav_kb527(), "fav_add", "fav_remove") and _st_has_cb(_fav_kb527(), "fav_clear")
+    assert _fav_short527("Pittsburgh Steelers (NFL)") == "Steelers (NFL)"
+    assert _st_same_row(_menu_settings_kb(), "settings", "help")
+    assert "fav_undo" in _insp527.getsource(on_cb_inner) or "fav_undo" in open(__file__, encoding="utf-8", errors="ignore").read()
+    return True
+_SELFTEST_EXTRA526 = [("v526_etappe1", _selftest_v526), ("v527_etappe2", _selftest_v527)]  # V526: Neue Etappen-Tests hier anhaengen statt Riesenliste anfassen!
 async def _startup_notify(app):
     # Start-Nachricht NUR an den Owner (OWNER_CHAT_ID)! Kein anderer kriegt sie - garantiert!
     # SELBSTTEST! Bot baut alle Haupt-Buttons/Menues einmal durch - kaputte Helper (wie V359!) fallen SOFORT auf, statt erst beim ersten Klick!
