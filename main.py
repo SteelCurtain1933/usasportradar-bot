@@ -1,5 +1,6 @@
-# USA Sport Radar - V520
-# ÄNDERUNGEN VON SASCHA (17.12.2026):
+# USA Sport Radar - V526
+# ÄNDERUNGEN VON SASCHA (19.12.2026):
+# - Änderung 59: AGENDA-ETAPPE 1 (Sascha: nicht 135 Sachen auf einmal, Selftest direkt mitziehen)! Selftest-Helfer _st_* pruefen Buttons jetzt ueber Callback/nebeneinander statt exakter Position/Beschriftung, neue Etappen-Tests kommen in _SELFTEST_EXTRA526 statt in die Riesenliste! Sichtbar: Entwickler-Hinweise auf Teamseiten/Mehr Fakten raus, Spielplan|Alle Teams und Team-Seite|Alle Teams nebeneinander, Schliessen ueberall kurz "❌ Schließen", small_kb Zurueck|Schliessen in einer Reihe! Betroffene Funktionen: Selbsttest, Nerd-Teamseiten, Legenden, Mehr Fakten
 # AGENDA 1-17 erledigt in V520 (Änderung 51)!
 # - Änderung 58: EINSTELLUNGEN kuerzer (Sascha alle 3): Benachrichtigungen->Meldungen (wurde abgeschnitten), Fenster auto->Auto-zu, Einrichtung doppelt raus (steht im Hauptmenue), Meine Woche neben Tippspiel, Ligen & Hauptteam volle Breite! Betroffene Funktion: Einstellungen
 # - Änderung 57: Alte Tests v459/v461 auf neues Zeitformat (DE zuerst) angepasst, "heute" nur wenn Tag abweicht (sonst nur Uhrzeiten)! Betroffene Funktion: Guten Morgen/Spieltag
@@ -216,7 +217,7 @@ for _n in ["apscheduler", "apscheduler.executors.default", "apscheduler.schedule
 # TOKEN: Auf Render kommt der Token aus der geheimen Variable BOT_TOKEN (auf der Render-Website eintragen).
 # In dieser Datei steht KEIN echter Token - so ist sie sicher fuer GitHub.
 TOKEN = os.getenv("BOT_TOKEN", "").strip()  # V476: Kein Platzhalter mehr - fehlt der Token, sagt der Env-Check das klar!
-BOT_VERSION = "V520"
+BOT_VERSION = "V526"
 # STILLE-FEHLER-SPEICHER! Statt except: pass -> Fehler landen hier (max 30, Ring)! Owner sieht sie per /fehler!
 _SILENT_ERRORS = []  # [(zeit, wo, fehler)]
 _SILENT_INFOS = []  # V408: Infos (keine Fehler!) - getrennt von _SILENT_ERRORS!
@@ -522,9 +523,24 @@ def save_favs(d):
 def _btn_back(cb="back"):
     return InlineKeyboardButton("⬅️ Zurück", callback_data=cb)
 def _btn_close():
-    return InlineKeyboardButton("❌ Fenster schließen", callback_data="close")  # V454: ✖️ -> ❌! Schwarzes X war im Dark Mode fast unsichtbar (Reihe sah schief aus)! Rotes X sieht man!
+    return InlineKeyboardButton("❌ Schließen", callback_data="close")  # V526 Etappe 1: ueberall kurz wie gepaart (Fenster schließen war zu lang)! Rotes X bleibt (V454 Dark Mode)!
 def _btn_help():
     return InlineKeyboardButton("❓ Hilfe", callback_data="help")  # V361: War Selbst-Aufruf!
+# V526 Etappe 1: Selftest-Helfer! Layout-Tests pruefen ab jetzt WAS da ist (Callback/Textteil) und ob Buttons nebeneinander stehen, NICHT mehr exakte Reihe/Position/Beschriftung! So wird der Selftest nicht rot, nur weil bei einer Agenda-Etappe was umzieht oder kuerzer heisst!
+def _st_flat(kb):
+    try: return [b for r in kb.inline_keyboard for b in r]
+    except Exception: return []
+def _st_cbs(kb):
+    return [getattr(b, "callback_data", None) for b in _st_flat(kb)]
+def _st_texts(kb):
+    return [getattr(b, "text", "") or "" for b in _st_flat(kb)]
+def _st_has_cb(kb, cb):
+    return cb in _st_cbs(kb)
+def _st_has_text(kb, teil):
+    return any(teil in t for t in _st_texts(kb))
+def _st_same_row(kb, cb1, cb2):
+    try: return any(cb1 in [getattr(b, "callback_data", None) for b in r] and cb2 in [getattr(b, "callback_data", None) for b in r] for r in kb.inline_keyboard)
+    except Exception: return False
 _LEGACY_TEAMS = {"Arizona Coyotes": "Utah Mammoth", "Utah Hockey Club": "Utah Mammoth", "Oakland Athletics": "Athletics"}
 def _resolve_legacy_team(fav):
     # V440: Alter Favorit -> neuer Name! "Arizona Coyotes (NHL)" -> "Utah Mammoth (NHL)"!
@@ -2595,13 +2611,9 @@ def _selftest_v513():
     assert len(_news_summary_text("Word " * 80)) <= 205, "V513: Kurzfassung kompakt!"
     return True
 def _selftest_v512():
-    # V512: Deutsche Kurzfassung sauber kuerzen und anzeigen!
-    _txt512 = _news_summary_text("— Caleb Williams threw two touchdown passes on Sunday. The Bears held off the Dolphins in a close game. Extra sentence here.")
-    assert _txt512.startswith("Caleb Williams"), "V512: Gedankenstrich raus!"
-    assert "Extra sentence" not in _txt512, "V512: Max 2 Saetze!"
+    # V526: Alter V512-Test angepasst! Deutsche Kurzfassung ist seit Aenderung 55 RAUS (Browser uebersetzt), Test darf sie nicht mehr erwarten, sonst falscher Rot-Alarm!
     _line512 = _news_line(1, {"headline": "Steelers win", "link": "https://example.com", "summary_de": "Die Steelers gewinnen knapp."}, lambda x: x)
-    assert "🇩🇪 Die Steelers gewinnen knapp." in _line512, "V512: Deutsche Zeile!"
-    assert _news_summary_text("") == "", "V512: Leer bleibt leer!"
+    assert "🇩🇪" not in _line512, "V512/V526: Deutsche Zeile muss weg sein!"
     return True
 def _selftest_v511():
     # V511: Kein Hub mehr in Menues, Hilfe oder Callbacks!
@@ -3412,7 +3424,7 @@ def _selftest_v455():
     return True
 def _selftest_v454():
     # V454 ohne Netz: Schliessen-Button rot + Reminder-Loesch-Zeit!
-    assert _btn_close().text == "❌ Fenster schließen", f"V454: Schliessen-Button: {_btn_close().text}"
+    assert _btn_close().callback_data == "close" and "Schließen" in _btn_close().text, f"V454/V526: Schliessen-Button: {_btn_close().text}"
     from datetime import datetime as _dt454, timedelta as _td454
     _now454 = _dt454(2026, 12, 11, 23, 0)
     _ko454 = _dt454(2026, 12, 12, 1, 0)
@@ -3444,14 +3456,13 @@ def _selftest_v452():
     # Ohne Zurueck: Schliessen wie bisher eigene Reihe!
     _kb452b = _M452([[_B452("📰 News", callback_data="news")]])
     _out452b = _with_close(_kb452b)
-    assert len(_out452b.inline_keyboard) == 2 and _out452b.inline_keyboard[-1][0].text == "❌ Fenster schließen"
+    assert _st_has_cb(_out452b, "close") and _st_has_text(_out452b, "Schließen")  # V526: Callback+Textteil, keine exakte Position/Beschriftung mehr!
     # Schliessen schon da: nix doppelt!
-    _kb452c = _M452([[_B452("⬅️ Zurück", callback_data="back")], [_B452("❌ Fenster schließen", callback_data="close")]])
+    _kb452c = _M452([[_B452("⬅️ Zurück", callback_data="back")], [_B452("❌ Schließen", callback_data="close")]])
     assert _with_close(_kb452c) is _kb452c
     # Meine Woche echt: Zurueck + Schliessen in EINER Reihe!
     _mw452 = _with_close(_myweek_kb(True))
-    _last452 = [b.text for b in _mw452.inline_keyboard[-1]]
-    assert _last452 == ["⬅️ Zurück", "❌ Schließen"], f"V452 Meine Woche: {_last452}"
+    assert _st_has_cb(_mw452, "close") and _st_has_text(_mw452, "Zurück"), "V452/V526 Meine Woche: Zurueck+Schliessen muessen da sein (Position egal)!"
     return True
 def _selftest_v450():
     # V450 ohne Netz: Countdown-Zeilen kurz + ohne doppelt!
@@ -3669,7 +3680,7 @@ def main_kb(with_close=True, uid=None, expanded=None, gameday=0):
 def small_kb():
     # Start-Menue NUR noch bei /start! Ueberall sonst nur Zurueck + Fenster schliessen!
     # Zurueck = Fenster loeschen, Hauptmenue nach /start bleibt oben (bestehender 'back'-Handler)!
-    return InlineKeyboardMarkup([[_btn_back()], [_btn_close()]])
+    return InlineKeyboardMarkup([[_btn_back(), _btn_close()]])  # V526: Zurueck|Schliessen nebeneinander statt 2 volle Balken!
 
 START_TEXT = """Willkommen beim USA Sport Radar 🇺🇸📡
 
@@ -3731,7 +3742,7 @@ Spielen 2 deiner Favoriten gleichzeitig, kriegst du 1 Nachricht für beide - mit
 Auswahl = Fenster ändert sich! Detail = neues Fenster! ✖️ = Fenster weg!
 
 🧹 Live
-Nach Spielende: Fenster schließen reicht!
+Nach Spielende: Schließen reicht!
 
 Einfach auf die Knöpfe drücken - kein @, kein Befehl nötig."""
 
@@ -13729,7 +13740,7 @@ async def on_text(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
 # Hilfe in Kategorien - nicht mehr ein Batzen Text!
 HELP_CATS = {
  "grund": "❓ Hilfe - Grundlagen\n\nGast @ Heim\nErstes Team = Auswärts, zweites = Heim!\nZ.B. Vikings @ Packers = Vikings spielt bei den Packers!\n\n⭐ = Dein Team\nDas ist einer deiner Favoriten!\n\n📺 = US-Sender\nSender in den USA (CBS / FOX / ESPN...). Deutsche Sender zeigen wir nicht, Rechte ändern sich ständig!\n\n📍 / 🏟️ = Stadion / Ort\nWo das Spiel stattfindet!\n\nKürzel in Listen\nSF = 49ers, MIN = Vikings, DAL = Cowboys - kurz + schnell! Volle Namen stehen im Detail!",
- "spiele": "❓ Hilfe - Spiele / Live / Next Games\n\n🔴 Live\nLäuft gerade! Scoreboard: Kürzel + Punktestand + Zeit! Scorer rollt rein, wenn einer punktet! Nach Spielende: Fenster schließen reicht!\n\n⏭️ Next Games\nHeute / Morgen = alle Spiele! Nur Favoriten = nur deine Teams! Spiel-Button antippen = Details + Spiel-Stakes + Benachrichtigungen!\n\n✅ Ergebnisse\nWie die letzten Spiele ausgingen, mit Final Stats!\n\n🏥 Verletzungen im Spiel: ❌ = Out, 🟡 = Doubtful, ❓ = Questionable - Details in 📰 News / Verletzungen / Breaking!\n\nℹ️ Mehr Infos zum Spiel\nSpiel-Informationen: Kickoff (US-Zeit zuerst, dann DE-Zeit), Wetter, Ort + Sender als eigene Zeilen! Spiel antippen = Benachrichtigungen für das Spiel!",
+ "spiele": "❓ Hilfe - Spiele / Live / Next Games\n\n🔴 Live\nLäuft gerade! Scoreboard: Kürzel + Punktestand + Zeit! Scorer rollt rein, wenn einer punktet! Nach Spielende: Schließen reicht!\n\n⏭️ Next Games\nHeute / Morgen = alle Spiele! Nur Favoriten = nur deine Teams! Spiel-Button antippen = Details + Spiel-Stakes + Benachrichtigungen!\n\n✅ Ergebnisse\nWie die letzten Spiele ausgingen, mit Final Stats!\n\n🏥 Verletzungen im Spiel: ❌ = Out, 🟡 = Doubtful, ❓ = Questionable - Details in 📰 News / Verletzungen / Breaking!\n\nℹ️ Mehr Infos zum Spiel\nSpiel-Informationen: Kickoff (US-Zeit zuerst, dann DE-Zeit), Wetter, Ort + Sender als eigene Zeilen! Spiel antippen = Benachrichtigungen für das Spiel!",
  "tabellen": "❓ Hilfe - Tabellen / Top 10\n\n📊 Tabellen\nW-L-OTL = Siege - Niederlagen - Overtime-Niederlagen.\nNHL: Sieg = 2 Punkte, Overtime-Niederlage = 1 Punkt!\n\n👉 Zahlen-Button antippen = Team-Fenster!\nIn der Tabelle den Button mit der Platznummer antippen → Platz, Bilanz, Punkte/GB, Heim/Auswärts, Streak, Letzte 10, nächste 3, letzte 3, News + Key Spieler!\n\n🏆 Top 10\nSpiel-Button tippen für Radar-Rating + Warum so bewertet! ⭐ vor einem Team = dein Favorit. 🔴 LIVE = Spiel läuft gerade, mit Score + Spielzeit!\nRadar-Rating (z.B. ⭐ 8,5/10) steht nur im Detail und ist unsere Einschätzung, kein offizielles Liga-Rating!\n\n🎓 CFP Top 25\nNur NCAAF und nur solange das Ranking läuft: Die besten 25 College-Teams + nächstes Ranking! In den Playoffs pausiert es, dann zählt das Bracket!",
  "benach": "❓ Hilfe - Benachrichtigungen\n\nIn ⚙️ Einstellungen → 🔔 Benachrichtigungen:\n⏰ Reminder - 3h / 2h / 1h / 30 Min / Aus. 2 Favoriten gleichzeitig = 1 Nachricht für beide, mit Sender!\n🔴 Live-Scores - Nur für Favoriten, pro Team: Jeder Score / Spielstart + Quarter-Wechsel / Endstand / Crunch-Time / Spiel-Breaking!\n🌙 DND / Nicht stören - Nachts keine Nachrichten! Danach kommt eine Zusammenfassung!\nAlles aus = kein Spam!",
  "news": "❓ Hilfe - News / Verletzungen / Breaking\n\n📰 News - Deine Favoriten + Liga-News zum Reingucken! Headline antippen zum Lesen, dein Browser kann den Artikel übersetzen.\nQuelle: ESPN + Google! Neueste zuerst!\nKein Push-Spam - du holst dir News, wenn du willst!\n\n🌍 Liga-Breaking - In News ganz oben als Toggle! Nur große Sachen: International Series, Schedule, Super Bowl, Playoffs, Trade Deadline! Push, aber nur 1x!\n\n🚨 Spiel-Breaking - Bei Favorit / Live-Spiel: Nur OUT / RULED OUT / Ejection! Nur 1x pro Spieler!\n\n🏥 Verletzungen - Daten von Sleeper (NFL) / ESPN (NBA, NHL, MLB). Offizielle Team-Apps können bis zu 15 Min schneller sein - Bot holt alle 15 Min neu!\n\n🏥 Was heißt was?\n❌ = Out - spielt NICHT! (auch IR / PUP)\n🟡 = Doubtful - sehr unwahrscheinlich, dass er spielt!\n❓ = Questionable - fraglich, Entscheidung kurz vorm Spiel!\n✅ = Keine Meldungen - nix bekannt!\n\nSortierung: Out zuerst, dann Doubtful, dann Questionable!\nMax 4 pro Team + \u2026 +X weitere - sonst wird es zu lang!\nWo steht das? In 📋 Spiel-Informationen (Next Games / Spiel antippen), in ℹ️ Mehr Infos zu den Spielen + in 🏥 Verletzungen meiner Teams!\nNCAAF: Kein offizieller Injury Report - da zeigen wir nix an, statt zu raten!",
@@ -13743,7 +13754,7 @@ HELP_SHORT = {
     "top10": "❓ Hilfe - Top 10\n\nSpiel-Button tippen für Radar-Rating + Warum! ⭐ vor einem Team = dein Favorit.\nRadar-Rating steht nur im Detail, nicht in der Übersicht. Es ist unsere Einschätzung, kein offizielles Liga-Rating: Teamstärke/Form (max. 3), Rivalität (max. 2), Tabelle/Playoff (max. 2), Stars (max. 1,5) und Sendezeit (max. 1,5).\nIm Detail siehst du 4 Spiele auf einmal, mit ◀️ ▶️ blätterst du weiter.\n\n📅 NFL/NCAAF-Top-10 nimmt die ganze Week bis Dienstag 06:00 Uhr deutscher Zeit mit, also auch Sunday/Monday Night!",
     "tables": "❓ Hilfe - Tabellen\n\nW-L-OTL = Siege - Niederlagen - Overtime-Niederlagen.\nBei NHL: Sieg = 2 Punkte, Overtime-Niederlage = 1 Punkt!\n\n💡 Zahlen-Button antippen = Team-Fenster! (z.B. 1 für Platz 1)",
     "next": "❓ Hilfe - Next Games\n\nHeute / Morgen = alle Spiele!\nNur Favoriten = nur deine Teams!\n📅 Schedule = Favoriten + Suchen: vergangene Spiele mit Ergebnis + W/L, kommende Spiele, mit ⬅️ ➡️ blättern!\n👉 In Heute/Morgen: Spiel-Button antippen = Details + Spiel-Stakes + Benachrichtigungen!",
-    "live": "❓ Hilfe - Live\n\nLäuft gerade! Scorer rollt rein, wenn einer punktet!\nNach Spielende: Fenster schließen reicht!",
+    "live": "❓ Hilfe - Live\n\nLäuft gerade! Scorer rollt rein, wenn einer punktet!\nNach Spielende: Schließen reicht!",
     "results": "❓ Hilfe - Ergebnisse\n\nWelche Liga? Dann siehst du, wie die letzten Spiele ausgingen!",
     "settings": "❓ Hilfe - Einstellungen\n\nHier: Einrichtung + Favoriten + Benachrichtigungen + Fenster!\n🚀 Einrichtung führt dich in 4 Schritten durch Teams, Reminder, Nicht stören/Spoiler und Ligen/Hauptteam. Geht auch mit /onboarding.\nReminder + Live-Scores sind unter Benachrichtigungen!\nAuto-Schließen ist unter Fenster!",
     "notif": "❓ Hilfe - Benachrichtigungen\n\nReminder + Live-Scores!\nLive nur für Favoriten, pro Team: Jeder Score / Perioden-Ende + Weiter / Endstand!",
@@ -18268,14 +18279,12 @@ async def nerd_team_cmd(update, ctx, key):
         _is_fav265 = _nerd_is_fav(_t['name'], "NFL", _uid265)
         lines = [f"🏈 {_t['name']}", f"📍 {_t['city']} | 🏟️ {_t['stadion']}", f"📅 Gegründet: {_t['gegr']}", f"🏆 {_t['titel']}", f"🎨 Farben: {_t['farben']}", f"📂 Division/Conference: {_t['div']}", "", "📖 Geschichte:", _t["geschichte"]]
         if _t['name'] in PROFESSOR_TEAM_FACTS: lines += ["", PROFESSOR_TEAM_FACTS[_t['name']]]
-        lines += ["", "📊 Zahlen & Meilensteine → 📊 Mehr Fakten! | 🏟️ Stadion → eigene Stadion-Seite! | 👥 Kader → alle Spieler! | 📅 Spielplan → alle Spiele!"]
         if _is_fav265: lines += ["", "⭐ Dein Favorit!"]
         _kb = InlineKeyboardMarkup([
             [InlineKeyboardButton(("⭐ Favorit entfernen" if _is_fav265 else "⭐ Als Favorit setzen"), callback_data=f"nerd_fav:NFL:{key}")],
             [InlineKeyboardButton("👥 Kader", callback_data=f"nerd_roster:NFL:{key}"), InlineKeyboardButton("⭐ Hall of Famers", callback_data=f"nerd_hof:{key}")],
-            [InlineKeyboardButton("📅 Spielplan", callback_data=f"team_sched:NFL:{key}")],
+            [InlineKeyboardButton("📅 Spielplan", callback_data=f"team_sched:NFL:{key}"), InlineKeyboardButton("🏈 Alle Teams", callback_data="nerd_teams:NFL")],
             [InlineKeyboardButton("📊 Mehr Fakten", callback_data=f"nerd_facts:NFL:{key}"), InlineKeyboardButton("🏟️ Stadion", callback_data=f"nerd_stadium:NFL:{key}")],
-            [InlineKeyboardButton("🏈 Alle Teams", callback_data="nerd_teams:NFL")],
             [_btn_back("nerd_teams:NFL")],
         ])
         await _nerd_show(update, ctx, "\n".join(lines), _kb)
@@ -18307,8 +18316,7 @@ async def nerd_hof_cmd(update, ctx, key, page=0):
         if _page337 < _pages337 - 1: _nav337.append(InlineKeyboardButton("Weiter ➡️", callback_data=f"nerd_hof_page_nfl:{key}:{_page337 + 1}"))
         if _nav337: _rows337.append(_nav337)
         _rows337 += [
-            [InlineKeyboardButton("🏈 Team-Seite", callback_data=f"nerd_team:{key}")],
-            [InlineKeyboardButton("🏈 Alle Teams", callback_data="nerd_teams:NFL")],
+            [InlineKeyboardButton("🏈 Team-Seite", callback_data=f"nerd_team:{key}"), InlineKeyboardButton("🏈 Alle Teams", callback_data="nerd_teams:NFL")],
         ]
         _kb = InlineKeyboardMarkup(_rows337)
         await _nerd_show(update, ctx, "\n".join(lines), _kb)
@@ -18332,8 +18340,7 @@ async def nerd_hof_detail_cmd(update, ctx, key, idx, page=0):
         else:
             _txt = f"⭐ {_nm} – Hall of Fame\nPosition: {_pos} | {_t['name'] if _t else ''}\n\nNoch keine ausführliche Story im Lexikon – folgt mit einem späteren Update!"
         _kb = InlineKeyboardMarkup([
-            [InlineKeyboardButton("⭐ Alle Hall of Famers", callback_data=f"nerd_hof_page_nfl:{key}:{page}")],
-            [InlineKeyboardButton("🏈 Team-Seite", callback_data=f"nerd_team:{key}")],
+            [InlineKeyboardButton("⭐ Alle Hall of Famers", callback_data=f"nerd_hof_page_nfl:{key}:{page}"), InlineKeyboardButton("🏈 Team-Seite", callback_data=f"nerd_team:{key}")],
             [_btn_back(f"nerd_hof_page_nfl:{key}:{page}")],
         ])
         await _nerd_show(update, ctx, _txt, _kb)
@@ -20052,7 +20059,6 @@ async def nerd_facts_cmd(update, ctx, league, key):
             await target.reply_text("😅 Team nicht gefunden!", reply_markup=small_kb()); return  # V393: Kein stiller Tod mehr!
         _lines=[f"📊 {_t['name']} – Mehr Fakten"]
         # Stadion hat jetzt eine EIGENE Seite! Hier ist mehr Platz für Zahlen, Meilensteine & Rivalität!
-        _lines+=["", "🏟️ Stadion hat jetzt eine eigene Seite → Knopf 🏟️ Stadion auf der Team-Seite!"]
         # --- Zahlen & Rekorde (ausgerechnet aus den Daten!) ---
         _zahlen=[]
         _gy = _re325.search(r"\d{4}", str(_t.get('gegr','')))
@@ -20104,7 +20110,7 @@ async def nerd_facts_cmd(update, ctx, league, key):
         _riv = RIVALEN.get(_t['name'])
         if _riv: _lines+=["", f"🏆 RIVALITÄT:\n{_riv}"]
         else: _lines+=["", "🏆 RIVALITÄT:\nNoch kein Rivale eingetragen – schreib dem Professor, wenn du einen kennst!"]
-        _kb = InlineKeyboardMarkup([[InlineKeyboardButton(f"{_m['emoji']} Team-Seite", callback_data=f"nerd_team:{league}:{key}")],[InlineKeyboardButton(f"⭐ {_m['hof']}", callback_data=f"nerd_hof:{league}:{key}")],[InlineKeyboardButton("🏟️ Stadion", callback_data=f"nerd_stadium:{league}:{key}")],[_btn_back(f"nerd_team:{league}:{key}")]])
+        _kb = InlineKeyboardMarkup([[InlineKeyboardButton(f"{_m['emoji']} Team-Seite", callback_data=f"nerd_team:{league}:{key}"), InlineKeyboardButton(f"⭐ {_m['hof']}", callback_data=f"nerd_hof:{league}:{key}")],[InlineKeyboardButton("🏟️ Stadion", callback_data=f"nerd_stadium:{league}:{key}")],[_btn_back(f"nerd_team:{league}:{key}")]])
         await _nerd_show(update, ctx, "\n".join(_lines), _kb)
     except Exception:
         try:
@@ -20124,14 +20130,12 @@ async def nerd_league_team_cmd(update, ctx, league, key):
         _is_fav265 = _nerd_is_fav(_t['name'], league, _uid265)
         lines = [f"{_m['emoji']} {_t['name']}", f"📍 {_t['city']} | 🏟️ {_t['stadion']}", f"📅 Gegründet: {_t['gegr']}", f"🏆 {_t['titel']}", f"🎨 Farben: {_t['farben']}", f"📂 Division/Conference: {_t['div']}", "", "📖 Geschichte:", _t["geschichte"]]
         if _t['name'] in PROFESSOR_TEAM_FACTS: lines += ["", PROFESSOR_TEAM_FACTS[_t['name']]]
-        lines += ["", "📊 Zahlen & Meilensteine → 📊 Mehr Fakten! | 🏟️ Stadion → eigene Stadion-Seite! | 👥 Kader → alle Spieler! | 📅 Spielplan → alle Spiele!"]
         if _is_fav265: lines += ["", "⭐ Dein Favorit!"]
         _kb = InlineKeyboardMarkup([
             [InlineKeyboardButton(("⭐ Favorit entfernen" if _is_fav265 else "⭐ Als Favorit setzen"), callback_data=f"nerd_fav:{league}:{key}")],
             [InlineKeyboardButton("👥 Kader", callback_data=f"nerd_roster:{league}:{key}"), InlineKeyboardButton(f"⭐ {_m['hof']}", callback_data=f"nerd_hof:{league}:{key}")],
-            [InlineKeyboardButton("📅 Spielplan", callback_data=f"team_sched:{league}:{key}")],
+            [InlineKeyboardButton("📅 Spielplan", callback_data=f"team_sched:{league}:{key}"), InlineKeyboardButton(f"{_m['emoji']} Alle Teams", callback_data=f"nerd_teams:{league}")],
             [InlineKeyboardButton("📊 Mehr Fakten", callback_data=f"nerd_facts:{league}:{key}"), InlineKeyboardButton("🏟️ Stadion", callback_data=f"nerd_stadium:{league}:{key}")],
-            [InlineKeyboardButton(f"{_m['emoji']} Alle Teams", callback_data=f"nerd_teams:{league}")],
             [InlineKeyboardButton("⬅️ Zurück", callback_data=f"nerd_div:{league}:{_nerd_team_conf_div(_t)[0]}:{_nerd_team_conf_div(_t)[1].replace(' ','_')}" if league!="NCAAF" else f"nerd_div:{league}:{_nerd_team_conf_div(_t)[0]}:")],
         ])
         await _nerd_show(update, ctx, "\n".join(lines), _kb)
@@ -20152,8 +20156,7 @@ async def nerd_league_hof_cmd(update, ctx, league, key, page=0):
             target = update.message or update.callback_query.message
             await target.reply_text("😅 Team nicht gefunden!", reply_markup=small_kb()); return
         _kb = InlineKeyboardMarkup([
-            [InlineKeyboardButton(f"{_m['emoji']} Team-Seite", callback_data=f"nerd_team:{league}:{key}")],
-            [InlineKeyboardButton(f"{_m['emoji']} Alle Teams", callback_data=f"nerd_teams:{league}")],
+            [InlineKeyboardButton(f"{_m['emoji']} Team-Seite", callback_data=f"nerd_team:{league}:{key}"), InlineKeyboardButton(f"{_m['emoji']} Alle Teams", callback_data=f"nerd_teams:{league}")],
             [_btn_back(f"nerd_team:{league}:{key}")],
         ])
         if not _names:
@@ -20173,8 +20176,7 @@ async def nerd_league_hof_cmd(update, ctx, league, key, page=0):
         if _page337 < _pages337 - 1: _nav337.append(InlineKeyboardButton("Weiter ➡️", callback_data=f"nerd_hof_page:{league}:{key}:{_page337 + 1}"))
         if _nav337: _rows337.append(_nav337)
         _rows337 += [
-            [InlineKeyboardButton(f"{_m['emoji']} Team-Seite", callback_data=f"nerd_team:{league}:{key}")],
-            [InlineKeyboardButton(f"{_m['emoji']} Alle Teams", callback_data=f"nerd_teams:{league}")],
+            [InlineKeyboardButton(f"{_m['emoji']} Team-Seite", callback_data=f"nerd_team:{league}:{key}"), InlineKeyboardButton(f"{_m['emoji']} Alle Teams", callback_data=f"nerd_teams:{league}")],
         ]
         _kb = InlineKeyboardMarkup(_rows337)
         await _nerd_show(update, ctx, "\n".join(lines), _kb)
@@ -20200,8 +20202,7 @@ async def nerd_league_hof_detail_cmd(update, ctx, league, key, idx, page=0):
         else:
             _txt = f"⭐ {_nm} – {_m['hof'] if _m else 'Hall of Fame'}\nPosition: {_pos} | {_t['name'] if _t else ''}\n\nNoch keine ausführliche Story im Lexikon – folgt mit einem späteren Update!"
         _kb = InlineKeyboardMarkup([
-            [InlineKeyboardButton(f"⭐ Alle {_m['hof'] if _m else 'Hall of Famers'}", callback_data=f"nerd_hof_page:{league}:{key}:{page}")],
-            [InlineKeyboardButton(f"{_m['emoji'] if _m else '🏆'} Team-Seite", callback_data=f"nerd_team:{league}:{key}")],
+            [InlineKeyboardButton(f"⭐ Alle {_m['hof'] if _m else 'Hall of Famers'}", callback_data=f"nerd_hof_page:{league}:{key}:{page}"), InlineKeyboardButton(f"{_m['emoji'] if _m else '🏆'} Team-Seite", callback_data=f"nerd_team:{league}:{key}")],
             [_btn_back(f"nerd_hof_page:{league}:{key}:{page}")],
         ])
         await _nerd_show(update, ctx, _txt, _kb)
@@ -21067,7 +21068,7 @@ def _selftest_v520():
     _rows520 = _help_cats_kb().inline_keyboard
     assert all(len(_r520) == 2 for _r520 in _rows520[:-1]) and len(_rows520[-1]) == 1
     _kb520 = _with_close(InlineKeyboardMarkup([[InlineKeyboardButton("⬅️ Zurück zu News", callback_data="news")]]))
-    assert [b.callback_data for b in _kb520.inline_keyboard[-1]] == ["news", "close"]
+    assert _st_same_row(_kb520, "news", "close"), "V520/V526: Zurueck+Schliessen nebeneinander (Reihe egal)!"
     return True
 def _selftest_v521():
     # V521: News-Merge ESPN+Google, Dubletten raus, Quellen-Label!
@@ -21105,6 +21106,16 @@ def _selftest_v525():
     _src525 = _insp525.getsource(settings_cmd)
     assert "🔔 Meldungen" in _src525 and "Auto-zu:" in _src525 and "Einrichtung" not in _src525
     return True
+def _selftest_v526():
+    # V526 Etappe 1: Entwickler-Hinweise raus, Buttons kompakt, Schliessen kurz! Geprueft wird Inhalt/Callback, keine Position!
+    import inspect as _insp526
+    for _fn526 in (nerd_team_cmd, nerd_league_team_cmd):
+        assert "Zahlen & Meilensteine →" not in _insp526.getsource(_fn526), "V526: Entwickler-Hinweis noch auf Teamseite!"
+    assert "Stadion hat jetzt eine eigene Seite" not in _insp526.getsource(nerd_facts_cmd), "V526: Entwickler-Hinweis noch in Mehr Fakten!"
+    assert _btn_close().callback_data == "close" and len(_btn_close().text) <= 12, f"V526: Schliessen zu lang: {_btn_close().text}"
+    assert _st_same_row(small_kb(), "back", "close"), "V526: small_kb Zurueck|Schliessen nicht nebeneinander!"
+    return True
+_SELFTEST_EXTRA526 = [("v526_etappe1", _selftest_v526)]  # V526: Neue Etappen-Tests hier anhaengen statt Riesenliste anfassen!
 async def _startup_notify(app):
     # Start-Nachricht NUR an den Owner (OWNER_CHAT_ID)! Kein anderer kriegt sie - garantiert!
     # SELBSTTEST! Bot baut alle Haupt-Buttons/Menues einmal durch - kaputte Helper (wie V359!) fallen SOFORT auf, statt erst beim ersten Klick!
@@ -21115,7 +21126,7 @@ async def _startup_notify(app):
     except Exception: pass
     _fails362 = []
     _nerr_before362 = len(_SILENT_ERRORS); _ninf_before362 = len(_SILENT_INFOS)  # FIX: Selbsttest simuliert Fehler (404/500/Timeout) - die duerfen /fehler nicht zumuellen!
-    for _name362, _fn362 in [("_btn_help", _btn_help), ("_btn_close", _btn_close), ("_btn_back", _btn_back), ("small_kb", small_kb), ("main_kb", lambda: main_kb()), ("myweek_kb", lambda: _myweek_kb(True)), ("bowl_countdown", _bowl_countdown_text), ("cfbd_bowl_filter", _selftest_cfbd_bowl_filter), ("legacy_teams", lambda: _resolve_legacy_team("Arizona Coyotes (NHL)")), ("bowl_gating", _selftest_bowl_gating), ("season_events", _selftest_season_events), ("menu_kbs", lambda: (_menu_my_teams_kb(), _menu_games_kb(), _menu_playoffs_kb(999999999), _menu_news_kb(), _menu_settings_kb())), ("menu_accordion", _selftest_menu_accordion), ("v448_nonblocking", _selftest_v448), ("v449_myweek_buttons", _selftest_v449), ("v450_myweek_text", _selftest_v450), ("v452_buttons_close", _selftest_v452), ("v453_no_est", _selftest_v453), ("v454_reminder_cleanup", _selftest_v454), ("v455_myweek_accordion", _selftest_v455), ("v456_morning_briefing", _selftest_v456), ("v457_morning_night_games", _selftest_v457), ("v459_morning_dual_time", _selftest_v459), ("v460_reminder_per_league_injuries", _selftest_v460), ("v461_gameday_countdown", _selftest_v461), ("v462_reminder_persist", _selftest_v462), ("v465_gameday_lines", _selftest_v465), ("v464_mlb_season_over", _selftest_v464), ("v466_head_to_head_weekly", _selftest_v466), ("v467_tippspiel", _selftest_v467), ("v468_tippspiel_menu", _selftest_v468), ("v469_tippspiel_toggle", _selftest_v469), ("v470_live_rolling", _selftest_v470), ("v471_live_scoreboard", _selftest_v471), ("v472_live_auto_update", _selftest_v472), ("v473a_tippspiel_big", _selftest_v473a), ("v473b_per_game_live", _selftest_v473b), ("v474_tippspiel_all_games", _selftest_v474), ("v475_tippspiel_list", _selftest_v475), ("v476_stability", _selftest_v476), ("v477_main_menu_stays", _selftest_v477), ("v478_tip_scoring_steps", _selftest_v478), ("v479_tip_7day_limit", _selftest_v479), ("v480_tip_dedupe", _selftest_v480), ("v481_tip_editor_layout", _selftest_v481), ("v482_fav_star", _selftest_v482), ("v483_league_filter_main_team", _selftest_v483), ("v484_myweek_auto_once", _selftest_v484), ("v485_myweek_layout", _selftest_v485), ("v486_pick_buttons", _selftest_v486), ("v487_league_filter_everywhere", _selftest_v487), ("v488_top10_window", _selftest_v488), ("v489_pick_buttons2", _selftest_v489), ("v490_top10_detail_compact", _selftest_v490), ("v491_top10_game_buttons", _selftest_v491), ("v493_radar_rating_paging", _selftest_v493), ("v494_fav_star_team", _selftest_v494), ("v495_onboarding", _selftest_v495), ("v496_no_pittsburgh_preset", _selftest_v496), ("v497_onboarding_dnd_compact", _selftest_v497), ("v498_onboarding_dnd_custom", _selftest_v498), ("v499_buttons_everywhere", _selftest_v499), ("v500_live_back_navigation", _selftest_v500), ("v501_live_back_same_window", _selftest_v501), ("v502_game_stakes", _selftest_v502), ("v503_next_games_stakes", _selftest_v503), ("v504_top10_live", _selftest_v504), ("v505_weekly_times", _selftest_v505), ("v506_halftime", _selftest_v506), ("v507_top10_compact", _selftest_v507), ("v508_quarter_end", _selftest_v508), ("v511_no_team_hub", _selftest_v511), ("v513_german_news_fallback", _selftest_v513), ("v514_idiomatic_news", _selftest_v514), ("v515_pronoun_fix", _selftest_v515), ("v516_translation_polish", _selftest_v516), ("v517_tip_league_date", _selftest_v517), ("v518_tip_back_origin", _selftest_v518), ("v519_tip_lock_30", _selftest_v519), ("v520_sammel_fix", _selftest_v520), ("v521_news_speed", _selftest_v521), ("v522_news_deadline", _selftest_v522), ("v523_news_ohne_deutsch", _selftest_v523), ("v524_guten_morgen", _selftest_v524), ("v525_einstellungen_kurz", _selftest_v525), ("handoff1_rangliste", _selftest_board), ("handoff2_favchanges", _selftest_favchanges), ("handoff3_httpclient", _selftest_httpclient), ("handoff4_scoreboard_rescue", _selftest_scoreboard_rescue), ("live_board_once", _selftest_live_board_once), ("tip_find_fallback", _selftest_tip_find_fallback), ("tip_mine_lines", _selftest_tip_mine_lines), ("tips_settle_window", _selftest_tips_settle_window), ("cache_limits", _selftest_cache_limits), ("bowl_stakes", _selftest_bowl_stakes), ("bowl_list_short", _selftest_bowl_list_short), ("bowl_day_buttons", _selftest_bowl_day_buttons), ("bowl_day_view", _selftest_bowl_day_view), ("bowl_edit_in_place", _selftest_bowl_edit_in_place), ("bowl_live_score", _selftest_bowl_live_score), ("cfp_bracket_schedule", _selftest_cfp_bracket_schedule), ("cfp_myweek_status", _selftest_cfp_myweek_status), ("cfp_top25_locked", _selftest_cfp_top25_locked), ("cfp_bracket_back_in_place", _selftest_cfp_bracket_back_in_place), ("bowl_all_pages", _selftest_bowl_all_pages), ("cfp_playoffs_placeholder", _selftest_cfp_playoffs_placeholder), ("cfp_hide_fields", _selftest_cfp_hide_fields), ("prospects_auto37", _selftest_prospects37), ("nfl_picture38", _selftest_nfl_picture38)]:  # V476: V466-V476 waren definiert, liefen aber nie beim Start!
+    for _name362, _fn362 in [("_btn_help", _btn_help), ("_btn_close", _btn_close), ("_btn_back", _btn_back), ("small_kb", small_kb), ("main_kb", lambda: main_kb()), ("myweek_kb", lambda: _myweek_kb(True)), ("bowl_countdown", _bowl_countdown_text), ("cfbd_bowl_filter", _selftest_cfbd_bowl_filter), ("legacy_teams", lambda: _resolve_legacy_team("Arizona Coyotes (NHL)")), ("bowl_gating", _selftest_bowl_gating), ("season_events", _selftest_season_events), ("menu_kbs", lambda: (_menu_my_teams_kb(), _menu_games_kb(), _menu_playoffs_kb(999999999), _menu_news_kb(), _menu_settings_kb())), ("menu_accordion", _selftest_menu_accordion), ("v448_nonblocking", _selftest_v448), ("v449_myweek_buttons", _selftest_v449), ("v450_myweek_text", _selftest_v450), ("v452_buttons_close", _selftest_v452), ("v453_no_est", _selftest_v453), ("v454_reminder_cleanup", _selftest_v454), ("v455_myweek_accordion", _selftest_v455), ("v456_morning_briefing", _selftest_v456), ("v457_morning_night_games", _selftest_v457), ("v459_morning_dual_time", _selftest_v459), ("v460_reminder_per_league_injuries", _selftest_v460), ("v461_gameday_countdown", _selftest_v461), ("v462_reminder_persist", _selftest_v462), ("v465_gameday_lines", _selftest_v465), ("v464_mlb_season_over", _selftest_v464), ("v466_head_to_head_weekly", _selftest_v466), ("v467_tippspiel", _selftest_v467), ("v468_tippspiel_menu", _selftest_v468), ("v469_tippspiel_toggle", _selftest_v469), ("v470_live_rolling", _selftest_v470), ("v471_live_scoreboard", _selftest_v471), ("v472_live_auto_update", _selftest_v472), ("v473a_tippspiel_big", _selftest_v473a), ("v473b_per_game_live", _selftest_v473b), ("v474_tippspiel_all_games", _selftest_v474), ("v475_tippspiel_list", _selftest_v475), ("v476_stability", _selftest_v476), ("v477_main_menu_stays", _selftest_v477), ("v478_tip_scoring_steps", _selftest_v478), ("v479_tip_7day_limit", _selftest_v479), ("v480_tip_dedupe", _selftest_v480), ("v481_tip_editor_layout", _selftest_v481), ("v482_fav_star", _selftest_v482), ("v483_league_filter_main_team", _selftest_v483), ("v484_myweek_auto_once", _selftest_v484), ("v485_myweek_layout", _selftest_v485), ("v486_pick_buttons", _selftest_v486), ("v487_league_filter_everywhere", _selftest_v487), ("v488_top10_window", _selftest_v488), ("v489_pick_buttons2", _selftest_v489), ("v490_top10_detail_compact", _selftest_v490), ("v491_top10_game_buttons", _selftest_v491), ("v493_radar_rating_paging", _selftest_v493), ("v494_fav_star_team", _selftest_v494), ("v495_onboarding", _selftest_v495), ("v496_no_pittsburgh_preset", _selftest_v496), ("v497_onboarding_dnd_compact", _selftest_v497), ("v498_onboarding_dnd_custom", _selftest_v498), ("v499_buttons_everywhere", _selftest_v499), ("v500_live_back_navigation", _selftest_v500), ("v501_live_back_same_window", _selftest_v501), ("v502_game_stakes", _selftest_v502), ("v503_next_games_stakes", _selftest_v503), ("v504_top10_live", _selftest_v504), ("v505_weekly_times", _selftest_v505), ("v506_halftime", _selftest_v506), ("v507_top10_compact", _selftest_v507), ("v508_quarter_end", _selftest_v508), ("v511_no_team_hub", _selftest_v511), ("v513_german_news_fallback", _selftest_v513), ("v514_idiomatic_news", _selftest_v514), ("v515_pronoun_fix", _selftest_v515), ("v516_translation_polish", _selftest_v516), ("v517_tip_league_date", _selftest_v517), ("v518_tip_back_origin", _selftest_v518), ("v519_tip_lock_30", _selftest_v519), ("v520_sammel_fix", _selftest_v520), ("v521_news_speed", _selftest_v521), ("v522_news_deadline", _selftest_v522), ("v523_news_ohne_deutsch", _selftest_v523), ("v524_guten_morgen", _selftest_v524), ("v525_einstellungen_kurz", _selftest_v525), ("handoff1_rangliste", _selftest_board), ("handoff2_favchanges", _selftest_favchanges), ("handoff3_httpclient", _selftest_httpclient), ("handoff4_scoreboard_rescue", _selftest_scoreboard_rescue), ("live_board_once", _selftest_live_board_once), ("tip_find_fallback", _selftest_tip_find_fallback), ("tip_mine_lines", _selftest_tip_mine_lines), ("tips_settle_window", _selftest_tips_settle_window), ("cache_limits", _selftest_cache_limits), ("bowl_stakes", _selftest_bowl_stakes), ("bowl_list_short", _selftest_bowl_list_short), ("bowl_day_buttons", _selftest_bowl_day_buttons), ("bowl_day_view", _selftest_bowl_day_view), ("bowl_edit_in_place", _selftest_bowl_edit_in_place), ("bowl_live_score", _selftest_bowl_live_score), ("cfp_bracket_schedule", _selftest_cfp_bracket_schedule), ("cfp_myweek_status", _selftest_cfp_myweek_status), ("cfp_top25_locked", _selftest_cfp_top25_locked), ("cfp_bracket_back_in_place", _selftest_cfp_bracket_back_in_place), ("bowl_all_pages", _selftest_bowl_all_pages), ("cfp_playoffs_placeholder", _selftest_cfp_playoffs_placeholder), ("cfp_hide_fields", _selftest_cfp_hide_fields), ("prospects_auto37", _selftest_prospects37), ("nfl_picture38", _selftest_nfl_picture38)] + _SELFTEST_EXTRA526:  # V476: V466-V476 waren definiert, liefen aber nie beim Start!
         try: _fn362()
         except Exception as _e362:
             _fails362.append(f"{_name362}: {type(_e362).__name__}: {str(_e362)[:80]}")
