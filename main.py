@@ -1,6 +1,7 @@
 # USA Sport Radar - V520
 # ÄNDERUNGEN VON SASCHA (17.12.2026):
 # AGENDA 1-17 erledigt in V520 (Änderung 51)!
+# - Änderung 57: Alte Tests v459/v461 auf neues Zeitformat (DE zuerst) angepasst, "heute" nur wenn Tag abweicht (sonst nur Uhrzeiten)! Betroffene Funktion: Guten Morgen/Spieltag
 # - Änderung 56: GUTEN MORGEN klarer (Sascha): Ueberschrift "Deine Teams spielen:" statt Heute/heute Nacht, DE-Zeit zuerst "morgen 01:00 DE (heute 19:00 US)", Nachricht-loeschen-Button dazu! Alter v512-Test raus (deutsche News-Zeile gibt es nicht mehr)! Betroffene Funktion: Guten Morgen
 # - Änderung 55: DEUTSCHE NEWS-KURZFASSUNG KOMPLETT RAUS (Sascha: Browser uebersetzt den Artikel eh)! Keine Uebersetzungs-Anfragen mehr, Kopfzeile/Hilfe angepasst, Liste kurz wie Screenshot! Betroffene Funktion: News
 # - Änderung 54: NEWS NOCH SCHNELLER (Sascha: immer noch 1/2 Min): Ursache = jeder Abruf 3 Versuche (8 Sek x3 + Pausen), Team-ID 12x3! Jetzt News-Abrufe 1 Versuch max. 4 Sek, harte 6-Sek-Deadline (was da ist wird gezeigt), Headlines zuerst + deutsche Kurzfassung danach ins Fenster, Vorladen sanft nur Teams 2 gleichzeitig! Betroffene Funktion: News
@@ -659,7 +660,9 @@ def _morning_dual_time(dt, now):
             _tz459 = _tzmod459(timedelta(hours=-5))
         _us459 = dt.astimezone(_tz459)
         # V524: DE-Zeit zuerst! Tag relativ zu heute, damit "morgen 01:00" klar ist!
+        _show_tag524 = dt.date() != now.date() or _us459.date() != now.date()
         def _tag524(_d524):
+            if not _show_tag524: return ""
             _diff524 = (_d524 - now.date()).days
             return "morgen " if _diff524 == 1 else ("heute " if _diff524 == 0 else ("gestern " if _diff524 == -1 else ""))
         return f"{_tag524(dt.date())}{dt.strftime('%H:%M')} 🇩🇪 ({_tag524(_us459.date())}{_us459.strftime('%H:%M')} 🇺🇸)"
@@ -3323,7 +3326,7 @@ def _selftest_v461():
     assert _countdown_str(_now461 - _td461(minutes=5), _now461) == "läuft schon!", "V461: Anpfiff vorbei!"
     _dt461b = _dt461(2026, 12, 12, 21, 30, tzinfo=_ber461)
     _l461 = _gameday_pre_line("Penguins @ Lightning", _dt461b, _now461)
-    assert _l461 == "Penguins @ Lightning • 15:30 🇺🇸 → 21:30 🇩🇪 • ⏳ noch 3h 30 Min", f"V461: Spieltag-Zeile: {_l461!r}"
+    assert _l461 == "Penguins @ Lightning • 21:30 🇩🇪 (15:30 🇺🇸) • ⏳ noch 3h 30 Min", f"V461: Spieltag-Zeile: {_l461!r}"
     _l461b = _gameday_pre_line("Penguins @ Lightning", _dt461b, _now461, "ESPN+")
     assert _l461b.endswith("• 📺 ESPN+"), f"V461: Sender in Zeile: {_l461b!r}"
     _kb461 = main_kb(with_close=False, uid=999999999, expanded="games")
@@ -3356,9 +3359,9 @@ def _selftest_v459():
     _ber459 = _ZI459t("Europe/Berlin")
     _now459 = _dt459(2026, 12, 12, 8, 0, tzinfo=_ber459)  # 08:00 Berlin!
     _t459 = _dt459(2026, 12, 12, 21, 0, tzinfo=_ber459)  # 21:00 Berlin = 15:00 ET!
-    assert _morning_dual_time(_t459, _now459) == "15:00 🇺🇸 → 21:00 🇩🇪", f"V459 Dual-Zeit: {_morning_dual_time(_t459, _now459)!r}"
+    assert _morning_dual_time(_t459, _now459) == "21:00 🇩🇪 (15:00 🇺🇸)", f"V459 Dual-Zeit: {_morning_dual_time(_t459, _now459)!r}"
     _n459 = _dt459(2026, 12, 13, 2, 0, tzinfo=_ber459)  # 02:00 Berlin = 20:00 ET am Vortag!
-    assert _morning_dual_time(_n459, _now459) == "20:00 🇺🇸 → morgen 02:00 🇩🇪", f"V459 Nachtspiel: {_morning_dual_time(_n459, _now459)!r}"
+    assert _morning_dual_time(_n459, _now459) == "morgen 02:00 🇩🇪 (heute 20:00 🇺🇸)", f"V459 Nachtspiel: {_morning_dual_time(_n459, _now459)!r}"
     assert "morgen" not in _morning_dual_time(_t459, _now459), "V459: Tagesspiel darf kein 'morgen' haben!"
     return True
 def _selftest_v457():
