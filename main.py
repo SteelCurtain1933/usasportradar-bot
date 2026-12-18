@@ -1,6 +1,7 @@
 # USA Sport Radar - V520
 # ÄNDERUNGEN VON SASCHA (17.12.2026):
 # AGENDA 1-17 erledigt in V520 (Änderung 51)!
+# - Änderung 52: SELBSTTEST V452 ANGEPASST: Gepaartes Schliessen heisst jetzt kurz "❌ Schließen" (V520, sonst abgeschnitten), alter Test erwartete noch "Fenster schließen" -> Fehlalarm beim Start! Bot selbst lief! Betroffene Funktion: Selbsttest
 # - Änderung 51: SAMMEL-FIX TESTRUNDE (Sascha 17./18.12., Agenda 1-17): ändern-Schreibweise, Reminder-Löschen-Button, max. 2 Sender, Playoffs-Picker kurze Emojis + In-Place, Draft-Stand mit Datum (geholt am), Top 10 In-Place + Kopfzeilen-Datum bis Cutoff + Leeransicht-Buttons, News 2 nebeneinander + Kurznamen + Lade-Toast/Edit + chronologisch + Schließen-Button, Liga-News-Tippfehler weg, Countdown nach Neustart wieder aufnehmen (Redis), Einstellungen/Ligen/Hilfe kompakt 2 nebeneinander, Hilfe-Texte aktuell + Tippspiel/Playoffs-Hilfe! Betroffene Funktionen: Tippspiel, Reminder, Sender, Playoffs, Draft, Top 10, News, Start, Einstellungen, Hilfe
 # - Änderung 50: DRAFT-LABEL NOCH KUERZER (Sascha-Screenshot: "NFL Draft (133 Tage" abgeschnitten, Klammer fehlte)! Jetzt "🏈 Draft (133 Tage)" (Football davor, es gibt ja mehrere Drafts: spaeter 🏀 NBA / 🏒 NHL / ⚾ MLB) im Playoffs-Menue (Hauptmenue + altes Untermenue), passt zu zweit neben CFP Bracket! Betroffene Funktion: Hauptmenue
 # - Änderung 49: TOP 10 ZU SPIELE (Sascha: passt Top 10 besser zu Spiele oder Playoffs?)! Top 10 Spiele der Woche = "was guck ich diese Woche" -> Spiele: Live|Spielstaende, Next Games|Top 10, Spieltag|Ergebnisse, Tabellen allein! Playoffs & Saison dafuer eine Reihe kuerzer: Playoffs|Bowl Games, CFP Bracket|NFL Draft (Label kurz "NFL Draft (133 Tage)" statt Draft-Vorschau, sonst passt es nicht zu zweit)! Ohne NCAAF-Favorit: Playoffs|NFL Draft! Nov: Playoffs|CFP Bracket, CFP Top 25|NFL Draft! Alte Untermenues _menu_games_kb/_menu_playoffs_kb gleich mitgezogen! Betroffene Funktion: Hauptmenue
@@ -3428,7 +3429,7 @@ def _selftest_v452():
     _out452 = _with_close(_kb452)
     _rows452 = _out452.inline_keyboard
     assert len(_rows452) == 2, f"V452: sollte 2 Reihen bleiben, sind {len(_rows452)}"
-    assert [b.text for b in _rows452[-1]] == ["⬅️ Zurück", "❌ Fenster schließen"], f"V452: letzte Reihe: {[b.text for b in _rows452[-1]]}"
+    assert [b.text for b in _rows452[-1]] == ["⬅️ Zurück", "❌ Schließen"], f"V452: letzte Reihe: {[b.text for b in _rows452[-1]]}"
     # Ohne Zurueck: Schliessen wie bisher eigene Reihe!
     _kb452b = _M452([[_B452("📰 News", callback_data="news")]])
     _out452b = _with_close(_kb452b)
@@ -3439,7 +3440,7 @@ def _selftest_v452():
     # Meine Woche echt: Zurueck + Schliessen in EINER Reihe!
     _mw452 = _with_close(_myweek_kb(True))
     _last452 = [b.text for b in _mw452.inline_keyboard[-1]]
-    assert _last452 == ["⬅️ Zurück", "❌ Fenster schließen"], f"V452 Meine Woche: {_last452}"
+    assert _last452 == ["⬅️ Zurück", "❌ Schließen"], f"V452 Meine Woche: {_last452}"
     return True
 def _selftest_v450():
     # V450 ohne Netz: Countdown-Zeilen kurz + ohne doppelt!
