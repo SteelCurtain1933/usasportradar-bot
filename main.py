@@ -1,6 +1,7 @@
 # USA Sport Radar - V520
 # ÄNDERUNGEN VON SASCHA (17.12.2026):
 # AGENDA 1-17 erledigt in V520 (Änderung 51)!
+# - Änderung 53: NEWS SCHNELLER (Sascha: dauert eeecht lange): ESPN + Google PARALLEL statt nacheinander, Vorladen aller Favoriten + Ligen beim Oeffnen des News-Menues (nur dann, keine Extra-Calls sonst), Cache 15 statt 5 Min + abgelaufener Cache wird sofort gezeigt und im Hintergrund erneuert, Uebersetzungs-Timeout 3 statt 6 Sek! Betroffene Funktion: News
 # - Änderung 52: SELBSTTEST V452 ANGEPASST: Gepaartes Schliessen heisst jetzt kurz "❌ Schließen" (V520, sonst abgeschnitten), alter Test erwartete noch "Fenster schließen" -> Fehlalarm beim Start! Bot selbst lief! Betroffene Funktion: Selbsttest
 # - Änderung 51: SAMMEL-FIX TESTRUNDE (Sascha 17./18.12., Agenda 1-17): ändern-Schreibweise, Reminder-Löschen-Button, max. 2 Sender, Playoffs-Picker kurze Emojis + In-Place, Draft-Stand mit Datum (geholt am), Top 10 In-Place + Kopfzeilen-Datum bis Cutoff + Leeransicht-Buttons, News 2 nebeneinander + Kurznamen + Lade-Toast/Edit + chronologisch + Schließen-Button, Liga-News-Tippfehler weg, Countdown nach Neustart wieder aufnehmen (Redis), Einstellungen/Ligen/Hilfe kompakt 2 nebeneinander, Hilfe-Texte aktuell + Tippspiel/Playoffs-Hilfe! Betroffene Funktionen: Tippspiel, Reminder, Sender, Playoffs, Draft, Top 10, News, Start, Einstellungen, Hilfe
 # - Änderung 50: DRAFT-LABEL NOCH KUERZER (Sascha-Screenshot: "NFL Draft (133 Tage" abgeschnitten, Klammer fehlte)! Jetzt "🏈 Draft (133 Tage)" (Football davor, es gibt ja mehrere Drafts: spaeter 🏀 NBA / 🏒 NHL / ⚾ MLB) im Playoffs-Menue (Hauptmenue + altes Untermenue), passt zu zweit neben CFP Bracket! Betroffene Funktion: Hauptmenue
@@ -11878,7 +11879,7 @@ def _translate_de512(text):
     if _hit512: return _hit512
     _out512 = ""
     try:
-        _r512 = _http_get("https://translate.googleapis.com/translate_a/single", params={"client": "gtx", "sl": "en", "tl": "de", "dt": "t", "q": _src512}, timeout=6, headers={"User-Agent": "Mozilla/5.0"}, quiet=True)
+        _r512 = _http_get("https://translate.googleapis.com/translate_a/single", params={"client": "gtx", "sl": "en", "tl": "de", "dt": "t", "q": _src512}, timeout=3, headers={"User-Agent": "Mozilla/5.0"}, quiet=True)
         if _r512 is not None:
             _d512 = _http_json(_r512) or []
             _out512 = "".join((_seg512[0] or "") for _seg512 in (_d512[0] or []) if _seg512).strip()
@@ -11889,7 +11890,7 @@ def _translate_de512(text):
             _params512 = {"q": _src512, "langpair": "en|de"}
             _email512 = os.getenv("TRANSLATE_EMAIL", "").strip()
             if _email512: _params512["de"] = _email512
-            _r512 = _http_get("https://api.mymemory.translated.net/get", params=_params512, timeout=6, quiet=True)
+            _r512 = _http_get("https://api.mymemory.translated.net/get", params=_params512, timeout=3, quiet=True)
             if _r512 is not None:
                 _cand512 = (((_http_json(_r512) or {}).get("responseData") or {}).get("translatedText") or "").strip()
                 if _cand512 and "MYMEMORY WARNING" not in _cand512.upper():
@@ -12059,53 +12060,85 @@ def _v215_is_opponent_news(headline, team_full):
         return False
     except Exception: return False
 
+def _team_news_merge521(espn_arts, google_arts, limit=8):
+    # V521: ESPN zuerst, Google fuellt auf, keine Dubletten! -> (Artikel, Quelle)
+    _seen521 = set(); _out521 = []; _from521 = set()
+    for _src521, _list521 in (("ESPN", espn_arts or []), ("Google", google_arts or [])):
+        for _a521 in _list521:
+            _h521 = (_a521.get("headline","") or "").lower().strip()
+            if not _h521 or _h521 in _seen521: continue
+            _seen521.add(_h521); _out521.append(_a521); _from521.add(_src521)
+            if len(_out521) >= limit: break
+        if len(_out521) >= limit: break
+    _label521 = "ESPN + Google" if _from521 == {"ESPN","Google"} else ("Google News (ESPN leer)" if _from521 == {"Google"} else "ESPN")
+    return _out521, _label521
+def _team_news_filter521(arts, league, team_full):
+    _out521 = [a for a in (arts or []) if not _v136_is_scam_news(a.get("headline",""), a.get("link","")) and not _news_is_filler(a.get("headline","")) and not _v215_is_opponent_news(a.get("headline",""), team_full)]
+    _low521 = (team_full or "").lower()
+    if "pitt" in _low521 or "pittsburgh panthers" in _low521:
+        _out521 = [a for a in _out521 if not any(k in (a.get("headline","") or "").lower() for k in ("nfl","nfc","carolina panthers","chuba","hubbard","nfc south"))]
+    return _out521
 def _team_news_all_uncached(league, team_full, limit=8):
-    # 2. Filter-Layer! Auch wenn RSS/ESPN mal Scam liefert, fliegt er hier raus!
-    arts=_espn_team_news(league,team_full,limit=limit)
-    arts=[a for a in arts if not _v136_is_scam_news(a.get("headline",""), a.get("link","")) and not _news_is_filler(a.get("headline","")) and not _v215_is_opponent_news(a.get("headline",""), team_full)]
-    # Pitt-Fix: Carolina Panthers (NFL) raus! "Chuba Hubbard / NFC South" ist NICHT Pitt (NCAAF)!
-    try:
-        _low=(team_full or "").lower()
-        if "pitt" in _low or "pittsburgh panthers" in _low:
-            arts=[a for a in arts if not any(k in (a.get("headline","") or "").lower() for k in ("nfl","nfc","carolina panthers","chuba","hubbard","nfc south"))]
-    except Exception: pass
-    # Auffuellen - wenn ESPN <8 liefert (z.B. Pirates nur 1), Google dazu bis 8! Vorher nur <3!
-    if len(arts)<limit:
-        try:
-            _g=_google_news_rss(team_full,league,limit=limit)
-            _seen={(a.get("headline","") or "").lower().strip() for a in arts}
-            for _a in _g:
-                _h=(_a.get("headline","") or "").lower().strip()
-                if _h and _h not in _seen and not _v136_is_scam_news(_a.get("headline",""), _a.get("link","")) and not _news_is_filler(_a.get("headline","")) and not _v215_is_opponent_news(_a.get("headline",""), team_full):
-                    arts.append(_a); _seen.add(_h)
-                if len(arts)>=limit: break
-            # Pitt-Fix auch fuer Google-Auffuellung!
-            try:
-                _low2=(team_full or "").lower()
-                if "pitt" in _low2 or "pittsburgh panthers" in _low2:
-                    arts=[a for a in arts if not any(k in (a.get("headline","") or "").lower() for k in ("nfl","nfc","carolina panthers","chuba","hubbard","nfc south"))]
-            except Exception: pass
-            if arts and len(arts)>=3: return _dedupe_news(arts), "ESPN + Google"
-            if arts: return _dedupe_news(arts), "ESPN"
-        except Exception: pass
-        if arts: return _dedupe_news(arts), "ESPN"
-    if arts: return _dedupe_news(arts), "ESPN"
-    arts2=_google_news_rss(team_full,league,limit=limit)
-    arts2=[a for a in arts2 if not _v136_is_scam_news(a.get("headline",""), a.get("link","")) and not _news_is_filler(a.get("headline","")) and not _v215_is_opponent_news(a.get("headline",""), team_full)]
-    if arts2: return _dedupe_news(arts2), "Google News (ESPN leer)"
-    return [], "ESPN"
-
+    # V521: ESPN + Google PARALLEL! Vorher nacheinander = doppelte Wartezeit!
+    from concurrent.futures import ThreadPoolExecutor as _TPE521
+    with _TPE521(max_workers=2) as _ex521:
+        _f_espn521 = _ex521.submit(_espn_team_news, league, team_full, limit)
+        _f_goog521 = _ex521.submit(_google_news_rss, team_full, league, limit)
+        try: _espn521 = _f_espn521.result() or []
+        except Exception: _espn521 = []
+        try: _goog521 = _f_goog521.result() or []
+        except Exception: _goog521 = []
+    _arts521, _src521 = _team_news_merge521(_team_news_filter521(_espn521, league, team_full), _team_news_filter521(_goog521, league, team_full), limit=limit)
+    return _dedupe_news(_arts521), _src521
+_NEWS_REFRESHING521 = set()
 def _team_news_all(league, team_full, limit=8):
-    # Team-News 5 Min cachen! News braucht bis zu 4 Abrufe (ESPN + Google) -> Team-Fenster oeffnen sich sofort!
+    # V521: 15 Min Cache! Abgelaufen aber da -> sofort zeigen, im Hintergrund erneuern (kein Warten)!
     _ck = ("news", league, team_full, limit)
-    _hit = _cache_get(_V247_NEWS_CACHE, _ck, 300)
+    _hit = _cache_get(_V247_NEWS_CACHE, _ck, 900)
     if _hit is not _CACHE_MISS: return _hit
+    _stale521 = _V247_NEWS_CACHE.get(_ck)
+    if _stale521 and _ck not in _NEWS_REFRESHING521:
+        _NEWS_REFRESHING521.add(_ck)
+        def _refresh521():
+            try: _cache_set(_V247_NEWS_CACHE, _ck, _team_news_all_uncached(league, team_full, limit=limit))
+            except Exception: pass
+            finally: _NEWS_REFRESHING521.discard(_ck)
+        try:
+            import threading as _th521
+            _th521.Thread(target=_refresh521, daemon=True).start()
+        except Exception: _NEWS_REFRESHING521.discard(_ck)
+        return _stale521[1]
     _res = _team_news_all_uncached(league, team_full, limit=limit)
     return _cache_set(_V247_NEWS_CACHE, _ck, _res)
+def _news_prefetch521(favs, leagues):
+    # V521: Vorladen beim Oeffnen des News-Menues! Bis zum Team-Tipp ist alles im Cache!
+    try:
+        from concurrent.futures import ThreadPoolExecutor as _TPE521
+        def _one_team521(_f521):
+            try:
+                _lg521 = _f521.split(" (")[-1].replace(")","").strip() if " (" in _f521 else "NFL"
+                _arts521, _src521 = _team_news_all(_lg521, _f521.split(" (")[0].strip(), limit=8)
+                _news_add_german512(list(_arts521 or []))
+            except Exception: pass
+        def _one_league521(_lg521):
+            try: espn_news(_lg521, limit=8)
+            except Exception: pass
+        with _TPE521(max_workers=4) as _ex521:
+            list(_ex521.map(_one_team521, list(favs or [])))
+            list(_ex521.map(_one_league521, list(leagues or [])))
+    except Exception: pass
 # ===== /V135 HELPERS =====
 
 def espn_news(league, limit=8):
     # ESPN News API: nur Headline + Link! Kein Text, kein Spam!
+    _ck521 = ("league_news", league, limit)
+    _hit521 = _cache_get(_V247_NEWS_CACHE, _ck521, 900)
+    if _hit521 is not _CACHE_MISS: return list(_hit521)
+    _res521 = _espn_news_uncached521(league, limit=limit)
+    if _res521: _cache_set(_V247_NEWS_CACHE, _ck521, list(_res521))
+    elif _ck521 in _V247_NEWS_CACHE: return list(_V247_NEWS_CACHE[_ck521][1])
+    return _res521
+def _espn_news_uncached521(league, limit=8):
     try:
         sp, lg = _ESPN_NEWS_SPORT.get(league, ("football","nfl"))
         r=_http_get(f"https://site.api.espn.com/apis/site/v2/sports/{sp}/{lg}/news", params={"limit": limit}, timeout=8)
@@ -12242,6 +12275,10 @@ async def news_cmd(update, ctx):
             _row520.append(InlineKeyboardButton(f"📰 {_short520} ({_lg520})", callback_data=f"news_team:{i}"))
         rows.append(_row520)
     rows.append([_btn_back()])
+    try:
+        _t521 = asyncio.create_task(asyncio.to_thread(_news_prefetch521, list(favs), visible_leagues(uid)))
+        _BG_TASKS.add(_t521); _t521.add_done_callback(_BG_TASKS.discard)
+    except Exception: pass
     await _cb_edit(update, "📰 News - Nur deine Favoriten!\n\n🌍 Liga-Breaking oben = Push für große Sachen (International Series, Schedule, Super Bowl, Playoffs, Trade Deadline)!\n\nTippe ein Team an, dann kriegst du die englische Headline mit deutscher Kurzfassung darunter! Quelle: ESPN!\n📰 Liga-News = Ligen zum Reingucken, kein Push!\nKein Push-Spam - News holst du dir, wenn du willst!", InlineKeyboardMarkup(rows))
 async def news_team_cmd(update, ctx, idx):
     uid=update.effective_user.id if update.effective_user else 0
@@ -21037,6 +21074,14 @@ def _selftest_v520():
     _kb520 = _with_close(InlineKeyboardMarkup([[InlineKeyboardButton("⬅️ Zurück zu News", callback_data="news")]]))
     assert [b.callback_data for b in _kb520.inline_keyboard[-1]] == ["news", "close"]
     return True
+def _selftest_v521():
+    # V521: News-Merge ESPN+Google, Dubletten raus, Quellen-Label!
+    _e521 = [{"headline":"A"},{"headline":"B"}]; _g521 = [{"headline":"b"},{"headline":"C"}]
+    _arts521, _src521 = _team_news_merge521(_e521, _g521, limit=8)
+    assert [a["headline"] for a in _arts521] == ["A","B","C"] and _src521 == "ESPN + Google"
+    _arts521, _src521 = _team_news_merge521([], _g521, limit=8)
+    assert _src521 == "Google News (ESPN leer)"
+    return True
 async def _startup_notify(app):
     # Start-Nachricht NUR an den Owner (OWNER_CHAT_ID)! Kein anderer kriegt sie - garantiert!
     # SELBSTTEST! Bot baut alle Haupt-Buttons/Menues einmal durch - kaputte Helper (wie V359!) fallen SOFORT auf, statt erst beim ersten Klick!
@@ -21047,7 +21092,7 @@ async def _startup_notify(app):
     except Exception: pass
     _fails362 = []
     _nerr_before362 = len(_SILENT_ERRORS); _ninf_before362 = len(_SILENT_INFOS)  # FIX: Selbsttest simuliert Fehler (404/500/Timeout) - die duerfen /fehler nicht zumuellen!
-    for _name362, _fn362 in [("_btn_help", _btn_help), ("_btn_close", _btn_close), ("_btn_back", _btn_back), ("small_kb", small_kb), ("main_kb", lambda: main_kb()), ("myweek_kb", lambda: _myweek_kb(True)), ("bowl_countdown", _bowl_countdown_text), ("cfbd_bowl_filter", _selftest_cfbd_bowl_filter), ("legacy_teams", lambda: _resolve_legacy_team("Arizona Coyotes (NHL)")), ("bowl_gating", _selftest_bowl_gating), ("season_events", _selftest_season_events), ("menu_kbs", lambda: (_menu_my_teams_kb(), _menu_games_kb(), _menu_playoffs_kb(999999999), _menu_news_kb(), _menu_settings_kb())), ("menu_accordion", _selftest_menu_accordion), ("v448_nonblocking", _selftest_v448), ("v449_myweek_buttons", _selftest_v449), ("v450_myweek_text", _selftest_v450), ("v452_buttons_close", _selftest_v452), ("v453_no_est", _selftest_v453), ("v454_reminder_cleanup", _selftest_v454), ("v455_myweek_accordion", _selftest_v455), ("v456_morning_briefing", _selftest_v456), ("v457_morning_night_games", _selftest_v457), ("v459_morning_dual_time", _selftest_v459), ("v460_reminder_per_league_injuries", _selftest_v460), ("v461_gameday_countdown", _selftest_v461), ("v462_reminder_persist", _selftest_v462), ("v465_gameday_lines", _selftest_v465), ("v464_mlb_season_over", _selftest_v464), ("v466_head_to_head_weekly", _selftest_v466), ("v467_tippspiel", _selftest_v467), ("v468_tippspiel_menu", _selftest_v468), ("v469_tippspiel_toggle", _selftest_v469), ("v470_live_rolling", _selftest_v470), ("v471_live_scoreboard", _selftest_v471), ("v472_live_auto_update", _selftest_v472), ("v473a_tippspiel_big", _selftest_v473a), ("v473b_per_game_live", _selftest_v473b), ("v474_tippspiel_all_games", _selftest_v474), ("v475_tippspiel_list", _selftest_v475), ("v476_stability", _selftest_v476), ("v477_main_menu_stays", _selftest_v477), ("v478_tip_scoring_steps", _selftest_v478), ("v479_tip_7day_limit", _selftest_v479), ("v480_tip_dedupe", _selftest_v480), ("v481_tip_editor_layout", _selftest_v481), ("v482_fav_star", _selftest_v482), ("v483_league_filter_main_team", _selftest_v483), ("v484_myweek_auto_once", _selftest_v484), ("v485_myweek_layout", _selftest_v485), ("v486_pick_buttons", _selftest_v486), ("v487_league_filter_everywhere", _selftest_v487), ("v488_top10_window", _selftest_v488), ("v489_pick_buttons2", _selftest_v489), ("v490_top10_detail_compact", _selftest_v490), ("v491_top10_game_buttons", _selftest_v491), ("v493_radar_rating_paging", _selftest_v493), ("v494_fav_star_team", _selftest_v494), ("v495_onboarding", _selftest_v495), ("v496_no_pittsburgh_preset", _selftest_v496), ("v497_onboarding_dnd_compact", _selftest_v497), ("v498_onboarding_dnd_custom", _selftest_v498), ("v499_buttons_everywhere", _selftest_v499), ("v500_live_back_navigation", _selftest_v500), ("v501_live_back_same_window", _selftest_v501), ("v502_game_stakes", _selftest_v502), ("v503_next_games_stakes", _selftest_v503), ("v504_top10_live", _selftest_v504), ("v505_weekly_times", _selftest_v505), ("v506_halftime", _selftest_v506), ("v507_top10_compact", _selftest_v507), ("v508_quarter_end", _selftest_v508), ("v511_no_team_hub", _selftest_v511), ("v512_german_news", _selftest_v512), ("v513_german_news_fallback", _selftest_v513), ("v514_idiomatic_news", _selftest_v514), ("v515_pronoun_fix", _selftest_v515), ("v516_translation_polish", _selftest_v516), ("v517_tip_league_date", _selftest_v517), ("v518_tip_back_origin", _selftest_v518), ("v519_tip_lock_30", _selftest_v519), ("v520_sammel_fix", _selftest_v520), ("handoff1_rangliste", _selftest_board), ("handoff2_favchanges", _selftest_favchanges), ("handoff3_httpclient", _selftest_httpclient), ("handoff4_scoreboard_rescue", _selftest_scoreboard_rescue), ("live_board_once", _selftest_live_board_once), ("tip_find_fallback", _selftest_tip_find_fallback), ("tip_mine_lines", _selftest_tip_mine_lines), ("tips_settle_window", _selftest_tips_settle_window), ("cache_limits", _selftest_cache_limits), ("bowl_stakes", _selftest_bowl_stakes), ("bowl_list_short", _selftest_bowl_list_short), ("bowl_day_buttons", _selftest_bowl_day_buttons), ("bowl_day_view", _selftest_bowl_day_view), ("bowl_edit_in_place", _selftest_bowl_edit_in_place), ("bowl_live_score", _selftest_bowl_live_score), ("cfp_bracket_schedule", _selftest_cfp_bracket_schedule), ("cfp_myweek_status", _selftest_cfp_myweek_status), ("cfp_top25_locked", _selftest_cfp_top25_locked), ("cfp_bracket_back_in_place", _selftest_cfp_bracket_back_in_place), ("bowl_all_pages", _selftest_bowl_all_pages), ("cfp_playoffs_placeholder", _selftest_cfp_playoffs_placeholder), ("cfp_hide_fields", _selftest_cfp_hide_fields), ("prospects_auto37", _selftest_prospects37), ("nfl_picture38", _selftest_nfl_picture38)]:  # V476: V466-V476 waren definiert, liefen aber nie beim Start!
+    for _name362, _fn362 in [("_btn_help", _btn_help), ("_btn_close", _btn_close), ("_btn_back", _btn_back), ("small_kb", small_kb), ("main_kb", lambda: main_kb()), ("myweek_kb", lambda: _myweek_kb(True)), ("bowl_countdown", _bowl_countdown_text), ("cfbd_bowl_filter", _selftest_cfbd_bowl_filter), ("legacy_teams", lambda: _resolve_legacy_team("Arizona Coyotes (NHL)")), ("bowl_gating", _selftest_bowl_gating), ("season_events", _selftest_season_events), ("menu_kbs", lambda: (_menu_my_teams_kb(), _menu_games_kb(), _menu_playoffs_kb(999999999), _menu_news_kb(), _menu_settings_kb())), ("menu_accordion", _selftest_menu_accordion), ("v448_nonblocking", _selftest_v448), ("v449_myweek_buttons", _selftest_v449), ("v450_myweek_text", _selftest_v450), ("v452_buttons_close", _selftest_v452), ("v453_no_est", _selftest_v453), ("v454_reminder_cleanup", _selftest_v454), ("v455_myweek_accordion", _selftest_v455), ("v456_morning_briefing", _selftest_v456), ("v457_morning_night_games", _selftest_v457), ("v459_morning_dual_time", _selftest_v459), ("v460_reminder_per_league_injuries", _selftest_v460), ("v461_gameday_countdown", _selftest_v461), ("v462_reminder_persist", _selftest_v462), ("v465_gameday_lines", _selftest_v465), ("v464_mlb_season_over", _selftest_v464), ("v466_head_to_head_weekly", _selftest_v466), ("v467_tippspiel", _selftest_v467), ("v468_tippspiel_menu", _selftest_v468), ("v469_tippspiel_toggle", _selftest_v469), ("v470_live_rolling", _selftest_v470), ("v471_live_scoreboard", _selftest_v471), ("v472_live_auto_update", _selftest_v472), ("v473a_tippspiel_big", _selftest_v473a), ("v473b_per_game_live", _selftest_v473b), ("v474_tippspiel_all_games", _selftest_v474), ("v475_tippspiel_list", _selftest_v475), ("v476_stability", _selftest_v476), ("v477_main_menu_stays", _selftest_v477), ("v478_tip_scoring_steps", _selftest_v478), ("v479_tip_7day_limit", _selftest_v479), ("v480_tip_dedupe", _selftest_v480), ("v481_tip_editor_layout", _selftest_v481), ("v482_fav_star", _selftest_v482), ("v483_league_filter_main_team", _selftest_v483), ("v484_myweek_auto_once", _selftest_v484), ("v485_myweek_layout", _selftest_v485), ("v486_pick_buttons", _selftest_v486), ("v487_league_filter_everywhere", _selftest_v487), ("v488_top10_window", _selftest_v488), ("v489_pick_buttons2", _selftest_v489), ("v490_top10_detail_compact", _selftest_v490), ("v491_top10_game_buttons", _selftest_v491), ("v493_radar_rating_paging", _selftest_v493), ("v494_fav_star_team", _selftest_v494), ("v495_onboarding", _selftest_v495), ("v496_no_pittsburgh_preset", _selftest_v496), ("v497_onboarding_dnd_compact", _selftest_v497), ("v498_onboarding_dnd_custom", _selftest_v498), ("v499_buttons_everywhere", _selftest_v499), ("v500_live_back_navigation", _selftest_v500), ("v501_live_back_same_window", _selftest_v501), ("v502_game_stakes", _selftest_v502), ("v503_next_games_stakes", _selftest_v503), ("v504_top10_live", _selftest_v504), ("v505_weekly_times", _selftest_v505), ("v506_halftime", _selftest_v506), ("v507_top10_compact", _selftest_v507), ("v508_quarter_end", _selftest_v508), ("v511_no_team_hub", _selftest_v511), ("v512_german_news", _selftest_v512), ("v513_german_news_fallback", _selftest_v513), ("v514_idiomatic_news", _selftest_v514), ("v515_pronoun_fix", _selftest_v515), ("v516_translation_polish", _selftest_v516), ("v517_tip_league_date", _selftest_v517), ("v518_tip_back_origin", _selftest_v518), ("v519_tip_lock_30", _selftest_v519), ("v520_sammel_fix", _selftest_v520), ("v521_news_speed", _selftest_v521), ("handoff1_rangliste", _selftest_board), ("handoff2_favchanges", _selftest_favchanges), ("handoff3_httpclient", _selftest_httpclient), ("handoff4_scoreboard_rescue", _selftest_scoreboard_rescue), ("live_board_once", _selftest_live_board_once), ("tip_find_fallback", _selftest_tip_find_fallback), ("tip_mine_lines", _selftest_tip_mine_lines), ("tips_settle_window", _selftest_tips_settle_window), ("cache_limits", _selftest_cache_limits), ("bowl_stakes", _selftest_bowl_stakes), ("bowl_list_short", _selftest_bowl_list_short), ("bowl_day_buttons", _selftest_bowl_day_buttons), ("bowl_day_view", _selftest_bowl_day_view), ("bowl_edit_in_place", _selftest_bowl_edit_in_place), ("bowl_live_score", _selftest_bowl_live_score), ("cfp_bracket_schedule", _selftest_cfp_bracket_schedule), ("cfp_myweek_status", _selftest_cfp_myweek_status), ("cfp_top25_locked", _selftest_cfp_top25_locked), ("cfp_bracket_back_in_place", _selftest_cfp_bracket_back_in_place), ("bowl_all_pages", _selftest_bowl_all_pages), ("cfp_playoffs_placeholder", _selftest_cfp_playoffs_placeholder), ("cfp_hide_fields", _selftest_cfp_hide_fields), ("prospects_auto37", _selftest_prospects37), ("nfl_picture38", _selftest_nfl_picture38)]:  # V476: V466-V476 waren definiert, liefen aber nie beim Start!
         try: _fn362()
         except Exception as _e362:
             _fails362.append(f"{_name362}: {type(_e362).__name__}: {str(_e362)[:80]}")
