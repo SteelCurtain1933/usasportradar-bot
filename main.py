@@ -1,4 +1,5 @@
-# USA Sport Radar - V529
+# USA Sport Radar - V530
+# - Änderung 63: AGENDA-ETAPPE 4 aus Sascha-Screenshots V529 (Top-10-Buttons sitzen, Bowl/CFP noch volle Balken)! Bowl-Tagesansicht: Alle Tage|Andere Liga (bzw. zu zweit mit CFP Playoffs/Hilfe), Kopf kurz! Bowl Alle-Tage/Detail/ESPN-Liste: Fusszeilen zu zweit + Hilfe, Detail-Button kurz Bowl Games! CFP Bracket: Bowl Games|Hilfe statt voller Balken, Kopf 1 Zeile statt 2, rohe ** bei echten Runden raus! Top-10-Detail Text kuerzer: Faktor-Begruendungen knapp, Stakes-Zeilen knapp (Division-Duell/Playoff-Rennen), Fazit-Hinweis 1 Zeile, Radar-Hinweis kurz! Selftest v530_etappe4! Betroffene Funktionen: Bowl Games, CFP Bracket, Top 10
 # - Änderung 62: AGENDA-ETAPPE 3 Top 10/Playoffs/Draft/News (Sascha Screenshot Hauptmenue V528 sitzt, weiter gehts)! Top-10-Detail: Top 10|Hilfe + Zurueck|Schliessen (Schliessen fehlte), Kopf 2 Zeilen, Nummer antippen statt Zahl tippen, Alle Ligen|Hilfe! Playoffs: NCAAF-Auswahl zu zweit statt 4 volle Balken + Erklaerungen kurz, Ergebnis Andere Liga|Hilfe + Zurueck|Schliessen, rohe ** bei Runden/Champion raus! Draft: Fenster bearbeiten statt jedes Mal neu, Playoffs|Hilfe dazu, Team-Kurznamen, Text kuerzer! News: Haupttext 4 Zeilen statt Roman, Breaking-Zaehler kurz, Zurueck kurz (News/Liga-News, _with_close erkennt Pfeil), Team-Titel kurz, Zuklappen sichtbar! Mini-Punkte Etappe 2: Tippspiel Punkte statt Meine Punkte (eng), Hilfe neben Einrichtung statt volle Breite, Meldungen Schliessen nicht mehr volle Breite! Selftest v529_etappe3! Betroffene Funktionen: Top 10, Playoffs, Draft, News, Hauptmenue, Meldungen
 # - Änderung 61: START-NACHRICHT LEISE (Sascha: alle paar Std "Bot ist wieder online", Render startet Free-Instanz von sich aus neu, Logs ohne Grund, kein Absturz/OOM/Health-Fehler)! Nachricht nur noch bei NEUER Version oder Selbsttest ROT, normaler Neustart gleiche Version = still (nur Log-Zeile)! Letzte Version dauerhaft in Redis (startup_last_version), gesetzt erst nach erfolgreichem Senden! Redis weg = Nachricht kommt wie bisher (lieber sichtbar als still kaputt)! Selftest v528! Betroffene Funktion: Start-Nachricht
 # - Änderung 60: AGENDA-ETAPPE 2 Einstellungen/Hilfe/Favoriten/Meine Woche (Sascha Screenshot Navy: Etappe 1 sitzt)! Meldungen/Auto-zu jetzt auch in Hilfe + Unterfenstern, Hilfe-Texte aktuell (DE-Zeit zuerst, Verletzungen-Zeile, Einrichtung nicht mehr in Einstellungen), kurze Zurueck-Labels, Schalter zu zweit (Meine-Woche-Zeilen, Nicht stoeren/Spoiler, Reminder-Zeiten + Ligen, Live-Schalter pro Team), Favoriten Hinzufuegen|Entfernen + Loeschen-Liste zu zweit mit Kurznamen, Rueckgaengig nach Favorit loeschen + alle loeschen, alte Untermenues kompakt (Zurueck|Schliessen)! Selftest v527 in Extra-Liste! Betroffene Funktionen: Einstellungen, Hilfe, Favoriten, Meine Woche, Meldungen
@@ -220,7 +221,7 @@ for _n in ["apscheduler", "apscheduler.executors.default", "apscheduler.schedule
 # TOKEN: Auf Render kommt der Token aus der geheimen Variable BOT_TOKEN (auf der Render-Website eintragen).
 # In dieser Datei steht KEIN echter Token - so ist sie sicher fuer GitHub.
 TOKEN = os.getenv("BOT_TOKEN", "").strip()  # V476: Kein Platzhalter mehr - fehlt der Token, sagt der Env-Check das klar!
-BOT_VERSION = "V529"
+BOT_VERSION = "V530"
 # STILLE-FEHLER-SPEICHER! Statt except: pass -> Fehler landen hier (max 30, Ring)! Owner sieht sie per /fehler!
 _SILENT_ERRORS = []  # [(zeit, wo, fehler)]
 _SILENT_INFOS = []  # V408: Infos (keine Fehler!) - getrennt von _SILENT_ERRORS!
@@ -5393,13 +5394,13 @@ def _game_stakes_lines(lg, row_a, row_h, a_disp, h_disp, late=False, bowl_name="
                 _gap502 = abs(_pa502 - _ph502)
         _close502 = _gap502 <= (2 if lg == "NHL" else 1)
         if {_rank_a, _rank_h} == {1, 2} and _close502:
-            _lines502.append(f"⚔️ Direktes Duell um Platz 1 in der {_div_a}: Der Sieger verschafft sich den direkten Vorteil im Rennen um die Spitze!")
+            _lines502.append(f"⚔️ Direktes Duell um Platz 1 ({_div_a})!")
         elif {_rank_a, _rank_h} == {1, 2}:
-            _lines502.append(f"⚔️ Duell um Platz 1 in der {_div_a}: Der Verfolger muss den Abstand verkürzen, der Spitzenreiter kann ihn ausbauen!")
+            _lines502.append(f"⚔️ Duell um Platz 1 ({_div_a})!")
         elif abs(_rank_a - _rank_h) == 1 and _close502:
-            _lines502.append(f"⚔️ Division-Duell in der {_div_a}: Der Sieger verbessert seine Position gegenüber dem direkten Konkurrenten!")
+            _lines502.append(f"⚔️ Division-Duell ({_div_a}) – direkter Konkurrent!")
         else:
-            _lines502.append(f"⚔️ Division-Duell in der {_div_a}: Direkte Punkte gegen einen Konkurrenten aus derselben Division!")
+            _lines502.append(f"⚔️ Division-Duell ({_div_a})!")
     if lg == "NCAAF":
         _is_bowl502 = _cfbd_is_bowl_game(bowl_name)  # Das Spiel SELBST ist ein Bowl (z.B. Camellia Bowl) -> Eligibility ist laengst geklaert, hier geht's um den Bowl-Sieg!
         _is_cfp502 = (not _is_bowl502) and ("playoff" in (bowl_name or "").lower() or "championship" in (bowl_name or "").lower())  # CFP-Spiel (z.B. Rose Bowl als Viertelfinale) -> die sind schon drin, keine "Hoffnung" mehr!
@@ -5424,13 +5425,13 @@ def _game_stakes_lines(lg, row_a, row_h, a_disp, h_disp, late=False, bowl_name="
     elif late:
         _pa502, _ph502 = _pct502(_wa, _la, _ta), _pct502(_wh, _lh, _th)
         if _pa502 >= 0.5 and _ph502 >= 0.5:
-            _lines502.append("🔥 Playoff-Rennen: Beide mit Winning Record – der Sieger verbessert seine Ausgangslage direkt!")
+            _lines502.append("🔥 Playoff-Rennen: Beide mit Winning Record!")
         elif _pa502 >= 0.5 or _ph502 >= 0.5:
-            _lines502.append("🔥 Playoff-Rennen: Ein Team verteidigt seine gute Ausgangslage, das andere braucht den Sieg zum Dranbleiben!")
+            _lines502.append("🔥 Playoff-Rennen: Eins verteidigt, eins muss dranbleiben!")
         elif _pa502 >= 0.4 and _ph502 >= 0.4:
-            _lines502.append("🔥 Playoff-Rennen: Beide noch in Schlagdistanz zu .500 – eine Niederlage macht den Weg deutlich schwerer!")
+            _lines502.append("🔥 Playoff-Rennen: Beide in Schlagdistanz zu .500!")
         else:
-            _lines502.append("🎯 Tabellarisch wenig Druck: Eher Ehre, Form und Zukunft als Playoff-Rennen!")
+            _lines502.append("🎯 Tabellarisch wenig Druck!")
     _streaks502 = []
     for _disp502, _rows502, _rank502 in ((a_disp, _rows_a, _rank_a), (h_disp, _rows_h, _rank_h)):
         try:
@@ -5587,26 +5588,26 @@ async def top10_detail_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE, idx: 
     _rec_txt493 = " und ".join([r for r in _recs493 if r]) if any(_recs493) else "noch keine Bilanz"
     _pcts493 = [p for p in (bd.get("pcts") or []) if p is not None]
     if len(_pcts493) >= 2 and abs(_pcts493[0] - _pcts493[1]) <= 0.12:
-        _strength_txt493 = f"Bilanzen {_rec_txt493}, eng beieinander"
+        _strength_txt493 = f"{_rec_txt493}, eng beieinander"
     elif len(_pcts493) >= 2 and abs(_pcts493[0] - _pcts493[1]) >= 0.30:
-        _strength_txt493 = f"Bilanzen {_rec_txt493}, klarer Favorit nach Bilanz"
+        _strength_txt493 = f"{_rec_txt493}, klarer Favorit"
     elif len(_pcts493) >= 2:
-        _strength_txt493 = f"Bilanzen {_rec_txt493}, gutes sportliches Niveau"
+        _strength_txt493 = f"{_rec_txt493}, gutes Niveau"
     else:
         _strength_txt493 = "noch keine Bilanz, neutral bewertet"
     _rival_txt493 = {
-        "classic": "historische Rivalität, viele große Duelle",
-        "big_matchup": "großes Duell, aber keine klassische Rivalität",
-    }.get(bd.get("rival_kind"), "keine klassische Rivalität hinterlegt")
+        "classic": "historische Rivalität",
+        "big_matchup": "großes Duell",
+    }.get(bd.get("rival_kind"), "keine Rivalität")
     if len(_pcts493) >= 2 and min(_pcts493[:2]) >= 0.5:
-        _stakes_txt493 = "beide mit Winning Record und im Rennen" if (bd.get("progress") or 0) >= 0.75 else "beide mit Winning Record"
+        _stakes_txt493 = "beide Winning Record, im Rennen" if (bd.get("progress") or 0) >= 0.75 else "beide Winning Record"
     elif len(_pcts493) >= 2 and max(_pcts493[:2]) >= 0.5:
-        _stakes_txt493 = "ein Team im Rennen, das andere muss liefern"
+        _stakes_txt493 = "eins im Rennen, eins muss liefern"
     elif len(_pcts493) >= 2:
-        _stakes_txt493 = "beide unter .500, tabellarisch wenig Druck"
+        _stakes_txt493 = "beide unter .500"
     else:
         _stakes_txt493 = "noch keine Bilanz, neutral bewertet"
-    _stars_txt493 = "beide Teams mit großer Strahlkraft" if bd.get("big_count", 0) >= 2 else "ein Team mit großer Strahlkraft" if bd.get("big_count", 0) == 1 else "kein Extra-Bonus für große Namen"
+    _stars_txt493 = "beide große Namen" if bd.get("big_count", 0) >= 2 else "ein großer Name" if bd.get("big_count", 0) == 1 else "kein Namens-Bonus"
     _slot_txt493 = {
         "us_prime": "US-Primetime, alle gucken zu",
         "us_night": "US-Abendspiel, bei uns Nacht",
@@ -5616,12 +5617,12 @@ async def top10_detail_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE, idx: 
         "de_morning": "früher Slot bei uns",
     }.get(bd.get("slot_kind"), "Sendezeit ohne Extra-Glanz")
     lines=[f"🏆 {_matchup494}\n{LEAGUES[lg]['emoji']} {lg} • ⭐ Radar-Rating {score:.1f}/10\n📅 {time_s}{bc_suf}{_live_line504}{_ven_line}{_slot_line}\n━━━━━━━━━━━━━━━\nWarum {score:.1f}/10?",  # V529: Kopf 2 Zeilen statt Wurst!
-        f"🏅 Teamstärke & Form +{bd.get('strength',0):.1f} – {_strength_txt493}",
+        f"🏅 Stärke & Form +{bd.get('strength',0):.1f} – {_strength_txt493}",
         f"🔥 Rivalität +{bd.get('rival',0):.1f} – {_rival_txt493}",
-        f"📊 Tabelle & Playoff +{bd.get('stakes',0):.1f} – {_stakes_txt493}",
-        f"⭐ Stars & große Namen +{bd.get('stars',0):.1f} – {_stars_txt493}",
+        f"📊 Tabelle +{bd.get('stakes',0):.1f} – {_stakes_txt493}",
+        f"⭐ Stars +{bd.get('stars',0):.1f} – {_stars_txt493}",
         f"📺 Sendezeit +{bd.get('slot',0):.1f} – {_slot_txt493}",
-        "ℹ️ Radar-Rating = unsere Einschätzung, kein offizielles Liga-Rating.",
+        "ℹ️ Radar-Rating = unsere Einschätzung.",
         "━━━━━━━━━━━━━━━",
         f"💡 Fazit: {fazit}"]
     # Standings + Playoff nach den Warum-Zeilen, vor Fazit? Nein: Nach Warum, vor Fazit ist unübersichtlich - wir hängen sie vor Fazit an!
@@ -5634,7 +5635,7 @@ async def top10_detail_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE, idx: 
         lines.append(_fazit_line)
     # V493/V494: Nur 4 Spiele + Pfeile, Stern direkt vor dem Favoriten-Team!
     kb = _top10_detail_kb(lst, idx, fav_map=_fav_map494)
-    lines.append("\n💡 Anderes Spiel antippen für dessen Begründung! Mit ◀️ ▶️ blätterst du durch die Top 10.")
+    lines.append("\n💡 Anderes Spiel antippen = Begründung, ◀️ ▶️ = blättern.")  # V530: 1 Zeile!
     _m201 = await _send_tracked(update, target, lines, kb)
 # --- Tabellen / Standings via ESPN ---
 STANDINGS_URL = {
@@ -6276,9 +6277,10 @@ async def playoffs_bowls_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE, lea
             except Exception: pass
             # EIN Tag auf einmal! Ganze Liste nur noch ueber "📅 Alle Tage" (Opt-in)!
             await _cfbd_bowl_day_view(update, ctx, target, _cfbd_bowls439, _cfbd_bowl_start_day(_cfbd_bowls439)); return
-        _rows442 = []
-        if not _cfp_fields_hidden(datetime.now(BERLIN)): _rows442.append([InlineKeyboardButton("🏆 CFP Playoffs", callback_data="playoffs_cfp:NCAAF")])
-        _rows442.append([_btn_back()])
+        _btns530 = []
+        if not _cfp_fields_hidden(datetime.now(BERLIN)): _btns530.append(InlineKeyboardButton("🏆 CFP Playoffs", callback_data="playoffs_cfp:NCAAF"))
+        _btns530.append(_btn_help())
+        _rows442 = [_btns530[_i530:_i530+2] for _i530 in range(0, len(_btns530), 2)] + [[_btn_back()]]  # V530: zu zweit!
         kb = InlineKeyboardMarkup(_rows442)
         try:
             _sun438, _fr438, _ts438 = _cfp_sel_info(datetime.now(BERLIN).date())
@@ -6300,10 +6302,10 @@ async def playoffs_bowls_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE, lea
             _last_day = _day
         _bn_txt = f" — {_bn}" if _bn else " — Bowl Game"
         lines.append(f"{LEAGUES[league]['emoji']} {game_line(ev, league, show_broadcast=True)}{_bn_txt}")
-    _rows442 = []
-    if not _cfp_fields_hidden(datetime.now(BERLIN)): _rows442.append([InlineKeyboardButton("🏆 CFP Playoffs", callback_data="playoffs_cfp:NCAAF")])
-    _rows442.append([InlineKeyboardButton("🏆 Andere Liga", callback_data="playoffs")])
-    _rows442.append([_btn_back()])
+    _btns530 = []
+    if not _cfp_fields_hidden(datetime.now(BERLIN)): _btns530.append(InlineKeyboardButton("🏆 CFP Playoffs", callback_data="playoffs_cfp:NCAAF"))
+    _btns530 += [InlineKeyboardButton("🏆 Andere Liga", callback_data="playoffs"), _btn_help()]
+    _rows442 = [_btns530[_i530:_i530+2] for _i530 in range(0, len(_btns530), 2)] + [[_btn_back()]]  # V530: zu zweit!
     kb = InlineKeyboardMarkup(_rows442)
     _m201 = await _cb_edit(update, "\n".join(lines), kb)
 async def cfbd_bowl_detail_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE, idx: int):
@@ -6344,9 +6346,10 @@ async def cfbd_bowl_detail_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE, i
     else:
         _lines440.append("\n📡 Quelle: CollegeFootballData (ESPN hat das Spiel noch nicht).")
         _lines440.append("🔴 Live-Score + 🔔 Reminder kommen automatisch, sobald ESPN das Spiel hat - dann steht es bei Heute / Live / Next Games!")
-    _rows442 = [[InlineKeyboardButton("🥣 Zurück zu Bowl Games", callback_data="playoffs_bowls:NCAAF")]]
-    if not _cfp_fields_hidden(datetime.now(BERLIN)): _rows442.append([InlineKeyboardButton("🏆 CFP Playoffs", callback_data="playoffs_cfp:NCAAF")])
-    _rows442.append([_btn_back()])
+    _btns530 = [InlineKeyboardButton("🥣 Bowl Games", callback_data="playoffs_bowls:NCAAF")]
+    if not _cfp_fields_hidden(datetime.now(BERLIN)): _btns530.append(InlineKeyboardButton("🏆 CFP Playoffs", callback_data="playoffs_cfp:NCAAF"))
+    _btns530.append(_btn_help())
+    _rows442 = [_btns530[_i530:_i530+2] for _i530 in range(0, len(_btns530), 2)] + [[_btn_back()]]  # V530: Bowl Games|CFP Playoffs statt volle Balken!
     _kb440=InlineKeyboardMarkup(_rows442)
     await _cb_edit(update, "\n".join(_lines440), _kb440)
 async def _cfbd_bowl_day_view(update, ctx, target, bowls, day):
@@ -6359,7 +6362,7 @@ async def _cfbd_bowl_day_view(update, ctx, target, bowls, day):
     _idx = dict(_groups).get(day, [])
     if not _idx:
         await target.reply_text("🥣 Bowl-Liste abgelaufen - bitte Bowl Games nochmal öffnen!", reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton("🥣 Bowl Games", callback_data="playoffs_bowls:NCAAF")], [_btn_back()]])); return
-    _lines = [f"🥣 Bowl Games - 📅 {day} - 🎓🏈 NCAAF\n", "👇 Tippe auf einen Bowl für Details!\n"]
+    _lines = [f"🥣 Bowl Games • 📅 {day} • NCAAF\n", "👇 Bowl antippen = Details!\n"]  # V530: Kopf kurz!
     for _i in _idx:
         _lines.append(f"{LEAGUES['NCAAF']['emoji']} {_cfbd_bowl_line(bowls[_i])}")
     _rows = [[InlineKeyboardButton(f"{bowls[_i]['dt'].strftime('%H:%M')} {bowls[_i]['bowl']}"[:60], callback_data=f"cfbd_bowl_detail:{_i}")] for _i in _idx]
@@ -6368,9 +6371,10 @@ async def _cfbd_bowl_day_view(update, ctx, target, bowls, day):
     if _pos > 0: _nav.append(InlineKeyboardButton(f"⬅️ {_days[_pos-1]}", callback_data=f"cfbd_bowl_day:{_days[_pos-1]}"))
     if _pos < len(_days) - 1: _nav.append(InlineKeyboardButton(f"{_days[_pos+1]} ➡️", callback_data=f"cfbd_bowl_day:{_days[_pos+1]}"))
     if _nav: _rows.append(_nav)
-    _rows.append([InlineKeyboardButton("📅 Alle Tage", callback_data="cfbd_bowls_all")])
-    if not _cfp_fields_hidden(datetime.now(BERLIN)): _rows.append([InlineKeyboardButton("🏆 CFP Playoffs", callback_data="playoffs_cfp:NCAAF")])
-    _rows.append([InlineKeyboardButton("🏆 Andere Liga", callback_data="playoffs")])
+    _btns530 = [InlineKeyboardButton("📅 Alle Tage", callback_data="cfbd_bowls_all")]
+    if not _cfp_fields_hidden(datetime.now(BERLIN)): _btns530.append(InlineKeyboardButton("🏆 CFP Playoffs", callback_data="playoffs_cfp:NCAAF"))
+    _btns530 += [InlineKeyboardButton("🏆 Andere Liga", callback_data="playoffs"), _btn_help()]
+    _rows += [_btns530[_i530:_i530+2] for _i530 in range(0, len(_btns530), 2)]  # V530: Alle Tage|Andere Liga statt 2 volle Balken!
     _rows.append([_btn_back()])
     await _cb_edit(update, "\n".join(_lines), InlineKeyboardMarkup(_rows))
 async def cfbd_bowl_day_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE, day: str):
@@ -6403,8 +6407,10 @@ def _bowl_all_rows(groups, page, per_page=5):
     if _pg > 0: _nav.append(InlineKeyboardButton("⬅️", callback_data=f"cfbd_bowls_all:{_pg - 1}"))
     if _pg < _count - 1: _nav.append(InlineKeyboardButton("➡️", callback_data=f"cfbd_bowls_all:{_pg + 1}"))
     if _nav: _rows.append(_nav)
-    if not _cfp_fields_hidden(datetime.now(BERLIN)): _rows.append([InlineKeyboardButton("🏆 CFP Playoffs", callback_data="playoffs_cfp:NCAAF")])
-    _rows.append([InlineKeyboardButton("🏆 Andere Liga", callback_data="playoffs")])
+    _btns530 = []
+    if not _cfp_fields_hidden(datetime.now(BERLIN)): _btns530.append(InlineKeyboardButton("🏆 CFP Playoffs", callback_data="playoffs_cfp:NCAAF"))
+    _btns530 += [InlineKeyboardButton("🏆 Andere Liga", callback_data="playoffs"), _btn_help()]
+    _rows += [_btns530[_i530:_i530+2] for _i530 in range(0, len(_btns530), 2)]  # V530: Fusszeile zu zweit!
     _rows.append([_btn_back()])
     return _rows, _pg, _count
 def _selftest_bowl_all_pages():
@@ -11521,11 +11527,12 @@ async def cfp_bracket_cmd(update, ctx):
         if _dt and _dt.month == 12 and _dt.day <= 21: return (1, "🏟️ 1. Runde (Campus)")
         if _dt and _dt.month == 12: return (2, "🎯 Viertelfinale")
         return (0, "🏆 CFP")
-    _hid442 = _cfp_fields_hidden(datetime.now(BERLIN)); _rows442=[]
-    if not _hid442: _rows442.append([InlineKeyboardButton("🏆 CFP Playoffs", callback_data="playoffs_cfp:NCAAF")])
-    if not _hid442: _rows442.append([InlineKeyboardButton("🏆 CFP Top 25", callback_data="cfp_top25:NCAAF")])
-    if _bowls_visible(datetime.now(BERLIN)): _rows442.append([InlineKeyboardButton("🥣 Bowl Games", callback_data="playoffs_bowls:NCAAF")])
-    _rows442.append([_btn_back("playoffs_league:NCAAF")])
+    _hid442 = _cfp_fields_hidden(datetime.now(BERLIN)); _btns530=[]
+    if not _hid442: _btns530.append(InlineKeyboardButton("🏆 CFP Playoffs", callback_data="playoffs_cfp:NCAAF"))
+    if not _hid442: _btns530.append(InlineKeyboardButton("🏆 CFP Top 25", callback_data="cfp_top25:NCAAF"))
+    if _bowls_visible(datetime.now(BERLIN)): _btns530.append(InlineKeyboardButton("🥣 Bowl Games", callback_data="playoffs_bowls:NCAAF"))
+    _btns530.append(_btn_help())
+    _rows442 = [_btns530[_i530:_i530+2] for _i530 in range(0, len(_btns530), 2)] + [[_btn_back("playoffs_league:NCAAF")]]  # V530: Bowl Games|Hilfe statt voller Balken!
     _kb422 = InlineKeyboardMarkup(_rows442)
     if not _games422:
         # Noch kein Bracket bei ESPN -> Top 12 als Projektion zeigen!
@@ -11546,8 +11553,7 @@ async def cfp_bracket_cmd(update, ctx):
         if _off435:
             _o = _off435
             _lines422 = ["🏆 CFP Bracket\n",
-                "✅ Die Selection Show ist durch - das Feld steht fest!",
-                "ESPN hat die Spiele noch nicht im Spielplan - das ist der offizielle Spielplan:\n"] + _cfp_bracket_schedule_lines(_o, _fs435)
+                "✅ Feld steht fest! Offizieller Spielplan:\n"] + _cfp_bracket_schedule_lines(_o, _fs435)  # V530: Kopf 1 Zeile!
             await _loading_done(ctx, _uid422, _load422)
             await _cb_edit(update, "\n".join(_lines422), _kb422)  # V439: Bracket bearbeitet die Nachricht (In-Place) - KEIN neues Fenster mehr!
             return
@@ -11573,7 +11579,7 @@ async def cfp_bracket_cmd(update, ctx):
     for _dt422, _ev422, _det422, _bn422 in _games422:
         _order422, _label422 = _round422(_dt422, _det422, _bn422)
         if _label422 != _last422:
-            _lines422.append(f"\n**{_label422}**")
+            _lines422.append(f"\n{_label422}")  # V530: keine rohen **!
             _last422 = _label422
         _teams422, _ = event_teams(_ev422)
         _tbd422 = (not _teams422) or any("TBD" in (tm[0] or "").upper() for tm in _teams422)
@@ -21160,7 +21166,19 @@ def _selftest_v529():
     assert _st_same_row(_kb529e, "news", "close"), "V529: kurzes News + Schliessen nebeneinander!"
     assert "Zurück zu News" not in _insp529.getsource(news_team_cmd) and "_cb_edit" in _insp529.getsource(draft_preview_cmd), "V529: News kurz / Draft in-place!"
     return True
-_SELFTEST_EXTRA526 = [("v526_etappe1", _selftest_v526), ("v527_etappe2", _selftest_v527), ("v528_start_leise", _selftest_v528), ("v529_etappe3", _selftest_v529)]  # V526: Neue Etappen-Tests hier anhaengen statt Riesenliste anfassen!
+def _selftest_v530():
+    # V530 Etappe 4: Bowl/CFP-Fusszeilen zu zweit, Top10/CFP-Text kurz! Callback/nebeneinander!
+    import inspect as _insp530
+    _groups530 = [(f"{_d530:02d}.12.", [1]) for _d530 in range(15, 22)]
+    _rows530, _pg530, _cnt530 = _bowl_all_rows(_groups530, 0)
+    _kb530 = InlineKeyboardMarkup(_rows530)
+    assert _st_same_row(_kb530, "playoffs", "help") or _st_same_row(_kb530, "playoffs_cfp:NCAAF", "playoffs"), "V530: Bowl-Fusszeile zu zweit!"
+    assert "**{_label422}**" not in _insp530.getsource(cfp_bracket_cmd), "V530: rohe ** im CFP Bracket!"
+    assert "Feld steht fest! Offizieller Spielplan" in _insp530.getsource(cfp_bracket_cmd), "V530: CFP-Kopf kurz!"
+    _src530 = _insp530.getsource(_cfbd_bowl_day_view)
+    assert "Alle Tage" in _src530 and "_btn_help" in _src530, "V530: Bowl-Tagesansicht Alle Tage + Hilfe zu zweit!"
+    return True
+_SELFTEST_EXTRA526 = [("v526_etappe1", _selftest_v526), ("v527_etappe2", _selftest_v527), ("v528_start_leise", _selftest_v528), ("v529_etappe3", _selftest_v529), ("v530_etappe4", _selftest_v530)]  # V526: Neue Etappen-Tests hier anhaengen statt Riesenliste anfassen!
 def _startup_should_notify528(last_version, current_version, fails):
     # V528: Nur melden bei neuer Version oder Selbsttest-Fehler! Gleicher Neustart = still!
     return bool(fails) or str(last_version or "") != str(current_version or "")
