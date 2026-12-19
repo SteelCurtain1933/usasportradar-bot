@@ -1,4 +1,5 @@
-# USA Sport Radar - V527
+# USA Sport Radar - V528
+# - Änderung 61: START-NACHRICHT LEISE (Sascha: alle paar Std "Bot ist wieder online", Render startet Free-Instanz von sich aus neu, Logs ohne Grund, kein Absturz/OOM/Health-Fehler)! Nachricht nur noch bei NEUER Version oder Selbsttest ROT, normaler Neustart gleiche Version = still (nur Log-Zeile)! Letzte Version dauerhaft in Redis (startup_last_version), gesetzt erst nach erfolgreichem Senden! Redis weg = Nachricht kommt wie bisher (lieber sichtbar als still kaputt)! Selftest v528! Betroffene Funktion: Start-Nachricht
 # - Änderung 60: AGENDA-ETAPPE 2 Einstellungen/Hilfe/Favoriten/Meine Woche (Sascha Screenshot Navy: Etappe 1 sitzt)! Meldungen/Auto-zu jetzt auch in Hilfe + Unterfenstern, Hilfe-Texte aktuell (DE-Zeit zuerst, Verletzungen-Zeile, Einrichtung nicht mehr in Einstellungen), kurze Zurueck-Labels, Schalter zu zweit (Meine-Woche-Zeilen, Nicht stoeren/Spoiler, Reminder-Zeiten + Ligen, Live-Schalter pro Team), Favoriten Hinzufuegen|Entfernen + Loeschen-Liste zu zweit mit Kurznamen, Rueckgaengig nach Favorit loeschen + alle loeschen, alte Untermenues kompakt (Zurueck|Schliessen)! Selftest v527 in Extra-Liste! Betroffene Funktionen: Einstellungen, Hilfe, Favoriten, Meine Woche, Meldungen
 # ÄNDERUNGEN VON SASCHA (19.12.2026):
 # - Änderung 59: AGENDA-ETAPPE 1 (Sascha: nicht 135 Sachen auf einmal, Selftest direkt mitziehen)! Selftest-Helfer _st_* pruefen Buttons jetzt ueber Callback/nebeneinander statt exakter Position/Beschriftung, neue Etappen-Tests kommen in _SELFTEST_EXTRA526 statt in die Riesenliste! Sichtbar: Entwickler-Hinweise auf Teamseiten/Mehr Fakten raus, Spielplan|Alle Teams und Team-Seite|Alle Teams nebeneinander, Schliessen ueberall kurz "❌ Schließen", small_kb Zurueck|Schliessen in einer Reihe! Betroffene Funktionen: Selbsttest, Nerd-Teamseiten, Legenden, Mehr Fakten
@@ -218,7 +219,7 @@ for _n in ["apscheduler", "apscheduler.executors.default", "apscheduler.schedule
 # TOKEN: Auf Render kommt der Token aus der geheimen Variable BOT_TOKEN (auf der Render-Website eintragen).
 # In dieser Datei steht KEIN echter Token - so ist sie sicher fuer GitHub.
 TOKEN = os.getenv("BOT_TOKEN", "").strip()  # V476: Kein Platzhalter mehr - fehlt der Token, sagt der Env-Check das klar!
-BOT_VERSION = "V527"
+BOT_VERSION = "V528"
 # STILLE-FEHLER-SPEICHER! Statt except: pass -> Fehler landen hier (max 30, Ring)! Owner sieht sie per /fehler!
 _SILENT_ERRORS = []  # [(zeit, wo, fehler)]
 _SILENT_INFOS = []  # V408: Infos (keine Fehler!) - getrennt von _SILENT_ERRORS!
@@ -21132,7 +21133,17 @@ def _selftest_v527():
     assert _st_same_row(_menu_settings_kb(), "settings", "help")
     assert "fav_undo" in _insp527.getsource(on_cb_inner) or "fav_undo" in open(__file__, encoding="utf-8", errors="ignore").read()
     return True
-_SELFTEST_EXTRA526 = [("v526_etappe1", _selftest_v526), ("v527_etappe2", _selftest_v527)]  # V526: Neue Etappen-Tests hier anhaengen statt Riesenliste anfassen!
+def _selftest_v528():
+    # V528: Start-Nachricht nur neue Version / Selbsttest rot, gleicher Neustart still!
+    assert _startup_should_notify528("V527", "V528", []) is True
+    assert _startup_should_notify528("V528", "V528", []) is False
+    assert _startup_should_notify528("V528", "V528", ["x: Fehler"]) is True
+    assert _startup_should_notify528(None, "V528", []) is True
+    return True
+_SELFTEST_EXTRA526 = [("v526_etappe1", _selftest_v526), ("v527_etappe2", _selftest_v527), ("v528_start_leise", _selftest_v528)]  # V526: Neue Etappen-Tests hier anhaengen statt Riesenliste anfassen!
+def _startup_should_notify528(last_version, current_version, fails):
+    # V528: Nur melden bei neuer Version oder Selbsttest-Fehler! Gleicher Neustart = still!
+    return bool(fails) or str(last_version or "") != str(current_version or "")
 async def _startup_notify(app):
     # Start-Nachricht NUR an den Owner (OWNER_CHAT_ID)! Kein anderer kriegt sie - garantiert!
     # SELBSTTEST! Bot baut alle Haupt-Buttons/Menues einmal durch - kaputte Helper (wie V359!) fallen SOFORT auf, statt erst beim ersten Klick!
@@ -21153,6 +21164,11 @@ async def _startup_notify(app):
     try:
         _oid = (OWNER_CHAT_ID or "").strip()
         if not _oid: return  # Keine ID eingetragen -> einfach normal starten, kein Fehler, kein Spam!
+        # V528: Render startet die Free-Instanz alle paar Std neu - dafuer kein Ping mehr!
+        _last528 = _redis_get("startup_last_version")
+        if not _startup_should_notify528(_last528, BOT_VERSION, _fails362):
+            print(f"Neustart {BOT_VERSION} - gleiche Version, Selbsttest OK, keine Start-Nachricht (V528).")
+            return
         _now = datetime.now(BERLIN).strftime("%d.%m. %H:%M")
         if _fails362:
             _txt362 = f"🔴 Bot ist online - ABER Selbsttest FEHLER!\nVersion {BOT_VERSION} • {_now}\n\n❌ " + "\n❌ ".join(_fails362) + "\n\n⚠️ Start/Hilfe/Schließen könnten nicht gehen!"
@@ -21160,6 +21176,7 @@ async def _startup_notify(app):
             _nerr362 = len(_SILENT_ERRORS)
             _txt362 = f"🟢 Bot ist wieder online!\nVersion {BOT_VERSION} • {_now}\n\n✅ Selbsttest OK!\n" + (f"⚠️ Stille Fehler seit Start: {_nerr362} (per /fehler ansehen)\n" if _nerr362 else "") + "\nBereit! Tippe /start fürs Hauptmenü."
         await app.bot.send_message(chat_id=int(_oid), text=_txt362, reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton("🗑️ Nachricht löschen", callback_data="online_del")]]))
+        _redis_set("startup_last_version", BOT_VERSION)  # V528: Erst nach Senden merken - naechster Neustart gleicher Version bleibt still!
     except Exception as e:
         _log_silent("startup_notify", e)
         print("Startup-Notify:", e)
