@@ -1,4 +1,5 @@
-# USA Sport Radar - V530
+# USA Sport Radar - V531
+# - Änderung 64: LIVE-SPIELSTAND ENDE KLAR + MELDUNGEN DIREKT AM SPIEL (Saschas Screenshot: Spiel vorbei, aber unter Endstand stand noch Live-Spielstand + 0:00 - 4th)! 1) Ende eindeutig: Kopf 🏁 Endstand • Spiel vorbei statt 📺 Live-Spielstand, Uhr/Situation weg -> 🏁 Spiel vorbei, live_clock/Ticker sagen Endstand statt 0:00 Q4, kein doppeltes Endstand mehr, Spiel beim Antippen schon vorbei = Endstand im selben Fenster statt nicht-live-Meldung! 2) Neuer 🔔 Meldungen-Knopf direkt neben Aktualisieren im Einzel-Spielstand (Alle Live-Spiele/Favoriten): Panel im selben Fenster mit Jeder Score/Endstand/Quarter-Wechsel/Crunch/Breaking + Stumm-Schalter + Global-aus-Warnung mit Anmach-Knopf, Auto-Update pausiert im Panel und startet bei 📺 Zum Spielstand neu, Einstellungen = dieselben oneoff_live wie Next Games/Meine Live-Spiele, Favoriten+Einzel werden im Live-Job zusammengefuehrt statt doppelt zu pingen! Selftest v531_live_notif_final! Betroffene Funktionen: Live, Alle Live-Spiele, Live-Spielstand, Meldungen
 # - Änderung 63: AGENDA-ETAPPE 4 aus Sascha-Screenshots V529 (Top-10-Buttons sitzen, Bowl/CFP noch volle Balken)! Bowl-Tagesansicht: Alle Tage|Andere Liga (bzw. zu zweit mit CFP Playoffs/Hilfe), Kopf kurz! Bowl Alle-Tage/Detail/ESPN-Liste: Fusszeilen zu zweit + Hilfe, Detail-Button kurz Bowl Games! CFP Bracket: Bowl Games|Hilfe statt voller Balken, Kopf 1 Zeile statt 2, rohe ** bei echten Runden raus! Top-10-Detail Text kuerzer: Faktor-Begruendungen knapp, Stakes-Zeilen knapp (Division-Duell/Playoff-Rennen), Fazit-Hinweis 1 Zeile, Radar-Hinweis kurz! Selftest v530_etappe4! Betroffene Funktionen: Bowl Games, CFP Bracket, Top 10
 # - Änderung 62: AGENDA-ETAPPE 3 Top 10/Playoffs/Draft/News (Sascha Screenshot Hauptmenue V528 sitzt, weiter gehts)! Top-10-Detail: Top 10|Hilfe + Zurueck|Schliessen (Schliessen fehlte), Kopf 2 Zeilen, Nummer antippen statt Zahl tippen, Alle Ligen|Hilfe! Playoffs: NCAAF-Auswahl zu zweit statt 4 volle Balken + Erklaerungen kurz, Ergebnis Andere Liga|Hilfe + Zurueck|Schliessen, rohe ** bei Runden/Champion raus! Draft: Fenster bearbeiten statt jedes Mal neu, Playoffs|Hilfe dazu, Team-Kurznamen, Text kuerzer! News: Haupttext 4 Zeilen statt Roman, Breaking-Zaehler kurz, Zurueck kurz (News/Liga-News, _with_close erkennt Pfeil), Team-Titel kurz, Zuklappen sichtbar! Mini-Punkte Etappe 2: Tippspiel Punkte statt Meine Punkte (eng), Hilfe neben Einrichtung statt volle Breite, Meldungen Schliessen nicht mehr volle Breite! Selftest v529_etappe3! Betroffene Funktionen: Top 10, Playoffs, Draft, News, Hauptmenue, Meldungen
 # - Änderung 61: START-NACHRICHT LEISE (Sascha: alle paar Std "Bot ist wieder online", Render startet Free-Instanz von sich aus neu, Logs ohne Grund, kein Absturz/OOM/Health-Fehler)! Nachricht nur noch bei NEUER Version oder Selbsttest ROT, normaler Neustart gleiche Version = still (nur Log-Zeile)! Letzte Version dauerhaft in Redis (startup_last_version), gesetzt erst nach erfolgreichem Senden! Redis weg = Nachricht kommt wie bisher (lieber sichtbar als still kaputt)! Selftest v528! Betroffene Funktion: Start-Nachricht
@@ -221,7 +222,7 @@ for _n in ["apscheduler", "apscheduler.executors.default", "apscheduler.schedule
 # TOKEN: Auf Render kommt der Token aus der geheimen Variable BOT_TOKEN (auf der Render-Website eintragen).
 # In dieser Datei steht KEIN echter Token - so ist sie sicher fuer GitHub.
 TOKEN = os.getenv("BOT_TOKEN", "").strip()  # V476: Kein Platzhalter mehr - fehlt der Token, sagt der Env-Check das klar!
-BOT_VERSION = "V530"
+BOT_VERSION = "V531"
 # STILLE-FEHLER-SPEICHER! Statt except: pass -> Fehler landen hier (max 30, Ring)! Owner sieht sie per /fehler!
 _SILENT_ERRORS = []  # [(zeit, wo, fehler)]
 _SILENT_INFOS = []  # V408: Infos (keine Fehler!) - getrennt von _SILENT_ERRORS!
@@ -1575,6 +1576,8 @@ def live_clock(ev, league):
     clock = st.get("displayClock") or ""
     period = st.get("period")
     detail = st.get("type", {}).get("detail", "") or st.get("type", {}).get("shortDetail", "") or ""
+    # V531: Spiel vorbei = Endstand, nicht 0:00 Q4 (wirkt wie laeuft noch)!
+    if ((st.get("type", {}) or {}).get("state", "") == "post"): return "🏁 Endstand"
     # V506: Halbzeit klar benennen statt 0:00 Q2 / 15:00 Q3!
     if league in ("NFL", "NCAAF", "NBA") and ("halftime" in detail.lower() or (str(clock).strip() in ("0:00", "00:00") and period == 2)):
         return "Halbzeit"
@@ -9353,6 +9356,8 @@ def _scoreboard_game_block(ev, lg):
     # V471: 1 Spiel als Scoreboard-Block! NFL/NCAAF: Score + Situation (Uhr + Ball + Down & Distance + Feldposition steckt schon in _live_situation_line)! NBA/NHL/MLB: Score + Uhr + Situation (Ball / Power Play / Outs + Count + Runner)!
     try:
         _sc = _score_line_short(ev, lg) or ""
+        _state531 = ((ev.get("status", {}) or {}).get("type", {}) or {}).get("state", "")
+        if _state531 == "post": return f"{_sc}\n🏁 Spiel vorbei" if _sc else "🏁 Spiel vorbei"  # V531: keine Uhr/Situation mehr!
         _sit = _live_situation_line(lg, ev) or ""
         if lg in ("NFL", "NCAAF"):
             return f"{_sc}\n{_sit}" if (_sc and _sit) else (_sc or _sit)
@@ -9458,9 +9463,66 @@ def _live_stats_kb(idx, origin="all", has_list=True):
         _rows500.append([_live_back_button(_origin500)])
     _rows500.append([_btn_close()])
     return InlineKeyboardMarkup(_rows500)
-def _scoreboard_one_kb(eid, lg, origin="all"):
-    # V473/V500: Per-Game-Tastatur! Aktualisieren + Zurueck + Schliessen!
-    return InlineKeyboardMarkup([[InlineKeyboardButton("🔄 Aktualisieren", callback_data=f"live_one_refresh:{eid}:{lg}")], [_live_back_button(origin), _btn_close()]])
+def _scoreboard_one_kb(eid, lg, origin="all", uid=0, state="in"):
+    # V473/V500/V531: Per-Game-Tastatur! Aktualisieren + 🔔 Meldungen direkt am Spiel + Zurueck + Schliessen! Spiel vorbei = kein Meldungs-Knopf mehr!
+    _rows531 = [[InlineKeyboardButton("🔄 Aktualisieren", callback_data=f"live_one_refresh:{eid}:{lg}")]]
+    if state != "post":
+        _cfg531 = get_oneoff_live(uid, eid) if uid else {}
+        _on531 = any(_cfg531.get(_k531) for _k531 in ("score", "period", "final", "crunch", "breaking"))
+        _lbl531 = "🔇 Meldungen: stumm" if (uid and is_game_muted(uid, eid)) else ("✅ Meldungen an" if _on531 else "🔔 Meldungen")
+        _rows531[0].append(InlineKeyboardButton(_lbl531, callback_data=f"live_one_notif:{eid}:{lg}"))
+    _rows531.append([_live_back_button(origin), _btn_close()])
+    return InlineKeyboardMarkup(_rows531)
+def _oneoff_ensure531(uid, eid, lg, name=""):
+    # V531: Einzel-Spiel in Settings verankern (Liga + Name), damit Live-Job + Meine Live-Spiele es finden! Wie Next Games!
+    try:
+        _s531 = load_settings(); _s531.setdefault(str(uid), {}); _s531[str(uid)].setdefault("oneoff_live", {}).setdefault(str(eid), {})
+        _s531[str(uid)]["oneoff_live"][str(eid)]["lg"] = lg
+        if name: _s531[str(uid)]["oneoff_live"][str(eid)]["name"] = name
+        save_settings(_s531)
+    except Exception: pass
+def _live_one_notif_panel(uid, eid, lg, ev, origin="all"):
+    # V531: Meldungs-Panel fuer GENAU dieses Spiel! Dieselben oneoff_live-Schalter wie Next Games, nur direkt vom Live-Spielstand aus!
+    _cfg531 = get_oneoff_live(uid, eid); _muted531 = is_game_muted(uid, eid)
+    _name531 = _cfg531.get("name") or ""
+    if ev:
+        try:
+            _teams531, _ = event_teams(ev)
+            _away531 = next((x[0] for x in _teams531 if (x[1] or "").lower() == "away"), _teams531[0][0] if _teams531 else "")
+            _home531 = next((x[0] for x in _teams531 if (x[1] or "").lower() == "home"), _teams531[1][0] if len(_teams531) > 1 else "")
+            if _away531 and _home531: _name531 = f"{_away531} @ {_home531}"
+        except Exception: pass
+    _fav531 = []
+    try:
+        _tt531 = _name531.lower()
+        for _f531 in (load_favs().get(str(uid), []) or []):
+            if _f531.split(" (")[-1].replace(")", "").strip() != lg: continue
+            if _f531.split(" (")[0].strip().lower() in _tt531 and any(get_live_team(uid, _f531).values()): _fav531.append(_f531.split(" (")[0].strip())
+    except Exception: _fav531 = []
+    _lines531 = [f"🔔 Meldungen für dieses Spiel\n\n{LEAGUES[lg]['emoji']} {lg}" + (f" • {_name531}" if _name531 else ""), "\nTippe an / aus. Nur was du anmachst, schicke ich dir!"]
+    if _muted531: _lines531.append("🔇 Aktuell stumm für dieses Spiel! Schalter anmachen hebt Stumm auf.")
+    if _fav531: _lines531.append(f"⭐ Favoriten-Meldungen laufen schon ({', '.join(_fav531)}). Hier kommt nur dazu, was dort aus ist - kein Doppel-Ping!")
+    if not get_live_master(uid): _lines531.append("⚠️ Live-Meldungen sind global aus! Erst unten anmachen, sonst kommt nix.")
+    def _b531(_kind531, _lbl531):
+        return InlineKeyboardButton(f"{'✅' if _cfg531.get(_kind531) else '❌'} {_lbl531}", callback_data=f"live_one_notif_toggle:{eid}:{lg}:{_kind531}")
+    _rows531 = [[_b531("score", "Jeder Score"), _b531("final", "Endstand")],
+                [_b531("period", period_toggle_label(lg)), _b531("crunch", "Crunch-Time")],
+                [_b531("breaking", "🚨 Breaking"), InlineKeyboardButton("🔊 Stumm aus" if _muted531 else "🔇 Stumm", callback_data=f"live_one_notif_mute:{eid}:{lg}")]]
+    if not get_live_master(uid): _rows531.append([InlineKeyboardButton("🔴 Live-Meldungen global anmachen", callback_data=f"live_one_notif_master:{eid}:{lg}")])
+    _rows531.append([InlineKeyboardButton("📺 Zum Spielstand", callback_data=f"live_one:{eid}:{lg}"), _live_back_button(origin)])
+    _rows531.append([_btn_close()])
+    return "\n".join(_lines531), InlineKeyboardMarkup(_rows531), _name531
+async def live_one_notif_cmd(update, ctx, eid, lg):
+    # V531: Panel oeffnen! Auto-Update pausiert, sonst ueberschreibt der Job das Panel nach 60 Sek!
+    _uid531 = update.effective_user.id if update.effective_user else 0
+    _scoreboard_one_stop(_uid531, str(eid))
+    _ev531 = await asyncio.to_thread(_scoreboard_one_find, eid, lg)
+    _origin531 = _live_origin(ctx.user_data.get("live_origin", "all"))
+    if _ev531 and ((_ev531.get("status", {}) or {}).get("type", {}) or {}).get("state", "") == "post":
+        await _cb_edit(update, _scoreboard_one_text(_ev531, lg), _scoreboard_one_kb(eid, lg, _origin531, uid=_uid531, state="post")); return  # V531: vorbei = Endstand statt Schalter!
+    _txt531, _kb531, _name531 = _live_one_notif_panel(_uid531, eid, lg, _ev531, _origin531)
+    _oneoff_ensure531(_uid531, eid, lg, _name531)
+    await _cb_edit(update, _txt531, _kb531)
 _SCOREBOARD_ONE_JOBS = {}  # V473: (uid, eid) -> Auto-Job (1 Scoreboard pro Spiel)!
 _SCOREBOARD_ONE_MSG = {}  # V473: (uid, eid) -> Scoreboard-Nachrichten-ID!
 def _scoreboard_one_start(uid, eid, lg, mid, ctx, origin="all"):
@@ -9502,8 +9564,12 @@ def _scoreboard_one_find(eid, lg):
     except Exception: pass
     return None
 def _scoreboard_one_text(ev, lg):
-    # V473: Per-Game-Text! Uhr + Liga + Spiel-Block (wie im grossen Scoreboard)!
-    return f"📺 Live-Spielstand • {datetime.now(BERLIN).strftime('%H:%M')} Uhr\n\n{LEAGUES[lg]['emoji']} {lg}\n{_scoreboard_game_block(ev, lg)}"
+    # V473/V531: Per-Game-Text! Live = Live-Spielstand + Uhrzeit, vorbei = Endstand • Spiel vorbei (KEIN Live mehr im Kopf)!
+    _state531 = ((ev.get("status", {}) or {}).get("type", {}) or {}).get("state", "") if ev else ""
+    if _state531 == "post": _head531 = "🏁 Endstand • Spiel vorbei!"
+    elif _state531 == "pre": _head531 = "⏰ Noch nicht gestartet"
+    else: _head531 = f"📺 Live-Spielstand • {datetime.now(BERLIN).strftime('%H:%M')} Uhr"
+    return f"{_head531}\n\n{LEAGUES[lg]['emoji']} {lg}\n{_scoreboard_game_block(ev, lg)}"
 async def _scoreboard_one_update_job(context):
     # V473: Per-Game-Auto-Update! Alle 60 Sek frisch editieren! Endstand = letzte Edit + Job aus! Event weg = Job aus!
     try:
@@ -9516,18 +9582,18 @@ async def _scoreboard_one_update_job(context):
             return  # Schon ein neueres Scoreboard fuer das Spiel offen!
         _ev473 = await asyncio.to_thread(_scoreboard_one_find, _eid473, _lg473)
         if not _ev473:
-            try: await context.bot.edit_message_text(chat_id=_uid473, message_id=_mid473, text="📺 Live-Spielstand\n\n🏁 Spiel vorbei!", reply_markup=_scoreboard_one_kb(_eid473, _lg473, _d473.get("origin", "all")))
+            try: await context.bot.edit_message_text(chat_id=_uid473, message_id=_mid473, text="🏁 Spiel vorbei!", reply_markup=_scoreboard_one_kb(_eid473, _lg473, _d473.get("origin", "all"), uid=_uid473, state="post"))
             except Exception: pass
             _scoreboard_one_stop(_uid473, _eid473)
             return
         _st473 = ((_ev473.get("status", {}) or {}).get("type", {}) or {}).get("state", "")
         if _st473 == "in":
-            try: await context.bot.edit_message_text(chat_id=_uid473, message_id=_mid473, text=_scoreboard_one_text(_ev473, _lg473), reply_markup=_scoreboard_one_kb(_eid473, _lg473, _d473.get("origin", "all")))
+            try: await context.bot.edit_message_text(chat_id=_uid473, message_id=_mid473, text=_scoreboard_one_text(_ev473, _lg473), reply_markup=_scoreboard_one_kb(_eid473, _lg473, _d473.get("origin", "all"), uid=_uid473, state=_st473))
             except Exception as _e473:
                 if "not modified" in str(_e473).lower(): return
                 _scoreboard_one_stop(_uid473, _eid473)  # Nachricht weg = Job aus!
         elif _st473 == "post":
-            try: await context.bot.edit_message_text(chat_id=_uid473, message_id=_mid473, text=f"🏁 Endstand!\n\n{_scoreboard_one_text(_ev473, _lg473)}", reply_markup=_scoreboard_one_kb(_eid473, _lg473, _d473.get("origin", "all")))
+            try: await context.bot.edit_message_text(chat_id=_uid473, message_id=_mid473, text=_scoreboard_one_text(_ev473, _lg473), reply_markup=_scoreboard_one_kb(_eid473, _lg473, _d473.get("origin", "all"), uid=_uid473, state=_st473))  # V531: Kopf sagt schon Endstand!
             except Exception: pass
             _scoreboard_one_stop(_uid473, _eid473)
         else:
@@ -9541,15 +9607,19 @@ async def live_one_cmd(update, ctx, eid, lg):
         _uid = update.effective_user.id if update.effective_user else 0
         _ev = await asyncio.to_thread(_scoreboard_one_find, eid, lg)
         _target = update.message or update.callback_query.message
-        if not _ev or ((_ev.get("status", {}) or {}).get("type", {}) or {}).get("state", "") != "in":
-            await _target.reply_text("Spiel ist nicht (mehr) live! 😴", reply_markup=InlineKeyboardMarkup([[_btn_close()]])); return
         _origin500 = _live_origin(ctx.user_data.get("live_origin", "all"))
+        _state531 = ((_ev.get("status", {}) or {}).get("type", {}) or {}).get("state", "") if _ev else ""
+        if not _ev:
+            if update.callback_query: await _cb_edit(update, "🏁 Spiel vorbei!", _scoreboard_one_kb(eid, lg, _origin500, uid=_uid, state="post"))
+            else: await _target.reply_text("🏁 Spiel vorbei!", reply_markup=InlineKeyboardMarkup([[_btn_close()]]))
+            return
         if update.callback_query:
-            _m = await _cb_edit(update, _scoreboard_one_text(_ev, lg), _scoreboard_one_kb(eid, lg, _origin500))
+            _m = await _cb_edit(update, _scoreboard_one_text(_ev, lg), _scoreboard_one_kb(eid, lg, _origin500, uid=_uid, state=_state531))
         else:
-            _m = await _target.reply_text(_scoreboard_one_text(_ev, lg), reply_markup=_scoreboard_one_kb(eid, lg, _origin500))
+            _m = await _target.reply_text(_scoreboard_one_text(_ev, lg), reply_markup=_scoreboard_one_kb(eid, lg, _origin500, uid=_uid, state=_state531))
             try: _chain_add(_uid, _m.message_id)
             except Exception: pass
+        if _state531 != "in": _scoreboard_one_stop(_uid, str(eid)); return  # V531: vorbei/noch nicht gestartet = Endstand zeigen, kein Auto-Job!
         if _m is not None:
             _scoreboard_one_start(_uid, str(eid), lg, int(_m.message_id), ctx, _origin500)
     except Exception as e:
@@ -9561,16 +9631,16 @@ async def live_one_refresh_cmd(update, ctx, eid, lg):
         _ev = await asyncio.to_thread(_scoreboard_one_find, eid, lg)
         _origin500 = _live_origin(ctx.user_data.get("live_origin", "all"))
         if not _ev:
-            await _cb_edit(update, "📺 Live-Spielstand\n\n🏁 Spiel vorbei!", _scoreboard_one_kb(eid, lg, _origin500)); _scoreboard_one_stop(_uid, str(eid)); return
+            await _cb_edit(update, "🏁 Spiel vorbei!", _scoreboard_one_kb(eid, lg, _origin500, uid=_uid, state="post")); _scoreboard_one_stop(_uid, str(eid)); return
         _st = ((_ev.get("status", {}) or {}).get("type", {}) or {}).get("state", "")
         if _st == "in":
-            _m = await _cb_edit(update, _scoreboard_one_text(_ev, lg), _scoreboard_one_kb(eid, lg, _origin500))
+            _m = await _cb_edit(update, _scoreboard_one_text(_ev, lg), _scoreboard_one_kb(eid, lg, _origin500, uid=_uid, state=_st))
             _mid = getattr(_m, "message_id", None)
             if _mid: _scoreboard_one_start(_uid, str(eid), lg, int(_mid), ctx, _origin500)
         elif _st == "post":
-            await _cb_edit(update, f"🏁 Endstand!\n\n{_scoreboard_one_text(_ev, lg)}", _scoreboard_one_kb(eid, lg, _origin500)); _scoreboard_one_stop(_uid, str(eid))
+            await _cb_edit(update, _scoreboard_one_text(_ev, lg), _scoreboard_one_kb(eid, lg, _origin500, uid=_uid, state=_st)); _scoreboard_one_stop(_uid, str(eid))  # V531: Kopf sagt schon Endstand!
         else:
-            await _cb_edit(update, "Spiel ist nicht (mehr) live! 😴", _scoreboard_one_kb(eid, lg, _origin500)); _scoreboard_one_stop(_uid, str(eid))
+            await _cb_edit(update, _scoreboard_one_text(_ev, lg), _scoreboard_one_kb(eid, lg, _origin500, uid=_uid, state=_st)); _scoreboard_one_stop(_uid, str(eid))
     except Exception as e:
         logger.warning(f"live_one_refresh: {e}")
 async def live_one_pick_cmd(update, ctx):
@@ -12757,6 +12827,17 @@ async def live_score_job(context):
                     else:
                         if name.lower() not in team_text: continue
                     eid = str(ev.get("id", ""))
+                    # V531: Favorit + Einzel-Spiel = EIN Lauf mit zusammengefuehrten Schaltern, kein Doppel-Ping!
+                    if _is_oneoff:
+                        _dup531 = False
+                        for _f531 in (favs_all.get(uid_str, []) or []):
+                            if _f531.startswith("ONEOFF:"): continue
+                            if _f531.split(" (")[-1].replace(")", "").strip() != lg: continue
+                            if _f531.split(" (")[0].strip().lower() in team_text and any(get_live_team(uid, _f531).values()): _dup531 = True; break
+                        if _dup531: continue
+                    else:
+                        _oo531 = get_oneoff_live(uid, eid); cfg = dict(cfg)
+                        for _k531 in ("score", "period", "final", "crunch", "start", "breaking"): cfg[_k531] = bool(cfg.get(_k531) or _oo531.get(_k531))
                     _fav_disp = (await asyncio.to_thread(game_line, ev, lg)) if _is_oneoff else fav
                     state = (ev.get("status", {}) or {}).get("type", {}).get("state", "")
                     scores = _live_scores_of(ev); period = (ev.get("status", {}) or {}).get("period")
@@ -20860,6 +20941,30 @@ async def on_cb_inner(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     elif data.startswith("tip_delete:"):
         _p473 = data.split(":")
         if len(_p473) >= 3: await tip_delete_cmd(update, ctx, _p473[1], _p473[2])
+    elif data.startswith("live_one_notif_toggle:"):
+        _p531 = data.split(":")
+        if len(_p531) >= 4:
+            _uid531 = update.effective_user.id if update.effective_user else 0
+            _ev531 = await asyncio.to_thread(_scoreboard_one_find, _p531[1], _p531[2])
+            _txt531, _kb531, _name531 = _live_one_notif_panel(_uid531, _p531[1], _p531[2], _ev531, _live_origin(ctx.user_data.get("live_origin", "all")))
+            _oneoff_ensure531(_uid531, _p531[1], _p531[2], _name531)
+            if set_oneoff_live_toggle(_uid531, _p531[1], _p531[3]): unmute_game(_uid531, _p531[1])  # Anmachen hebt Stumm auf!
+            await live_one_notif_cmd(update, ctx, _p531[1], _p531[2])
+    elif data.startswith("live_one_notif_mute:"):
+        _p531 = data.split(":")
+        if len(_p531) >= 3:
+            _uid531 = update.effective_user.id if update.effective_user else 0
+            if is_game_muted(_uid531, _p531[1]): unmute_game(_uid531, _p531[1])
+            else: mute_game(_uid531, _p531[1])
+            await live_one_notif_cmd(update, ctx, _p531[1], _p531[2])
+    elif data.startswith("live_one_notif_master:"):
+        _p531 = data.split(":")
+        if len(_p531) >= 3:
+            set_live_master(update.effective_user.id if update.effective_user else 0, True)
+            await live_one_notif_cmd(update, ctx, _p531[1], _p531[2])
+    elif data.startswith("live_one_notif:"):
+        _p531 = data.split(":")
+        if len(_p531) >= 3: await live_one_notif_cmd(update, ctx, _p531[1], _p531[2])
     elif data=="live_one_pick": await live_one_pick_cmd(update, ctx)
     elif data.startswith("live_one_refresh:"):
         _p473 = data.split(":")
@@ -21166,6 +21271,29 @@ def _selftest_v529():
     assert _st_same_row(_kb529e, "news", "close"), "V529: kurzes News + Schliessen nebeneinander!"
     assert "Zurück zu News" not in _insp529.getsource(news_team_cmd) and "_cb_edit" in _insp529.getsource(draft_preview_cmd), "V529: News kurz / Draft in-place!"
     return True
+def _selftest_v531():
+    # V531: Ende klar (kein Live/0:00) + Meldungen-Knopf/Panel am Einzel-Spielstand!
+    _ev531 = {"id": "531", "status": {"displayClock": "0:00", "period": 4, "type": {"state": "post", "detail": "Final"}},
+        "competitions": [{"competitors": [
+            {"homeAway": "away", "score": "25", "team": {"id": "1", "abbreviation": "IOWA", "displayName": "Iowa Hawkeyes", "shortDisplayName": "Hawkeyes"}},
+            {"homeAway": "home", "score": "24", "team": {"id": "2", "abbreviation": "TENN", "displayName": "Tennessee Volunteers", "shortDisplayName": "Volunteers"}}],
+            "situation": {"downDistanceText": "1st & 10", "possessionText": "IOWA 25", "possession": "1"}}]}
+    _txt531 = _scoreboard_one_text(_ev531, "NCAAF")
+    assert "Endstand" in _txt531 and "Spiel vorbei" in _txt531 and "Hawkeyes 25 : 24 Volunteers" in _txt531, f"V531: Endstand klar! {_txt531!r}"
+    assert "Live-Spielstand" not in _txt531 and "0:00" not in _txt531 and "4th" not in _txt531, f"V531: kein Live/Uhr mehr! {_txt531!r}"
+    assert live_clock(_ev531, "NCAAF") == "🏁 Endstand", "V531: live_clock Endstand statt 0:00 Q4!"
+    _kb531 = _scoreboard_one_kb("531", "NCAAF", "all", uid=999531, state="in")
+    assert _st_same_row(_kb531, "live_one_refresh:531:NCAAF", "live_one_notif:531:NCAAF"), "V531: Meldungen neben Aktualisieren!"
+    _kb531p = _scoreboard_one_kb("531", "NCAAF", "all", uid=999531, state="post")
+    assert "live_one_notif:531:NCAAF" not in [b.callback_data for r in _kb531p.inline_keyboard for b in r], "V531: vorbei = kein Meldungs-Knopf!"
+    _ptxt531, _pkb531, _pname531 = _live_one_notif_panel(999531, "531", "NCAAF", _ev531, "all")
+    _pcbs531 = [b.callback_data for r in _pkb531.inline_keyboard for b in r]
+    assert "live_one_notif_toggle:531:NCAAF:score" in _pcbs531 and "live_one_notif_toggle:531:NCAAF:final" in _pcbs531, "V531: Panel-Schalter Score/Endstand!"
+    assert "live_one:531:NCAAF" in _pcbs531 and "live_all_back" in _pcbs531, "V531: Panel Rueckweg Spielstand + Alle Live-Spiele!"
+    assert _pname531 == "Iowa Hawkeyes @ Tennessee Volunteers", f"V531: Panel-Name! {_pname531!r}"
+    import inspect as _insp531
+    assert "kein Doppel-Ping" in _insp531.getsource(live_score_job), "V531: Favorit+Einzel zusammengefuehrt!"
+    return True
 def _selftest_v530():
     # V530 Etappe 4: Bowl/CFP-Fusszeilen zu zweit, Top10/CFP-Text kurz! Callback/nebeneinander!
     import inspect as _insp530
@@ -21178,7 +21306,7 @@ def _selftest_v530():
     _src530 = _insp530.getsource(_cfbd_bowl_day_view)
     assert "Alle Tage" in _src530 and "_btn_help" in _src530, "V530: Bowl-Tagesansicht Alle Tage + Hilfe zu zweit!"
     return True
-_SELFTEST_EXTRA526 = [("v526_etappe1", _selftest_v526), ("v527_etappe2", _selftest_v527), ("v528_start_leise", _selftest_v528), ("v529_etappe3", _selftest_v529), ("v530_etappe4", _selftest_v530)]  # V526: Neue Etappen-Tests hier anhaengen statt Riesenliste anfassen!
+_SELFTEST_EXTRA526 = [("v526_etappe1", _selftest_v526), ("v527_etappe2", _selftest_v527), ("v528_start_leise", _selftest_v528), ("v529_etappe3", _selftest_v529), ("v530_etappe4", _selftest_v530), ("v531_live_notif_final", _selftest_v531)]  # V526: Neue Etappen-Tests hier anhaengen statt Riesenliste anfassen!
 def _startup_should_notify528(last_version, current_version, fails):
     # V528: Nur melden bei neuer Version oder Selbsttest-Fehler! Gleicher Neustart = still!
     return bool(fails) or str(last_version or "") != str(current_version or "")
