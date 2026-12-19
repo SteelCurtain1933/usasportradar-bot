@@ -1,4 +1,5 @@
-# USA Sport Radar - V528
+# USA Sport Radar - V529
+# - Änderung 62: AGENDA-ETAPPE 3 Top 10/Playoffs/Draft/News (Sascha Screenshot Hauptmenue V528 sitzt, weiter gehts)! Top-10-Detail: Top 10|Hilfe + Zurueck|Schliessen (Schliessen fehlte), Kopf 2 Zeilen, Nummer antippen statt Zahl tippen, Alle Ligen|Hilfe! Playoffs: NCAAF-Auswahl zu zweit statt 4 volle Balken + Erklaerungen kurz, Ergebnis Andere Liga|Hilfe + Zurueck|Schliessen, rohe ** bei Runden/Champion raus! Draft: Fenster bearbeiten statt jedes Mal neu, Playoffs|Hilfe dazu, Team-Kurznamen, Text kuerzer! News: Haupttext 4 Zeilen statt Roman, Breaking-Zaehler kurz, Zurueck kurz (News/Liga-News, _with_close erkennt Pfeil), Team-Titel kurz, Zuklappen sichtbar! Mini-Punkte Etappe 2: Tippspiel Punkte statt Meine Punkte (eng), Hilfe neben Einrichtung statt volle Breite, Meldungen Schliessen nicht mehr volle Breite! Selftest v529_etappe3! Betroffene Funktionen: Top 10, Playoffs, Draft, News, Hauptmenue, Meldungen
 # - Änderung 61: START-NACHRICHT LEISE (Sascha: alle paar Std "Bot ist wieder online", Render startet Free-Instanz von sich aus neu, Logs ohne Grund, kein Absturz/OOM/Health-Fehler)! Nachricht nur noch bei NEUER Version oder Selbsttest ROT, normaler Neustart gleiche Version = still (nur Log-Zeile)! Letzte Version dauerhaft in Redis (startup_last_version), gesetzt erst nach erfolgreichem Senden! Redis weg = Nachricht kommt wie bisher (lieber sichtbar als still kaputt)! Selftest v528! Betroffene Funktion: Start-Nachricht
 # - Änderung 60: AGENDA-ETAPPE 2 Einstellungen/Hilfe/Favoriten/Meine Woche (Sascha Screenshot Navy: Etappe 1 sitzt)! Meldungen/Auto-zu jetzt auch in Hilfe + Unterfenstern, Hilfe-Texte aktuell (DE-Zeit zuerst, Verletzungen-Zeile, Einrichtung nicht mehr in Einstellungen), kurze Zurueck-Labels, Schalter zu zweit (Meine-Woche-Zeilen, Nicht stoeren/Spoiler, Reminder-Zeiten + Ligen, Live-Schalter pro Team), Favoriten Hinzufuegen|Entfernen + Loeschen-Liste zu zweit mit Kurznamen, Rueckgaengig nach Favorit loeschen + alle loeschen, alte Untermenues kompakt (Zurueck|Schliessen)! Selftest v527 in Extra-Liste! Betroffene Funktionen: Einstellungen, Hilfe, Favoriten, Meine Woche, Meldungen
 # ÄNDERUNGEN VON SASCHA (19.12.2026):
@@ -219,7 +220,7 @@ for _n in ["apscheduler", "apscheduler.executors.default", "apscheduler.schedule
 # TOKEN: Auf Render kommt der Token aus der geheimen Variable BOT_TOKEN (auf der Render-Website eintragen).
 # In dieser Datei steht KEIN echter Token - so ist sie sicher fuer GitHub.
 TOKEN = os.getenv("BOT_TOKEN", "").strip()  # V476: Kein Platzhalter mehr - fehlt der Token, sagt der Env-Check das klar!
-BOT_VERSION = "V528"
+BOT_VERSION = "V529"
 # STILLE-FEHLER-SPEICHER! Statt except: pass -> Fehler landen hier (max 30, Ring)! Owner sieht sie per /fehler!
 _SILENT_ERRORS = []  # [(zeit, wo, fehler)]
 _SILENT_INFOS = []  # V408: Infos (keine Fehler!) - getrennt von _SILENT_ERRORS!
@@ -3582,7 +3583,7 @@ def _menu_my_teams_kb():
     return InlineKeyboardMarkup([[InlineKeyboardButton("⭐ Meine Favoriten", callback_data="fav_list"), InlineKeyboardButton("📅 Meine Woche", callback_data="myweek")], [_btn_back(), _btn_close()]])
 def _menu_games_kb():
     # V446: Untermenue Spiele! Aenderung 49: Top 10 hierher (Spiele der Woche)!
-    return InlineKeyboardMarkup([[InlineKeyboardButton("🔴 Live", callback_data="live"), InlineKeyboardButton("📺 Spielstände", callback_data="live_scoreboard")], [InlineKeyboardButton("⏭️ Next Games", callback_data="next"), InlineKeyboardButton("🏆 Top 10", callback_data="top10")], [InlineKeyboardButton("🏟️ Spieltag", callback_data="gameday"), InlineKeyboardButton("✅ Ergebnisse", callback_data="results")], [InlineKeyboardButton("📊 Tabellen", callback_data="tables")], [_btn_back()], [_btn_close()]])
+    return InlineKeyboardMarkup([[InlineKeyboardButton("🔴 Live", callback_data="live"), InlineKeyboardButton("📺 Spielstände", callback_data="live_scoreboard")], [InlineKeyboardButton("⏭️ Next Games", callback_data="next"), InlineKeyboardButton("🏆 Top 10", callback_data="top10")], [InlineKeyboardButton("🏟️ Spieltag", callback_data="gameday"), InlineKeyboardButton("✅ Ergebnisse", callback_data="results")], [InlineKeyboardButton("📊 Tabellen", callback_data="tables")], [_btn_back(), _btn_close()]])  # V529: Zurueck|Schliessen wie ueberall!
 def _menu_playoffs_kb(uid=None):
     # V446: Untermenue Playoffs & Saison! Bowl-Gating bleibt: Bowl + CFP nur mit NCAAF-Favorit!
     # Aenderung 49: Top 10 raus (jetzt bei Spiele)! Alles zu zweit packen, Draft-Label kurz!
@@ -3639,10 +3640,9 @@ def main_kb(with_close=True, uid=None, expanded=None, gameday=0):
     if _show473:
         rows.append(_cat_row("🏆 Tippspiel", "tippspiel"))
         if expanded == "tippspiel":
-            try: _lbl473 = _tippspiel_label(_tips_get(uid)) if uid else "🏆 Meine Punkte"
-            except Exception: _lbl473 = "🏆 Meine Punkte"
             rows.append([InlineKeyboardButton("  ↳ ✏️ Tippen", callback_data="tip_games"), InlineKeyboardButton("  ↳ 📋 Meine Tipps", callback_data="tip_mine")])
-            rows.append([InlineKeyboardButton(f"  ↳ {_lbl473}", callback_data="tip_standings:menu"), InlineKeyboardButton("  ↳ 🏆 Rangliste", callback_data="tip_board:week")])
+            # V529 Mini-Punkt: "Meine Punkte" war neben Rangliste eng -> nur "Punkte" (Panel-Titel bleibt Meine Punkte)!
+            rows.append([InlineKeyboardButton("  ↳ 🏆 Punkte", callback_data="tip_standings:menu"), InlineKeyboardButton("  ↳ 🏆 Rangliste", callback_data="tip_board:week")])
     # 🏆 Playoffs & Saison
     rows.append(_cat_row("🏆 Playoffs & Saison", "playoffs"))
     if expanded == "playoffs":
@@ -3666,8 +3666,9 @@ def main_kb(with_close=True, uid=None, expanded=None, gameday=0):
     # ⚙️ Einstellungen & Hilfe (Hilfe jetzt auch mit ↳ wie alle anderen)
     rows.append(_cat_row("⚙️ Einstellungen & Hilfe", "settings"))
     if expanded == "settings":
-        rows.append([InlineKeyboardButton("  ↳ ⚙️ Einstellungen", callback_data="settings"), InlineKeyboardButton("  ↳ 🚀 Einrichtung", callback_data="onboard:start")])
-        rows.append([InlineKeyboardButton("  ↳ ❓ Hilfe", callback_data="help")])
+        # V529 Mini-Punkt: Hilfe nicht mehr volle Breite -> Einrichtung|Hilfe, Einstellungen als Hauptaktion allein!
+        rows.append([InlineKeyboardButton("  ↳ ⚙️ Einstellungen", callback_data="settings")])
+        rows.append([InlineKeyboardButton("  ↳ 🚀 Einrichtung", callback_data="onboard:start"), InlineKeyboardButton("  ↳ ❓ Hilfe", callback_data="help")])
     # 'Waehrend du weg warst' NUR wenn was auf dem Zettel steht! Zettel leer = kein Knopf = Hauptmenue bleibt sauber!
     try: _pend203 = get_pending(uid) if uid else []
     except Exception: _pend203 = []
@@ -5212,7 +5213,7 @@ def _top10_list_line(rank, matchup, ev, lg, dt, today, bc="", league_all=False):
 async def top10_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     target = update.message or update.callback_query.message
     kb = InlineKeyboardMarkup(_league_pick_rows(update.effective_user.id if update.effective_user else 0, "top10_league") + [
-        [InlineKeyboardButton("🌎 Alle Ligen", callback_data="top10_league:ALL")],
+        [InlineKeyboardButton("🌎 Alle Ligen", callback_data="top10_league:ALL"), _btn_help()],  # V529: Alle Ligen|Hilfe!
         [_btn_back()],
     ])  # V487: Nur sichtbare Ligen!
     await _cb_edit(update, "🏆 Top 10 Spiele der Woche\n\nWelche Liga?", kb)
@@ -5293,7 +5294,7 @@ async def top10_league_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE, leagu
         top = all_games[:10]
         ctx.user_data["top10_list"] = [(s, lg, ev, bd) for s, lg, ev, bd in top]; ctx.user_data["await_live_stats_pick"] = False  # V246: Live-Flag aus! Diese Liste gewinnt jetzt!
         title = "Alle Ligen" if league=="ALL" else league
-        lines=[f"🏆 Top 10 {title} • {today.strftime('%d.%m.')}–{_cutoff488.strftime('%d.%m.')}\n💡 Zahl tippen = Details • ⭐ Favorit • 🔴 live\n"]
+        lines=[f"🏆 Top 10 {title} • {today.strftime('%d.%m.')}–{_cutoff488.strftime('%d.%m.')}\n💡 Nummer antippen = Details • ⭐ Favorit • 🔴 live\n"]
         if not top:
             lines.append("Keine Spiele in den nächsten 7 Tagen gefunden.")
             _live_kb = InlineKeyboardMarkup([[InlineKeyboardButton("🔴 Meine Live-Spiele", callback_data="my_live_games"), InlineKeyboardButton("🏆 Andere Liga", callback_data="top10")],[_btn_help()],[_btn_back()]])
@@ -5479,9 +5480,10 @@ def _top10_game_rows(lst, current_idx, page=None, fav_map=None):
         ])
     return _rows493
 def _top10_detail_kb(lst, current_idx, page=None, fav_map=None):
+    # V529: Top 10|Hilfe + Zurueck|Schliessen (Schliessen fehlte im Detail, _send_tracked haengt keins an)!
     return InlineKeyboardMarkup(_top10_game_rows(lst, current_idx, page=page, fav_map=fav_map) + [
-        [InlineKeyboardButton("🏆 Top 10", callback_data="top10")],
-        [_btn_back()],
+        [InlineKeyboardButton("🏆 Top 10", callback_data="top10"), _btn_help()],
+        [_btn_back(), _btn_close()],
     ])
 async def _top10_page_cmd(update, ctx, current_idx, page):
     # V493: Pfeile tauschen nur die Buttons in derselben Nachricht - kein neues Detail, kein Chat-Spam!
@@ -5613,7 +5615,7 @@ async def top10_detail_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE, idx: 
         "de_afternoon": "Nachmittags-Slot bei uns",
         "de_morning": "früher Slot bei uns",
     }.get(bd.get("slot_kind"), "Sendezeit ohne Extra-Glanz")
-    lines=[f"🏆 {_matchup494} • {LEAGUES[lg]['emoji']} {lg} • ⭐ Radar-Rating {score:.1f}/10\n📅 {time_s}{bc_suf}{_live_line504}{_ven_line}{_slot_line}\n━━━━━━━━━━━━━━━\nWarum {score:.1f}/10?",
+    lines=[f"🏆 {_matchup494}\n{LEAGUES[lg]['emoji']} {lg} • ⭐ Radar-Rating {score:.1f}/10\n📅 {time_s}{bc_suf}{_live_line504}{_ven_line}{_slot_line}\n━━━━━━━━━━━━━━━\nWarum {score:.1f}/10?",  # V529: Kopf 2 Zeilen statt Wurst!
         f"🏅 Teamstärke & Form +{bd.get('strength',0):.1f} – {_strength_txt493}",
         f"🔥 Rivalität +{bd.get('rival',0):.1f} – {_rival_txt493}",
         f"📊 Tabelle & Playoff +{bd.get('stakes',0):.1f} – {_stakes_txt493}",
@@ -6197,6 +6199,16 @@ def _bowl_name(ev):
             _h = (_n.get("headline", "") or "").strip()
             if _h: return _h
     return ""
+def _ncaaf_playoff_kb529(cfp_vis, bowl_vis):
+    # V529 Etappe 3: NCAAF-Auswahl zu zweit (CFP Playoffs|Bracket, Top 25|Bowls) statt 4 volle Balken!
+    _btns529 = []
+    if cfp_vis: _btns529.append(InlineKeyboardButton("🏆 CFP Playoffs", callback_data="playoffs_cfp:NCAAF"))
+    _btns529.append(InlineKeyboardButton("🏆 CFP Bracket", callback_data="cfp_bracket"))
+    if cfp_vis: _btns529.append(InlineKeyboardButton("🏆 CFP Top 25", callback_data="cfp_top25:NCAAF"))
+    if bowl_vis: _btns529.append(InlineKeyboardButton("🥣 Bowl Games", callback_data="playoffs_bowls:NCAAF"))
+    _rows529 = [_btns529[_i529:_i529+2] for _i529 in range(0, len(_btns529), 2)]
+    _rows529.append([_btn_back()])
+    return InlineKeyboardMarkup(_rows529)
 async def playoffs_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     target = update.message or update.callback_query.message
     # Buttons GANZ NORMAL benannt! Kein Schloss, kein "Saison vorbei" auf dem Button!
@@ -6708,21 +6720,12 @@ async def playoffs_league_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE, le
         _now442 = datetime.now(BERLIN)
         _cfp_vis442 = not _cfp_fields_hidden(_now442)
         _bowl_vis442 = _bowls_visible(_now442)
-        _rows442 = []
         _txt442 = []
-        if _cfp_vis442:
-            _rows442.append([InlineKeyboardButton("🏆 CFP Playoffs", callback_data="playoffs_cfp:NCAAF")])
-            _txt442.append("🏆 CFP Playoffs = Wer ist in den Top 12, wer ist sicher, wer ist raus!")
-        _rows442.append([InlineKeyboardButton("🏆 CFP Bracket", callback_data="cfp_bracket")])
-        _txt442.append("🏆 CFP Bracket = Der echte Spielplan: 1. Runde, Viertelfinale, Halbfinale, Finale!")
-        if _cfp_vis442:
-            _rows442.append([InlineKeyboardButton("🏆 CFP Top 25", callback_data="cfp_top25:NCAAF")])
-            _txt442.append("🏆 CFP Top 25 = Offizielles Committee-Ranking, ⭐ = Dein Favorit!")
-        if _bowl_vis442:
-            _rows442.append([InlineKeyboardButton("🥣 Bowl Games", callback_data="playoffs_bowls:NCAAF")])
-            _txt442.append("🥣 Bowl Games = Alle Bowl Games mit Bowl-Namen!")
-        _rows442.append([_btn_back()])
-        await _cb_edit(update, "🏆 Playoffs - 🎓🏈 NCAAF\n\nWas willst du sehen?\n" + "\n".join(_txt442), InlineKeyboardMarkup(_rows442)); return  # V439: Zurueck aus dem Bracket bearbeitet die Nachricht (In-Place) - KEIN neues Fenster mehr!
+        if _cfp_vis442: _txt442.append("🏆 CFP Playoffs = Top 12, sicher, raus!")
+        _txt442.append("🏆 CFP Bracket = Spielplan bis zum Finale!")
+        if _cfp_vis442: _txt442.append("🏆 CFP Top 25 = Committee-Ranking, ⭐ = Favorit!")
+        if _bowl_vis442: _txt442.append("🥣 Bowl Games = Alle Bowls mit Namen!")
+        await _cb_edit(update, "🏆 Playoffs - 🎓🏈 NCAAF\n\nWas willst du sehen?\n" + "\n".join(_txt442), _ncaaf_playoff_kb529(_cfp_vis442, _bowl_vis442)); return  # V439: Zurueck aus dem Bracket bearbeitet die Nachricht (In-Place) - KEIN neues Fenster mehr!
     # V441+V442: Nach der Selection Show braucht CFP Playoffs KEINE Top 12 mehr (Playoffs laufen!) -> Platzhalter + Bracket-Button! Naechste Saison (Ranking da) automatisch wieder alte Ansicht! Check = derselbe wie beim Ausblenden!
     if league == "NCAAF" and force_cfp:
         try:
@@ -6771,15 +6774,15 @@ async def playoffs_league_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE, le
             _last_round = ""
             for _dt, _round, ev in _post:
                 if _round != _last_round:
-                    lines.append(f"\n**{_round}**")
+                    lines.append(f"\n🏆 {_round}")
                     _last_round = _round
                 _bn = _bowl_name(ev)
                 _bn_txt = f" — {_bn}" if _bn else ""
                 lines.append(f"{LEAGUES[league]['emoji']} {game_line(ev, league, show_broadcast=True)}{_bn_txt}")
-            _rows442 = []
-            if _bowls_visible(datetime.now(BERLIN)): _rows442.append([InlineKeyboardButton("🥣 Bowl Games", callback_data="playoffs_bowls:NCAAF")])
-            _rows442.append([InlineKeyboardButton("🏆 Andere Liga", callback_data="playoffs")])
-            _rows442.append([_btn_back()])
+            _btns529 = []
+            if _bowls_visible(datetime.now(BERLIN)): _btns529.append(InlineKeyboardButton("🥣 Bowl Games", callback_data="playoffs_bowls:NCAAF"))
+            _btns529 += [InlineKeyboardButton("🏆 Andere Liga", callback_data="playoffs"), _btn_help()]
+            _rows442 = [_btns529[_i529:_i529+2] for _i529 in range(0, len(_btns529), 2)] + [[_btn_back(), _btn_close()]]  # V529: zu zweit + Schliessen!
             kb = InlineKeyboardMarkup(_rows442)
             await _loading_done(ctx, _uid_pl, _load_pl)
             _m201 = await _send_tracked(update, target, lines, kb)
@@ -6790,10 +6793,10 @@ async def playoffs_league_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE, le
         _last_round = ""
         for _dt, _round, ev in _post:
             if _round != _last_round:
-                lines.append(f"\n**{_round}**")
+                lines.append(f"\n🏆 {_round}")
                 _last_round = _round
             lines.append(f"{LEAGUES[league]['emoji']} {game_line(ev, league, show_broadcast=True)}")
-        kb = InlineKeyboardMarkup([[InlineKeyboardButton("🏆 Andere Liga", callback_data="playoffs")], [_btn_back()]])
+        kb = InlineKeyboardMarkup([[InlineKeyboardButton("🏆 Andere Liga", callback_data="playoffs"), _btn_help()], [_btn_back(), _btn_close()]])  # V529: Andere Liga|Hilfe + Zurueck|Schliessen!
         await _loading_done(ctx, _uid_pl, _load_pl)
         _m201 = await _send_tracked(update, target, lines, kb)
         return
@@ -6806,14 +6809,14 @@ async def playoffs_league_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE, le
         ch = CHAMPIONS[league]
         _ch_label = {"NFL": "Super Bowl Champion", "NCAAF": "National Champion", "MLB": "World Series Champion", "NHL": "Stanley Cup Champion", "NBA": "NBA Champion"}.get(league, "Champion")
         _note = f"\n💡 {ch['note']}" if ch.get("note") else ""
-        lines = [f"🏆 Playoffs - {LEAGUES[league]['emoji']} {league}\nSaison vorbei! {LEAGUES[league]['emoji']}\n\n🏆 **{_ch_label}:**\n{ch['team']} ({ch['year']})\n{ch['result']}{_note}"]
-        kb = InlineKeyboardMarkup([[InlineKeyboardButton("🏆 Andere Liga", callback_data="playoffs")], [_btn_back()]])
+        lines = [f"🏆 Playoffs - {LEAGUES[league]['emoji']} {league}\nSaison vorbei! {LEAGUES[league]['emoji']}\n\n🏆 {_ch_label}:\n{ch['team']} ({ch['year']})\n{ch['result']}{_note}"]
+        kb = InlineKeyboardMarkup([[InlineKeyboardButton("🏆 Andere Liga", callback_data="playoffs"), _btn_help()], [_btn_back(), _btn_close()]])  # V529: Andere Liga|Hilfe + Zurueck|Schliessen!
         _m201 = await _send_tracked(update, target, lines, kb)
         return
     # --- Phase 1: Vor den Playoffs ---
     if not (await asyncio.to_thread(_playoff_mode, league)):
         lines = [f"🏆 Playoffs - {LEAGUES[league]['emoji']} {league}\n\nNoch nix fest! 😅\nNoch kein Team ist sicher in den Playoffs oder raus!\nSchau später nochmal vorbei!"]
-        kb = InlineKeyboardMarkup([[InlineKeyboardButton("🏆 Andere Liga", callback_data="playoffs")], [_btn_back()]])
+        kb = InlineKeyboardMarkup([[InlineKeyboardButton("🏆 Andere Liga", callback_data="playoffs"), _btn_help()], [_btn_back(), _btn_close()]])  # V529: Andere Liga|Hilfe + Zurueck|Schliessen!
         _m201 = await _send_tracked(update, target, lines, kb)
         return
     # Spät in der Saison: Sicher / Rennen / Raus - einfach gedacht, kein Tiebreaker!
@@ -6935,15 +6938,15 @@ async def playoffs_league_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE, le
                 if len(_rennen) > 12: lines.append(f"... und {len(_rennen)-12} weitere!")
     # NCAAF CFP -> Bowl-Button dazu! + CFP-Bracket-Button (vorher war der Bracket von der Ranking-Ansicht aus gar nicht erreichbar)!
     if league == "NCAAF" and force_cfp:
-        _rows442 = [[InlineKeyboardButton("🏆 CFP Bracket", callback_data="cfp_bracket")]]
-        if _bowls_visible(datetime.now(BERLIN)): _rows442.append([InlineKeyboardButton("🥣 Bowl Games", callback_data="playoffs_bowls:NCAAF")])
-        _rows442.append([InlineKeyboardButton("🏆 Andere Liga", callback_data="playoffs")])
-        _rows442.append([_btn_back()])
+        _btns529 = [InlineKeyboardButton("🏆 CFP Bracket", callback_data="cfp_bracket")]
+        if _bowls_visible(datetime.now(BERLIN)): _btns529.append(InlineKeyboardButton("🥣 Bowl Games", callback_data="playoffs_bowls:NCAAF"))
+        _btns529 += [InlineKeyboardButton("🏆 Andere Liga", callback_data="playoffs"), _btn_help()]
+        _rows442 = [_btns529[_i529:_i529+2] for _i529 in range(0, len(_btns529), 2)] + [[_btn_back(), _btn_close()]]  # V529: Bracket|Bowls, Andere Liga|Hilfe!
         kb = InlineKeyboardMarkup(_rows442)
         await _loading_done(ctx, _uid_pl, _load_pl)
         _m201 = await _send_tracked(update, target, lines, kb)
         return
-    kb = InlineKeyboardMarkup([[InlineKeyboardButton("🏆 Andere Liga", callback_data="playoffs")], [_btn_back()]])
+    kb = InlineKeyboardMarkup([[InlineKeyboardButton("🏆 Andere Liga", callback_data="playoffs"), _btn_help()], [_btn_back(), _btn_close()]])  # V529: Andere Liga|Hilfe + Zurueck|Schliessen!
     await _loading_done(ctx, _uid_pl, _load_pl)
     _m201 = await _send_tracked(update, target, lines, kb)
 async def tables_all_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
@@ -10618,7 +10621,7 @@ def _with_close(kb):
     try:
         rows = [list(r) for r in kb.inline_keyboard]
         if any(getattr(b, "callback_data", None) == "close" for r in rows for b in r): return kb
-        if rows and len(rows[-1]) == 1 and ("Zurück" in (getattr(rows[-1][0], "text", "") or "") or getattr(rows[-1][0], "callback_data", None) == "back"):
+        if rows and len(rows[-1]) == 1 and ("Zurück" in (getattr(rows[-1][0], "text", "") or "") or (getattr(rows[-1][0], "text", "") or "").startswith("⬅️") or getattr(rows[-1][0], "callback_data", None) == "back"):  # V529: auch kurze News/Liga-News!
             rows[-1] = rows[-1] + [InlineKeyboardButton("❌ Schließen", callback_data="close")]
         else:
             rows.append([_btn_close()])
@@ -12205,7 +12208,7 @@ async def _news_loading520(update, label):
         if update.callback_query:
             try: await update.callback_query.answer("⏳ Hole News …")
             except Exception: pass
-            await _cb_edit(update, f"📰 {label}\n\n⏳ Hole News … einen Moment", InlineKeyboardMarkup([[InlineKeyboardButton("⬅️ Zurück zu News", callback_data="news")]]))
+            await _cb_edit(update, f"📰 {label}\n\n⏳ Hole News … einen Moment", InlineKeyboardMarkup([[InlineKeyboardButton("⬅️ News", callback_data="news")]]))
     except Exception: pass
 async def _news_show522(update, title, arts, src, back_cb, back_label):
     # V522: Headlines SOFORT zeigen, deutsche Kurzfassung danach ins selbe Fenster!
@@ -12228,8 +12231,8 @@ async def news_league_menu_cmd(update, ctx):
     _lgs520 = visible_leagues(update.effective_user.id if update.effective_user else 0)
     for _i520 in range(0, len(_lgs520), 2):
         rows.append([InlineKeyboardButton(f"{_em.get(_lg,'📰')} {_lg}", callback_data=f"news_league:{_lg}") for _lg in _lgs520[_i520:_i520+2]])
-    rows.append([InlineKeyboardButton("⬅️ Zurück zu News", callback_data="news")])
-    await _cb_edit(update, "📰 Liga-News\n\nTippe eine Liga an - nur zum Reingucken, kein Push!\nHeadline antippen zum Lesen, dein Browser kann den Artikel übersetzen.", InlineKeyboardMarkup(rows))
+    rows.append([InlineKeyboardButton("⬅️ News", callback_data="news")])
+    await _cb_edit(update, "📰 Liga-News\n\nLiga antippen, Headline antippen = lesen! Nur Reingucken, kein Push.", InlineKeyboardMarkup(rows))  # V529: kurz!
 async def news_league_cmd(update, ctx, league):
     # Liga-News on-demand, gleiche Filter wie Team-News!
     await _news_loading520(update, f"Liga-News - {league}")
@@ -12267,10 +12270,10 @@ async def news_league_cmd(update, ctx, league):
             _src="ESPN + Google" if _keep and len(arts)>len(_keep) else ("Google News (ESPN leer)" if arts else "ESPN")
         arts=_news_sort520(_dedupe_news(arts))
         if not arts:
-            await _cb_edit(update, f"📰 Liga-News - {league}\n\nGerade keine neuen {league}-News.\nCheck später nochmal!", InlineKeyboardMarkup([[InlineKeyboardButton("⬅️ Zurück zu Liga-News", callback_data="news_league_menu")]])); return
-        await _news_show522(update, f"📰 Liga-News - {league}", arts, _src, "news_league_menu", "⬅️ Zurück zu Liga-News")
+            await _cb_edit(update, f"📰 Liga-News - {league}\n\nGerade keine neuen {league}-News.\nCheck später nochmal!", InlineKeyboardMarkup([[InlineKeyboardButton("⬅️ Liga-News", callback_data="news_league_menu")]])); return
+        await _news_show522(update, f"📰 Liga-News - {league}", arts, _src, "news_league_menu", "⬅️ Liga-News")
     except Exception as _e:
-        await _cb_edit(update, f"📰 Liga-News - {league}\n\nGerade keine neuen News.", InlineKeyboardMarkup([[InlineKeyboardButton("⬅️ Zurück zu Liga-News", callback_data="news_league_menu")]]))
+        await _cb_edit(update, f"📰 Liga-News - {league}\n\nGerade keine neuen News.", InlineKeyboardMarkup([[InlineKeyboardButton("⬅️ Liga-News", callback_data="news_league_menu")]]))
 
 async def news_cmd(update, ctx):
     # Team-News: nur Favoriten! Nur Headline + Link!
@@ -12281,14 +12284,14 @@ async def news_cmd(update, ctx):
     _lb_map = get_league_breaking_map(uid)
     _open = get_news_league_open(uid)
     _on_list = [lg for lg,_v in _lb_map.items() if _v]
-    _on_txt = f" ({len(_on_list)} an: {', '.join(_on_list)})" if not _open else ""
+    _on_txt = f" ({len(_on_list)} an)" if not _open else ""  # V529: Zaehler kurz!
     rows=[[InlineKeyboardButton(f"🌍 Liga-Breaking {'▾' if _open else '▸'}{_on_txt}", callback_data="news_league_expand"), InlineKeyboardButton("📰 Liga-News ▸", callback_data="news_league_menu")]]
     if _open:
         _em={"NFL":"🏈","NBA":"🏀","NHL":"🏒","MLB":"⚾","NCAAF":"🎓"}
         _lgs520 = visible_leagues(uid)
         for _i520 in range(0, len(_lgs520), 2):
             rows.append([InlineKeyboardButton(f"{'✅' if _lb_map.get(_lg) else '❌'} {_em[_lg]} {_lg}", callback_data=f"news_league_toggle:{_lg}") for _lg in _lgs520[_i520:_i520+2]])
-        rows.append([InlineKeyboardButton("✖️ Zuklappen", callback_data="news_league_expand")])
+        rows.append([InlineKeyboardButton("▴ Zuklappen", callback_data="news_league_expand")])  # V529: ✖️ war schwarz/unsichtbar!
     for _i520 in range(0, len(favs), 2):
         _row520 = []
         for i in range(_i520, min(_i520+2, len(favs))):
@@ -12301,21 +12304,21 @@ async def news_cmd(update, ctx):
         _t521 = asyncio.create_task(asyncio.to_thread(_news_prefetch521, list(favs), visible_leagues(uid)))
         _BG_TASKS.add(_t521); _t521.add_done_callback(_BG_TASKS.discard)
     except Exception: pass
-    await _cb_edit(update, "📰 News - Nur deine Favoriten!\n\n🌍 Liga-Breaking oben = Push für große Sachen (International Series, Schedule, Super Bowl, Playoffs, Trade Deadline)!\n\nTippe ein Team an, dann kriegst du die Headlines zum Antippen, dein Browser kann den Artikel übersetzen! Quelle: ESPN + Google!\n📰 Liga-News = Ligen zum Reingucken, kein Push!\nKein Push-Spam - News holst du dir, wenn du willst!", InlineKeyboardMarkup(rows))
+    await _cb_edit(update, "📰 News\n\n⭐ Team antippen = Headlines lesen!\n🌍 Liga-Breaking = Push nur für große Sachen.\n📰 Liga-News = Reingucken, kein Push.", InlineKeyboardMarkup(rows))  # V529: 4 Zeilen statt Roman!
 async def news_team_cmd(update, ctx, idx):
     uid=update.effective_user.id if update.effective_user else 0
     favs=favs_for(uid)
     if idx<0 or idx>=len(favs): await news_cmd(update, ctx); return
     f=favs[idx]; lg=f.split(" (")[-1].replace(")","").strip() if " (" in f else "NFL"
     _full = f.split(" (")[0].strip()
-    await _news_loading520(update, f"News - {f}")
+    await _news_loading520(update, f"News - {_fav_short527(f)}")  # V529: Titel kurz!
     arts, _src = await asyncio.to_thread(_team_news_all, lg, _full, limit=8)
     # 3. Layer - Scam auch beim Anzeigen raus, falls Liste schon alt/cached war!
     arts=[a for a in arts if not _v136_is_scam_news(a.get("headline",""), a.get("link",""))]
     arts=_news_sort520(_dedupe_news(arts))
     if not arts:
-        await _cb_edit(update, f"📰 News - {f}\n\nGerade keine neuen {_full}-News.\nCheck später nochmal!", InlineKeyboardMarkup([[InlineKeyboardButton("⬅️ Zurück zu News", callback_data="news")]])); return
-    await _news_show522(update, f"📰 News - {f}", arts, _src, "news", "⬅️ Zurück zu News")
+        await _cb_edit(update, f"📰 News - {_fav_short527(f)}\n\nGerade keine neuen {_full}-News.\nCheck später nochmal!", InlineKeyboardMarkup([[InlineKeyboardButton("⬅️ News", callback_data="news")]])); return
+    await _news_show522(update, f"📰 News - {_fav_short527(f)}", arts, _src, "news", "⬅️ News")
 
 
 
@@ -12326,7 +12329,8 @@ async def notif_cmd(update, ctx):
     kb = InlineKeyboardMarkup([
         [InlineKeyboardButton(f"⏰ Reminder - {'pro Liga' if _ov460 else fmt_reminder(rm)}", callback_data="settings_reminder")],
         [InlineKeyboardButton(f"🔴 Live {'✅' if master else '❌'}", callback_data="notif_master"), InlineKeyboardButton(f"🚨 Änderungen {'✅' if get_fav_changes(uid) else '❌'}", callback_data="notif_favchanges")],
-        [InlineKeyboardButton("🔴 Live pro Team", callback_data="notif_teams"), InlineKeyboardButton("⬅️ Zurück", callback_data="settings")],
+        [InlineKeyboardButton("🔴 Live pro Team", callback_data="notif_teams")],
+        [InlineKeyboardButton("⬅️ Zurück", callback_data="settings")],  # V529: Zurueck allein -> Schliessen daneben statt volle Breite!
     ])
     await _cb_edit(update, "🔔 Meldungen\n\n⏰ Reminder: vor dem Spiel.\n🔴 Live: Favoriten + Meine Live-Spiele! Pro Team einzeln: Score / Start + Quarter / Endstand.\n🚨 Änderungen: wichtige News (Trade/Signing/Verletzung/Coach/Sperre) + neue schwere Verletzungen bei deinen Favoriten - 1 Nachricht, kein Spam.\n\nAlles aus = kein Spam - du entscheidest!", kb)
 async def notif_teams_cmd(update, ctx):
@@ -18068,10 +18072,9 @@ async def draft_preview_cmd(update, ctx):
             lines.append("⏳ Draft läuft / vorbei!")
         lines.append("")
         if not _is_live:
-            lines.append("👀 Vorschau-Modus: Reihenfolge nach aktuellem Tabellenstand!")
-            lines.append("Echte Reihenfolge steht erst nach Saisonende + Playoffs fest")
-            lines.append("(Playoff-Teams picken hinten, Super-Bowl-Sieger zuletzt)!")
-            lines.append("")
+            lines.append("👀 Vorschau: Reihenfolge nach Tabellenstand!")
+            lines.append("Echt steht sie erst nach Saison + Playoffs fest.")
+            lines.append("")  # V529: 2 Zeilen statt 3!
         # Draft-Reihenfolge: alle NFL-Teams, schlechtestes zuerst!
         # NICHT mehr aus espn_standings (Division-Bloecke! -> Eagles "2-7", Chargers "1-8" waren falsch)!
         # Jetzt: EIN Fetch der reinen Standings, nur Overall-Block (overallwins/overalllosses)!
@@ -18096,7 +18099,7 @@ async def draft_preview_cmd(update, ctx):
             lines.append("📋 Draft-Reihenfolge (Top 10, aktuell):")
             for i, (disp, short, abbr, W, L, T, streak) in enumerate(_order[:10], 1):
                 _rec = f"{W}-{L}" + (f"-{T}" if T else "")
-                lines.append(f"{i}. {short} ({_rec})")
+                lines.append(f"{i}. {(short or disp).split()[-1]} ({_rec})")  # V529: Kurzname!
             lines.append("")
             # Favoriten-Pick: Wo picken DEINE NFL-Favoriten?
             try:
@@ -18109,7 +18112,7 @@ async def draft_preview_cmd(update, ctx):
                     for i, (disp2, short2, abbr2, W2, L2, T2, streak2) in enumerate(_order, 1):
                         _dl = (disp2 or "").lower()
                         if _nm.lower() in _dl or _dl in _nm.lower() or (short2 or "").lower() in _nm.lower():
-                            lines.append(f"⭐ Dein Pick: {_nm} – aktuell Position {i}!")
+                            lines.append(f"⭐ Dein Pick: {_nm.split()[-1]} – aktuell Position {i}!")  # V529: kurz!
                             break
             except Exception: pass
         else:
@@ -18119,12 +18122,11 @@ async def draft_preview_cmd(update, ctx):
         _pros37, _stand37 = await asyncio.to_thread(_prospects_2027)
         for _i241, (_nm241, _pos241, _sch241) in enumerate(_pros37, 1):
             lines.append(f"{_i241}. {_nm241} – {_pos241}, {_sch241}")
-        lines.append(f"Stand: {_stand37} – Ranglisten ändern sich bis zum Draft noch!")
+        lines.append(f"Stand: {_stand37}")  # V529: kurz!
         lines.append("")
-        _kb = InlineKeyboardMarkup([[_btn_back()]])
-        _m = await target.reply_text("\n".join(lines), reply_markup=_with_close(_kb))
-        try: _chain_add(uid, _m.message_id)
-        except Exception: pass
+        # V529: Fenster bearbeiten statt jedes Mal neu (aus Hauptmenue oeffnet _cb_edit trotzdem neu) + Playoffs|Hilfe!
+        _kb = InlineKeyboardMarkup([[InlineKeyboardButton("🏆 Playoffs", callback_data="playoffs"), _btn_help()], [_btn_back()]])
+        await _cb_edit(update, "\n".join(lines), _kb)
     except Exception:
         try:
             target = update.message or update.callback_query.message
@@ -21075,7 +21077,7 @@ def _selftest_v520():
     assert "tippspiel" in HELP_CATS and "playoffs" in HELP_CATS
     _rows520 = _help_cats_kb().inline_keyboard
     assert all(len(_r520) == 2 for _r520 in _rows520[:-1]) and len(_rows520[-1]) == 1
-    _kb520 = _with_close(InlineKeyboardMarkup([[InlineKeyboardButton("⬅️ Zurück zu News", callback_data="news")]]))
+    _kb520 = _with_close(InlineKeyboardMarkup([[InlineKeyboardButton("⬅️ News", callback_data="news")]]))
     assert _st_same_row(_kb520, "news", "close"), "V520/V526: Zurueck+Schliessen nebeneinander (Reihe egal)!"
     return True
 def _selftest_v521():
@@ -21140,7 +21142,25 @@ def _selftest_v528():
     assert _startup_should_notify528("V528", "V528", ["x: Fehler"]) is True
     assert _startup_should_notify528(None, "V528", []) is True
     return True
-_SELFTEST_EXTRA526 = [("v526_etappe1", _selftest_v526), ("v527_etappe2", _selftest_v527), ("v528_start_leise", _selftest_v528)]  # V526: Neue Etappen-Tests hier anhaengen statt Riesenliste anfassen!
+def _selftest_v529():
+    # V529 Etappe 3: Top10/Playoffs/Draft/News kompakt + Mini-Punkte! Callback/nebeneinander, keine Position!
+    import inspect as _insp529
+    _kb529 = main_kb(with_close=True, uid=123, expanded="settings", gameday=0)
+    assert _st_same_row(_kb529, "onboard:start", "help"), "V529: Hilfe neben Einrichtung statt volle Breite!"
+    _kb529b = main_kb(with_close=True, uid=123, expanded="tippspiel", gameday=0)
+    assert any("Punkte" in _t529 and "Meine Punkte" not in _t529 for _t529 in _st_texts(_kb529b)), "V529: Tippspiel-Button kurz (Punkte)!"
+    _ev529 = {"competitions": [{"competitors": [{"team": {"abbreviation": "PIT"}, "homeAway": "away"}, {"team": {"abbreviation": "JAX"}, "homeAway": "home"}]}]}
+    _kb529c = _top10_detail_kb([(8.0, "NFL", _ev529, {})], 1)
+    assert _st_same_row(_kb529c, "top10", "help") and _st_same_row(_kb529c, "back", "close"), "V529: Top10-Detail Top10|Hilfe + Zurueck|Schliessen!"
+    _kb529d = _ncaaf_playoff_kb529(True, True)
+    assert _st_same_row(_kb529d, "playoffs_cfp:NCAAF", "cfp_bracket") and _st_same_row(_kb529d, "cfp_top25:NCAAF", "playoffs_bowls:NCAAF"), "V529: NCAAF-Auswahl zu zweit!"
+    _src529 = _insp529.getsource(playoffs_league_cmd)
+    assert "**{_round}**" not in _src529 and "**{_ch_label}" not in _src529, "V529: rohe ** in Playoffs!"
+    _kb529e = _with_close(InlineKeyboardMarkup([[InlineKeyboardButton("⬅️ News", callback_data="news")]]))
+    assert _st_same_row(_kb529e, "news", "close"), "V529: kurzes News + Schliessen nebeneinander!"
+    assert "Zurück zu News" not in _insp529.getsource(news_team_cmd) and "_cb_edit" in _insp529.getsource(draft_preview_cmd), "V529: News kurz / Draft in-place!"
+    return True
+_SELFTEST_EXTRA526 = [("v526_etappe1", _selftest_v526), ("v527_etappe2", _selftest_v527), ("v528_start_leise", _selftest_v528), ("v529_etappe3", _selftest_v529)]  # V526: Neue Etappen-Tests hier anhaengen statt Riesenliste anfassen!
 def _startup_should_notify528(last_version, current_version, fails):
     # V528: Nur melden bei neuer Version oder Selbsttest-Fehler! Gleicher Neustart = still!
     return bool(fails) or str(last_version or "") != str(current_version or "")
