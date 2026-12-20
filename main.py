@@ -1,4 +1,5 @@
-# USA Sport Radar - V533
+# USA Sport Radar - V534
+# V534: Rangliste-Button kurz (Saschas Screenshot: Diese Woche abgeschnitten)! Jetzt Woche | Saison, aktive Auswahl mit Haken! Rest 1:1 gleich!
 # - Änderung 66: SPIEL-DETAIL SCREENSHOT-FIXES (Dolphins @ Packers)! Meldungen-Button kurz statt abgeschnitten, doppelter Hinweis raus, Kickoff DE-Zeit zuerst (ueber Nacht morgen DE/heute US), Wetter deutsch + °C zuerst (Light freezing rain = Leichter Eisregen), Verletzungen Kopf 1 Zeile + Status-Legende + Gastteam zuerst wie Matchup, Stakes Bilanzen je eigene Zeile + Playoff-Zeile nennt echtes Team statt falschem Eins-verteidigt bei 1-12, Serie kurz! Selftest v533_spiel_detail! Betroffene Funktionen: Spiel-Informationen, Next Games, Top 10 Stakes
 # - Änderung 65: AGENDA-ETAPPE 5 Tabellen/Next Games (keins live, weiter gehts)! Tabellen-Hub/Alle-Ligen zu zweit + Text kurz, Division-Auswahl im selben Fenster, Eastern/Western kurz, Division/Conference/Top25-Fusszeilen zu zweit + Hilfe, Meine-Teams ohne CFBD/Render-Entwicklerhinweis, Tabellen-Fehler ohne Debug-URL! Next-Hub Heute|Morgen + Favoriten|Hilfe + Schedule, Text kurz, Favoriten-Fusszeile Verletzungen|Spiel-Infos, Heute/Morgen Aktualisieren|Hilfe + Zurueck|Schliessen, Schedule Favoriten|Suchen + Favoriten-Buttons zu zweit mit Kurznamen, Spielplan Saison|Hilfe, Spiel-Detail Meldungs-Schalter zu zweit wie V531-Panel (Start + Quarter kurz), Zahlen-Hinweise kurz! Selftest v532_etappe5! Betroffene Funktionen: Tabellen, Next Games, Schedule, Spiel-Informationen
 # - Änderung 64: LIVE-SPIELSTAND ENDE KLAR + MELDUNGEN DIREKT AM SPIEL (Saschas Screenshot: Spiel vorbei, aber unter Endstand stand noch Live-Spielstand + 0:00 - 4th)! 1) Ende eindeutig: Kopf 🏁 Endstand • Spiel vorbei statt 📺 Live-Spielstand, Uhr/Situation weg -> 🏁 Spiel vorbei, live_clock/Ticker sagen Endstand statt 0:00 Q4, kein doppeltes Endstand mehr, Spiel beim Antippen schon vorbei = Endstand im selben Fenster statt nicht-live-Meldung! 2) Neuer 🔔 Meldungen-Knopf direkt neben Aktualisieren im Einzel-Spielstand (Alle Live-Spiele/Favoriten): Panel im selben Fenster mit Jeder Score/Endstand/Quarter-Wechsel/Crunch/Breaking + Stumm-Schalter + Global-aus-Warnung mit Anmach-Knopf, Auto-Update pausiert im Panel und startet bei 📺 Zum Spielstand neu, Einstellungen = dieselben oneoff_live wie Next Games/Meine Live-Spiele, Favoriten+Einzel werden im Live-Job zusammengefuehrt statt doppelt zu pingen! Selftest v531_live_notif_final! Betroffene Funktionen: Live, Alle Live-Spiele, Live-Spielstand, Meldungen
@@ -224,7 +225,7 @@ for _n in ["apscheduler", "apscheduler.executors.default", "apscheduler.schedule
 # TOKEN: Auf Render kommt der Token aus der geheimen Variable BOT_TOKEN (auf der Render-Website eintragen).
 # In dieser Datei steht KEIN echter Token - so ist sie sicher fuer GitHub.
 TOKEN = os.getenv("BOT_TOKEN", "").strip()  # V476: Kein Platzhalter mehr - fehlt der Token, sagt der Env-Check das klar!
-BOT_VERSION = "V533"
+BOT_VERSION = "V534"
 # STILLE-FEHLER-SPEICHER! Statt except: pass -> Fehler landen hier (max 30, Ring)! Owner sieht sie per /fehler!
 _SILENT_ERRORS = []  # [(zeit, wo, fehler)]
 _SILENT_INFOS = []  # V408: Infos (keine Fehler!) - getrennt von _SILENT_ERRORS!
@@ -8669,7 +8670,7 @@ async def tip_board_cmd(update, ctx, scope="week"):
                 _bs = f"{_b.get('away_score')}:{_b.get('home_score')}" if _b.get("away_score") is not None else f"Sieg {_b.get('pick')}"
                 _lines.append(f"🎯 Bester Tipp: {_b.get('game', '?')} {_bs} (Endstand {_b.get('final', '?')}, {_tip_points(_b)} Pkt)")
             if _me["near"]: _lines.append(f"😤 Knapp daneben: {_me['near']}× (max. 2 Tore daneben, trotzdem 0 Pkt)")
-        _rows = [[InlineKeyboardButton(("✅ " if _scope == "week" else "") + "📅 Diese Woche", callback_data="tip_board:week"), InlineKeyboardButton(("✅ " if _scope == "season" else "") + "📆 Saison", callback_data="tip_board:season")],
+        _rows = [[InlineKeyboardButton(("✅ " if _scope == "week" else "") + "📅 Woche", callback_data="tip_board:week"), InlineKeyboardButton(("✅ " if _scope == "season" else "") + "📆 Saison", callback_data="tip_board:season")],
                  [InlineKeyboardButton("⬅️ Zurück", callback_data="tip_standings:menu")], [_btn_close()]]
         await _cb_edit(update, "\n".join(_lines), InlineKeyboardMarkup(_rows))
     except Exception as e:
@@ -21291,6 +21292,11 @@ def _selftest_v529():
     assert _st_same_row(_kb529e, "news", "close"), "V529: kurzes News + Schliessen nebeneinander!"
     assert "Zurück zu News" not in _insp529.getsource(news_team_cmd) and "_cb_edit" in _insp529.getsource(draft_preview_cmd), "V529: News kurz / Draft in-place!"
     return True
+def _selftest_v534():
+    # V534: Rangliste-Buttons kurz, nicht abgeschnitten!
+    _src534 = open(__file__, encoding="utf-8").read()
+    assert '+ "📅 Woche", callback_data="tip_board:week"' in _src534
+    return True
 def _selftest_v533():
     # V533: Spiel-Detail Screenshot-Fixes Dolphins @ Packers!
     _kb533 = _next_live_kb532({}, "NFL", "533", expanded=False)
@@ -21367,7 +21373,7 @@ def _selftest_v530():
     _src530 = _insp530.getsource(_cfbd_bowl_day_view)
     assert "Alle Tage" in _src530 and "_btn_help" in _src530, "V530: Bowl-Tagesansicht Alle Tage + Hilfe zu zweit!"
     return True
-_SELFTEST_EXTRA526 = [("v526_etappe1", _selftest_v526), ("v527_etappe2", _selftest_v527), ("v528_start_leise", _selftest_v528), ("v529_etappe3", _selftest_v529), ("v530_etappe4", _selftest_v530), ("v531_live_notif_final", _selftest_v531), ("v532_etappe5", _selftest_v532), ("v533_spiel_detail", _selftest_v533)]  # V526: Neue Etappen-Tests hier anhaengen statt Riesenliste anfassen!
+_SELFTEST_EXTRA526 = [("v526_etappe1", _selftest_v526), ("v527_etappe2", _selftest_v527), ("v528_start_leise", _selftest_v528), ("v529_etappe3", _selftest_v529), ("v530_etappe4", _selftest_v530), ("v531_live_notif_final", _selftest_v531), ("v532_etappe5", _selftest_v532), ("v533_spiel_detail", _selftest_v533), ("v534_rangliste_woche_kurz", _selftest_v534)]  # V526: Neue Etappen-Tests hier anhaengen statt Riesenliste anfassen!
 def _startup_should_notify528(last_version, current_version, fails):
     # V528: Nur melden bei neuer Version oder Selbsttest-Fehler! Gleicher Neustart = still!
     return bool(fails) or str(last_version or "") != str(current_version or "")
