@@ -1,4 +1,5 @@
-# USA Sport Radar - V532
+# USA Sport Radar - V533
+# - Änderung 66: SPIEL-DETAIL SCREENSHOT-FIXES (Dolphins @ Packers)! Meldungen-Button kurz statt abgeschnitten, doppelter Hinweis raus, Kickoff DE-Zeit zuerst (ueber Nacht morgen DE/heute US), Wetter deutsch + °C zuerst (Light freezing rain = Leichter Eisregen), Verletzungen Kopf 1 Zeile + Status-Legende + Gastteam zuerst wie Matchup, Stakes Bilanzen je eigene Zeile + Playoff-Zeile nennt echtes Team statt falschem Eins-verteidigt bei 1-12, Serie kurz! Selftest v533_spiel_detail! Betroffene Funktionen: Spiel-Informationen, Next Games, Top 10 Stakes
 # - Änderung 65: AGENDA-ETAPPE 5 Tabellen/Next Games (keins live, weiter gehts)! Tabellen-Hub/Alle-Ligen zu zweit + Text kurz, Division-Auswahl im selben Fenster, Eastern/Western kurz, Division/Conference/Top25-Fusszeilen zu zweit + Hilfe, Meine-Teams ohne CFBD/Render-Entwicklerhinweis, Tabellen-Fehler ohne Debug-URL! Next-Hub Heute|Morgen + Favoriten|Hilfe + Schedule, Text kurz, Favoriten-Fusszeile Verletzungen|Spiel-Infos, Heute/Morgen Aktualisieren|Hilfe + Zurueck|Schliessen, Schedule Favoriten|Suchen + Favoriten-Buttons zu zweit mit Kurznamen, Spielplan Saison|Hilfe, Spiel-Detail Meldungs-Schalter zu zweit wie V531-Panel (Start + Quarter kurz), Zahlen-Hinweise kurz! Selftest v532_etappe5! Betroffene Funktionen: Tabellen, Next Games, Schedule, Spiel-Informationen
 # - Änderung 64: LIVE-SPIELSTAND ENDE KLAR + MELDUNGEN DIREKT AM SPIEL (Saschas Screenshot: Spiel vorbei, aber unter Endstand stand noch Live-Spielstand + 0:00 - 4th)! 1) Ende eindeutig: Kopf 🏁 Endstand • Spiel vorbei statt 📺 Live-Spielstand, Uhr/Situation weg -> 🏁 Spiel vorbei, live_clock/Ticker sagen Endstand statt 0:00 Q4, kein doppeltes Endstand mehr, Spiel beim Antippen schon vorbei = Endstand im selben Fenster statt nicht-live-Meldung! 2) Neuer 🔔 Meldungen-Knopf direkt neben Aktualisieren im Einzel-Spielstand (Alle Live-Spiele/Favoriten): Panel im selben Fenster mit Jeder Score/Endstand/Quarter-Wechsel/Crunch/Breaking + Stumm-Schalter + Global-aus-Warnung mit Anmach-Knopf, Auto-Update pausiert im Panel und startet bei 📺 Zum Spielstand neu, Einstellungen = dieselben oneoff_live wie Next Games/Meine Live-Spiele, Favoriten+Einzel werden im Live-Job zusammengefuehrt statt doppelt zu pingen! Selftest v531_live_notif_final! Betroffene Funktionen: Live, Alle Live-Spiele, Live-Spielstand, Meldungen
 # - Änderung 63: AGENDA-ETAPPE 4 aus Sascha-Screenshots V529 (Top-10-Buttons sitzen, Bowl/CFP noch volle Balken)! Bowl-Tagesansicht: Alle Tage|Andere Liga (bzw. zu zweit mit CFP Playoffs/Hilfe), Kopf kurz! Bowl Alle-Tage/Detail/ESPN-Liste: Fusszeilen zu zweit + Hilfe, Detail-Button kurz Bowl Games! CFP Bracket: Bowl Games|Hilfe statt voller Balken, Kopf 1 Zeile statt 2, rohe ** bei echten Runden raus! Top-10-Detail Text kuerzer: Faktor-Begruendungen knapp, Stakes-Zeilen knapp (Division-Duell/Playoff-Rennen), Fazit-Hinweis 1 Zeile, Radar-Hinweis kurz! Selftest v530_etappe4! Betroffene Funktionen: Bowl Games, CFP Bracket, Top 10
@@ -223,7 +224,7 @@ for _n in ["apscheduler", "apscheduler.executors.default", "apscheduler.schedule
 # TOKEN: Auf Render kommt der Token aus der geheimen Variable BOT_TOKEN (auf der Render-Website eintragen).
 # In dieser Datei steht KEIN echter Token - so ist sie sicher fuer GitHub.
 TOKEN = os.getenv("BOT_TOKEN", "").strip()  # V476: Kein Platzhalter mehr - fehlt der Token, sagt der Env-Check das klar!
-BOT_VERSION = "V532"
+BOT_VERSION = "V533"
 # STILLE-FEHLER-SPEICHER! Statt except: pass -> Fehler landen hier (max 30, Ring)! Owner sieht sie per /fehler!
 _SILENT_ERRORS = []  # [(zeit, wo, fehler)]
 _SILENT_INFOS = []  # V408: Infos (keine Fehler!) - getrennt von _SILENT_ERRORS!
@@ -5378,7 +5379,7 @@ def _game_stakes_lines(lg, row_a, row_h, a_disp, h_disp, late=False, bowl_name="
     _div_h, _rank_h, _wh, _lh, _th, _rows_h = row_h
     _rec_a = f"{_wa}-{_la}" + (f"-{_ta}" if _ta else "")
     _rec_h = f"{_wh}-{_lh}" + (f"-{_th}" if _th else "")
-    _lines502 = [f"📊 {a_disp} {_rank_a}. {_div_a} ({_rec_a}) • {h_disp} {_rank_h}. {_div_h} ({_rec_h})"]
+    _lines502 = [f"📊 {a_disp} {_rank_a}. {_div_a} ({_rec_a})", f"📊 {h_disp} {_rank_h}. {_div_h} ({_rec_h})"]  # V533: je Team 1 Zeile statt Umbruch!
     def _pct502(w, l, t):
         _g = w + l + (t or 0)
         return (w + 0.5 * (t or 0)) / _g if _g else 0.0
@@ -5431,7 +5432,12 @@ def _game_stakes_lines(lg, row_a, row_h, a_disp, h_disp, late=False, bowl_name="
         if _pa502 >= 0.5 and _ph502 >= 0.5:
             _lines502.append("🔥 Playoff-Rennen: Beide mit Winning Record!")
         elif _pa502 >= 0.5 or _ph502 >= 0.5:
-            _lines502.append("🔥 Playoff-Rennen: Eins verteidigt, eins muss dranbleiben!")
+            _win502, _lose502 = (a_disp, h_disp) if _pa502 >= 0.5 else (h_disp, a_disp)
+            _lose_pct502 = _ph502 if _pa502 >= 0.5 else _pa502
+            if _lose_pct502 >= 0.4:
+                _lines502.append(f"🔥 Playoff-Rennen: {_win502} verteidigt, {_lose502} muss dranbleiben!")
+            else:
+                _lines502.append(f"🔥 Playoff-Rennen: {_win502} spielt noch um die Playoffs!")
         elif _pa502 >= 0.4 and _ph502 >= 0.4:
             _lines502.append("🔥 Playoff-Rennen: Beide in Schlagdistanz zu .500!")
         else:
@@ -5447,7 +5453,7 @@ def _game_stakes_lines(lg, row_a, row_h, a_disp, h_disp, late=False, bowl_name="
         except Exception:
             pass
     if _streaks502:
-        _lines502.append("🔥 Serie: " + " • ".join(_streaks502) + "!")
+        _lines502.append("🔥 " + " • ".join(_streaks502) + "!")  # V533: Serie-Wort raus, Zeile kuerzer!
     return _lines502
 def _slot_label(dt):
     if not dt: return "Slot"
@@ -6182,10 +6188,24 @@ def standings_conferences(league, divs):
             rows.sort(key=lambda x: (x[3], -x[4]), reverse=True)
         res[conf]=rows
     return res
+def _day_label533(_d533, _today533):
+    if _d533 == _today533: return "heute"
+    if _d533 == _today533 + timedelta(days=1): return "morgen"
+    if _d533 == _today533 - timedelta(days=1): return "gestern"
+    return _d533.strftime("%d.%m.")
+def _kickoff_line533(_dt_de533, _dt_us533, _abbr533, _today533=None):
+    # V533: DE-Zeit zuerst! Gleicher Tag kurz, ueber Nacht beide Tage (morgen DE / heute US)!
+    _today533 = _today533 or datetime.now(BERLIN).date()
+    _de_day533 = _day_label533(_dt_de533.date(), _today533)
+    _us_day533 = _day_label533(_dt_us533.date(), _today533)
+    if _dt_de533.date() == _dt_us533.date():
+        _de_prefix533 = "" if _de_day533 == "heute" else _de_day533 + " "
+        return f"⏰ Kickoff {_de_prefix533}{_dt_de533.strftime('%H:%M')} DE ({_dt_us533.strftime('%H:%M')} {_abbr533})"
+    return f"⏰ Kickoff {_de_day533} {_dt_de533.strftime('%H:%M')} DE ({_us_day533} {_dt_us533.strftime('%H:%M')} {_abbr533})"
 def _next_live_kb532(cfg, league, eid, expanded=False):
     # V532 Etappe 5: Spiel-Detail-Schalter zu zweit statt 6 volle Balken!
     if not expanded:
-        return InlineKeyboardMarkup([[InlineKeyboardButton("🔔 Meldungen einstellen", callback_data=f"next_live_expand:{league}:{eid}"), _btn_help()], [_btn_back()]])
+        return InlineKeyboardMarkup([[InlineKeyboardButton("🔔 Meldungen", callback_data=f"next_live_expand:{league}:{eid}"), _btn_help()], [_btn_back()]])
     def _b532(_kind532, _lbl532):
         return InlineKeyboardButton(f"{'✅' if cfg.get(_kind532) else '❌'} {_lbl532}", callback_data=f"next_live_toggle:{league}:{eid}:{_kind532}")
     return InlineKeyboardMarkup([
@@ -14590,11 +14610,12 @@ def set_oneoff_live_toggle(uid, eid, kind):
 # Wetter via Open-Meteo (gratis, ohne Key)! ESPN liefert kein Wetter - also ueber den Stadion-Ort! Gibt (wetter_zeile, stadion_tz) zurueck!
 _WETTER235 = {0:"Klar", 1:"Überwiegend klar", 2:"Wechselhaft", 3:"Bedeckt", 45:"Nebel", 48:"Nebel mit Reif", 51:"Leichter Nieselregen", 53:"Nieselregen", 55:"Starker Nieselregen", 56:"Gefrierender Nieselregen", 57:"Gefrierender Nieselregen", 61:"Leichter Regen", 63:"Regen", 65:"Starker Regen", 66:"Gefrierender Regen", 67:"Gefrierender Regen", 71:"Leichter Schnee", 73:"Schnee", 75:"Starker Schnee", 77:"Schneekörner", 80:"Leichte Regenschauer", 81:"Regenschauer", 82:"Starke Regenschauer", 85:"Schneeschauer", 86:"Schneeschauer", 95:"Gewitter", 96:"Gewitter mit Hagel", 99:"Gewitter mit starkem Hagel"}
 _WETTER_DEBUG238 = ""  # V238: Debug-Grund, warum Wetter nicht klappt (nur bis der Bug gefunden ist, dann fliegt die Zeile wieder raus)!
-_WTTR239 = {"clear": "Klar", "sunny": "Sonnig", "partly cloudy": "Wechselhaft", "cloudy": "Bedeckt", "overcast": "Bedeckt", "mist": "Nebel", "fog": "Nebel", "light rain": "Leichter Regen", "moderate rain": "Regen", "heavy rain": "Starker Regen", "light snow": "Leichter Schnee", "moderate snow": "Schnee", "heavy snow": "Starker Schnee", "thunderstorm": "Gewitter", "thundery outbreaks possible": "Gewitter möglich", "patchy rain possible": "Regen möglich", "patchy snow possible": "Schnee möglich", "light drizzle": "Leichter Nieselregen", "drizzle": "Nieselregen", "freezing fog": "Nebel mit Reif", "blizzard": "Schneesturm", "blowing snow": "Schneetreiben"}  # V239: wttr.in sagt Wetter auf Englisch -> hier auf Deutsch!
+_WTTR239 = {"clear": "Klar", "sunny": "Sonnig", "partly cloudy": "Wechselhaft", "cloudy": "Bedeckt", "overcast": "Bedeckt", "mist": "Nebel", "fog": "Nebel", "light rain": "Leichter Regen", "moderate rain": "Regen", "heavy rain": "Starker Regen", "light snow": "Leichter Schnee", "moderate snow": "Schnee", "heavy snow": "Starker Schnee", "thunderstorm": "Gewitter", "thundery outbreaks possible": "Gewitter möglich", "patchy rain possible": "Regen möglich", "patchy snow possible": "Schnee möglich", "light drizzle": "Leichter Nieselregen", "drizzle": "Nieselregen", "freezing fog": "Nebel mit Reif", "blizzard": "Schneesturm", "blowing snow": "Schneetreiben", "light freezing rain": "Leichter Eisregen", "freezing rain": "Eisregen", "moderate freezing rain": "Eisregen", "heavy freezing rain": "Starker Eisregen", "light freezing drizzle": "Gefrierender Nieselregen", "freezing drizzle": "Gefrierender Nieselregen", "light sleet": "Leichter Schneeregen", "sleet": "Schneeregen", "patchy light rain": "Leichter Regen", "patchy light snow": "Leichter Schnee", "light rain shower": "Leichte Regenschauer", "moderate or heavy rain shower": "Regenschauer", "torrential rain shower": "Starke Regenschauer", "light snow showers": "Schneeschauer", "moderate or heavy snow showers": "Schneeschauer", "patchy light rain with thunder": "Gewitter mit Regen", "moderate or heavy rain with thunder": "Gewitter mit Regen", "patchy light snow with thunder": "Gewitter mit Schnee", "moderate or heavy snow with thunder": "Gewitter mit Schnee", "ice pellets": "Eiskörner", "light showers of ice pellets": "Eiskörner", "moderate or heavy showers of ice pellets": "Eiskörner"}  # V239: wttr.in sagt Wetter auf Englisch -> hier auf Deutsch!
 def _wetter_emoji281(cond):
     try:
         _c = (cond or "").lower()
         if any(k in _c for k in ("gewitter", "hagel")): return "⛈️"
+        if "eisregen" in _c or "eiskörner" in _c: return "🌨️"  # V533
         if "schnee" in _c or "schneek" in _c or "schneeschauer" in _c: return "❄️"
         if "regen" in _c or "nieseln" in _c or "schauer" in _c: return "🌧️"
         if "nebel" in _c or "reif" in _c: return "🌫️"
@@ -14666,7 +14687,7 @@ def _game_weather235(city, dt_kickoff, state):
         if temp is not None and code is not None:
             fahr = round(float(temp) * 9/5 + 32)
             cond = _WETTER235.get(int(code), "Wechselhaft")
-            return f"{_wetter_emoji281(cond)} Wetter: {cond}, {fahr}°F ({round(float(temp))}°C)", tz
+            return f"{_wetter_emoji281(cond)} Wetter: {cond}, {round(float(temp))}°C ({fahr}°F)", tz  # V533: °C zuerst!
         # --- Quelle 2: wttr.in (V239: falls Open-Meteo leer ist!) ---
         _wt_reason = ""
         try:
@@ -14675,8 +14696,8 @@ def _game_weather235(city, dt_kickoff, state):
             _tf, _tc = _cc.get("temp_F"), _cc.get("temp_C")
             _desc = ((_cc.get("weatherDesc") or [{}])[0] or {}).get("value") or ""
             if _tf is not None and _tc is not None:
-                _cond239 = _WTTR239.get(_desc.strip().lower(), _desc or "Wechselhaft")
-                return f"{_wetter_emoji281(_cond239)} Wetter: {_cond239}, {round(float(_tf))}°F ({round(float(_tc))}°C)", tz
+                _cond239 = _WTTR239.get(_desc.strip().lower(), "Wechselhaft")  # V533: kein Englisch mehr durchrutschen lassen!
+                return f"{_wetter_emoji281(_cond239)} Wetter: {_cond239}, {round(float(_tc))}°C ({round(float(_tf))}°F)", tz  # V533: °C zuerst!
             _wt_reason = "wttr leer"
         except Exception as _e239b:
             _wt_reason = f"wttr-Fehler: {str(_e239b)[:50]}"
@@ -14731,9 +14752,7 @@ async def next_live_pick_cmd(update, ctx, league, eid, num_mid=None, expanded235
                         except Exception: _wet235, _tz235 = "", None
                         if not _wet235: _wetdbg238 = _WETTER_DEBUG238 or "Unbekannt"  # V238: Debug-Grund merken!
                     if _st230 == "pre" and _dt230:
-                        _today230 = datetime.now(BERLIN).date()
-                        _day230 = "heute" if _dt230.date() == _today230 else "morgen" if _dt230.date() == (_today230 + timedelta(days=1)) else _dt230.strftime("%d.%m.")
-                        # Kickoff mit Ami-Zeit zuerst! "🏈 Kickoff 13:00 ET (19:00 Uhr)" - Stadion-Zeit oder ET als Fallback!
+                        # V533: Kickoff DE-Zeit zuerst! "19:00 DE (12:00 CST)", ueber Nacht "morgen 01:00 DE (heute 19:00 EST)"!
                         try:
                             from zoneinfo import ZoneInfo as _ZI235
                             try: _tz235b = _tz235 or _ZI235("America/New_York")
@@ -14743,10 +14762,10 @@ async def next_live_pick_cmd(update, ctx, league, eid, num_mid=None, expanded235
                                 _tz235b = _tzmod235(timedelta(hours=-5))
                             _ko235 = _dt230.astimezone(_tz235b)
                             _abbr235 = _ko235.strftime("%Z") or "ET"
-                            _day235 = f"{_day230} " if _day230 != "heute" else ""
-                            _parts230.append(f"⏰ Kickoff {_day235}{_ko235.strftime('%H:%M')} {_abbr235} ({_dt230.strftime('%H:%M')} Uhr)")
+                            _parts230.append(_kickoff_line533(_dt230, _ko235, _abbr235))
                         except Exception:
-                            _parts230.append(f"⏰ Kickoff {_day230} {_dt230.strftime('%H:%M')} Uhr")
+                            _day533 = _day_label533(_dt230.date(), datetime.now(BERLIN).date())
+                            _parts230.append(f"⏰ Kickoff {'' if _day533 == 'heute' else _day533 + ' '}{_dt230.strftime('%H:%M')} DE")
                     if _ven230_s: _parts230.append(f"🏟️ {_ven230_s}" + (f", {_city230}" if _city230 else ""))
                     if _bc230: _parts230.append(f"📺 {_bc230}")
                     # Jede Info eigene Zeile! Kickoff / Ort / Sender je eigene Zeile - 2 Zeilen mehr, aber endlich uebersichtlich!
@@ -14757,7 +14776,7 @@ async def next_live_pick_cmd(update, ctx, league, eid, num_mid=None, expanded235
                     if _st230 == "pre" and league != "NCAAF" and _teams:
                         _inj_lines274 = []
                         _ord275 = {"Out": 0, "IR": 0, "PUP": 1, "Doubtful": 2, "Questionable": 3}
-                        for _tn274, _, _ in _teams:
+                        for _tn274, _ha274, _ in sorted(_teams, key=lambda _x274: 0 if str(_x274[1] or "").lower() == "away" else 1 if str(_x274[1] or "").lower() == "home" else 2):  # V533: Gast zuerst wie Matchup!
                             _il274, _has274 = (await asyncio.to_thread(_team_injuries_with_status, league, _tn274))
                             if not _has274: continue
                             if _inj_lines274: _inj_lines274.append("")  # V277: Leerzeile zwischen Teams!
@@ -14777,7 +14796,7 @@ async def next_live_pick_cmd(update, ctx, league, eid, num_mid=None, expanded235
                         if _inj_lines274:
                             _now287b = datetime.now(BERLIN)
                             _s287b = _now287b.strftime("%d.%m. %H:%M")
-                            _inj274 = f"🏥 Verletzungen:\n📅 Stand: {_s287b}\n" + "\n".join(_inj_lines274)
+                            _inj274 = f"🏥 Verletzungen • Stand {_s287b}\n❌ Out • 🟡 Doubtful • ❓ Questionable\n" + "\n".join(_inj_lines274)  # V533: Kopf 1 Zeile + Legende!
                 except Exception: _inj274 = ""
                 # V503: Dieselben echten Stakes wie Top 10, nicht nur Ort/Sender/Wetter!
                 try:
@@ -14820,8 +14839,8 @@ async def next_live_pick_cmd(update, ctx, league, eid, num_mid=None, expanded235
         _hint235 = "🔔 Tippe an / aus. Nach dem Spiel geht es automatisch aus!"
     else:
         kb = _next_live_kb532(cfg, league, eid, expanded=False)
-        _hint235 = "🔔 Meldungen einstellen = wählen, was ich dir schicke!"
-    _win210 = await _cb_edit(update, f"📋 Spiel-Informationen\n\n{_name}" + (f"\n{_det230}" if _det230 else "") + (f"\n{_wet235}" if _wet235 else "") + "" + (f"\n\n{_inj274}" if _inj274 else "") + (f"\n\n{_stakes503}" if _stakes503 else "") + f"\n\n{_hint235}", kb)
+        _hint235 = ""  # V533: Button sagt es schon, Hinweis war doppelt!
+    _win210 = await _cb_edit(update, f"📋 Spiel-Informationen\n\n{_name}" + (f"\n{_det230}" if _det230 else "") + (f"\n{_wet235}" if _wet235 else "") + "" + (f"\n\n{_inj274}" if _inj274 else "") + (f"\n\n{_stakes503}" if _stakes503 else "") + (f"\n\n{_hint235}" if _hint235 else ""), kb)
     # Fenster -> Zahl mappen! Damit 'Fenster schliessen' die getippte Zahl mitloescht!
     try:
         if num_mid and _win210 is not None and getattr(_win210, "message_id", None):
@@ -21272,6 +21291,31 @@ def _selftest_v529():
     assert _st_same_row(_kb529e, "news", "close"), "V529: kurzes News + Schliessen nebeneinander!"
     assert "Zurück zu News" not in _insp529.getsource(news_team_cmd) and "_cb_edit" in _insp529.getsource(draft_preview_cmd), "V529: News kurz / Draft in-place!"
     return True
+def _selftest_v533():
+    # V533: Spiel-Detail Screenshot-Fixes Dolphins @ Packers!
+    _kb533 = _next_live_kb532({}, "NFL", "533", expanded=False)
+    assert "🔔 Meldungen" in _st_texts(_kb533) and not any("einstellen" in _t533 for _t533 in _st_texts(_kb533)), "V533: Meldungen-Button kurz!"
+    assert _st_same_row(_kb533, "next_live_expand:NFL:533", "help"), "V533: Meldungen|Hilfe!"
+    from zoneinfo import ZoneInfo as _ZI533
+    _today533 = datetime(2026, 12, 20, tzinfo=BERLIN).date()
+    _de533 = datetime(2026, 12, 20, 19, 0, tzinfo=BERLIN)
+    _us533 = _de533.astimezone(_ZI533("America/Chicago"))
+    assert _kickoff_line533(_de533, _us533, "CST", _today533) == "⏰ Kickoff 19:00 DE (12:00 CST)", "V533: DE-Zeit zuerst, gleicher Tag kurz!"
+    _de533 = datetime(2026, 12, 21, 1, 0, tzinfo=BERLIN)
+    _us533 = _de533.astimezone(_ZI533("America/New_York"))
+    assert _kickoff_line533(_de533, _us533, "EST", _today533) == "⏰ Kickoff morgen 01:00 DE (heute 19:00 EST)", "V533: ueber Nacht morgen DE/heute US!"
+    assert _WTTR239.get("light freezing rain") == "Leichter Eisregen", "V533: Wetter deutsch!"
+    _rows_a533 = [("x", "x", "x", 0, 0, 0, ""), ("Miami Dolphins", "Dolphins", "MIA", 1, 12, 0, "L7")]
+    _rows_h533 = [("x", "x", "x", 0, 0, 0, "")] * 3 + [("Green Bay Packers", "Packers", "GB", 7, 6, 0, "W1")]
+    _lines533 = _game_stakes_lines("NFL", ("AFC East", 2, 1, 12, 0, _rows_a533), ("NFC North", 4, 7, 6, 0, _rows_h533), "Dolphins", "Packers", late=True)
+    assert _lines533[0] == "📊 Dolphins 2. AFC East (1-12)" and _lines533[1] == "📊 Packers 4. NFC North (7-6)", f"V533: Stakes je Team 1 Zeile! {_lines533!r}"
+    assert any("Packers spielt noch um die Playoffs" in _l533 for _l533 in _lines533) and not any("Eins verteidigt" in _l533 for _l533 in _lines533), f"V533: Playoff-Zeile ehrlich! {_lines533!r}"
+    assert _lines533[-1] == "🔥 Dolphins: 7 Niederlagen in Folge!", f"V533: Serie kurz! {_lines533!r}"
+    import inspect as _insp533
+    _src533 = _insp533.getsource(next_live_pick_cmd)
+    assert "Verletzungen • Stand" in _src533 and "❌ Out • 🟡 Doubtful • ❓ Questionable" in _src533, "V533: Verletzungen Kopf + Legende!"
+    assert "Meldungen einstellen = wählen" not in _src533, "V533: doppelter Hinweis raus!"
+    return True
 def _selftest_v532():
     # V532 Etappe 5: Tabellen/Next-Hubs zu zweit, Schalter zu zweit, keine Entwickler-Hinweise!
     _kb532 = _tables_hub_kb532()
@@ -21323,7 +21367,7 @@ def _selftest_v530():
     _src530 = _insp530.getsource(_cfbd_bowl_day_view)
     assert "Alle Tage" in _src530 and "_btn_help" in _src530, "V530: Bowl-Tagesansicht Alle Tage + Hilfe zu zweit!"
     return True
-_SELFTEST_EXTRA526 = [("v526_etappe1", _selftest_v526), ("v527_etappe2", _selftest_v527), ("v528_start_leise", _selftest_v528), ("v529_etappe3", _selftest_v529), ("v530_etappe4", _selftest_v530), ("v531_live_notif_final", _selftest_v531), ("v532_etappe5", _selftest_v532)]  # V526: Neue Etappen-Tests hier anhaengen statt Riesenliste anfassen!
+_SELFTEST_EXTRA526 = [("v526_etappe1", _selftest_v526), ("v527_etappe2", _selftest_v527), ("v528_start_leise", _selftest_v528), ("v529_etappe3", _selftest_v529), ("v530_etappe4", _selftest_v530), ("v531_live_notif_final", _selftest_v531), ("v532_etappe5", _selftest_v532), ("v533_spiel_detail", _selftest_v533)]  # V526: Neue Etappen-Tests hier anhaengen statt Riesenliste anfassen!
 def _startup_should_notify528(last_version, current_version, fails):
     # V528: Nur melden bei neuer Version oder Selbsttest-Fehler! Gleicher Neustart = still!
     return bool(fails) or str(last_version or "") != str(current_version or "")
