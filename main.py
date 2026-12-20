@@ -21227,7 +21227,10 @@ def _widget_game536(_ev536, _lg536, _fav_map536):
                 _pn538 = (_c538.get("team") or {}).get("shortDisplayName") or (_c538.get("team") or {}).get("name") or ""
                 if _pn538: _situation538 = f"🏈 {_pn538} • {_situation538}"
                 break
-    return {"id": str(_ev536.get("id", "")), "league": _lg536, "state": _state536, "label": _label536, "clock": _clock538, "situation": _situation538,
+    # V538c: Fertige Zeilen fuer KWGT (1 wg statt 3, Fallback auf Vor-Minute gegen Leer-Blinken)!
+    _line538 = f"{_label536}  {_away_t537.get('short')} @ {_home_t537.get('short')}"
+    _subline538 = "  ".join([x for x in [_clock538, _situation538] if x])
+    return {"id": str(_ev536.get("id", "")), "league": _lg536, "state": _state536, "label": _label536, "clock": _clock538, "situation": _situation538, "line": _line538, "subline": _subline538,
             "date": _dt536.isoformat(), "date_label": _widget_date_label536(_dt536), "time": _dt536.strftime("%H:%M"),
             "away": _away_t537, "home": _home_t537, "_dt": _dt536}
 def _widget_games536():
@@ -21485,6 +21488,8 @@ def _selftest_v538():
     _ev538["status"] = {"type": {"state": "pre"}}
     _g538b = _widget_game536(_ev538, "NFL", [])
     assert _g538b["clock"] == "" and _g538b["situation"] == "", "V538: Kommend = leer, kleine Zeile unsichtbar!"
+    assert _g538["line"] == "🔴 0:0  Ravens @ Steelers", "V538: Fertige Zeile!"
+    assert _g538["subline"].startswith("14:55 Q1  🏈"), "V538: Fertige Unterzeile!"
     return True
 def _selftest_v537():
     # V537: Widget-Label mit Wochentag + Spielstand, Cache 1 Min!
