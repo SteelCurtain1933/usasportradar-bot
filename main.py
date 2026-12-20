@@ -1,4 +1,6 @@
-# USA Sport Radar - V534
+# USA Sport Radar - V536
+# - Änderung 68: WIDGET-SEITE wie Sofascore-Screenshot (Sascha will Homescreen-Widget)! Bot serviert /widget als dunkle Liste: Header, Heute/Datum-Trenner, links FT/Live/Zeit + Liga, Team-Logos, Gast oben, @ Heim unten, Score rechts, Favorit fett! Dazu /widget.json fuer spaetere echte App! Optional WIDGET_TOKEN als ?key=... schuetzt die Seite, Cache 5 Min gegen ESPN-Hammern! Mit Widgetify als Homescreen-Widget anzeigen! Selftest v536_widget! Betroffene Funktionen: Webserver, Favoriten
+# - Änderung 67: SPIEL-DETAIL UMBRUECHE WEG (Saschas V533-Screenshot sitzt fast)! Wetter ohne Wetter:-Wort, Legende Questionable -> Fraglich, Playoff-Zeile kurz Team: Playoff-Rennen laeuft! Basis ist hochgeladene V534, Rangliste Woche bleibt! Selftest v535_spiel_detail_umbruch! Betroffene Funktionen: Spiel-Informationen, Stakes
 # V534: Rangliste-Button kurz (Saschas Screenshot: Diese Woche abgeschnitten)! Jetzt Woche | Saison, aktive Auswahl mit Haken! Rest 1:1 gleich!
 # - Änderung 66: SPIEL-DETAIL SCREENSHOT-FIXES (Dolphins @ Packers)! Meldungen-Button kurz statt abgeschnitten, doppelter Hinweis raus, Kickoff DE-Zeit zuerst (ueber Nacht morgen DE/heute US), Wetter deutsch + °C zuerst (Light freezing rain = Leichter Eisregen), Verletzungen Kopf 1 Zeile + Status-Legende + Gastteam zuerst wie Matchup, Stakes Bilanzen je eigene Zeile + Playoff-Zeile nennt echtes Team statt falschem Eins-verteidigt bei 1-12, Serie kurz! Selftest v533_spiel_detail! Betroffene Funktionen: Spiel-Informationen, Next Games, Top 10 Stakes
 # - Änderung 65: AGENDA-ETAPPE 5 Tabellen/Next Games (keins live, weiter gehts)! Tabellen-Hub/Alle-Ligen zu zweit + Text kurz, Division-Auswahl im selben Fenster, Eastern/Western kurz, Division/Conference/Top25-Fusszeilen zu zweit + Hilfe, Meine-Teams ohne CFBD/Render-Entwicklerhinweis, Tabellen-Fehler ohne Debug-URL! Next-Hub Heute|Morgen + Favoriten|Hilfe + Schedule, Text kurz, Favoriten-Fusszeile Verletzungen|Spiel-Infos, Heute/Morgen Aktualisieren|Hilfe + Zurueck|Schliessen, Schedule Favoriten|Suchen + Favoriten-Buttons zu zweit mit Kurznamen, Spielplan Saison|Hilfe, Spiel-Detail Meldungs-Schalter zu zweit wie V531-Panel (Start + Quarter kurz), Zahlen-Hinweise kurz! Selftest v532_etappe5! Betroffene Funktionen: Tabellen, Next Games, Schedule, Spiel-Informationen
@@ -225,7 +227,7 @@ for _n in ["apscheduler", "apscheduler.executors.default", "apscheduler.schedule
 # TOKEN: Auf Render kommt der Token aus der geheimen Variable BOT_TOKEN (auf der Render-Website eintragen).
 # In dieser Datei steht KEIN echter Token - so ist sie sicher fuer GitHub.
 TOKEN = os.getenv("BOT_TOKEN", "").strip()  # V476: Kein Platzhalter mehr - fehlt der Token, sagt der Env-Check das klar!
-BOT_VERSION = "V534"
+BOT_VERSION = "V536"
 # STILLE-FEHLER-SPEICHER! Statt except: pass -> Fehler landen hier (max 30, Ring)! Owner sieht sie per /fehler!
 _SILENT_ERRORS = []  # [(zeit, wo, fehler)]
 _SILENT_INFOS = []  # V408: Infos (keine Fehler!) - getrennt von _SILENT_ERRORS!
@@ -5438,7 +5440,7 @@ def _game_stakes_lines(lg, row_a, row_h, a_disp, h_disp, late=False, bowl_name="
             if _lose_pct502 >= 0.4:
                 _lines502.append(f"🔥 Playoff-Rennen: {_win502} verteidigt, {_lose502} muss dranbleiben!")
             else:
-                _lines502.append(f"🔥 Playoff-Rennen: {_win502} spielt noch um die Playoffs!")
+                _lines502.append(f"🔥 {_win502}: Playoff-Rennen läuft!")  # V535: kurz, kein Umbruch!
         elif _pa502 >= 0.4 and _ph502 >= 0.4:
             _lines502.append("🔥 Playoff-Rennen: Beide in Schlagdistanz zu .500!")
         else:
@@ -14688,7 +14690,7 @@ def _game_weather235(city, dt_kickoff, state):
         if temp is not None and code is not None:
             fahr = round(float(temp) * 9/5 + 32)
             cond = _WETTER235.get(int(code), "Wechselhaft")
-            return f"{_wetter_emoji281(cond)} Wetter: {cond}, {round(float(temp))}°C ({fahr}°F)", tz  # V533: °C zuerst!
+            return f"{_wetter_emoji281(cond)} {cond}, {round(float(temp))}°C ({fahr}°F)", tz  # V535: Wetter-Wort raus, kein Umbruch!
         # --- Quelle 2: wttr.in (V239: falls Open-Meteo leer ist!) ---
         _wt_reason = ""
         try:
@@ -14698,7 +14700,7 @@ def _game_weather235(city, dt_kickoff, state):
             _desc = ((_cc.get("weatherDesc") or [{}])[0] or {}).get("value") or ""
             if _tf is not None and _tc is not None:
                 _cond239 = _WTTR239.get(_desc.strip().lower(), "Wechselhaft")  # V533: kein Englisch mehr durchrutschen lassen!
-                return f"{_wetter_emoji281(_cond239)} Wetter: {_cond239}, {round(float(_tc))}°C ({round(float(_tf))}°F)", tz  # V533: °C zuerst!
+                return f"{_wetter_emoji281(_cond239)} {_cond239}, {round(float(_tc))}°C ({round(float(_tf))}°F)", tz  # V535: Wetter-Wort raus, kein Umbruch!
             _wt_reason = "wttr leer"
         except Exception as _e239b:
             _wt_reason = f"wttr-Fehler: {str(_e239b)[:50]}"
@@ -14797,7 +14799,7 @@ async def next_live_pick_cmd(update, ctx, league, eid, num_mid=None, expanded235
                         if _inj_lines274:
                             _now287b = datetime.now(BERLIN)
                             _s287b = _now287b.strftime("%d.%m. %H:%M")
-                            _inj274 = f"🏥 Verletzungen • Stand {_s287b}\n❌ Out • 🟡 Doubtful • ❓ Questionable\n" + "\n".join(_inj_lines274)  # V533: Kopf 1 Zeile + Legende!
+                            _inj274 = f"🏥 Verletzungen • Stand {_s287b}\n❌ Out • 🟡 Doubtful • ❓ Fraglich\n" + "\n".join(_inj_lines274)  # V533: Kopf 1 Zeile + Legende!
                 except Exception: _inj274 = ""
                 # V503: Dieselben echten Stakes wie Top 10, nicht nur Ort/Sender/Wetter!
                 try:
@@ -21151,6 +21153,137 @@ async def _global_error_handler(update, context):
         try: _log_silent("global_error_fallback", _e476)
         except Exception: pass
 
+
+# --- V536: Widget-Seite (Sofascore-Look) fuer Homescreen-Widget-Apps wie Widgetify ---
+_WIDGET_CACHE536 = {"ts": 0, "html": "", "json": ""}
+def _widget_authorized536(query, token=None):
+    import hmac as _hmac536
+    from urllib.parse import parse_qs as _pq536
+    _tok536 = (os.getenv("WIDGET_TOKEN", "") if token is None else token).strip()
+    if not _tok536: return True
+    _key536 = (_pq536(query or "").get("key") or [""])[0]
+    return _hmac536.compare_digest(str(_key536), _tok536)
+def _widget_date_label536(_dt536, _today536=None):
+    _today536 = _today536 or datetime.now(BERLIN).date()
+    _d536 = _dt536.date()
+    if _d536 == _today536: return "Heute"
+    if _d536 == _today536 + timedelta(days=1): return "Morgen"
+    _wd536 = ["Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag", "Sonntag"][_d536.weekday()]
+    return f"{_wd536} • {_d536.strftime('%d.%m.')}"
+def _widget_team536(_comp536, _fav_map536, _lg536):
+    _team536 = (_comp536 or {}).get("team", {}) or {}
+    _name536 = _team536.get("displayName", "") or ""
+    _short536 = _team536.get("shortDisplayName", "") or _team536.get("name", "") or (_name536.split()[-1] if _name536 else "?")
+    _logo536 = _team536.get("logo", "") or ""
+    if not _logo536:
+        _logos536 = _team536.get("logos") or []
+        if _logos536 and isinstance(_logos536[0], dict): _logo536 = _logos536[0].get("href", "") or ""
+    _fav536 = any((_lgx536 is None or _lgx536 == _lg536) and _fnx536 and (_fnx536 == _name536.lower() or _fnx536 in _name536.lower()) for _lgx536, _fnx536 in (_fav_map536 or []))
+    return {"name": _name536, "short": _short536, "logo": _logo536, "score": str((_comp536 or {}).get("score", "") or ""), "fav": bool(_fav536)}
+def _widget_game536(_ev536, _lg536, _fav_map536):
+    _comps536 = ((_ev536.get("competitions") or [{}])[0].get("competitors") or [])
+    _away536 = next((c for c in _comps536 if str(c.get("homeAway", "")).lower() == "away"), _comps536[0] if _comps536 else {})
+    _home536 = next((c for c in _comps536 if str(c.get("homeAway", "")).lower() == "home"), _comps536[1] if len(_comps536) > 1 else {})
+    _, _dt536 = fmt_dt(_ev536.get("date", ""))
+    _dt536 = _dt536 or datetime.now(BERLIN)
+    _st536 = ((_ev536.get("status") or {}).get("type") or {})
+    _state536 = _st536.get("state", "")
+    if _state536 == "post": _label536 = "FT"
+    elif _state536 == "in":
+        _clock536 = str((_ev536.get("status") or {}).get("displayClock", "") or "").strip()
+        _per536 = (_ev536.get("status") or {}).get("period")
+        _label536 = (f"Q{_per536} {_clock536}" if _per536 and _clock536 else _clock536 or "LIVE")
+    else: _label536 = _dt536.strftime("%H:%M")
+    return {"id": str(_ev536.get("id", "")), "league": _lg536, "state": _state536, "label": _label536,
+            "date": _dt536.isoformat(), "date_label": _widget_date_label536(_dt536), "time": _dt536.strftime("%H:%M"),
+            "away": _widget_team536(_away536, _fav_map536, _lg536), "home": _widget_team536(_home536, _fav_map536, _lg536), "_dt": _dt536}
+def _widget_games536():
+    _owner536 = (OWNER_CHAT_ID or "").strip()
+    if not _owner536: return [], "OWNER_CHAT_ID fehlt auf Render."
+    _favs536 = favs_for(_owner536)
+    if not _favs536: return [], "Keine Favoriten gefunden."
+    _fav_map536 = _fav_map_for(_owner536)
+    _leagues536 = []
+    for _f536 in _favs536:
+        _lg536 = _f536.split(" (")[-1].replace(")", "").strip() if " (" in _f536 else ""
+        if _lg536 in LEAGUES and _lg536 not in _leagues536: _leagues536.append(_lg536)
+    if not _leagues536: _leagues536 = [x for x in LEAGUES if x != "NBA"]
+    _today536 = datetime.now(BERLIN).date()
+    _range536 = f"{(_today536 - timedelta(days=1)).strftime('%Y%m%d')}-{(_today536 + timedelta(days=21)).strftime('%Y%m%d')}"
+    _out536 = []; _seen536 = set()
+    for _lg536 in _leagues536:
+        for _ev536 in (espn_scoreboard(_lg536, dates=_range536, limit=1000) or []):
+            _eid536 = str(_ev536.get("id", ""))
+            if not _eid536 or _eid536 in _seen536: continue
+            if not _is_fav_game(_ev536, _lg536, _fav_map536): continue
+            _g536 = _widget_game536(_ev536, _lg536, _fav_map536)
+            if _g536["state"] == "post" and _g536["_dt"].date() < _today536: continue
+            _seen536.add(_eid536); _out536.append(_g536)
+    _out536.sort(key=lambda x: x["_dt"])
+    return _out536[:30], ""
+def _widget_render536(_games536, _error536=""):
+    import html as _html536
+    def _e536(x): return _html536.escape(str(x or ""), quote=True)
+    _rows536 = []; _last_day536 = None
+    for _g536 in _games536 or []:
+        if _g536.get("date_label") != _last_day536:
+            _last_day536 = _g536.get("date_label")
+            _rows536.append(f'<div class="day">{_e536(_last_day536)}</div>')
+        def _team_row536(_t536, _home536=False):
+            _logo536 = f'<img src="{_e536(_t536.get("logo"))}" alt="">' if _t536.get("logo") else '<span class="nologo">🏟️</span>'
+            _cls536 = "team fav" if _t536.get("fav") else "team"
+            _at536 = '<span class="at">@</span> ' if _home536 else ""
+            return f'<div class="{_cls536}">{_logo536}<span>{_at536}{_e536(_t536.get("short"))}</span></div>'
+        _score536 = ""
+        if _g536.get("state") in ("in", "post"):
+            _score536 = f'<div class="scores"><div>{_e536(_g536["away"].get("score"))}</div><div>{_e536(_g536["home"].get("score"))}</div></div>'
+        _live_cls536 = "status live" if _g536.get("state") == "in" else "status"
+        _rows536.append(
+            f'<a class="game" href="https://t.me/USASportRadarBot">'
+            f'<div class="left"><div class="{_live_cls536}">{_e536(_g536.get("label"))}</div><div class="league">{_e536(_g536.get("league"))}</div></div>'
+            f'<div class="teams">{_team_row536(_g536["away"])}{_team_row536(_g536["home"], True)}</div>{_score536}</a>')
+    if not _rows536:
+        _rows536.append(f'<div class="empty">{_e536(_error536 or "Keine kommenden Favoriten-Spiele gefunden.")}</div>')
+    _now536 = datetime.now(BERLIN).strftime("%H:%M")
+    return f'''<!doctype html><html lang="de"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="refresh" content="300"><title>USA Sport Radar Widget</title>
+<style>
+*{{box-sizing:border-box}} body{{margin:0;background:#0b0f14;color:#fff;font-family:Arial,Helvetica,sans-serif}}
+.wrap{{max-width:560px;margin:0 auto;background:#10161d;min-height:100vh}}
+header{{background:linear-gradient(90deg,#6d6df2,#5656e8);padding:16px 18px;display:flex;align-items:center;justify-content:space-between}}
+h1{{font-size:28px;margin:0;font-weight:800;letter-spacing:.2px}} .refresh{{color:#fff;text-decoration:none;font-size:30px;line-height:1}}
+.updated{{color:#c7c9ff;font-size:13px;margin-top:3px}}
+.day{{background:#05080b;border-radius:999px;text-align:center;padding:9px 12px;margin:14px 14px 4px;font-size:20px;color:#e8edf5}}
+.game{{display:grid;grid-template-columns:82px 1fr 38px;gap:8px;align-items:center;padding:13px 16px 13px 8px;color:inherit;text-decoration:none;border-bottom:1px solid rgba(255,255,255,.04)}}
+.left{{text-align:center}} .status{{font-size:20px;color:#d7dee9}} .status.live{{color:#ff4d4d;font-weight:800;font-size:17px}}
+.league{{display:inline-block;margin-top:7px;background:#1d2733;color:#b9c6d6;border-radius:5px;padding:2px 6px;font-size:12px;font-weight:700}}
+.teams{{display:flex;flex-direction:column;gap:9px;min-width:0}} .team{{display:flex;align-items:center;gap:12px;font-size:24px;color:#aeb8c6;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}}
+.team.fav{{color:#fff;font-weight:700}} .team img{{width:36px;height:36px;object-fit:contain;flex:0 0 36px}} .nologo{{width:36px;text-align:center;flex:0 0 36px}}
+.at{{color:#8d99aa}} .scores{{display:flex;flex-direction:column;gap:9px;text-align:right;font-size:24px;font-weight:800}}
+.empty{{padding:28px 20px;color:#aeb8c6;font-size:20px;text-align:center}}
+</style></head><body><div class="wrap">
+<header><div><h1>🇺🇸 USA Sport Radar</h1><div class="updated">Stand {_now536} Uhr • Favoriten</div></div><a class="refresh" href="">↻</a></header>
+{''.join(_rows536)}
+</div></body></html>'''
+def _widget_payload536():
+    import time as _time536
+    _now536 = _time536.time()
+    if _WIDGET_CACHE536.get("html") and (_now536 - float(_WIDGET_CACHE536.get("ts") or 0) < 300):
+        return _WIDGET_CACHE536["html"], _WIDGET_CACHE536["json"]
+    try:
+        _games536, _err536 = _widget_games536()
+        _public536 = [{k: v for k, v in g.items() if not k.startswith("_")} for g in _games536]
+        _html_out536 = _widget_render536(_games536, _err536)
+        _json_out536 = json.dumps({"version": BOT_VERSION, "updated": datetime.now(BERLIN).isoformat(), "error": _err536, "games": _public536}, ensure_ascii=False)
+        _WIDGET_CACHE536.update({"ts": _now536, "html": _html_out536, "json": _json_out536})
+        return _html_out536, _json_out536
+    except Exception as _e536:
+        _log_silent("widget536", _e536)
+        if _WIDGET_CACHE536.get("html"): return _WIDGET_CACHE536["html"], _WIDGET_CACHE536["json"]
+        _html_out536 = _widget_render536([], "Widget-Daten gerade nicht erreichbar.")
+        return _html_out536, json.dumps({"version": BOT_VERSION, "error": "Widget-Daten gerade nicht erreichbar.", "games": []}, ensure_ascii=False)
+
 # --- Health Server fuer Render Free Web Service ---
 # Winziger eingebauter Webserver, kein Flask - klaut dem Bot keinen Event-Loop.
 # Aenderung 42: /health = echter Check mit Heartbeat (Render Health Check Path),
@@ -21177,14 +21310,26 @@ def _run_health_server():
     _HEALTH42["start"] = _health_now42()
     class H(BaseHTTPRequestHandler):
         def _reply(self, head_only=False):
-            _path = (self.path or "/").split("?")[0].rstrip("/") or "/"
-            if _path in ("/health", "/healthz"):
+            from urllib.parse import urlparse as _up536
+            _parsed536 = _up536(self.path or "/")
+            _path = (_parsed536.path or "/").rstrip("/") or "/"
+            _ctype536 = "text/plain; charset=utf-8"
+            if _path in ("/widget", "/widget.json"):
+                if not _widget_authorized536(_parsed536.query):
+                    _code, _body = 403, "Widget-Key falsch."
+                else:
+                    _html536, _json536 = _widget_payload536()
+                    if _path.endswith(".json"):
+                        _code, _body, _ctype536 = 200, _json536, "application/json; charset=utf-8"
+                    else:
+                        _code, _body, _ctype536 = 200, _html536, "text/html; charset=utf-8"
+            elif _path in ("/health", "/healthz"):
                 _code, _body = _health_status42()
             else:
                 _code, _body = 200, "USA Sport Radar laeuft!"
             _data = _body.encode("utf-8", "replace")
             self.send_response(_code)
-            self.send_header("Content-Type", "text/plain; charset=utf-8")
+            self.send_header("Content-Type", _ctype536)
             self.send_header("Content-Length", str(len(_data)))
             self.end_headers()
             if not head_only:
@@ -21292,6 +21437,28 @@ def _selftest_v529():
     assert _st_same_row(_kb529e, "news", "close"), "V529: kurzes News + Schliessen nebeneinander!"
     assert "Zurück zu News" not in _insp529.getsource(news_team_cmd) and "_cb_edit" in _insp529.getsource(draft_preview_cmd), "V529: News kurz / Draft in-place!"
     return True
+def _selftest_v536():
+    # V536: Widget-Seite im Sofascore-Look!
+    assert _widget_authorized536("", token="") and _widget_authorized536("key=abc", token="abc") and not _widget_authorized536("key=no", token="abc"), "V536: Widget-Key!"
+    _dt536 = datetime.now(BERLIN) + timedelta(hours=2)
+    _ev536 = {"id": "536", "date": _dt536.isoformat(), "status": {"type": {"state": "pre"}},
+        "competitions": [{"competitors": [
+            {"homeAway": "away", "score": "0", "team": {"displayName": "Baltimore Ravens", "shortDisplayName": "Ravens", "logo": "https://example.com/bal.png"}},
+            {"homeAway": "home", "score": "0", "team": {"displayName": "Pittsburgh Steelers", "shortDisplayName": "Steelers", "logo": "https://example.com/pit.png"}}]}]}
+    _g536 = _widget_game536(_ev536, "NFL", [("NFL", "pittsburgh steelers")])
+    _html536 = _widget_render536([_g536])
+    assert "USA Sport Radar" in _html536 and "Ravens" in _html536 and "@</span> Steelers" in _html536 and "NFL" in _html536, "V536: Widget-HTML!"
+    assert _g536["home"]["fav"] and not _g536["away"]["fav"], "V536: Favorit fett!"
+    return True
+def _selftest_v535():
+    # V535: Keine Umbrueche mehr im Spiel-Detail!
+    _src535 = open(__file__, encoding="utf-8").read()
+    assert ("Wetter: " + "{cond}") not in _src535 and "❓ Fraglich" in _src535, "V535: Wetter/Legende kurz!"
+    _rows_a535 = [("x","x","x",0,0,0,""), ("Miami Dolphins","Dolphins","MIA",1,12,0,"L7")]
+    _rows_h535 = [("x","x","x",0,0,0,"")]*3 + [("Green Bay Packers","Packers","GB",7,6,0,"W1")]
+    _lines535 = _game_stakes_lines("NFL", ("AFC East",2,1,12,0,_rows_a535), ("NFC North",4,7,6,0,_rows_h535), "Dolphins", "Packers", late=True)
+    assert "🔥 Packers: Playoff-Rennen läuft!" in _lines535, f"V535: Playoff-Zeile kurz! {_lines535!r}"
+    return True
 def _selftest_v534():
     # V534: Rangliste-Buttons kurz, nicht abgeschnitten!
     _src534 = open(__file__, encoding="utf-8").read()
@@ -21315,11 +21482,11 @@ def _selftest_v533():
     _rows_h533 = [("x", "x", "x", 0, 0, 0, "")] * 3 + [("Green Bay Packers", "Packers", "GB", 7, 6, 0, "W1")]
     _lines533 = _game_stakes_lines("NFL", ("AFC East", 2, 1, 12, 0, _rows_a533), ("NFC North", 4, 7, 6, 0, _rows_h533), "Dolphins", "Packers", late=True)
     assert _lines533[0] == "📊 Dolphins 2. AFC East (1-12)" and _lines533[1] == "📊 Packers 4. NFC North (7-6)", f"V533: Stakes je Team 1 Zeile! {_lines533!r}"
-    assert any("Packers spielt noch um die Playoffs" in _l533 for _l533 in _lines533) and not any("Eins verteidigt" in _l533 for _l533 in _lines533), f"V533: Playoff-Zeile ehrlich! {_lines533!r}"
+    assert any("Packers: Playoff-Rennen läuft" in _l533 for _l533 in _lines533) and not any("Eins verteidigt" in _l533 for _l533 in _lines533), f"V533: Playoff-Zeile ehrlich! {_lines533!r}"
     assert _lines533[-1] == "🔥 Dolphins: 7 Niederlagen in Folge!", f"V533: Serie kurz! {_lines533!r}"
     import inspect as _insp533
     _src533 = _insp533.getsource(next_live_pick_cmd)
-    assert "Verletzungen • Stand" in _src533 and "❌ Out • 🟡 Doubtful • ❓ Questionable" in _src533, "V533: Verletzungen Kopf + Legende!"
+    assert "Verletzungen • Stand" in _src533 and "❌ Out • 🟡 Doubtful • ❓ Fraglich" in _src533, "V533: Verletzungen Kopf + Legende!"
     assert "Meldungen einstellen = wählen" not in _src533, "V533: doppelter Hinweis raus!"
     return True
 def _selftest_v532():
@@ -21373,7 +21540,7 @@ def _selftest_v530():
     _src530 = _insp530.getsource(_cfbd_bowl_day_view)
     assert "Alle Tage" in _src530 and "_btn_help" in _src530, "V530: Bowl-Tagesansicht Alle Tage + Hilfe zu zweit!"
     return True
-_SELFTEST_EXTRA526 = [("v526_etappe1", _selftest_v526), ("v527_etappe2", _selftest_v527), ("v528_start_leise", _selftest_v528), ("v529_etappe3", _selftest_v529), ("v530_etappe4", _selftest_v530), ("v531_live_notif_final", _selftest_v531), ("v532_etappe5", _selftest_v532), ("v533_spiel_detail", _selftest_v533), ("v534_rangliste_woche_kurz", _selftest_v534)]  # V526: Neue Etappen-Tests hier anhaengen statt Riesenliste anfassen!
+_SELFTEST_EXTRA526 = [("v526_etappe1", _selftest_v526), ("v527_etappe2", _selftest_v527), ("v528_start_leise", _selftest_v528), ("v529_etappe3", _selftest_v529), ("v530_etappe4", _selftest_v530), ("v531_live_notif_final", _selftest_v531), ("v532_etappe5", _selftest_v532), ("v533_spiel_detail", _selftest_v533), ("v534_rangliste_woche_kurz", _selftest_v534), ("v535_spiel_detail_umbruch", _selftest_v535), ("v536_widget", _selftest_v536)]  # V526: Neue Etappen-Tests hier anhaengen statt Riesenliste anfassen!
 def _startup_should_notify528(last_version, current_version, fails):
     # V528: Nur melden bei neuer Version oder Selbsttest-Fehler! Gleicher Neustart = still!
     return bool(fails) or str(last_version or "") != str(current_version or "")
