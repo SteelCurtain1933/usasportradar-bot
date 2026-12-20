@@ -1,4 +1,5 @@
-# USA Sport Radar - V536
+# USA Sport Radar - V537
+# - Änderung 69: WIDGET-ZEILEN MIT WOCHENTAG + SPIELSTAND (Saschas KWGT-Widget sitzt, 11 Spiele, aber nur Uhrzeit verwirrt welcher Tag)! label jetzt "So 19:00" statt nur "19:00", live "🔴 14:7", vorbei "FT 24:17" - KWGT-Formel bleibt gleich, kein Umbau noetig! Widget-Cache 5 Min -> 1 Min fuer Live-Spiele, /widget-Refresh auch 60s! Nur widget.json + /widget, Telegram-Bot unveraendert! Selftest v537_widget_label! Betroffene Funktionen: Widget
 # - Änderung 68: WIDGET-SEITE wie Sofascore-Screenshot (Sascha will Homescreen-Widget)! Bot serviert /widget als dunkle Liste: Header, Heute/Datum-Trenner, links FT/Live/Zeit + Liga, Team-Logos, Gast oben, @ Heim unten, Score rechts, Favorit fett! Dazu /widget.json fuer spaetere echte App! Optional WIDGET_TOKEN als ?key=... schuetzt die Seite, Cache 5 Min gegen ESPN-Hammern! Mit Widgetify als Homescreen-Widget anzeigen! Selftest v536_widget! Betroffene Funktionen: Webserver, Favoriten
 # - Änderung 67: SPIEL-DETAIL UMBRUECHE WEG (Saschas V533-Screenshot sitzt fast)! Wetter ohne Wetter:-Wort, Legende Questionable -> Fraglich, Playoff-Zeile kurz Team: Playoff-Rennen laeuft! Basis ist hochgeladene V534, Rangliste Woche bleibt! Selftest v535_spiel_detail_umbruch! Betroffene Funktionen: Spiel-Informationen, Stakes
 # V534: Rangliste-Button kurz (Saschas Screenshot: Diese Woche abgeschnitten)! Jetzt Woche | Saison, aktive Auswahl mit Haken! Rest 1:1 gleich!
@@ -227,7 +228,7 @@ for _n in ["apscheduler", "apscheduler.executors.default", "apscheduler.schedule
 # TOKEN: Auf Render kommt der Token aus der geheimen Variable BOT_TOKEN (auf der Render-Website eintragen).
 # In dieser Datei steht KEIN echter Token - so ist sie sicher fuer GitHub.
 TOKEN = os.getenv("BOT_TOKEN", "").strip()  # V476: Kein Platzhalter mehr - fehlt der Token, sagt der Env-Check das klar!
-BOT_VERSION = "V536"
+BOT_VERSION = "V537"
 # STILLE-FEHLER-SPEICHER! Statt except: pass -> Fehler landen hier (max 30, Ring)! Owner sieht sie per /fehler!
 _SILENT_ERRORS = []  # [(zeit, wo, fehler)]
 _SILENT_INFOS = []  # V408: Infos (keine Fehler!) - getrennt von _SILENT_ERRORS!
@@ -21188,15 +21189,16 @@ def _widget_game536(_ev536, _lg536, _fav_map536):
     _dt536 = _dt536 or datetime.now(BERLIN)
     _st536 = ((_ev536.get("status") or {}).get("type") or {})
     _state536 = _st536.get("state", "")
-    if _state536 == "post": _label536 = "FT"
-    elif _state536 == "in":
-        _clock536 = str((_ev536.get("status") or {}).get("displayClock", "") or "").strip()
-        _per536 = (_ev536.get("status") or {}).get("period")
-        _label536 = (f"Q{_per536} {_clock536}" if _per536 and _clock536 else _clock536 or "LIVE")
-    else: _label536 = _dt536.strftime("%H:%M")
+    _away_t537 = _widget_team536(_away536, _fav_map536, _lg536)
+    _home_t537 = _widget_team536(_home536, _fav_map536, _lg536)
+    _score537 = f"{_away_t537.get('score') or 0}:{_home_t537.get('score') or 0}"
+    # V537: Wochentag vor Uhrzeit (KWGT-Zeile sonst ohne Tag), live/vorbei Spielstand ins Label!
+    if _state536 == "post": _label536 = f"FT {_score537}"
+    elif _state536 == "in": _label536 = f"🔴 {_score537}"
+    else: _label536 = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"][_dt536.weekday()] + " " + _dt536.strftime("%H:%M")
     return {"id": str(_ev536.get("id", "")), "league": _lg536, "state": _state536, "label": _label536,
             "date": _dt536.isoformat(), "date_label": _widget_date_label536(_dt536), "time": _dt536.strftime("%H:%M"),
-            "away": _widget_team536(_away536, _fav_map536, _lg536), "home": _widget_team536(_home536, _fav_map536, _lg536), "_dt": _dt536}
+            "away": _away_t537, "home": _home_t537, "_dt": _dt536}
 def _widget_games536():
     _owner536 = (OWNER_CHAT_ID or "").strip()
     if not _owner536: return [], "OWNER_CHAT_ID fehlt auf Render."
@@ -21247,7 +21249,7 @@ def _widget_render536(_games536, _error536=""):
     _now536 = datetime.now(BERLIN).strftime("%H:%M")
     return f'''<!doctype html><html lang="de"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="refresh" content="300"><title>USA Sport Radar Widget</title>
+<meta http-equiv="refresh" content="60"><title>USA Sport Radar Widget</title>
 <style>
 *{{box-sizing:border-box}} body{{margin:0;background:#0b0f14;color:#fff;font-family:Arial,Helvetica,sans-serif}}
 .wrap{{max-width:560px;margin:0 auto;background:#10161d;min-height:100vh}}
@@ -21269,7 +21271,7 @@ h1{{font-size:28px;margin:0;font-weight:800;letter-spacing:.2px}} .refresh{{colo
 def _widget_payload536():
     import time as _time536
     _now536 = _time536.time()
-    if _WIDGET_CACHE536.get("html") and (_now536 - float(_WIDGET_CACHE536.get("ts") or 0) < 300):
+    if _WIDGET_CACHE536.get("html") and (_now536 - float(_WIDGET_CACHE536.get("ts") or 0) < 60):  # V537: 1 Min Cache statt 5, Live-Spiele frischer!
         return _WIDGET_CACHE536["html"], _WIDGET_CACHE536["json"]
     try:
         _games536, _err536 = _widget_games536()
@@ -21437,6 +21439,20 @@ def _selftest_v529():
     assert _st_same_row(_kb529e, "news", "close"), "V529: kurzes News + Schliessen nebeneinander!"
     assert "Zurück zu News" not in _insp529.getsource(news_team_cmd) and "_cb_edit" in _insp529.getsource(draft_preview_cmd), "V529: News kurz / Draft in-place!"
     return True
+def _selftest_v537():
+    # V537: Widget-Label mit Wochentag + Spielstand, Cache 1 Min!
+    def _ev537(_state537, _sa537="0", _sh537="0"):
+        _dt537 = datetime(2026, 12, 20, 19, 0, tzinfo=BERLIN)  # Sonntag
+        return {"id": "537", "date": _dt537.isoformat(), "status": {"type": {"state": _state537}},
+            "competitions": [{"competitors": [
+                {"homeAway": "away", "score": _sa537, "team": {"displayName": "Baltimore Ravens", "shortDisplayName": "Ravens"}},
+                {"homeAway": "home", "score": _sh537, "team": {"displayName": "Pittsburgh Steelers", "shortDisplayName": "Steelers"}}]}]}
+    assert _widget_game536(_ev537("pre"), "NFL", [])["label"] == "So 19:00", "V537: Wochentag vor Uhrzeit!"
+    assert _widget_game536(_ev537("in", "14", "7"), "NFL", [])["label"] == "🔴 14:7", "V537: Live-Spielstand im Label!"
+    assert _widget_game536(_ev537("post", "24", "17"), "NFL", [])["label"] == "FT 24:17", "V537: Endstand im Label!"
+    import inspect as _insp537
+    assert "< 60" in _insp537.getsource(_widget_payload536), "V537: Widget-Cache 1 Min!"
+    return True
 def _selftest_v536():
     # V536: Widget-Seite im Sofascore-Look!
     assert _widget_authorized536("", token="") and _widget_authorized536("key=abc", token="abc") and not _widget_authorized536("key=no", token="abc"), "V536: Widget-Key!"
@@ -21540,7 +21556,7 @@ def _selftest_v530():
     _src530 = _insp530.getsource(_cfbd_bowl_day_view)
     assert "Alle Tage" in _src530 and "_btn_help" in _src530, "V530: Bowl-Tagesansicht Alle Tage + Hilfe zu zweit!"
     return True
-_SELFTEST_EXTRA526 = [("v526_etappe1", _selftest_v526), ("v527_etappe2", _selftest_v527), ("v528_start_leise", _selftest_v528), ("v529_etappe3", _selftest_v529), ("v530_etappe4", _selftest_v530), ("v531_live_notif_final", _selftest_v531), ("v532_etappe5", _selftest_v532), ("v533_spiel_detail", _selftest_v533), ("v534_rangliste_woche_kurz", _selftest_v534), ("v535_spiel_detail_umbruch", _selftest_v535), ("v536_widget", _selftest_v536)]  # V526: Neue Etappen-Tests hier anhaengen statt Riesenliste anfassen!
+_SELFTEST_EXTRA526 = [("v526_etappe1", _selftest_v526), ("v527_etappe2", _selftest_v527), ("v528_start_leise", _selftest_v528), ("v529_etappe3", _selftest_v529), ("v530_etappe4", _selftest_v530), ("v531_live_notif_final", _selftest_v531), ("v532_etappe5", _selftest_v532), ("v533_spiel_detail", _selftest_v533), ("v534_rangliste_woche_kurz", _selftest_v534), ("v535_spiel_detail_umbruch", _selftest_v535), ("v536_widget", _selftest_v536), ("v537_widget_label", _selftest_v537)]  # V526: Neue Etappen-Tests hier anhaengen statt Riesenliste anfassen!
 def _startup_should_notify528(last_version, current_version, fails):
     # V528: Nur melden bei neuer Version oder Selbsttest-Fehler! Gleicher Neustart = still!
     return bool(fails) or str(last_version or "") != str(current_version or "")
