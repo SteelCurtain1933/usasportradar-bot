@@ -21218,7 +21218,7 @@ def _widget_game536(_ev536, _lg536, _fav_map536):
     _sit538 = ((_ev536.get("competitions") or [{}])[0].get("situation") or {}) if _state536 == "in" else {}
     _dd538 = str(_sit538.get("downDistanceText") or _sit538.get("shortDownDistanceText") or "").strip()
     _pos538 = str(_sit538.get("possessionText") or "").strip()
-    _situation538 = " • ".join([x for x in [_dd538, _pos538] if x])
+    _situation538 = _dd538 if (_pos538 and _pos538 in _dd538) else " • ".join([x for x in [_dd538, _pos538] if x])  # ESPN: "4th & 11 at BAL 20" + possessionText BAL 20 = doppelt!
     return {"id": str(_ev536.get("id", "")), "league": _lg536, "state": _state536, "label": _label536, "clock": _clock538, "situation": _situation538,
             "date": _dt536.isoformat(), "date_label": _widget_date_label536(_dt536), "time": _dt536.strftime("%H:%M"),
             "away": _away_t537, "home": _home_t537, "_dt": _dt536}
@@ -21472,6 +21472,8 @@ def _selftest_v538():
     _g538 = _widget_game536(_ev538, "NFL", [])
     assert _g538["clock"] == "14:55 Q1", "V538: Uhr + Quarter wie Bot!"
     assert _g538["situation"] == "2nd & 7 • PIT 42", "V538: Down & Distance + Feldposition!"
+    _ev538["competitions"][0]["situation"] = {"downDistanceText": "4th & 11 at BAL 20", "possessionText": "BAL 20"}
+    assert _widget_game536(_ev538, "NFL", [])["situation"] == "4th & 11 at BAL 20", "V538: Feldposition nicht doppelt!"
     _ev538["status"] = {"type": {"state": "pre"}}
     _g538b = _widget_game536(_ev538, "NFL", [])
     assert _g538b["clock"] == "" and _g538b["situation"] == "", "V538: Kommend = leer, kleine Zeile unsichtbar!"
