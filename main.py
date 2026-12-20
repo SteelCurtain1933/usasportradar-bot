@@ -1,4 +1,4 @@
-# USA Sport Radar - V545
+# USA Sport Radar - V546
 # - Änderung 70: WIDGET LIVE-DETAIL KLEIN (Sascha: Live-Stand geht, klein noch Zeit und so wie im Bot)! widget.json kriegt clock (live_clock wie Bot: "14:55 Q1", "Halbzeit", NHL "10:23 P2") + situation (Football: "2nd & 7 • PIT 42")! Nur live gefuellt, sonst leer -> KWGT kleine Zeile darunter bleibt bei kommenden Spielen unsichtbar leer! /widget-Seite zeigt clock klein unter Label! Selftest v538_widget_clock! Betroffene Funktionen: Widget
 # - Änderung 69: WIDGET-ZEILEN MIT WOCHENTAG + SPIELSTAND (Saschas KWGT-Widget sitzt, 11 Spiele, aber nur Uhrzeit verwirrt welcher Tag)! label jetzt "So 19:00" statt nur "19:00", live "🔴 14:7", vorbei "FT 24:17" - KWGT-Formel bleibt gleich, kein Umbau noetig! Widget-Cache 5 Min -> 1 Min fuer Live-Spiele, /widget-Refresh auch 60s! Nur widget.json + /widget, Telegram-Bot unveraendert! Dazu Screenshot-Fixes: Reminder Spiel doppelt (Favorit + Einzel-Spiel gleiches Event -> Dedup per Event-ID), Inactives Coach's Decision als 📋 Inaktiv statt 🏥 Verletzung! Selftest v537_widget_label! Betroffene Funktionen: Widget, Reminder, Favoriten-Meldungen
 # - Änderung 68: WIDGET-SEITE wie Sofascore-Screenshot (Sascha will Homescreen-Widget)! Bot serviert /widget als dunkle Liste: Header, Heute/Datum-Trenner, links FT/Live/Zeit + Liga, Team-Logos, Gast oben, @ Heim unten, Score rechts, Favorit fett! Dazu /widget.json fuer spaetere echte App! Optional WIDGET_TOKEN als ?key=... schuetzt die Seite, Cache 5 Min gegen ESPN-Hammern! Mit Widgetify als Homescreen-Widget anzeigen! Selftest v536_widget! Betroffene Funktionen: Webserver, Favoriten
@@ -229,7 +229,7 @@ for _n in ["apscheduler", "apscheduler.executors.default", "apscheduler.schedule
 # TOKEN: Auf Render kommt der Token aus der geheimen Variable BOT_TOKEN (auf der Render-Website eintragen).
 # In dieser Datei steht KEIN echter Token - so ist sie sicher fuer GitHub.
 TOKEN = os.getenv("BOT_TOKEN", "").strip()  # V476: Kein Platzhalter mehr - fehlt der Token, sagt der Env-Check das klar!
-BOT_VERSION = "V545"
+BOT_VERSION = "V546"
 # STILLE-FEHLER-SPEICHER! Statt except: pass -> Fehler landen hier (max 30, Ring)! Owner sieht sie per /fehler!
 _SILENT_ERRORS = []  # [(zeit, wo, fehler)]
 _SILENT_INFOS = []  # V408: Infos (keine Fehler!) - getrennt von _SILENT_ERRORS!
@@ -21295,7 +21295,7 @@ def _widget_render536(_games536, _error536=""):
         _live_cls536 = "status live" if _g536.get("state") == "in" else "status"
         _rows536.append(
             f'<a class="game" href="https://t.me/USASportRadarBot">'
-            f'<div class="left"><div class="{_live_cls536}">{_e536(_g536.get("label"))}</div>' + (f'<div class="clock">{_e536(str(_g536.get("subline") or "").strip())}</div>' if str(_g536.get("subline") or "").strip() else '') +  # V545: Uhr+Ballbesitz/Halftime auch auf Webseite! f'<div class="league">{_e536(_g536.get("league"))}</div></div>'
+            f'<div class="left"><div class="{_live_cls536}">{_e536(_g536.get("label"))}</div>' + (f'<div class="clock">{_e536(str(_g536.get("subline") or "").strip())}</div>' if str(_g536.get("subline") or "").strip() else '') + f'<div class="league">{_e536(_g536.get("league"))}</div></div>'
             f'<div class="teams">{_team_row536(_g536["away"])}{_team_row536(_g536["home"], True)}</div>{_score536}</a>')
     if not _rows536:
         _rows536.append(f'<div class="empty">{_e536(_error536 or "Keine kommenden Favoriten-Spiele gefunden.")}</div>')
