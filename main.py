@@ -1,5 +1,6 @@
-# USA Sport Radar - V537
-# - Änderung 69: WIDGET-ZEILEN MIT WOCHENTAG + SPIELSTAND (Saschas KWGT-Widget sitzt, 11 Spiele, aber nur Uhrzeit verwirrt welcher Tag)! label jetzt "So 19:00" statt nur "19:00", live "🔴 14:7", vorbei "FT 24:17" - KWGT-Formel bleibt gleich, kein Umbau noetig! Widget-Cache 5 Min -> 1 Min fuer Live-Spiele, /widget-Refresh auch 60s! Nur widget.json + /widget, Telegram-Bot unveraendert! Selftest v537_widget_label! Betroffene Funktionen: Widget
+# USA Sport Radar - V538
+# - Änderung 70: WIDGET LIVE-DETAIL KLEIN (Sascha: Live-Stand geht, klein noch Zeit und so wie im Bot)! widget.json kriegt clock (live_clock wie Bot: "14:55 Q1", "Halbzeit", NHL "10:23 P2") + situation (Football: "2nd & 7 • PIT 42")! Nur live gefuellt, sonst leer -> KWGT kleine Zeile darunter bleibt bei kommenden Spielen unsichtbar leer! /widget-Seite zeigt clock klein unter Label! Selftest v538_widget_clock! Betroffene Funktionen: Widget
+# - Änderung 69: WIDGET-ZEILEN MIT WOCHENTAG + SPIELSTAND (Saschas KWGT-Widget sitzt, 11 Spiele, aber nur Uhrzeit verwirrt welcher Tag)! label jetzt "So 19:00" statt nur "19:00", live "🔴 14:7", vorbei "FT 24:17" - KWGT-Formel bleibt gleich, kein Umbau noetig! Widget-Cache 5 Min -> 1 Min fuer Live-Spiele, /widget-Refresh auch 60s! Nur widget.json + /widget, Telegram-Bot unveraendert! Dazu Screenshot-Fixes: Reminder Spiel doppelt (Favorit + Einzel-Spiel gleiches Event -> Dedup per Event-ID), Inactives Coach's Decision als 📋 Inaktiv statt 🏥 Verletzung! Selftest v537_widget_label! Betroffene Funktionen: Widget, Reminder, Favoriten-Meldungen
 # - Änderung 68: WIDGET-SEITE wie Sofascore-Screenshot (Sascha will Homescreen-Widget)! Bot serviert /widget als dunkle Liste: Header, Heute/Datum-Trenner, links FT/Live/Zeit + Liga, Team-Logos, Gast oben, @ Heim unten, Score rechts, Favorit fett! Dazu /widget.json fuer spaetere echte App! Optional WIDGET_TOKEN als ?key=... schuetzt die Seite, Cache 5 Min gegen ESPN-Hammern! Mit Widgetify als Homescreen-Widget anzeigen! Selftest v536_widget! Betroffene Funktionen: Webserver, Favoriten
 # - Änderung 67: SPIEL-DETAIL UMBRUECHE WEG (Saschas V533-Screenshot sitzt fast)! Wetter ohne Wetter:-Wort, Legende Questionable -> Fraglich, Playoff-Zeile kurz Team: Playoff-Rennen laeuft! Basis ist hochgeladene V534, Rangliste Woche bleibt! Selftest v535_spiel_detail_umbruch! Betroffene Funktionen: Spiel-Informationen, Stakes
 # V534: Rangliste-Button kurz (Saschas Screenshot: Diese Woche abgeschnitten)! Jetzt Woche | Saison, aktive Auswahl mit Haken! Rest 1:1 gleich!
@@ -228,7 +229,7 @@ for _n in ["apscheduler", "apscheduler.executors.default", "apscheduler.schedule
 # TOKEN: Auf Render kommt der Token aus der geheimen Variable BOT_TOKEN (auf der Render-Website eintragen).
 # In dieser Datei steht KEIN echter Token - so ist sie sicher fuer GitHub.
 TOKEN = os.getenv("BOT_TOKEN", "").strip()  # V476: Kein Platzhalter mehr - fehlt der Token, sagt der Env-Check das klar!
-BOT_VERSION = "V537"
+BOT_VERSION = "V538"
 # STILLE-FEHLER-SPEICHER! Statt except: pass -> Fehler landen hier (max 30, Ring)! Owner sieht sie per /fehler!
 _SILENT_ERRORS = []  # [(zeit, wo, fehler)]
 _SILENT_INFOS = []  # V408: Infos (keine Fehler!) - getrennt von _SILENT_ERRORS!
@@ -13358,6 +13359,21 @@ def _favchanges_new_injuries(snapshot_list, current_list):
     # Handoff Punkt 2: Neue Verletzung = Eintrag noch nicht im Snapshot UND Status schwer (Out/IR/PUP/Doubtful)! Questionable raus (zu viel Spam, aendert sich taeglich)! Statuswechsel (Questionable -> Out) zaehlt als neu! Reine Logik = testbar!
     _snap = set(snapshot_list or [])
     return [e for e in (current_list or []) if e not in _snap and _favchanges_injury_status(e) in ("Out", "IR", "PUP", "Doubtful")]
+def _favchange_inj_line537(_e537):
+    # V537: Coach's Decision = Inactive, keine Verletzung! Ehrlich beschriften!
+    _t537 = str(_e537 or "")
+    if "coach" in _t537.lower() and "decision" in _t537.lower():
+        return "📋 Inaktiv: " + _t537.replace(" - Coach's Decision", "").replace(" - Coach’s Decision", "")
+    return f"🏥 Neu: {_t537}"
+def _dedupe_upcoming537(_items537):
+    # V537: Gleiches Spiel als Favorit + Einzel-Spiel = nur 1x im Reminder!
+    _seen537 = set(); _out537 = []
+    for _it537 in _items537 or []:
+        _eid537 = str((_it537[2] or {}).get("id", "") or "")
+        if _eid537 and _eid537 in _seen537: continue
+        if _eid537: _seen537.add(_eid537)
+        _out537.append(_it537)
+    return _out537
 async def fav_changes_job(context):
     # Handoff Punkt 2: Wichtige Aenderungen bei Favoriten melden! 1 Job, 2 Detektoren (News + Verletzungen), dedupliziert via Redis! Erster Lauf seedet nur (kein Spam beim Einschalten)! DND = kein Senden + nix als gesehen markieren! 1 Nachricht pro Nutzer pro Lauf! Cross-Dedup: Verletzung gepusht -> gleiche News dazu fliegt raus (keine doppelten Meldungen)!
     try:
@@ -13416,7 +13432,7 @@ async def fav_changes_job(context):
                     for _h, _l in _d["news"]:
                         _lines.append(f"📰 {_h}" + (f"\n{_l}" if _l else ""))
                     for _e in _d["inj"]:
-                        _lines.append(f"🏥 Neu: {_e}")
+                        _lines.append(_favchange_inj_line537(_e))  # V537: Inaktiv ehrlich statt Verletzung!
                     _lines.append("")
                 try: await context.bot.send_message(chat_id=_uid, text="\n".join(_lines).strip(), reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton("🗑️ Nachricht löschen", callback_data="online_del")]]))
                 except Exception: pass
@@ -13483,6 +13499,7 @@ async def reminder_job(context):
                         if _reminder_done_key(_ev204.get("id"), _lm204) in _rd462: continue  # V462: Schon geschickt (auch vor Redeploy)!
                         upcoming.append((_dt204, _lg204, _ev204, _od204.get("name","") or f"Spiel {_eid204}", _lm204))
             except Exception: pass
+            upcoming = _dedupe_upcoming537(upcoming)  # V537: Favorit + Einzel-Spiel doppelt raus!
             if not upcoming: continue
             # Gruppieren nach Startzeit (gleiche Minute = gleiche Nachricht!)
             groups = {}
@@ -21196,7 +21213,13 @@ def _widget_game536(_ev536, _lg536, _fav_map536):
     if _state536 == "post": _label536 = f"FT {_score537}"
     elif _state536 == "in": _label536 = f"🔴 {_score537}"
     else: _label536 = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"][_dt536.weekday()] + " " + _dt536.strftime("%H:%M")
-    return {"id": str(_ev536.get("id", "")), "league": _lg536, "state": _state536, "label": _label536,
+    # V538: Live-Detail klein wie im Bot (Uhr/Quarter + Down & Distance)!
+    _clock538 = live_clock(_ev536, _lg536) if _state536 == "in" else ("Endstand" if _state536 == "post" else "")
+    _sit538 = ((_ev536.get("competitions") or [{}])[0].get("situation") or {}) if _state536 == "in" else {}
+    _dd538 = str(_sit538.get("downDistanceText") or _sit538.get("shortDownDistanceText") or "").strip()
+    _pos538 = str(_sit538.get("possessionText") or "").strip()
+    _situation538 = " • ".join([x for x in [_dd538, _pos538] if x])
+    return {"id": str(_ev536.get("id", "")), "league": _lg536, "state": _state536, "label": _label536, "clock": _clock538, "situation": _situation538,
             "date": _dt536.isoformat(), "date_label": _widget_date_label536(_dt536), "time": _dt536.strftime("%H:%M"),
             "away": _away_t537, "home": _home_t537, "_dt": _dt536}
 def _widget_games536():
@@ -21242,7 +21265,7 @@ def _widget_render536(_games536, _error536=""):
         _live_cls536 = "status live" if _g536.get("state") == "in" else "status"
         _rows536.append(
             f'<a class="game" href="https://t.me/USASportRadarBot">'
-            f'<div class="left"><div class="{_live_cls536}">{_e536(_g536.get("label"))}</div><div class="league">{_e536(_g536.get("league"))}</div></div>'
+            f'<div class="left"><div class="{_live_cls536}">{_e536(_g536.get("label"))}</div>' + (f'<div class="clock">{_e536(_g536.get("clock"))}</div>' if _g536.get("clock") else '') + f'<div class="league">{_e536(_g536.get("league"))}</div></div>'
             f'<div class="teams">{_team_row536(_g536["away"])}{_team_row536(_g536["home"], True)}</div>{_score536}</a>')
     if not _rows536:
         _rows536.append(f'<div class="empty">{_e536(_error536 or "Keine kommenden Favoriten-Spiele gefunden.")}</div>')
@@ -21259,7 +21282,7 @@ h1{{font-size:28px;margin:0;font-weight:800;letter-spacing:.2px}} .refresh{{colo
 .day{{background:#05080b;border-radius:999px;text-align:center;padding:9px 12px;margin:14px 14px 4px;font-size:20px;color:#e8edf5}}
 .game{{display:grid;grid-template-columns:82px 1fr 38px;gap:8px;align-items:center;padding:13px 16px 13px 8px;color:inherit;text-decoration:none;border-bottom:1px solid rgba(255,255,255,.04)}}
 .left{{text-align:center}} .status{{font-size:20px;color:#d7dee9}} .status.live{{color:#ff4d4d;font-weight:800;font-size:17px}}
-.league{{display:inline-block;margin-top:7px;background:#1d2733;color:#b9c6d6;border-radius:5px;padding:2px 6px;font-size:12px;font-weight:700}}
+.clock{{font-size:13px;color:#ff8a8a;margin-top:3px}} .league{{display:inline-block;margin-top:7px;background:#1d2733;color:#b9c6d6;border-radius:5px;padding:2px 6px;font-size:12px;font-weight:700}}
 .teams{{display:flex;flex-direction:column;gap:9px;min-width:0}} .team{{display:flex;align-items:center;gap:12px;font-size:24px;color:#aeb8c6;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}}
 .team.fav{{color:#fff;font-weight:700}} .team img{{width:36px;height:36px;object-fit:contain;flex:0 0 36px}} .nologo{{width:36px;text-align:center;flex:0 0 36px}}
 .at{{color:#8d99aa}} .scores{{display:flex;flex-direction:column;gap:9px;text-align:right;font-size:24px;font-weight:800}}
@@ -21439,6 +21462,20 @@ def _selftest_v529():
     assert _st_same_row(_kb529e, "news", "close"), "V529: kurzes News + Schliessen nebeneinander!"
     assert "Zurück zu News" not in _insp529.getsource(news_team_cmd) and "_cb_edit" in _insp529.getsource(draft_preview_cmd), "V529: News kurz / Draft in-place!"
     return True
+def _selftest_v538():
+    # V538: Widget clock/situation wie Bot-Live!
+    _ev538 = {"id": "538", "date": datetime(2026, 12, 20, 19, 0, tzinfo=BERLIN).isoformat(),
+        "status": {"type": {"state": "in", "detail": "14:55 - 1st Quarter"}, "displayClock": "14:55", "period": 1},
+        "competitions": [{"situation": {"downDistanceText": "2nd & 7", "possessionText": "PIT 42"}, "competitors": [
+            {"homeAway": "away", "score": "0", "team": {"displayName": "Baltimore Ravens", "shortDisplayName": "Ravens"}},
+            {"homeAway": "home", "score": "0", "team": {"displayName": "Pittsburgh Steelers", "shortDisplayName": "Steelers"}}]}]}
+    _g538 = _widget_game536(_ev538, "NFL", [])
+    assert _g538["clock"] == "14:55 Q1", "V538: Uhr + Quarter wie Bot!"
+    assert _g538["situation"] == "2nd & 7 • PIT 42", "V538: Down & Distance + Feldposition!"
+    _ev538["status"] = {"type": {"state": "pre"}}
+    _g538b = _widget_game536(_ev538, "NFL", [])
+    assert _g538b["clock"] == "" and _g538b["situation"] == "", "V538: Kommend = leer, kleine Zeile unsichtbar!"
+    return True
 def _selftest_v537():
     # V537: Widget-Label mit Wochentag + Spielstand, Cache 1 Min!
     def _ev537(_state537, _sa537="0", _sh537="0"):
@@ -21452,6 +21489,10 @@ def _selftest_v537():
     assert _widget_game536(_ev537("post", "24", "17"), "NFL", [])["label"] == "FT 24:17", "V537: Endstand im Label!"
     import inspect as _insp537
     assert "< 60" in _insp537.getsource(_widget_payload536), "V537: Widget-Cache 1 Min!"
+    _dup537 = [(None, "NFL", {"id": "9"}, "Steelers", 60), (None, "NFL", {"id": "9"}, "Ravens @ Steelers", 60), (None, "NHL", {"id": "10"}, "Penguins", 60)]
+    assert len(_dedupe_upcoming537(_dup537)) == 2, "V537: Reminder-Dedup per Event-ID!"
+    assert _favchange_inj_line537("Eli Heidenreich (RB) - Coach's Decision — Out") == "📋 Inaktiv: Eli Heidenreich (RB) — Out", "V537: Inaktiv statt Verletzung!"
+    assert _favchange_inj_line537("Chris Boswell (K) - Back — Out") == "🏥 Neu: Chris Boswell (K) - Back — Out", "V537: Echte Verletzung bleibt 🏥!"
     return True
 def _selftest_v536():
     # V536: Widget-Seite im Sofascore-Look!
@@ -21556,7 +21597,7 @@ def _selftest_v530():
     _src530 = _insp530.getsource(_cfbd_bowl_day_view)
     assert "Alle Tage" in _src530 and "_btn_help" in _src530, "V530: Bowl-Tagesansicht Alle Tage + Hilfe zu zweit!"
     return True
-_SELFTEST_EXTRA526 = [("v526_etappe1", _selftest_v526), ("v527_etappe2", _selftest_v527), ("v528_start_leise", _selftest_v528), ("v529_etappe3", _selftest_v529), ("v530_etappe4", _selftest_v530), ("v531_live_notif_final", _selftest_v531), ("v532_etappe5", _selftest_v532), ("v533_spiel_detail", _selftest_v533), ("v534_rangliste_woche_kurz", _selftest_v534), ("v535_spiel_detail_umbruch", _selftest_v535), ("v536_widget", _selftest_v536), ("v537_widget_label", _selftest_v537)]  # V526: Neue Etappen-Tests hier anhaengen statt Riesenliste anfassen!
+_SELFTEST_EXTRA526 = [("v526_etappe1", _selftest_v526), ("v527_etappe2", _selftest_v527), ("v528_start_leise", _selftest_v528), ("v529_etappe3", _selftest_v529), ("v530_etappe4", _selftest_v530), ("v531_live_notif_final", _selftest_v531), ("v532_etappe5", _selftest_v532), ("v533_spiel_detail", _selftest_v533), ("v534_rangliste_woche_kurz", _selftest_v534), ("v535_spiel_detail_umbruch", _selftest_v535), ("v536_widget", _selftest_v536), ("v537_widget_label", _selftest_v537), ("v538_widget_clock", _selftest_v538)]  # V526: Neue Etappen-Tests hier anhaengen!
 def _startup_should_notify528(last_version, current_version, fails):
     # V528: Nur melden bei neuer Version oder Selbsttest-Fehler! Gleicher Neustart = still!
     return bool(fails) or str(last_version or "") != str(current_version or "")
