@@ -21219,6 +21219,14 @@ def _widget_game536(_ev536, _lg536, _fav_map536):
     _dd538 = str(_sit538.get("downDistanceText") or _sit538.get("shortDownDistanceText") or "").strip()
     _pos538 = str(_sit538.get("possessionText") or "").strip()
     _situation538 = _dd538 if (_pos538 and _pos538 in _dd538) else " • ".join([x for x in [_dd538, _pos538] if x])  # ESPN: "4th & 11 at BAL 20" + possessionText BAL 20 = doppelt!
+    # V538b: Ballbesitz dazu (Sascha: weiss nicht wer dran ist)! possession = Team-ID -> Kurzname!
+    _poss538 = str(_sit538.get("possession") or "")
+    if _poss538 and _situation538:
+        for _c538 in _comps536:
+            if str((_c538.get("team") or {}).get("id", "")) == _poss538:
+                _pn538 = (_c538.get("team") or {}).get("shortDisplayName") or (_c538.get("team") or {}).get("name") or ""
+                if _pn538: _situation538 = f"🏈 {_pn538} • {_situation538}"
+                break
     return {"id": str(_ev536.get("id", "")), "league": _lg536, "state": _state536, "label": _label536, "clock": _clock538, "situation": _situation538,
             "date": _dt536.isoformat(), "date_label": _widget_date_label536(_dt536), "time": _dt536.strftime("%H:%M"),
             "away": _away_t537, "home": _home_t537, "_dt": _dt536}
@@ -21466,14 +21474,14 @@ def _selftest_v538():
     # V538: Widget clock/situation wie Bot-Live!
     _ev538 = {"id": "538", "date": datetime(2026, 12, 20, 19, 0, tzinfo=BERLIN).isoformat(),
         "status": {"type": {"state": "in", "detail": "14:55 - 1st Quarter"}, "displayClock": "14:55", "period": 1},
-        "competitions": [{"situation": {"downDistanceText": "2nd & 7", "possessionText": "PIT 42"}, "competitors": [
-            {"homeAway": "away", "score": "0", "team": {"displayName": "Baltimore Ravens", "shortDisplayName": "Ravens"}},
-            {"homeAway": "home", "score": "0", "team": {"displayName": "Pittsburgh Steelers", "shortDisplayName": "Steelers"}}]}]}
+        "competitions": [{"situation": {"downDistanceText": "2nd & 7", "possessionText": "PIT 42", "possession": "23"}, "competitors": [
+            {"homeAway": "away", "score": "0", "team": {"id": "33", "displayName": "Baltimore Ravens", "shortDisplayName": "Ravens"}},
+            {"homeAway": "home", "score": "0", "team": {"id": "23", "displayName": "Pittsburgh Steelers", "shortDisplayName": "Steelers"}}]}]}
     _g538 = _widget_game536(_ev538, "NFL", [])
     assert _g538["clock"] == "14:55 Q1", "V538: Uhr + Quarter wie Bot!"
-    assert _g538["situation"] == "2nd & 7 • PIT 42", "V538: Down & Distance + Feldposition!"
-    _ev538["competitions"][0]["situation"] = {"downDistanceText": "4th & 11 at BAL 20", "possessionText": "BAL 20"}
-    assert _widget_game536(_ev538, "NFL", [])["situation"] == "4th & 11 at BAL 20", "V538: Feldposition nicht doppelt!"
+    assert _g538["situation"] == "🏈 Steelers • 2nd & 7 • PIT 42", "V538: Down & Distance + Feldposition!"
+    _ev538["competitions"][0]["situation"] = {"downDistanceText": "4th & 11 at BAL 20", "possessionText": "BAL 20", "possession": "33"}
+    assert _widget_game536(_ev538, "NFL", [])["situation"] == "🏈 Ravens • 4th & 11 at BAL 20", "V538: Feldposition nicht doppelt!"
     _ev538["status"] = {"type": {"state": "pre"}}
     _g538b = _widget_game536(_ev538, "NFL", [])
     assert _g538b["clock"] == "" and _g538b["situation"] == "", "V538: Kommend = leer, kleine Zeile unsichtbar!"
