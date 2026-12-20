@@ -1,4 +1,5 @@
-# USA Sport Radar - V531
+# USA Sport Radar - V532
+# - Änderung 65: AGENDA-ETAPPE 5 Tabellen/Next Games (keins live, weiter gehts)! Tabellen-Hub/Alle-Ligen zu zweit + Text kurz, Division-Auswahl im selben Fenster, Eastern/Western kurz, Division/Conference/Top25-Fusszeilen zu zweit + Hilfe, Meine-Teams ohne CFBD/Render-Entwicklerhinweis, Tabellen-Fehler ohne Debug-URL! Next-Hub Heute|Morgen + Favoriten|Hilfe + Schedule, Text kurz, Favoriten-Fusszeile Verletzungen|Spiel-Infos, Heute/Morgen Aktualisieren|Hilfe + Zurueck|Schliessen, Schedule Favoriten|Suchen + Favoriten-Buttons zu zweit mit Kurznamen, Spielplan Saison|Hilfe, Spiel-Detail Meldungs-Schalter zu zweit wie V531-Panel (Start + Quarter kurz), Zahlen-Hinweise kurz! Selftest v532_etappe5! Betroffene Funktionen: Tabellen, Next Games, Schedule, Spiel-Informationen
 # - Änderung 64: LIVE-SPIELSTAND ENDE KLAR + MELDUNGEN DIREKT AM SPIEL (Saschas Screenshot: Spiel vorbei, aber unter Endstand stand noch Live-Spielstand + 0:00 - 4th)! 1) Ende eindeutig: Kopf 🏁 Endstand • Spiel vorbei statt 📺 Live-Spielstand, Uhr/Situation weg -> 🏁 Spiel vorbei, live_clock/Ticker sagen Endstand statt 0:00 Q4, kein doppeltes Endstand mehr, Spiel beim Antippen schon vorbei = Endstand im selben Fenster statt nicht-live-Meldung! 2) Neuer 🔔 Meldungen-Knopf direkt neben Aktualisieren im Einzel-Spielstand (Alle Live-Spiele/Favoriten): Panel im selben Fenster mit Jeder Score/Endstand/Quarter-Wechsel/Crunch/Breaking + Stumm-Schalter + Global-aus-Warnung mit Anmach-Knopf, Auto-Update pausiert im Panel und startet bei 📺 Zum Spielstand neu, Einstellungen = dieselben oneoff_live wie Next Games/Meine Live-Spiele, Favoriten+Einzel werden im Live-Job zusammengefuehrt statt doppelt zu pingen! Selftest v531_live_notif_final! Betroffene Funktionen: Live, Alle Live-Spiele, Live-Spielstand, Meldungen
 # - Änderung 63: AGENDA-ETAPPE 4 aus Sascha-Screenshots V529 (Top-10-Buttons sitzen, Bowl/CFP noch volle Balken)! Bowl-Tagesansicht: Alle Tage|Andere Liga (bzw. zu zweit mit CFP Playoffs/Hilfe), Kopf kurz! Bowl Alle-Tage/Detail/ESPN-Liste: Fusszeilen zu zweit + Hilfe, Detail-Button kurz Bowl Games! CFP Bracket: Bowl Games|Hilfe statt voller Balken, Kopf 1 Zeile statt 2, rohe ** bei echten Runden raus! Top-10-Detail Text kuerzer: Faktor-Begruendungen knapp, Stakes-Zeilen knapp (Division-Duell/Playoff-Rennen), Fazit-Hinweis 1 Zeile, Radar-Hinweis kurz! Selftest v530_etappe4! Betroffene Funktionen: Bowl Games, CFP Bracket, Top 10
 # - Änderung 62: AGENDA-ETAPPE 3 Top 10/Playoffs/Draft/News (Sascha Screenshot Hauptmenue V528 sitzt, weiter gehts)! Top-10-Detail: Top 10|Hilfe + Zurueck|Schliessen (Schliessen fehlte), Kopf 2 Zeilen, Nummer antippen statt Zahl tippen, Alle Ligen|Hilfe! Playoffs: NCAAF-Auswahl zu zweit statt 4 volle Balken + Erklaerungen kurz, Ergebnis Andere Liga|Hilfe + Zurueck|Schliessen, rohe ** bei Runden/Champion raus! Draft: Fenster bearbeiten statt jedes Mal neu, Playoffs|Hilfe dazu, Team-Kurznamen, Text kuerzer! News: Haupttext 4 Zeilen statt Roman, Breaking-Zaehler kurz, Zurueck kurz (News/Liga-News, _with_close erkennt Pfeil), Team-Titel kurz, Zuklappen sichtbar! Mini-Punkte Etappe 2: Tippspiel Punkte statt Meine Punkte (eng), Hilfe neben Einrichtung statt volle Breite, Meldungen Schliessen nicht mehr volle Breite! Selftest v529_etappe3! Betroffene Funktionen: Top 10, Playoffs, Draft, News, Hauptmenue, Meldungen
@@ -222,7 +223,7 @@ for _n in ["apscheduler", "apscheduler.executors.default", "apscheduler.schedule
 # TOKEN: Auf Render kommt der Token aus der geheimen Variable BOT_TOKEN (auf der Render-Website eintragen).
 # In dieser Datei steht KEIN echter Token - so ist sie sicher fuer GitHub.
 TOKEN = os.getenv("BOT_TOKEN", "").strip()  # V476: Kein Platzhalter mehr - fehlt der Token, sagt der Env-Check das klar!
-BOT_VERSION = "V531"
+BOT_VERSION = "V532"
 # STILLE-FEHLER-SPEICHER! Statt except: pass -> Fehler landen hier (max 30, Ring)! Owner sieht sie per /fehler!
 _SILENT_ERRORS = []  # [(zeit, wo, fehler)]
 _SILENT_INFOS = []  # V408: Infos (keine Fehler!) - getrennt von _SILENT_ERRORS!
@@ -6181,16 +6182,39 @@ def standings_conferences(league, divs):
             rows.sort(key=lambda x: (x[3], -x[4]), reverse=True)
         res[conf]=rows
     return res
-async def tables_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
-    target = update.message or update.callback_query.message
-    kb = InlineKeyboardMarkup([
-        [InlineKeyboardButton("📊 Alle Ligen", callback_data="tables_all")],
-        [InlineKeyboardButton("⭐ Nur meine Favoriten", callback_data="tables_mine")],
-        [InlineKeyboardButton("🏆 Playoffs", callback_data="playoffs")],
-        [_btn_help()],
+def _next_live_kb532(cfg, league, eid, expanded=False):
+    # V532 Etappe 5: Spiel-Detail-Schalter zu zweit statt 6 volle Balken!
+    if not expanded:
+        return InlineKeyboardMarkup([[InlineKeyboardButton("🔔 Meldungen einstellen", callback_data=f"next_live_expand:{league}:{eid}"), _btn_help()], [_btn_back()]])
+    def _b532(_kind532, _lbl532):
+        return InlineKeyboardButton(f"{'✅' if cfg.get(_kind532) else '❌'} {_lbl532}", callback_data=f"next_live_toggle:{league}:{eid}:{_kind532}")
+    return InlineKeyboardMarkup([
+        [_b532("score", "Jeder Score"), _b532("final", "Endstand")],
+        [_b532("period", _period_toggle_short532(league)), _b532("crunch", "Crunch-Time")],
+        [_b532("breaking", "🚨 Breaking"), _b532("reminder", "⏰ Reminder")],
+        [InlineKeyboardButton("🔼 Einklappen", callback_data=f"next_live_collapse:{league}:{eid}"), _btn_help()],
         [_btn_back()],
     ])
-    await _cb_edit(update, "📊 Tabellen\n\nWas willst du sehen?\n📊 Alle Ligen = alle Tabellen, auch ohne Favoriten!\n⭐ Nur meine Favoriten = nur deine Teams, über alle Ligen!\n🏆 Playoffs = Wer ist schon sicher in den Playoffs, wer ist raus, wer ist noch im Rennen?", kb)
+def _tables_hub_kb532():
+    # V532 Etappe 5: Tabellen-Hub zu zweit statt 5 volle Balken!
+    return InlineKeyboardMarkup([
+        [InlineKeyboardButton("📊 Alle Ligen", callback_data="tables_all"), InlineKeyboardButton("⭐ Favoriten", callback_data="tables_mine")],
+        [InlineKeyboardButton("🏆 Playoffs", callback_data="playoffs"), _btn_help()],
+        [_btn_back()],
+    ])
+def _next_hub_kb532():
+    # V532 Etappe 5: Next-Hub zu zweit, Schedule volle Breite als eigener Weg!
+    return InlineKeyboardMarkup([
+        [InlineKeyboardButton("📅 Heute", callback_data="next_today"), InlineKeyboardButton("📅 Morgen", callback_data="next_tomorrow")],
+        [InlineKeyboardButton("⭐ Favoriten", callback_data="next_mine"), _btn_help()],
+        [InlineKeyboardButton("📅 Schedule", callback_data="next_search")],
+        [_btn_back()],
+    ])
+def _period_toggle_short532(league):
+    # V532: Schalter-Label kurz fuer zu zweit! Start ist mit drin (wie period_toggle_label)!
+    return f"Start + {period_word(league)}"
+async def tables_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
+    await _cb_edit(update, "📊 Tabellen\n\nAlle Ligen, nur deine Favoriten oder Playoffs?", _tables_hub_kb532())
 def _bowl_name(ev):
     # Bowl-Name aus ESPN Notes! Z.B. "Pop-Tarts Bowl", "Rose Bowl"!
     # Steht in ev["notes"] oder in competitions[0]["notes"] als headline!
@@ -6961,10 +6985,10 @@ async def playoffs_league_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE, le
 async def tables_all_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     target = update.message or update.callback_query.message
     kb = InlineKeyboardMarkup(_league_pick_rows(update.effective_user.id if update.effective_user else 0, "tables_league") + [
-        [InlineKeyboardButton("⭐ Nur meine Favoriten", callback_data="tables_mine")],
+        [InlineKeyboardButton("⭐ Favoriten", callback_data="tables_mine"), _btn_help()],
         [_btn_back()],
-    ])  # V487
-    await _cb_edit(update, "📊 Tabellen - Alle Ligen\n\nWelche Liga?", kb)
+    ])  # V487/V532: Favoriten|Hilfe!
+    await _cb_edit(update, "📊 Tabellen\n\nWelche Liga?", kb)
 async def tables_league_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE, league: str):
     target = update.message or update.callback_query.message
     _load = None
@@ -6975,8 +6999,9 @@ async def tables_league_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE, leag
         if _load: await ctx.bot.delete_message(chat_id=update.effective_user.id, message_id=_load.message_id)
     except Exception: pass
     if not divs:
-        dbg = _STANDINGS_DEBUG
-        await target.reply_text(f"Keine Tabelle gefunden - versuch es später nochmal.\n\nDebug: Status {dbg.get('last_status')} | Keys: {dbg.get('last_keys')} | URL: {dbg.get('last_url')}", reply_markup=small_kb()); return
+        try: logger.warning(f"tables_league {league}: keine Daten {_STANDINGS_DEBUG}")
+        except Exception: pass
+        await _cb_edit(update, f"📊 {league} Tabelle\n\nGerade keine Tabelle gefunden. Versuch es später nochmal!", InlineKeyboardMarkup([[InlineKeyboardButton("📊 Andere Liga", callback_data="tables_all"), _btn_help()], [_btn_back()]])); return  # V532: kein Debug im Fenster!
     ctx.user_data["tables_divs_"+league]=divs
     # NCAAF: nur Top 25, keine Division-Auswahl
     if league=="NCAAF":
@@ -6987,8 +7012,8 @@ async def tables_league_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE, leag
     # Sonst: Doppelte Buttons (Eastern Conference + Eastern) und "Conference nicht gefunden"!
     _has_conf_keys = any(k.lower() in ("eastern","western","eastern conference","western conference") for k in divs.keys())
     if league in ("NBA","NHL") and not _has_conf_keys:
-        rows.append([InlineKeyboardButton("Eastern Conference", callback_data=f"tables_conf:{league}:Eastern"),
-                     InlineKeyboardButton("Western Conference", callback_data=f"tables_conf:{league}:Western")])
+        rows.append([InlineKeyboardButton("Eastern", callback_data=f"tables_conf:{league}:Eastern"),
+                     InlineKeyboardButton("Western", callback_data=f"tables_conf:{league}:Western")])  # V532: kurz!
     keys = sorted(divs.keys())
     def _short_div(k):
         # "American Football Conference" -> "AFC", "National Football Conference" -> "NFC"
@@ -7002,11 +7027,10 @@ async def tables_league_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE, leag
         for k in keys[i:i+2]:
             row.append(InlineKeyboardButton(f"{_short_div(k)}", callback_data=f"tables_div:{league}:{k}"))
         rows.append(row)
-    rows.append([InlineKeyboardButton("⭐ Meine Teams", callback_data="tables_mine")])
+    rows.append([InlineKeyboardButton("⭐ Meine Teams", callback_data="tables_mine"), _btn_help()])
     rows.append([_btn_back()])
-    rows.append([_btn_close()])
     kb = InlineKeyboardMarkup(rows)
-    await target.reply_text(f"📊 Tabelle - {LEAGUES[league]['emoji']} {league}\n\nWelche Division / Conference?\nNur 1 Division = übersichtlich, 4-8 Teams!", reply_markup=kb)
+    await _cb_edit(update, f"📊 {LEAGUES[league]['emoji']} {league} Tabelle\n\nWelche Division?", kb)  # V532: selbes Fenster, Text kurz!
 async def tables_div_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE, league: str, div: str):
     target = update.message or update.callback_query.message
     divs = ctx.user_data.get("tables_divs_"+league)
@@ -7043,15 +7067,19 @@ async def tables_div_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE, league:
         lines.append(NHL_LEGEND_SHORT)
     # Zahl tippen = Team-Fenster! Liste merken (sortiert, wie angezeigt)!
     lines.append("")
-    lines.append("💡 Button tippen = Team-Fenster! (z.B. 1 für Platz 1)")  # V486
+    lines.append("👆 Zahl = Team-Fenster")  # V532: kurz!
     try: ctx.user_data["tables_team_list"] = {"league": league, "div": div, "rows": list(rows), "back": f"tables_div:{league}:{div}"}; ctx.user_data["await_live_stats_pick"] = False  # V246: Live-Flag aus! Diese Liste gewinnt jetzt!
     except Exception: pass
-    _kb_rows = _pick_rows(len(rows)) + [[InlineKeyboardButton("📊 Andere Division", callback_data=f"tables_league:{league}")], [InlineKeyboardButton("⭐ Meine Teams", callback_data="tables_mine")], [_btn_close()]]  # V486: Zahlen-Buttons!
+    _kb_rows = _pick_rows(len(rows)) + [[InlineKeyboardButton("📊 Andere Division", callback_data=f"tables_league:{league}"), InlineKeyboardButton("⭐ Meine Teams", callback_data="tables_mine")]]  # V532: Fusszeile zu zweit!
     if league=="NHL":
-        _kb_rows.append([InlineKeyboardButton("❓ Was bedeutet W-L-OTL / OT1?", callback_data="nhl_help")])
+        _kb_rows.append([InlineKeyboardButton("❓ W-L-OTL?", callback_data="nhl_help"), _btn_help()])
+    else:
+        _kb_rows.append([_btn_help(), _btn_back()])
+        kb = InlineKeyboardMarkup(_kb_rows)
+        _m201 = await _cb_edit(update, "\n".join(lines), kb); return
     _kb_rows.append([_btn_back()])
     kb = InlineKeyboardMarkup(_kb_rows)
-    _m201 = await _send_tracked(update, target, lines, kb)
+    _m201 = await _cb_edit(update, "\n".join(lines), kb)
 async def tables_conf_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE, league: str, conf: str):
     target = update.message or update.callback_query.message
     divs = ctx.user_data.get("tables_divs_"+league)
@@ -7085,15 +7113,17 @@ async def tables_conf_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE, league
         lines.append(NHL_LEGEND_SHORT)
     # Zahl tippen = Team-Fenster!
     lines.append("")
-    lines.append("💡 Button tippen = Team-Fenster! (z.B. 1 für Platz 1)")  # V486
+    lines.append("👆 Zahl = Team-Fenster")  # V532: kurz!
     try: ctx.user_data["tables_team_list"] = {"league": league, "div": conf, "rows": list(rows), "back": f"tables_conf:{league}:{conf}"}; ctx.user_data["await_live_stats_pick"] = False  # V246: Live-Flag aus! Diese Liste gewinnt jetzt!
     except Exception: pass
-    _kb_rows2 = _pick_rows(len(rows)) + [[InlineKeyboardButton("📊 Andere Division", callback_data=f"tables_league:{league}")], [InlineKeyboardButton("⭐ Meine Teams", callback_data="tables_mine")], [_btn_close()]]
+    _kb_rows2 = _pick_rows(len(rows)) + [[InlineKeyboardButton("📊 Andere Division", callback_data=f"tables_league:{league}"), InlineKeyboardButton("⭐ Meine Teams", callback_data="tables_mine")]]  # V532: zu zweit!
     if league=="NHL":
-        _kb_rows2.append([InlineKeyboardButton("❓ Was bedeutet W-L-OTL / OT1?", callback_data="nhl_help")])
-    _kb_rows2.append([_btn_back()])
+        _kb_rows2.append([InlineKeyboardButton("❓ W-L-OTL?", callback_data="nhl_help"), _btn_help()])
+        _kb_rows2.append([_btn_back()])
+    else:
+        _kb_rows2.append([_btn_help(), _btn_back()])
     kb = InlineKeyboardMarkup(_kb_rows2)
-    _m201 = await _send_tracked(update, target, lines, kb)
+    _m201 = await _cb_edit(update, "\n".join(lines), kb)
 async def tables_top25_cmd(update, ctx, league: str, divs):
     target = update.message or update.callback_query.message
     top = (await asyncio.to_thread(_espn_ap_top25))
@@ -7119,11 +7149,11 @@ async def tables_top25_cmd(update, ctx, league: str, divs):
         lines.append(f"{i}. {_show} {rec}{star}")
     # Zahl tippen = Team-Fenster!
     lines.append("")
-    lines.append("💡 Button tippen = Team-Fenster! (z.B. 1 für Platz 1)")  # V486
+    lines.append("👆 Zahl = Team-Fenster")  # V532: kurz!
     try: ctx.user_data["tables_team_list"] = {"league": league, "div": "Top 25", "rows": list(top), "back": "tables_league:NCAAF"}; ctx.user_data["await_live_stats_pick"] = False  # V246: Live-Flag aus! Diese Liste gewinnt jetzt!
     except Exception: pass
-    kb = InlineKeyboardMarkup(_pick_rows(len(top)) + [[InlineKeyboardButton("⭐ Meine Teams", callback_data="tables_mine")],[_btn_back()],[_btn_close()],])  # V486
-    _m201 = await _send_tracked(update, target, lines, kb)
+    kb = InlineKeyboardMarkup(_pick_rows(len(top)) + [[InlineKeyboardButton("⭐ Meine Teams", callback_data="tables_mine"), _btn_help()], [_btn_back()]])  # V532: zu zweit!
+    _m201 = await _cb_edit(update, "\n".join(lines), kb)
 def _ncaaf_team_overall(team_full):
     # CFBD zuerst (Navy 8-2, nicht 0-1 / 3-6!), dann Scoreboard, nie Schedule!
     try:
@@ -7147,12 +7177,7 @@ async def tables_mine_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     try: _load2 = await target.reply_text("📊 Ich hole deine Tabellen... einen Moment ⏳")
     except Exception: pass
     lines=["📊 Deine Teams - Tabellen\n⭐ = Dein Team\n"]
-    # Wenn CFBD-Key fehlt, zeigt ESPN bei NCAAF nur Conference! Warnung anzeigen!
-    try:
-        import os as _os
-        if not _os.getenv("CFBD_API_KEY") and not (await asyncio.to_thread(_cfbd_records)):
-            lines.append("⚠️ NCAAF: Ohne CFBD-Key zeigt ESPN nur Conference! Key in Render als CFBD_API_KEY eintragen!\n")
-    except Exception: pass
+    # V532: Kein CFBD/Render-Entwicklerhinweis mehr im User-Fenster!
     # Für jeden Favorit: seine Division finden und zeigen
     for f in favs:
         name = f.split(" (")[0].strip()
@@ -7209,10 +7234,9 @@ async def tables_mine_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     if len(lines)<=2:
         lines.append("Keine Tabellen für deine Favoriten gefunden.")
     kb = InlineKeyboardMarkup([
-        [InlineKeyboardButton("📊 Alle Tabellen", callback_data="tables")],
-        [_btn_back()],
-        [_btn_close()],
-    ])
+        [InlineKeyboardButton("📊 Alle Tabellen", callback_data="tables"), _btn_help()],
+        [_btn_back(), _btn_close()],
+    ])  # V532: Fusszeile zu zweit!
     try:
         if _load2: await ctx.bot.delete_message(chat_id=update.effective_user.id, message_id=_load2.message_id)
     except Exception: pass
@@ -7319,7 +7343,7 @@ def _sched_render267(sched):
         lines.append(_bil385)
     elif _pw385 + _pl385 > 0:
         lines.append(f"📊 Bilanz: {_pre_label385}: {_pw385}-{_pl385}")
-    lines.append("💡 Button tippen = Infos / Stats zum Spiel!")  # V489
+    lines.append("👆 Zahl = Spiel-Infos")  # V532: kurz!
     lines.append("")
     _tbd268 = False
     _chunk = _chunk385  # V386: Chunk kommt aus dem Helper (Block-Seiten)!
@@ -7360,10 +7384,13 @@ def _sched_render267(sched):
             except Exception: _ko = f"{_ds[6:]}"
             lines.append(f"{_idx271}. {_wd} {_ds[:5]}  {_vs} {_ab270}  {_ko}")
     if _tbd268:
-        lines += ["", "⏰ Zeit TBD = noch nicht endgültig terminiert (Flex-Schedule) – Datum kann sich noch ändern!"]
+        lines += ["", "⏰ Zeit TBD = noch nicht fest terminiert!"]  # V532: kurz!
     _rows = _pick_rows(len(_chunk))  # V489: Zahlen-Buttons!
     if sched.get("other_season"):
-        _rows.append([InlineKeyboardButton(f"⏪ {sched.get('other_season')} ansehen", callback_data="sched_season")])
+        _rows.append([InlineKeyboardButton(f"⏪ Saison {sched.get('other_season')}", callback_data="sched_season"), _btn_help()])  # V532: Saison|Hilfe!
+    else:
+        _rows.append([_btn_help(), _btn_back()])
+        return "\n".join(lines), InlineKeyboardMarkup(_rows)
     _rows.append([InlineKeyboardButton("⬅️ Vorherige", callback_data="sched_prev"), InlineKeyboardButton("Nächste ➡️", callback_data="sched_next")])
     _rows.append([_btn_back()])
     return "\n".join(lines), InlineKeyboardMarkup(_rows)
@@ -7519,16 +7546,7 @@ async def sched_season_cmd(update, ctx):
         pass
 
 async def next_hub_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
-    target = update.message or update.callback_query.message
-    kb = InlineKeyboardMarkup([
-        [InlineKeyboardButton("📅 Heute", callback_data="next_today")],  # V210: Liga wird danach gewaehlt!
-        [InlineKeyboardButton("📅 Morgen", callback_data="next_tomorrow")],
-        [InlineKeyboardButton("⭐ Nur meine Favoriten", callback_data="next_mine")],
-        [InlineKeyboardButton("📅 Schedule", callback_data="next_search")],
-        [_btn_help()],  # V227: "Live für ein Spiel"-Button RAUS! Geht jetzt über Heute/Morgen + Zahl!
-        [_btn_back()],
-    ])
-    await _cb_edit(update, "⏭️ Next Games\n\nWas willst du sehen?\n📅 Heute / Morgen = alle Spiele, auch ohne Favoriten!\n⭐ Nur meine Favoriten = wann spielen DEINE Teams als Nächstes?\n📅 Schedule = Favoriten + Suchen: vergangene Spiele mit Ergebnis + W/L, kommende Spiele, mit ⬅️ ➡️ blättern!\n👉 In Heute/Morgen: Spiel-Button antippen = Details + Spiel-Stakes + Benachrichtigungen!", kb)  # V227: Zahlen-Weg!
+    await _cb_edit(update, "⏭️ Next Games\n\nHeute/Morgen, deine Favoriten oder Schedule?\n👆 Spiel antippen = Details + Meldungen!", _next_hub_kb532())  # V532: kurz + zu zweit!
 async def next_mine_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     target = update.message or update.callback_query.message
     user = update.effective_user or (update.callback_query.from_user if update.callback_query else None)
@@ -7769,11 +7787,9 @@ async def next_mine_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         for lg,ch in CHAMPIONS.items():
             if any(lg in f for f in favs):
                 lines.append(f"{LEAGUES[lg]['emoji']} {lg}: {ch['team']} ({ch['year']}) - {ch['result']}")
-    _kb = InlineKeyboardMarkup([[InlineKeyboardButton("🏥 Verletzungen meiner Teams", callback_data="injuries_mine")], [InlineKeyboardButton("ℹ️ Mehr Infos zu den Spielen", callback_data="game_info_leagues")], [_btn_back()]])
+    _kb = InlineKeyboardMarkup([[InlineKeyboardButton("🏥 Verletzungen", callback_data="injuries_mine"), InlineKeyboardButton("ℹ️ Spiel-Infos", callback_data="game_info_leagues")], [_btn_back()]])  # V532: zu zweit + kurz!
     await _loading_done(ctx, user.id if user else 0, _load380)
-    _m201 = await target.reply_text("\n".join(lines), reply_markup=_kb)
-    try: _chain_add(update.effective_user.id if update.effective_user else 0, _m201.message_id)
-    except Exception: pass
+    _m201 = await _cb_edit(update, "\n".join(lines), _kb)
 async def gameday_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     # V461: Spieltag-Modus! Heute spielen deine Favoriten - mit Countdown, Dual-Zeit, Verletzungen + Sender!
     target = update.message or update.callback_query.message
@@ -8715,10 +8731,9 @@ async def heute_morgen(update: Update, ctx: ContextTypes.DEFAULT_TYPE, morgen=Fa
     if not lg_filter or lg_filter == "ALL":
         _cb210 = "next_tomorrow" if morgen else "next_today"
         _kb210 = InlineKeyboardMarkup(_league_pick_rows(update.effective_user.id if update.effective_user else 0, _cb210) + [
-            [_btn_back()],
-            [_btn_close()],
-        ])  # V487
-        _txt210 = f"📅 {'Morgen' if morgen else 'Heute'} ({want.strftime('%d.%m.')})\n\nWelche Liga?\nTipp oben auf eine Liga! 👆"
+            [_btn_back(), _btn_close()],
+        ])  # V487/V532: Zurueck|Schliessen!
+        _txt210 = f"📅 {'Morgen' if morgen else 'Heute'} ({want.strftime('%d.%m.')})\n\nWelche Liga?"
         if edit:
             await _cb_edit(update, _txt210, _kb210)
         else:
@@ -8850,7 +8865,7 @@ async def heute_morgen(update: Update, ctx: ContextTypes.DEFAULT_TYPE, morgen=Fa
                     lines.append(f"⏰ {_slot_hm}{_cd291}")
                     lines.extend([_t291 for _, _t291 in _items_hm])
     if live_lines or _up_hm:
-        lines.append("\n👆 Button tippen für Details + Benachrichtigungen! (z.B. 1 für Spiel 1)")  # V486
+        lines.append("\n👆 Zahl = Details + Meldungen")  # V532: kurz!
         try:
             ctx.user_data["next_games_list"] = _ng227; ctx.user_data["await_live_stats_pick"] = False  # V227: Zahlen-Liste merken! V246: Live-Flag aus!
             ctx.user_data["my_live_list"] = None  # V227: Andere Zahlen-Listen leeren - sonst frisst Meine-Live-Spiele die Zahl!
@@ -8859,10 +8874,9 @@ async def heute_morgen(update: Update, ctx: ContextTypes.DEFAULT_TYPE, morgen=Fa
         except Exception: pass
     if not live_lines and not _up_hm:
         if morgen:
-            lines.append(f"Keine {lg_filter}-Spiele morgen. Tipp oben auf eine andere Liga!" if lg_filter and lg_filter != "ALL" else "Morgen keine Spiele in den Ligen. Schau mal bei /top10 oder /next vorbei.")
+            lines.append(f"Keine {lg_filter}-Spiele morgen. Andere Liga antippen! 👆" if lg_filter and lg_filter != "ALL" else "Morgen keine Spiele.")  # V532: kurz!
         else:
-            lines.append("Heute kein Spiel mehr - alles schon vorbei! Schau mal bei ✅ Ergebnisse für die Endergebnisse von letzter Nacht.")
-            lines.append("Oder bei ⏭️ Next Games für die nächsten Spiele deiner Favoriten.")
+            lines.append("Heute kein Spiel mehr! ✅ Ergebnisse oder ⏭️ Favoriten schauen.")  # V532: kurz!
     # Liga-Faecher oben dran + Sicherheits-Cap (Telegram-Limit 4096 Zeichen)!
     _cb_hm = "next_tomorrow" if morgen else "next_today"
     def _flbl_hm(_lg):
@@ -8870,23 +8884,22 @@ async def heute_morgen(update: Update, ctx: ContextTypes.DEFAULT_TYPE, morgen=Fa
     _vis487 = visible_leagues(update.effective_user.id if update.effective_user else 0)
     _kb_hm = InlineKeyboardMarkup(
         [[InlineKeyboardButton(_flbl_hm(_lg487), callback_data=f"{_cb_hm}:{_lg487}") for _lg487 in _vis487[_i487:_i487+3]] for _i487 in range(0, len(_vis487), 3)] + [
-        [InlineKeyboardButton("🔄 Aktualisieren", callback_data=f"{_cb_hm}:{lg_filter}")],
-        [_btn_back()],
-        [_btn_close()],
-    ])  # V487: Nur sichtbare Ligen!
+        [InlineKeyboardButton("🔄 Aktualisieren", callback_data=f"{_cb_hm}:{lg_filter}"), _btn_help()],
+        [_btn_back(), _btn_close()],
+    ])  # V487/V532: Aktualisieren|Hilfe + Zurueck|Schliessen!
     _txt_hm = "\n".join(lines)
     if len(_txt_hm) > 4000:
         _cut = []
         for _ln in lines:
             if sum(len(x) + 1 for x in _cut) + len(_ln) > 3900: break
             _cut.append(_ln)
-        _cut.append("\n… zu viele Spiele! Tipp oben auf eine Liga, um zu filtern! 👆")
+        _cut.append("\n… zu viele Spiele! Liga oben antippen! 👆")  # V532: kurz!
         # Nur die wirklich angezeigten Spiele in der Zahlen-Liste behalten!
         try:
             _shown227 = sum(1 for _ln in _cut if _ln and _ln.split(". ", 1)[0].isdigit())
             ctx.user_data["next_games_list"] = _ng227[:_shown227]; ctx.user_data["await_live_stats_pick"] = False  # V246: Live-Flag aus! Diese Liste gewinnt jetzt!
             if _shown227 < len(_ng227):
-                _cut.append("👉 Spiel-Button antippen für Details + Benachrichtigungen!")
+                _cut.append("👆 Zahl = Details + Meldungen")  # V532: kurz!
         except Exception: pass
         _txt_hm = "\n".join(_cut)
     try: _kb_hm = InlineKeyboardMarkup(_pick_rows(len(ctx.user_data.get("next_games_list") or [])) + list(_kb_hm.inline_keyboard))  # V486: Zahlen-Buttons!
@@ -9506,7 +9519,7 @@ def _live_one_notif_panel(uid, eid, lg, ev, origin="all"):
     def _b531(_kind531, _lbl531):
         return InlineKeyboardButton(f"{'✅' if _cfg531.get(_kind531) else '❌'} {_lbl531}", callback_data=f"live_one_notif_toggle:{eid}:{lg}:{_kind531}")
     _rows531 = [[_b531("score", "Jeder Score"), _b531("final", "Endstand")],
-                [_b531("period", period_toggle_label(lg)), _b531("crunch", "Crunch-Time")],
+                [_b531("period", _period_toggle_short532(lg)), _b531("crunch", "Crunch-Time")],
                 [_b531("breaking", "🚨 Breaking"), InlineKeyboardButton("🔊 Stumm aus" if _muted531 else "🔇 Stumm", callback_data=f"live_one_notif_mute:{eid}:{lg}")]]
     if not get_live_master(uid): _rows531.append([InlineKeyboardButton("🔴 Live-Meldungen global anmachen", callback_data=f"live_one_notif_master:{eid}:{lg}")])
     _rows531.append([InlineKeyboardButton("📺 Zum Spielstand", callback_data=f"live_one:{eid}:{lg}"), _live_back_button(origin)])
@@ -14803,24 +14816,12 @@ async def next_live_pick_cmd(update, ctx, league, eid, num_mid=None, expanded235
     cfg = get_oneoff_live(update.effective_user.id, eid)
     # Buttons zum AUFKLAPPEN! Erst nur 1 Button - drauf tippen -> alle Schalter!
     if expanded235:
-        kb = InlineKeyboardMarkup([
-            [InlineKeyboardButton(f"{'✅' if cfg['score'] else '❌'} Jeder Score", callback_data=f"next_live_toggle:{league}:{eid}:score")],
-            [InlineKeyboardButton(f"{'✅' if cfg['period'] else '❌'} {period_toggle_label(league)}", callback_data=f"next_live_toggle:{league}:{eid}:period")],
-            [InlineKeyboardButton(f"{'✅' if cfg['final'] else '❌'} Endstand", callback_data=f"next_live_toggle:{league}:{eid}:final")],
-            [InlineKeyboardButton(f"{'✅' if cfg.get('crunch') else '❌'} Crunch-Time (8 Min, knapp!)", callback_data=f"next_live_toggle:{league}:{eid}:crunch")],
-            [InlineKeyboardButton(f"{'✅' if cfg.get('breaking') else '❌'} 🚨 Spiel-Breaking", callback_data=f"next_live_toggle:{league}:{eid}:breaking")],
-            [InlineKeyboardButton(f"{'✅' if cfg.get('reminder') else '❌'} ⏰ Reminder", callback_data=f"next_live_toggle:{league}:{eid}:reminder")],
-            [InlineKeyboardButton("🔼 Einklappen", callback_data=f"next_live_collapse:{league}:{eid}")],
-            [_btn_back()],
-        ])
-        _hint235 = "Tippe an / aus. Nur was du anmachst, schicke ich dir!\nNach dem Spiel wird es automatisch wieder aus!"
+        kb = _next_live_kb532(cfg, league, eid, expanded=True)  # V532: Schalter zu zweit wie V531-Panel!
+        _hint235 = "🔔 Tippe an / aus. Nach dem Spiel geht es automatisch aus!"
     else:
-        kb = InlineKeyboardMarkup([
-            [InlineKeyboardButton("🔔 Benachrichtigungen einstellen", callback_data=f"next_live_expand:{league}:{eid}")],
-            [_btn_back()],
-        ])
-        _hint235 = "🔔 Tippe auf 'Benachrichtigungen einstellen', um zu wählen, was ich dir schicke!\nNach dem Spiel wird es automatisch wieder aus!"
-    _win210 = await _cb_edit(update, f"📋 Spiel-Informationen\n\n{_name}" + (f"\n{_det230}" if _det230 else "") + (f"\n{_wet235}" if _wet235 else "") + (f"\n🌦️ Wetter: konnte nicht laden (Debug: {_wetdbg238})" if _wetdbg238 else "") + (f"\n\n{_inj274}" if _inj274 else "") + (f"\n\n{_stakes503}" if _stakes503 else "") + f"\n\n{_hint235}", kb)
+        kb = _next_live_kb532(cfg, league, eid, expanded=False)
+        _hint235 = "🔔 Meldungen einstellen = wählen, was ich dir schicke!"
+    _win210 = await _cb_edit(update, f"📋 Spiel-Informationen\n\n{_name}" + (f"\n{_det230}" if _det230 else "") + (f"\n{_wet235}" if _wet235 else "") + "" + (f"\n\n{_inj274}" if _inj274 else "") + (f"\n\n{_stakes503}" if _stakes503 else "") + f"\n\n{_hint235}", kb)
     # Fenster -> Zahl mappen! Damit 'Fenster schliessen' die getippte Zahl mitloescht!
     try:
         if num_mid and _win210 is not None and getattr(_win210, "message_id", None):
@@ -21042,11 +21043,10 @@ async def on_cb_inner(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         try: ctx.user_data["sched_prompt_msg_id"] = update.callback_query.message.message_id if update.callback_query and update.callback_query.message else None
         except Exception: pass
         # V388: Schedule-Hub! Zwei Wege: Favoriten (5 pro Seite) oder Suchen (@Bot-Inline, Vorschlaege beim Tippen)!
-        await _cb_edit(update, "📅 Schedule\n\nWas willst du?\n⭐ Favoriten = deine Teams, 5 pro Seite\n🔍 Suchen = @Bot + Team tippen, Vorschläge kommen sofort!", InlineKeyboardMarkup([
-            [InlineKeyboardButton("⭐ Favoriten", callback_data="sched_favs:0")],
-            [InlineKeyboardButton("🔍 Suchen", switch_inline_query_current_chat="sched ")],
+        await _cb_edit(update, "📅 Schedule\n\nFavoriten oder Team suchen?", InlineKeyboardMarkup([
+            [InlineKeyboardButton("⭐ Favoriten", callback_data="sched_favs:0"), InlineKeyboardButton("🔍 Suchen", switch_inline_query_current_chat="sched ")],
             [_btn_back("next")],
-        ]))
+        ]))  # V532: zu zweit + Text kurz!
     elif data.startswith("sched_favs:"):
         # V388: Favoriten-Liste im Schedule-Hub, 5 pro Seite, mit Pfeilen!
         try: _pg388 = int(data.split(":")[1])
@@ -21055,16 +21055,17 @@ async def on_cb_inner(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         _favs388 = favs_for(_uid388) or []
         _tot388 = max(1, (len(_favs388) + 4) // 5)
         _pg388 = max(0, min(_pg388, _tot388 - 1))
-        _rows388 = []
+        _btns388 = []
         for _f388 in _favs388[_pg388*5:(_pg388+1)*5]:
             _nm388 = _f388.split(" (")[0].strip()
             _lg388 = _f388.split(" (")[-1].replace(")", "").strip() if " (" in _f388 else ""
-            if _nm388 and _lg388: _rows388.append([InlineKeyboardButton(f"⭐ {_nm388}", callback_data=f"sched_fav:{_lg388}:{_nm388}")])
+            if _nm388 and _lg388: _btns388.append(InlineKeyboardButton(f"⭐ {_fav_short527(_f388)}", callback_data=f"sched_fav:{_lg388}:{_nm388}"))
+        _rows388 = [_btns388[_i388:_i388+2] for _i388 in range(0, len(_btns388), 2)]  # V532: Favoriten zu zweit + Kurznamen!
         _nav388 = []
         if _pg388 > 0: _nav388.append(InlineKeyboardButton("⬅️", callback_data=f"sched_favs:{_pg388-1}"))
         if _pg388 < _tot388 - 1: _nav388.append(InlineKeyboardButton("➡️", callback_data=f"sched_favs:{_pg388+1}"))
         if _nav388: _rows388.append(_nav388)
-        _rows388.append([InlineKeyboardButton("⬅️ Zurück", callback_data="next_search")])
+        _rows388.append([_btn_back("next_search")])  # V532: Schliessen kommt daneben!
         _txt388 = f"📅 Schedule\n\n⭐ Favoriten (Seite {_pg388+1}/{_tot388})" if _favs388 else "📅 Schedule\n\n⭐ Favoriten\n\nNoch keine Favoriten gespeichert!"
         await _cb_edit(update, _txt388, InlineKeyboardMarkup(_rows388))
     elif data.startswith("sched_fav:"):
@@ -21271,6 +21272,22 @@ def _selftest_v529():
     assert _st_same_row(_kb529e, "news", "close"), "V529: kurzes News + Schliessen nebeneinander!"
     assert "Zurück zu News" not in _insp529.getsource(news_team_cmd) and "_cb_edit" in _insp529.getsource(draft_preview_cmd), "V529: News kurz / Draft in-place!"
     return True
+def _selftest_v532():
+    # V532 Etappe 5: Tabellen/Next-Hubs zu zweit, Schalter zu zweit, keine Entwickler-Hinweise!
+    _kb532 = _tables_hub_kb532()
+    assert _st_same_row(_kb532, "tables_all", "tables_mine") and _st_same_row(_kb532, "playoffs", "help"), "V532: Tabellen-Hub zu zweit!"
+    _kb532 = _next_hub_kb532()
+    assert _st_same_row(_kb532, "next_today", "next_tomorrow") and _st_same_row(_kb532, "next_mine", "help"), "V532: Next-Hub zu zweit!"
+    _kb532 = _next_live_kb532({"score": True}, "NFL", "532", expanded=True)
+    assert _st_same_row(_kb532, "next_live_toggle:NFL:532:score", "next_live_toggle:NFL:532:final"), "V532: Score|Endstand!"
+    assert _st_same_row(_kb532, "next_live_toggle:NFL:532:period", "next_live_toggle:NFL:532:crunch"), "V532: Start+Quarter|Crunch!"
+    assert any("Start + Quarter" in _t532 for _t532 in _st_texts(_kb532)), "V532: Period-Label kurz!"
+    _txt532, _kb532 = _sched_render267({"league": "NFL", "team": "Pittsburgh Steelers", "season": 2026, "other_season": 2025, "page": 0, "events": []})
+    assert _st_same_row(_kb532, "sched_season", "help") and _st_same_row(_kb532, "sched_prev", "sched_next"), "V532: Spielplan Saison|Hilfe + Blaettern!"
+    import inspect as _insp532
+    assert "CFBD_API_KEY" not in _insp532.getsource(tables_mine_cmd), "V532: kein Render-Hinweis bei Meine Teams!"
+    assert "last_url" not in _insp532.getsource(tables_league_cmd), "V532: keine Debug-URL bei Tabellen!"
+    return True
 def _selftest_v531():
     # V531: Ende klar (kein Live/0:00) + Meldungen-Knopf/Panel am Einzel-Spielstand!
     _ev531 = {"id": "531", "status": {"displayClock": "0:00", "period": 4, "type": {"state": "post", "detail": "Final"}},
@@ -21306,7 +21323,7 @@ def _selftest_v530():
     _src530 = _insp530.getsource(_cfbd_bowl_day_view)
     assert "Alle Tage" in _src530 and "_btn_help" in _src530, "V530: Bowl-Tagesansicht Alle Tage + Hilfe zu zweit!"
     return True
-_SELFTEST_EXTRA526 = [("v526_etappe1", _selftest_v526), ("v527_etappe2", _selftest_v527), ("v528_start_leise", _selftest_v528), ("v529_etappe3", _selftest_v529), ("v530_etappe4", _selftest_v530), ("v531_live_notif_final", _selftest_v531)]  # V526: Neue Etappen-Tests hier anhaengen statt Riesenliste anfassen!
+_SELFTEST_EXTRA526 = [("v526_etappe1", _selftest_v526), ("v527_etappe2", _selftest_v527), ("v528_start_leise", _selftest_v528), ("v529_etappe3", _selftest_v529), ("v530_etappe4", _selftest_v530), ("v531_live_notif_final", _selftest_v531), ("v532_etappe5", _selftest_v532)]  # V526: Neue Etappen-Tests hier anhaengen statt Riesenliste anfassen!
 def _startup_should_notify528(last_version, current_version, fails):
     # V528: Nur melden bei neuer Version oder Selbsttest-Fehler! Gleicher Neustart = still!
     return bool(fails) or str(last_version or "") != str(current_version or "")
