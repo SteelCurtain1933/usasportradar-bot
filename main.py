@@ -1,4 +1,4 @@
-# USA Sport Radar - V540
+# USA Sport Radar - V542
 # - Änderung 70: WIDGET LIVE-DETAIL KLEIN (Sascha: Live-Stand geht, klein noch Zeit und so wie im Bot)! widget.json kriegt clock (live_clock wie Bot: "14:55 Q1", "Halbzeit", NHL "10:23 P2") + situation (Football: "2nd & 7 • PIT 42")! Nur live gefuellt, sonst leer -> KWGT kleine Zeile darunter bleibt bei kommenden Spielen unsichtbar leer! /widget-Seite zeigt clock klein unter Label! Selftest v538_widget_clock! Betroffene Funktionen: Widget
 # - Änderung 69: WIDGET-ZEILEN MIT WOCHENTAG + SPIELSTAND (Saschas KWGT-Widget sitzt, 11 Spiele, aber nur Uhrzeit verwirrt welcher Tag)! label jetzt "So 19:00" statt nur "19:00", live "🔴 14:7", vorbei "FT 24:17" - KWGT-Formel bleibt gleich, kein Umbau noetig! Widget-Cache 5 Min -> 1 Min fuer Live-Spiele, /widget-Refresh auch 60s! Nur widget.json + /widget, Telegram-Bot unveraendert! Dazu Screenshot-Fixes: Reminder Spiel doppelt (Favorit + Einzel-Spiel gleiches Event -> Dedup per Event-ID), Inactives Coach's Decision als 📋 Inaktiv statt 🏥 Verletzung! Selftest v537_widget_label! Betroffene Funktionen: Widget, Reminder, Favoriten-Meldungen
 # - Änderung 68: WIDGET-SEITE wie Sofascore-Screenshot (Sascha will Homescreen-Widget)! Bot serviert /widget als dunkle Liste: Header, Heute/Datum-Trenner, links FT/Live/Zeit + Liga, Team-Logos, Gast oben, @ Heim unten, Score rechts, Favorit fett! Dazu /widget.json fuer spaetere echte App! Optional WIDGET_TOKEN als ?key=... schuetzt die Seite, Cache 5 Min gegen ESPN-Hammern! Mit Widgetify als Homescreen-Widget anzeigen! Selftest v536_widget! Betroffene Funktionen: Webserver, Favoriten
@@ -229,7 +229,7 @@ for _n in ["apscheduler", "apscheduler.executors.default", "apscheduler.schedule
 # TOKEN: Auf Render kommt der Token aus der geheimen Variable BOT_TOKEN (auf der Render-Website eintragen).
 # In dieser Datei steht KEIN echter Token - so ist sie sicher fuer GitHub.
 TOKEN = os.getenv("BOT_TOKEN", "").strip()  # V476: Kein Platzhalter mehr - fehlt der Token, sagt der Env-Check das klar!
-BOT_VERSION = "V540"
+BOT_VERSION = "V542"
 # STILLE-FEHLER-SPEICHER! Statt except: pass -> Fehler landen hier (max 30, Ring)! Owner sieht sie per /fehler!
 _SILENT_ERRORS = []  # [(zeit, wo, fehler)]
 _SILENT_INFOS = []  # V408: Infos (keine Fehler!) - getrennt von _SILENT_ERRORS!
@@ -1604,6 +1604,8 @@ def live_clock(ev, league):
         if league in ("NFL", "NCAAF", "NBA") and period in (1, 3): return f"Ende Q{period}"
     # V539: ESPN springt direkt auf volle Uhr naechstes Quarter (15:00 Q2) ohne End-of!
     if league in ("NFL", "NCAAF") and str(clock).strip() == "15:00" and period in (2, 4): return f"Ende Q{period - 1}"
+    if league in ("NFL", "NCAAF") and str(clock).strip() == "15:00" and period == 3: return "Halbzeit"  # V541: ESPN springt auf 15:00 Q3!
+    if league == "NBA" and str(clock).strip() == "12:00" and period == 3: return "Halbzeit"
     if league == "NBA" and str(clock).strip() == "12:00" and period in (2, 4): return f"Ende Q{period - 1}"
     if league == "NHL" and str(clock).strip() == "20:00" and period in (2, 3): return f"Ende P{period - 1}"
     # ESPN gibt manchmal schon "17:04 - 3rd Period" als detail - dann direkt nehmen
@@ -21242,9 +21244,10 @@ def _widget_game536(_ev536, _lg536, _fav_map536):
     # V538c: Fertige Zeilen fuer KWGT (1 wg statt 3, Fallback auf Vor-Minute gegen Leer-Blinken)!
     _line538 = f"{_label536}  {_away_t537.get('short')} @ {_home_t537.get('short')}"
     # V539: Quarter-/Drittelende + Halbzeit im Widget wie in der Bot-Nachricht, alte Situation weg!
-    if _clock538.startswith("Ende Q"): _clock538 = f"⏸️ {_clock538[-1]}. Quarter vorbei"; _situation538 = ""
-    elif _clock538.startswith("Ende P"): _clock538 = f"⏸️ {_clock538[-1]}. Drittel vorbei"; _situation538 = ""
-    elif _clock538 == "Halbzeit": _clock538 = "⏸️ Halbzeit"; _situation538 = ""
+    # V542: Pause-Texte mit Leerzeichen mehr in die Mitte schieben (KWGT bleibt gleich)!
+    if _clock538.startswith("Ende Q"): _clock538 = f"          ⏸️ {_clock538[-1]}. Quarter vorbei"; _situation538 = ""
+    elif _clock538.startswith("Ende P"): _clock538 = f"          ⏸️ {_clock538[-1]}. Drittel vorbei"; _situation538 = ""
+    elif _clock538 == "Halbzeit": _clock538 = "                  ⏸️ Halftime"; _situation538 = ""  # V541: Wunschwort!
     _subline538 = "  ".join([x for x in [_clock538, _situation538] if x])
     return {"id": str(_ev536.get("id", "")), "league": _lg536, "state": _state536, "label": _label536, "clock": _clock538, "situation": _situation538, "line": _line538, "subline": _subline538,
             "date": _dt536.isoformat(), "date_label": _widget_date_label536(_dt536), "time": _dt536.strftime("%H:%M"),
@@ -21512,6 +21515,7 @@ def _selftest_v538():
     assert live_clock({"status": {"displayClock": "0:00", "period": 3, "type": {"state": "in", "detail": ""}}}, "NFL") == "Ende Q3", "V539: 0:00 Q3 = Ende!"
     assert live_clock({"status": {"displayClock": "0:00", "period": 1, "type": {"state": "in", "detail": ""}}}, "NHL") == "Ende P1", "V539: NHL Drittelende!"
     assert live_clock({"status": {"displayClock": "15:00", "period": 2, "type": {"state": "in", "detail": "15:00 - 2nd Quarter"}}}, "NFL") == "Ende Q1", "V539: 15:00 Q2 = Q1 vorbei!"
+    assert live_clock({"status": {"displayClock": "15:00", "period": 3, "type": {"state": "in", "detail": "15:00 - 3rd Quarter"}}}, "NFL") == "Halbzeit", "V541: 15:00 Q3 = Halftime!"
     return True
 def _selftest_v537():
     # V537: Widget-Label mit Wochentag + Spielstand, Cache 1 Min!
