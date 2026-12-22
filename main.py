@@ -1,4 +1,5 @@
-# USA Sport Radar - V553
+# USA Sport Radar - V554
+# - Änderung 78: SELBSTTEST-RENNEN GEFIXT (Sascha-Screenshot: v473b edits=0 removed=False beim Online-Gehen)! Test wartete fest 0.5s und guckte dann, auf Render-Kaltstart war der Job noch nicht fertig = falscher Alarm, Bot selbst ok! Jetzt Thread join(timeout=5) statt sleep, auch gleiches Muster in v472! Selftest v554_test_join! Betroffene Funktion: Selbsttest
 # - Änderung 77: NAME-NACHRICHT MIT SCHLIESSEN (Sascha: getippte Namensnachricht blieb stehen)! Nur die Nachricht, NICHT der gespeicherte Name: Eingabe-Fenster + Bestaetigung werden per _CLOSE_NUM_MAP an die getippte Nachricht gehaengt, Schliessen loescht sie mit (wie Zahl-Fenster)! Auch Fehlversuch-Nachricht haengt an ihrem Versuch! Selftest v553_name_nachricht_schliessen! Betroffene Funktion: Einstellungen
 # - Änderung 76: START-EINSTELLUNG SORTIERT (Sascha-Screenshot: Text zu lang, Knoepfe wie Wand)! Text 4 Zeilen statt Roman, nur 1 Beispiel-Knopf (fuer die gewaehlte Art Standard/Kurz), Name weg wandert in den Name-Bildschirm, Schalter wie Meine Woche (Symbol + Wort + Haken hinten statt Doppel-Emoji vorne)! 6 Reihen statt 7! Selftest v552_start_sortiert! Betroffene Funktion: Einstellungen
 # - Änderung 75: KURZ-NACHRICHT PERSOENLICH (Sascha: Willkommen raus, dafuer Guten Abend + Name, letzte Nacht Ergebnisse, naechstes Spiel mit Countdown, Bilanz/Serie)! Kurz ist jetzt eigene Uebersicht statt nur Willkommens-Zeile: Tageszeit-Gruss mit optionalem Namen (Einstellungen -> Start -> Name eintragen, im Chat tippen), Live, Ergebnisse letzte 36 Std mit Sieg/Niederlage, naechste Spiele mit Countdown, Bilanz + Serie, Saison-Countdown! Jede Zeile einzeln an/aus schaltbar, Beispiel Kurz zeigt die echte Nachricht! Daten-Cache (live 45s, sonst bis 10 Min), Countdown wird trotzdem jede Minute frisch gerechnet! Hauptmenue-Erkennung jetzt auch ueber Buttons (Kategorien + Alle Fenster schliessen), weil Willkommen in Kurz weg ist! Selftest v551_start_kurz_persoenlich, v550 angepasst! Betroffene Funktionen: Start, Einstellungen
@@ -236,7 +237,7 @@ for _n in ["apscheduler", "apscheduler.executors.default", "apscheduler.schedule
 # TOKEN: Auf Render kommt der Token aus der geheimen Variable BOT_TOKEN (auf der Render-Website eintragen).
 # In dieser Datei steht KEIN echter Token - so ist sie sicher fuer GitHub.
 TOKEN = os.getenv("BOT_TOKEN", "").strip()  # V476: Kein Platzhalter mehr - fehlt der Token, sagt der Env-Check das klar!
-BOT_VERSION = "V553"
+BOT_VERSION = "V554"
 # STILLE-FEHLER-SPEICHER! Statt except: pass -> Fehler landen hier (max 30, Ring)! Owner sieht sie per /fehler!
 _SILENT_ERRORS = []  # [(zeit, wo, fehler)]
 _SILENT_INFOS = []  # V408: Infos (keine Fehler!) - getrennt von _SILENT_ERRORS!
@@ -3108,7 +3109,7 @@ def _selftest_v473b():
         def _run473():
             try: _aio473.run(_scoreboard_one_update_job(_FakeCtx473(_bot473, _job473)))
             except Exception: pass
-        _th473.Thread(target=_run473).start(); _time473.sleep(0.5)
+        _t473a = _th473.Thread(target=_run473); _t473a.start(); _t473a.join(timeout=5)  # V554: Warten bis fertig statt fest 0.5s (Render-Kaltstart)!
         assert len(_bot473.edits) == 1 and "Steelers 21 : 14 Buccaneers" in _bot473.edits[0] and not _job473.removed, f"V473: Job editiert bei Live! edits={len(_bot473.edits)} removed={_job473.removed}"
         globals()["_scoreboard_dates"] = lambda lg: [_ev473(24, 14, "post")]
         _SCOREBOARD_ONE_MSG[(999999, "1")] = 55
@@ -3117,7 +3118,7 @@ def _selftest_v473b():
         def _run473b():
             try: _aio473.run(_scoreboard_one_update_job(_FakeCtx473(_bot473, _job473b)))
             except Exception: pass
-        _th473.Thread(target=_run473b).start(); _time473.sleep(0.5)
+        _t473b = _th473.Thread(target=_run473b); _t473b.start(); _t473b.join(timeout=5)
         assert _job473b.removed and "Endstand" in _bot473.edits[-1] and "Steelers 24 : 14 Buccaneers" in _bot473.edits[-1], f"V473: Job stoppt bei Endstand! removed={_job473b.removed} last={_bot473.edits[-1][:80]!r}"
         globals()["_scoreboard_dates"] = lambda lg: []
         _SCOREBOARD_ONE_MSG[(999999, "1")] = 55
@@ -3126,7 +3127,7 @@ def _selftest_v473b():
         def _run473c():
             try: _aio473.run(_scoreboard_one_update_job(_FakeCtx473(_bot473, _job473c)))
             except Exception: pass
-        _th473.Thread(target=_run473c).start(); _time473.sleep(0.5)
+        _t473c = _th473.Thread(target=_run473c); _t473c.start(); _t473c.join(timeout=5)
         assert _job473c.removed, f"V473: Job stoppt wenn Event weg! removed={_job473c.removed}"
     finally:
         globals()["_scoreboard_dates"] = _orig473
@@ -3165,8 +3166,7 @@ def _selftest_v472():
         def _run472():
             try: _aio472.run(_scoreboard_update_job(_FakeCtx472(_bot472, _job472)))
             except Exception: pass
-        _th472.Thread(target=_run472).start()
-        import time as _time472; _time472.sleep(0.5)
+        _t472a = _th472.Thread(target=_run472); _t472a.start(); _t472a.join(timeout=5)  # V554: Wie v473b!
         assert len(_bot472.edits) == 1 and "Steelers 21 : 14 Buccaneers" in _bot472.edits[0] and not _job472.removed, f"V472: Job editiert bei Live-Spiel! edits={len(_bot472.edits)} removed={_job472.removed}"
         globals()["_scoreboard_dates"] = lambda lg: []
         _SCOREBOARD_MSG[999999] = 77
@@ -3175,7 +3175,7 @@ def _selftest_v472():
         def _run472b():
             try: _aio472.run(_scoreboard_update_job(_FakeCtx472(_bot472, _job472b)))
             except Exception: pass
-        _th472.Thread(target=_run472b).start(); _time472.sleep(0.5)
+        _t472b = _th472.Thread(target=_run472b); _t472b.start(); _t472b.join(timeout=5)
         assert _job472b.removed and "Auto-Update aus" in _bot472.edits[-1], f"V472: Job stoppt wenn kein Spiel mehr live! removed={_job472b.removed} last={_bot472.edits[-1][:60]!r}"
     finally:
         globals()["load_favs"] = _orig_favs472; globals()["_scoreboard_dates"] = _orig_sd472; globals()["_scoreboard_live_data"] = _orig_data472
@@ -21939,6 +21939,13 @@ def _selftest_v550():
     assert "_start_base_text550(uid)" in _insp550.getsource(_start_text43), "V550: Start nutzt Einstellung!"
     assert "start_style" in _insp550.getsource(settings_cmd), "V550: Punkt in Einstellungen!"
     return True
+def _selftest_v554():
+    # V554: Job-Tests warten per join statt festem sleep (falscher Alarm beim Kaltstart)!
+    import inspect as _insp554
+    for _fn554 in (_selftest_v473b, _selftest_v472):
+        _src554 = _insp554.getsource(_fn554)
+        assert "sleep(0.5)" not in _src554 and "join(timeout=5)" in _src554, f"V554: {_fn554.__name__} muss joinen statt schlafen!"
+    return True
 def _selftest_v553():
     # V553: Getippte Namensnachricht geht beim Schliessen mit weg, gespeicherter Name bleibt!
     import inspect as _insp553
@@ -22158,7 +22165,7 @@ def _selftest_v530():
     _src530 = _insp530.getsource(_cfbd_bowl_day_view)
     assert "Alle Tage" in _src530 and "_btn_help" in _src530, "V530: Bowl-Tagesansicht Alle Tage + Hilfe zu zweit!"
     return True
-_SELFTEST_EXTRA526 = [("v526_etappe1", _selftest_v526), ("v527_etappe2", _selftest_v527), ("v528_start_leise", _selftest_v528), ("v529_etappe3", _selftest_v529), ("v530_etappe4", _selftest_v530), ("v531_live_notif_final", _selftest_v531), ("v532_etappe5", _selftest_v532), ("v533_spiel_detail", _selftest_v533), ("v534_rangliste_woche_kurz", _selftest_v534), ("v535_spiel_detail_umbruch", _selftest_v535), ("v536_widget", _selftest_v536), ("v537_widget_label", _selftest_v537), ("v538_widget_clock", _selftest_v538), ("v547_qb_wechsel", _selftest_v547), ("v548_myweek_durch", _selftest_v548), ("v549_myweek_aktionen", _selftest_v549), ("v550_start_kurz", _selftest_v550), ("v551_start_kurz_persoenlich", _selftest_v551), ("v552_start_sortiert", _selftest_v552), ("v553_name_nachricht_schliessen", _selftest_v553)]  # V526: Neue Etappen-Tests hier anhaengen!
+_SELFTEST_EXTRA526 = [("v526_etappe1", _selftest_v526), ("v527_etappe2", _selftest_v527), ("v528_start_leise", _selftest_v528), ("v529_etappe3", _selftest_v529), ("v530_etappe4", _selftest_v530), ("v531_live_notif_final", _selftest_v531), ("v532_etappe5", _selftest_v532), ("v533_spiel_detail", _selftest_v533), ("v534_rangliste_woche_kurz", _selftest_v534), ("v535_spiel_detail_umbruch", _selftest_v535), ("v536_widget", _selftest_v536), ("v537_widget_label", _selftest_v537), ("v538_widget_clock", _selftest_v538), ("v547_qb_wechsel", _selftest_v547), ("v548_myweek_durch", _selftest_v548), ("v549_myweek_aktionen", _selftest_v549), ("v550_start_kurz", _selftest_v550), ("v551_start_kurz_persoenlich", _selftest_v551), ("v552_start_sortiert", _selftest_v552), ("v553_name_nachricht_schliessen", _selftest_v553), ("v554_test_join", _selftest_v554)]  # V526: Neue Etappen-Tests hier anhaengen!
 def _startup_should_notify528(last_version, current_version, fails):
     # V528: Nur melden bei neuer Version oder Selbsttest-Fehler! Gleicher Neustart = still!
     return bool(fails) or str(last_version or "") != str(current_version or "")
