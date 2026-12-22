@@ -1,4 +1,8 @@
-# USA Sport Radar - V547
+# USA Sport Radar - V551
+# - Änderung 75: KURZ-NACHRICHT PERSOENLICH (Sascha: Willkommen raus, dafuer Guten Abend + Name, letzte Nacht Ergebnisse, naechstes Spiel mit Countdown, Bilanz/Serie)! Kurz ist jetzt eigene Uebersicht statt nur Willkommens-Zeile: Tageszeit-Gruss mit optionalem Namen (Einstellungen -> Start -> Name eintragen, im Chat tippen), Live, Ergebnisse letzte 36 Std mit Sieg/Niederlage, naechste Spiele mit Countdown, Bilanz + Serie, Saison-Countdown! Jede Zeile einzeln an/aus schaltbar, Beispiel Kurz zeigt die echte Nachricht! Daten-Cache (live 45s, sonst bis 10 Min), Countdown wird trotzdem jede Minute frisch gerechnet! Hauptmenue-Erkennung jetzt auch ueber Buttons (Kategorien + Alle Fenster schliessen), weil Willkommen in Kurz weg ist! Selftest v551_start_kurz_persoenlich, v550 angepasst! Betroffene Funktionen: Start, Einstellungen
+# - Änderung 74: START-NACHRICHT STANDARD/KURZ (Sascha: Erklaer-Text kennt er, Hilfe steht alles drin)! Einstellungen -> Start: Standard (wie bisher) oder Kurz (nur Willkommens-Zeile, Countdown oben bleibt)! Beispiel-Buttons schicken Vorschau als eigene Nachricht mit Loeschen-Button! Default Standard, Neue sehen nix anderes! Selftest v550_start_kurz! Betroffene Funktionen: Start, Einstellungen
+# - Änderung 73: MEINE-WOCHE-AKTIONEN NEU (Sascha: Next Games/News/Bowl/Tabellen gibt es im Startmenue schon, doppelt sinnlos)! Aufklappen bleibt, aber drin jetzt nur Sachen fuer MEINE Teams, die es im Start nicht direkt gibt: Verletzungen|Spielplan, Favoriten|Meldungen, Woche anpassen|Aktualisieren! Selftest v549_myweek_aktionen, alte v449/v455 angepasst! Betroffene Funktion: Meine Woche
+# - Änderung 72: MEINE WOCHE TEAM RAUS WENN DURCH (Sascha: Navy Saison vorbei steht noch da, bei Pirates geht das schon)! Allgemein fuer alle Ligen: kein naechstes Spiel in 60 Tagen + letztes Spiel vorhanden = ganzer Team-Block fliegt aus Meine Woche (statt Saison-vorbei-Zeile), kommt automatisch wieder sobald ein Spiel in 60 Tagen auftaucht! Datenfehler (kein letztes Spiel) = Block bleibt, nix faelschlich verstecken! Alle Teams durch = Hinweis-Zeile statt leerer Liste! Selftest v548_myweek_durch! Betroffene Funktion: Meine Woche
 # - Änderung 71: QB-WECHSEL-MELDUNG (Sascha: Mason Rudolph out, Will Howard startet - das muss in Neues bei deinen Favoriten rein)! Neuer 3. Detektor im fav_changes_job: QB1 aus ESPN Depth Chart (NFL-Favoriten) wird in Redis gemerkt (qb_snapshot), aendert er sich -> 🏈 QB-Wechsel: X startet jetzt (vorher Y) in derselben Nachricht wie Verletzung/News! Erster Lauf seedet nur, News zum selben QB wird wegdedupliziert! Selftest v547_qb_wechsel! Betroffene Funktionen: Favoriten-Meldungen
 # - Änderung 70: WIDGET LIVE-DETAIL KLEIN (Sascha: Live-Stand geht, klein noch Zeit und so wie im Bot)! widget.json kriegt clock (live_clock wie Bot: "14:55 Q1", "Halbzeit", NHL "10:23 P2") + situation (Football: "2nd & 7 • PIT 42")! Nur live gefuellt, sonst leer -> KWGT kleine Zeile darunter bleibt bei kommenden Spielen unsichtbar leer! /widget-Seite zeigt clock klein unter Label! Selftest v538_widget_clock! Betroffene Funktionen: Widget
 # - Änderung 69: WIDGET-ZEILEN MIT WOCHENTAG + SPIELSTAND (Saschas KWGT-Widget sitzt, 11 Spiele, aber nur Uhrzeit verwirrt welcher Tag)! label jetzt "So 19:00" statt nur "19:00", live "🔴 14:7", vorbei "FT 24:17" - KWGT-Formel bleibt gleich, kein Umbau noetig! Widget-Cache 5 Min -> 1 Min fuer Live-Spiele, /widget-Refresh auch 60s! Nur widget.json + /widget, Telegram-Bot unveraendert! Dazu Screenshot-Fixes: Reminder Spiel doppelt (Favorit + Einzel-Spiel gleiches Event -> Dedup per Event-ID), Inactives Coach's Decision als 📋 Inaktiv statt 🏥 Verletzung! Selftest v537_widget_label! Betroffene Funktionen: Widget, Reminder, Favoriten-Meldungen
@@ -230,7 +234,7 @@ for _n in ["apscheduler", "apscheduler.executors.default", "apscheduler.schedule
 # TOKEN: Auf Render kommt der Token aus der geheimen Variable BOT_TOKEN (auf der Render-Website eintragen).
 # In dieser Datei steht KEIN echter Token - so ist sie sicher fuer GitHub.
 TOKEN = os.getenv("BOT_TOKEN", "").strip()  # V476: Kein Platzhalter mehr - fehlt der Token, sagt der Env-Check das klar!
-BOT_VERSION = "V546"
+BOT_VERSION = "V551"
 # STILLE-FEHLER-SPEICHER! Statt except: pass -> Fehler landen hier (max 30, Ring)! Owner sieht sie per /fehler!
 _SILENT_ERRORS = []  # [(zeit, wo, fehler)]
 _SILENT_INFOS = []  # V408: Infos (keine Fehler!) - getrennt von _SILENT_ERRORS!
@@ -3444,12 +3448,12 @@ def _selftest_v455():
     _auf455 = _myweek_kb(True, expanded=True)
     _txt455b = [[b.text for b in _r] for _r in _auf455.inline_keyboard]
     assert _txt455b[0] == ["⚙️ Aktionen ▲"], f"V455 aufgeklappt: {_txt455b[0]}"
-    assert any("Next Games" in _t for _r in _txt455b for _t in _r) and any("Bowl" in _t for _r in _txt455b for _t in _r)
-    assert any("Tabellen" in _t and "Aktualisieren" in _t for _r in _txt455b for _t in ["|".join(_r)])
+    assert any("Verletzungen" in _t for _r in _txt455b for _t in _r) and any("Spielplan" in _t for _r in _txt455b for _t in _r)  # V549
+    assert any("Woche anpassen" in _t and "Aktualisieren" in _t for _r in _txt455b for _t in ["|".join(_r)])
     _auf455c = _myweek_kb(False, expanded=True)
     _txt455c = [[b.text for b in _r] for _r in _auf455c.inline_keyboard]
     assert not any("Bowl" in _t or "CFP" in _t for _r in _txt455c for _t in _r)
-    assert len(_txt455c) == 4, f"V455 ohne NCAAF aufgeklappt: {_txt455c}"  # Aktionen + Next/News + Tabellen/Aktualisieren + Zurueck!
+    assert len(_txt455c) == 5, f"V549 aufgeklappt: {_txt455c}"  # Aktionen + 3 Reihen + Zurueck!
     return True
 def _selftest_v454():
     # V454 ohne Netz: Schliessen-Button rot + Reminder-Loesch-Zeit!
@@ -3510,10 +3514,11 @@ def _selftest_v449():
     # V449 ohne Netz: Meine Woche max 4 Reihen (Next/News, Bowl+CFP, Tabellen+Aktualisieren, Zurueck) - vorher 6+!
     _kb449 = _myweek_kb(True, expanded=True)  # V455: Voll-Ansicht nur aufgeklappt!
     _rows449 = _kb449.inline_keyboard
-    assert len(_rows449) <= 5, f"Meine Woche zu lang: {len(_rows449)} Reihen"  # V455: Aufgeklappt 5 Reihen (Aktionen + 3 Aktionen-Reihen + Zurueck)!
+    assert len(_rows449) <= 5, f"Meine Woche zu lang: {len(_rows449)} Reihen"  # V549: Aufgeklappt 5 Reihen!
     _txt449 = [[b.text for b in _r] for _r in _rows449]
-    # Tabellen + Aktualisieren MUESSEN in einer Reihe sein!
-    assert any("Tabellen" in _t and "Aktualisieren" in _t for _r in _txt449 for _t in ["|".join(_r)])
+    # V549: Woche anpassen + Aktualisieren in einer Reihe, keine Startmenue-Doppelten!
+    assert any("Woche anpassen" in _t and "Aktualisieren" in _t for _r in _txt449 for _t in ["|".join(_r)])
+    assert not any(_t in ("⏭️ Next Games", "📰 News", "📊 Tabellen") for _r in _txt449 for _t in _r)
     # Kein langer Bowl-Text mehr!
     assert not any("Bowl Season" in _t or "laeuft" in _t for _r in _txt449 for _t in _r)
     # Wenn Bowl + CFP beide da, MUESSEN sie in einer Reihe sein!
@@ -3523,7 +3528,7 @@ def _selftest_v449():
     _kb449b = _myweek_kb(False, expanded=True)
     _txt449b = [[b.text for b in _r] for _r in _kb449b.inline_keyboard]
     assert not any("Bowl" in _t or "CFP" in _t for _r in _txt449b for _t in _r)
-    assert len(_kb449b.inline_keyboard) == 4  # V455: Ohne NCAAF aufgeklappt = Aktionen + Next/News + Tabellen/Aktualisieren + Zurueck!
+    assert len(_kb449b.inline_keyboard) == 5  # V549: Aufgeklappt = Aktionen + 3 Reihen + Zurueck!
     return True
 def _selftest_v448():
     # V448 ohne Netz: Lock da, /start nutzt create_task (kein await myweek), concurrent_updates an!
@@ -3719,6 +3724,258 @@ NFL, NCAAF, NBA, NHL, MLB — alles an einem Ort!
 ❓ Hilfe = alle Befehle + Infos, falls du mal nicht weiter weißt!
 
 Einfach auf die Knöpfe drücken — los geht's!"""
+START_KURZ_FALLBACK551 = "USA Sport Radar 🇺🇸📡"  # V551: Nur wenn Kurz komplett leer waere (alles aus + keine Favoriten)!
+_START_KURZ_DEFS551 = {"greeting": True, "live": True, "recent": True, "next": True, "record": True, "event": True}
+_START_KURZ_CACHE551 = {}  # uid -> (ts, signatur, payload)! Auto-Update alle 60s darf ESPN nicht vollballern!
+def get_start_style550(uid):
+    try: return "kurz" if load_settings().get(str(uid), {}).get("start_style") == "kurz" else "standard"
+    except Exception: return "standard"
+def set_start_style550(uid, val):
+    try:
+        _s550 = load_settings(); _s550.setdefault(str(uid), {})["start_style"] = "kurz" if val == "kurz" else "standard"; save_settings(_s550)
+    except Exception: pass
+def _start_base_text550(uid):
+    # V551: Standard = Willkommen-Text! Kurz baut _start_text43 selbst (persoenliche Uebersicht)!
+    return START_KURZ_FALLBACK551 if get_start_style550(uid) == "kurz" else START_TEXT
+def _clean_start_name551(raw):
+    # V551: Name fuer die Begruessung! Max 20 Zeichen, nur Buchstaben/Leerzeichen/-/'/. - kein Satz, kein Emoji-Chaos!
+    try:
+        _n551 = " ".join(str(raw or "").split()).strip()
+        if not _n551 or len(_n551) > 20: return None
+        if any(not (_c551.isalpha() or _c551 in " -'.") for _c551 in _n551): return None
+        return _n551
+    except Exception: return None
+def get_start_name551(uid):
+    try: return _clean_start_name551(load_settings().get(str(uid), {}).get("start_name", "")) or ""
+    except Exception: return ""
+def set_start_name551(uid, name):
+    try:
+        _s551 = load_settings(); _s551.setdefault(str(uid), {})["start_name"] = _clean_start_name551(name) or ""; save_settings(_s551)
+    except Exception: pass
+def get_start_kurz_cfg551(uid):
+    # V551: Welche Zeilen zeigt Kurz? Default alles an, jede Zeile einzeln schaltbar!
+    try:
+        _d551 = load_settings().get(str(uid), {}).get("start_kurz_cfg", {}) or {}
+        return {k: bool(_d551.get(k, v)) for k, v in _START_KURZ_DEFS551.items()}
+    except Exception: return dict(_START_KURZ_DEFS551)
+def set_start_kurz_cfg551(uid, key, val):
+    if key not in _START_KURZ_DEFS551: return
+    try:
+        _s551 = load_settings(); _s551.setdefault(str(uid), {}).setdefault("start_kurz_cfg", {})[key] = bool(val); save_settings(_s551)
+    except Exception: pass
+    _START_KURZ_CACHE551.pop(uid, None); _START_KURZ_CACHE551.pop(str(uid), None)
+def _start_greeting551(name="", now=None):
+    # V551: Tageszeit-Gruss statt Willkommen! Nachts ehrlich statt Gute Nacht als Begruessung!
+    _now551 = now or datetime.now(BERLIN); _h551 = _now551.hour; _n551 = f", {name}" if name else ""
+    if 5 <= _h551 <= 10: return f"Guten Morgen{_n551} ☀️"
+    if 11 <= _h551 <= 17: return f"Guten Tag{_n551} 👋"
+    if 18 <= _h551 <= 22: return f"Guten Abend{_n551} 👋"
+    return f"Noch wach{_n551}? 🌙"
+def _start_countdown551(dt, now):
+    # V551: Countdown kurz! Unter 24h mit Minuten (Auto-Update rechnet jede Minute frisch), darueber Tage!
+    try:
+        _secs551 = int((dt - now).total_seconds())
+        if _secs551 <= 0: return "gleich"
+        _mins551 = _secs551 // 60
+        if _mins551 < 60: return f"noch {_mins551} Min"
+        if _mins551 < 24 * 60:
+            _h551, _m551 = divmod(_mins551, 60)
+            return f"noch {_h551}h {_m551:02d} Min" if _m551 else f"noch {_h551}h"
+        _days551 = int(_mins551 / (24 * 60) + 0.5)  # Runden statt abschneiden: 47h59 = in 2 Tagen, nicht 1!
+        return "in 1 Tag" if _days551 == 1 else f"in {_days551} Tagen"
+    except Exception: return ""
+def _start_short551(full, short=""):
+    if short: return short
+    _f551 = (full or "").strip()
+    for _k551 in ("Trail Blazers", "Blue Jackets", "Maple Leafs", "White Sox", "Red Sox", "Blue Jays", "Golden Knights", "Red Wings"):
+        if _f551.endswith(_k551): return _k551
+    return _f551.split()[-1] if _f551.split() else _f551
+def _start_event_parts551(ev, league=""):
+    _away551 = _home551 = None
+    for _c551 in (((ev.get("competitions", [{}]) or [{}])[0] or {}).get("competitors", []) or []):
+        _tm551 = _c551.get("team", {}) or {}
+        _full551 = _tm551.get("displayName", "") or ""
+        _short551 = _tm551.get("shortDisplayName", "") or ""
+        if not _short551 and league == "NCAAF" and " " in _full551: _short551 = _full551.rsplit(" ", 1)[0]  # Navy Midshipmen -> Navy statt Midshipmen!
+        _p551 = {"full": _full551, "short": _start_short551(_full551, _short551), "abbr": ((_tm551.get("abbreviation", "") or "").upper() or _start_short551(_full551).upper()), "score": _c551.get("score", "")}
+        if (_c551.get("homeAway", "") or "").lower() == "away": _away551 = _p551
+        else: _home551 = _p551
+    return _away551, _home551
+def _start_matched_favs551(ev, favs551):
+    # favs551 = [(fav, name, league)] nur diese Liga! Vollname muss drin sein (Los Angeles Lakers != Clippers)!
+    try:
+        _teams551, _ = event_teams(ev); _txt551 = " | ".join(x[0].lower() for x in _teams551)
+        return [_f551 for _f551 in favs551 if _f551[1].lower() in _txt551]
+    except Exception: return []
+def _start_record551(league, name):
+    # V551: Bilanz + Serie wie Meine Woche! NCAAF aus CFBD, Rest aus Tabelle, Saison vorbei = keine alte Bilanz!
+    try:
+        if not _league_in_season(league): return None
+        if league == "NCAAF":
+            _ov551 = _cfbd_overall_for(name, _cfbd_records())
+            if _ov551 is None: _ov551 = _espn_record_fallback("NCAAF", name)
+            if not _ov551: return None
+            _short551 = name.rsplit(" ", 1)[0] if " " in name else name  # Navy Midshipmen -> Navy, Texas Longhorns -> Texas!
+            return (_short551, f"{_ov551[0]}-{_ov551[1]}", "")
+        _row551 = _standings_row_for(league, name)
+        if not _row551: return None
+        _div551, _rk551, _w551, _l551, _t551, _rows551 = _row551
+        if _myweek_season_over_mlb(league, _w551, _l551): return None
+        _rec551 = f"{_w551}-{_l551}" + (f"-{_t551}" if _t551 else "")
+        _streak551 = ""
+        try:
+            import re as _re551
+            _m551 = _re551.search(r"\b(W|L|OT)(\d+)\b", str(_rows551[_rk551 - 1][6] or ""))
+            if _m551: _streak551 = f"{_m551.group(1)}{_m551.group(2)}"
+        except Exception: pass
+        return (_start_short551(name), _rec551, _streak551)
+    except Exception: return None
+def _start_kurz_favs551(uid):
+    # V551: Wie Meine Woche - Hauptteam zuerst, ausgeblendete Ligen raus!
+    _hidden551 = set(get_hidden_leagues(uid))
+    _favs551 = [_f551 for _f551 in favs_for(uid) if (_f551.split(" (")[-1].replace(")", "").strip() if " (" in _f551 else "") not in _hidden551]
+    return sort_favs_main_first(_favs551, get_main_team(uid))
+def _start_kurz_sig551(uid):
+    return (tuple(_start_kurz_favs551(uid)), get_main_team(uid), tuple(sorted(get_start_kurz_cfg551(uid).items())), tuple(get_hidden_leagues(uid)))
+def _start_kurz_payload551(uid):
+    # V551: Daten fuer Kurz holen (sync, laeuft im Thread)! Nur Favoriten-Ligen, Fenster gestern-morgen + naechstes Spiel bis +14 Tage!
+    _cfg551 = get_start_kurz_cfg551(uid); _now551 = datetime.now(BERLIN)
+    _fav_list551 = []
+    for _f551 in _start_kurz_favs551(uid):
+        _lg551 = _f551.split(" (")[-1].replace(")", "").strip() if " (" in _f551 else ""
+        if _lg551 in LEAGUES: _fav_list551.append((_f551, _f551.split(" (")[0].strip(), _lg551))
+    _pay551 = {"live": [], "recent": [], "next": [], "records": [], "events": [], "gameday": 0, "fav_count": len(_fav_list551)}
+    if not _fav_list551: return _pay551
+    _leagues551 = []
+    for _x551 in _fav_list551:
+        if _x551[2] not in _leagues551: _leagues551.append(_x551[2])
+    _seen_gd551 = set(); _next_by_fav551 = {}
+    for _lg551 in _leagues551:
+        _lfavs551 = [x for x in _fav_list551 if x[2] == _lg551]
+        try: _evs551 = _scoreboard_dates(_lg551) or []
+        except Exception: _evs551 = []
+        for _ev551 in _evs551:
+            _matched551 = _start_matched_favs551(_ev551, _lfavs551)
+            if not _matched551: continue
+            _state551 = (_ev551.get("status", {}) or {}).get("type", {}).get("state", "")
+            _, _dt551 = fmt_dt(_ev551.get("date", ""))
+            if not _dt551: continue
+            _eid551 = str(_ev551.get("id", ""))
+            if _dt551.date() == _now551.date() and _state551 in ("pre", "in") and _eid551 not in _seen_gd551:
+                _seen_gd551.add(_eid551); _pay551["gameday"] += 1
+            if _state551 == "in" and _cfg551.get("live"):
+                if _eid551 not in [str(x[2].get("id", "")) for x in _pay551["live"]]: _pay551["live"].append((_dt551, _lg551, _ev551))
+            elif _state551 == "post" and _cfg551.get("recent") and _now551 - timedelta(hours=36) <= _dt551 <= _now551:
+                if _eid551 not in [str(x[2].get("id", "")) for x in _pay551["recent"]]:
+                    _res551 = "🏁"  # Favorit gegen Favorit oder Score kaputt = neutral!
+                    try:
+                        _a551, _h551 = _start_event_parts551(_ev551)
+                        _fav_names551 = {x[1].lower() for x in _matched551}
+                        _mine551 = _a551 if _a551 and _a551["full"].lower() in _fav_names551 else _h551 if _h551 and _h551["full"].lower() in _fav_names551 else None
+                        _opp551 = _h551 if _mine551 is _a551 else _a551
+                        if _mine551 and _opp551 and len(_matched551) == 1:
+                            _ms551 = int(str(_mine551["score"])); _os551 = int(str(_opp551["score"]))
+                            _res551 = "✅" if _ms551 > _os551 else "❌" if _ms551 < _os551 else "➖"
+                    except Exception: pass
+                    _pay551["recent"].append((_dt551, _lg551, _ev551, _res551))
+            elif _state551 == "pre" and _cfg551.get("next") and _dt551 >= _now551 - timedelta(minutes=5):
+                for _mf551 in _matched551:
+                    if _mf551[0] not in _next_by_fav551 or _dt551 < _next_by_fav551[_mf551[0]][0]: _next_by_fav551[_mf551[0]] = (_dt551, _lg551, _ev551)
+        if _cfg551.get("next"):
+            # Naechstes Spiel weiter weg als morgen (NFL sonntags, Bye Week)? Bis +14 Tage, nur fuer Teams ohne Treffer!
+            _missing551 = [x for x in _lfavs551 if x[0] not in _next_by_fav551]
+            if _missing551:
+                try:
+                    _d0551 = _now551.date() + timedelta(days=2); _d1551 = _now551.date() + timedelta(days=14)
+                    _far551 = sorted(espn_scoreboard(_lg551, dates=f"{_d0551.strftime('%Y%m%d')}-{_d1551.strftime('%Y%m%d')}", limit=1000) or [], key=lambda e: e.get("date", ""))
+                except Exception: _far551 = []
+                for _ev551 in _far551:
+                    if (_ev551.get("status", {}) or {}).get("type", {}).get("state", "") == "post": continue
+                    _matched551 = _start_matched_favs551(_ev551, _missing551)
+                    if not _matched551: continue
+                    _, _dt551 = fmt_dt(_ev551.get("date", ""))
+                    if not _dt551 or _dt551 < _now551: continue
+                    for _mf551 in _matched551:
+                        if _mf551[0] not in _next_by_fav551: _next_by_fav551[_mf551[0]] = (_dt551, _lg551, _ev551)
+    _pay551["live"] = sorted(_pay551["live"], key=lambda x: x[0])[:3]
+    _pay551["recent"] = sorted(_pay551["recent"], key=lambda x: x[0], reverse=True)[:3]
+    _next_seen551 = set(); _next551 = []
+    for _x551 in sorted(_next_by_fav551.values(), key=lambda x: x[0]):
+        _eid551 = str(_x551[2].get("id", ""))
+        if _eid551 in _next_seen551: continue
+        _next_seen551.add(_eid551); _next551.append(_x551)
+    _pay551["next"] = _next551[:3]
+    if _cfg551.get("record"):
+        for _f551, _name551, _lg551 in _fav_list551:
+            _r551 = _start_record551(_lg551, _name551)
+            if _r551: _pay551["records"].append(_r551)
+        _pay551["records"] = _pay551["records"][:6]
+    if _cfg551.get("event"):
+        _ev_lines551 = []
+        for _lg551 in _leagues551:
+            try:
+                _nxt551 = _next_season_event(_lg551, _now551.date()); _line551 = _season_event_line(_lg551, _now551.date())
+                if _nxt551 and _line551: _ev_lines551.append((_nxt551[2], _line551))
+            except Exception: pass
+        _pay551["events"] = [x[1] for x in sorted(_ev_lines551, key=lambda x: x[0])[:2]]  # Nur die 2 naechsten Events, sonst wird Kurz lang!
+    return _pay551
+def _start_kurz_ttl551(payload, now=None):
+    # V551: Live = frisch (45s), Spiel in <3h = 2 Min, sonst 10 Min! Countdown rechnet Render trotzdem jede Minute neu!
+    _now551 = now or datetime.now(BERLIN)
+    if payload.get("live"): return 45
+    for _x551 in payload.get("next", []):
+        if _x551[0] - _now551 <= timedelta(hours=3): return 120
+    return 600
+def _start_kurz_payload_cached551(uid):
+    import time as _time551
+    _sig551 = _start_kurz_sig551(uid)
+    _hit551 = _START_KURZ_CACHE551.get(uid) or _START_KURZ_CACHE551.get(str(uid))
+    if _hit551 and _hit551[1] == _sig551 and _time551.time() - _hit551[0] < _start_kurz_ttl551(_hit551[2]):
+        return _hit551[2]
+    _pay551 = _start_kurz_payload551(uid)
+    _START_KURZ_CACHE551[uid] = (_time551.time(), _sig551, _pay551)
+    return _pay551
+def _start_recent_label551(dt, now):
+    # V551: Spiel um 01:00 Berlin war letzte Nacht, nicht heute! Kalenderdatum luegt da!
+    if dt.date() == now.date() and dt.hour < 6: return "letzte Nacht"
+    return _day_label533(dt.date(), now.date())
+def _start_kurz_render551(uid, payload, now=None):
+    # V551: Kurz-Text bauen! Kein Willkommen, keine Erklaerung - Gruss + deine Zeilen, jede abschaltbar!
+    _cfg551 = get_start_kurz_cfg551(uid); _now551 = now or datetime.now(BERLIN); _lines551 = []
+    if _cfg551.get("greeting"): _lines551.append(_start_greeting551(get_start_name551(uid), _now551))
+    if not payload.get("fav_count"):
+        _lines551.append("⭐ Noch keine Favoriten – leg dir Teams an, dann steht hier dein Spieltag!")
+        return "\n".join(_lines551) or START_KURZ_FALLBACK551
+    _em551 = {"NFL": "🏈", "NBA": "🏀", "NHL": "🏒", "MLB": "⚾", "NCAAF": "🎓"}
+    if _cfg551.get("live"):
+        for _dt551, _lg551, _ev551 in payload.get("live", []):
+            _a551, _h551 = _start_event_parts551(_ev551, _lg551)
+            if _a551 and _h551:
+                _clock551 = live_clock(_ev551, _lg551)
+                _lines551.append(f"🔴 {_em551.get(_lg551, '')} {_a551['abbr']} {_a551['score']} @ {_h551['abbr']} {_h551['score']}" + (f" • {_clock551}" if _clock551 else ""))
+    if _cfg551.get("recent"):
+        for _dt551, _lg551, _ev551, _res551 in payload.get("recent", []):
+            _a551, _h551 = _start_event_parts551(_ev551, _lg551)
+            if _a551 and _h551: _lines551.append(f"{_res551} {_em551.get(_lg551, '')} {_a551['abbr']} {_a551['score']} @ {_h551['abbr']} {_h551['score']} • {_start_recent_label551(_dt551, _now551)}")
+    if _cfg551.get("next"):
+        _wd551 = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"]
+        for _dt551, _lg551, _ev551 in payload.get("next", []):
+            _a551, _h551 = _start_event_parts551(_ev551, _lg551)
+            if not (_a551 and _h551): continue
+            if _dt551.date() == _now551.date(): _when551 = f"heute {_dt551.strftime('%H:%M')}"
+            elif _dt551.date() == _now551.date() + timedelta(days=1): _when551 = f"morgen {_dt551.strftime('%H:%M')}"
+            elif (_dt551.date() - _now551.date()).days <= 6: _when551 = f"{_wd551[_dt551.weekday()]} {_dt551.strftime('%H:%M')}"
+            else: _when551 = f"{_wd551[_dt551.weekday()]} {_dt551.strftime('%d.%m.')} {_dt551.strftime('%H:%M')}"
+            _cd551 = _start_countdown551(_dt551, _now551)
+            _lines551.append(f"⏭️ {_em551.get(_lg551, '')} {_a551['short']} @ {_h551['short']} • {_when551}" + (f" • {_cd551}" if _cd551 else ""))
+    if _cfg551.get("record") and payload.get("records"):
+        _chunks551 = [f"{_s551} {_r551}" + (f" ({_st551})" if _st551 else "") for _s551, _r551, _st551 in payload["records"]]
+        for _i551 in range(0, len(_chunks551), 2): _lines551.append("📊 " + " • ".join(_chunks551[_i551:_i551 + 2]))
+    if _cfg551.get("event"):
+        for _line551 in payload.get("events", []): _lines551.append(_line551)
+    return "\n".join(_lines551) or START_KURZ_FALLBACK551
+def _start_kurz_text551(uid):
+    return _start_kurz_render551(uid, _start_kurz_payload_cached551(uid))
 
 HELP_TEXT = """❓ Hilfe - So liest du den Bot
 
@@ -3800,8 +4057,14 @@ NHL_LEGEND_SHORT = "💡 W-L-OTL = Siege - Niederlagen - Overtime-Niederlagen �
 # Aenderung 43: Start-Countdown Auto-Update! Registry uid -> Eintrag der laufenden Start-Nachricht.
 _START_AUTO43 = {}
 async def _start_text43(uid):
-    # Gleicher Text wie vorher in start(): Countdown-Zeile oben + START_TEXT. Rueckgabe (Text, Spieltag-Anzahl).
-    _text = START_TEXT; _gd = 0
+    # Rueckgabe (Text, Spieltag-Anzahl). V551: Kurz = persoenliche Uebersicht, Standard = Countdown-Zeile oben + START_TEXT!
+    if uid and get_start_style550(uid) == "kurz":
+        try:
+            _pay551 = await asyncio.to_thread(_start_kurz_payload_cached551, uid)
+            return _start_kurz_render551(uid, _pay551), int(_pay551.get("gameday", 0) or 0)
+        except Exception:
+            return _start_greeting551(get_start_name551(uid)), 0  # Daten kaputt = wenigstens Gruss, nie leere Nachricht!
+    _text = _start_base_text550(uid); _gd = 0
     try:
         if uid:
             _today = await asyncio.to_thread(_gameday_today_games, uid, False)
@@ -3884,7 +4147,7 @@ async def _start_menus_resume520(bot):
     except Exception: pass
 
 async def start(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
-    try: ctx.user_data['last_section'] = 'main'; ctx.user_data['main_expanded'] = None
+    try: ctx.user_data['last_section'] = 'main'; ctx.user_data['main_expanded'] = None; ctx.user_data.pop('awaiting_start_name551', None)  # V551: /start bricht Name-Eingabe ab!
     except Exception: pass
     # V495: Wirklich neue Nutzer bekommen zuerst die Einrichtung!
     # Bestehende Nutzer mit Favoriten/Einstellungen landen wie bisher direkt im Hauptmenue!
@@ -10372,10 +10635,40 @@ async def settings_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         [InlineKeyboardButton("⭐ Favoriten", callback_data="fav_list"), InlineKeyboardButton("🔔 Meldungen", callback_data="notif")],
         [InlineKeyboardButton("🔕 Nicht stören", callback_data="dnd"), InlineKeyboardButton(f"🧹 Auto-zu: {'✅ AN' if get_autoclose(uid) else '❌ AUS'}", callback_data="autoclose_toggle")],
         [InlineKeyboardButton(f"🏆 Tippspiel: {'✅ AN' if get_tippspiel(uid) else '❌ AUS'}", callback_data="tippspiel_toggle"), InlineKeyboardButton("📅 Meine Woche", callback_data="myweek_cfg")],
-        [InlineKeyboardButton("🎛️ Ligen & Hauptteam", callback_data="leagues_cfg")],
+        [InlineKeyboardButton("🎛️ Ligen & Hauptteam", callback_data="leagues_cfg"), InlineKeyboardButton(f"🏠 Start: {'Kurz' if get_start_style550(uid) == 'kurz' else 'Standard'}", callback_data="start_style")],
         [_btn_back()],
     ])
     await _cb_edit(update, "⚙️ Einstellungen\n\nWas willst du einstellen?", kb)
+async def start_style_cmd(update, ctx):
+    # V551: Start-Nachricht Standard/Kurz + Name + Kurz-Zeilen einzeln schalten!
+    uid = update.effective_user.id if update.effective_user else 0
+    _cur550 = get_start_style550(uid); _cfg551 = get_start_kurz_cfg551(uid); _name551 = get_start_name551(uid)
+    def _tog551(key, label):
+        return InlineKeyboardButton(f"{'✅' if _cfg551.get(key) else '⬜'} {label}", callback_data=f"start_kurz_toggle:{key}")
+    _rows551 = [
+        [InlineKeyboardButton(f"{'✅' if _cur550 == 'standard' else '⬜'} Standard", callback_data="start_style_set:standard"), InlineKeyboardButton(f"{'✅' if _cur550 == 'kurz' else '⬜'} Kurz", callback_data="start_style_set:kurz")],
+        [InlineKeyboardButton(f"✏️ Name: {_name551}" if _name551 else "✏️ Name eintragen", callback_data="start_name_set"), InlineKeyboardButton("🗑️ Name weg", callback_data="start_name_clear") if _name551 else InlineKeyboardButton("👀 Beispiel Kurz", callback_data="start_style_example:kurz")],
+        [_tog551("greeting", "👋 Gruß"), _tog551("live", "🔴 Live")],
+        [_tog551("recent", "🏁 Ergebnisse"), _tog551("next", "⏭️ Nächste")],
+        [_tog551("record", "📊 Bilanz"), _tog551("event", "⏳ Countdown")],
+    ]
+    if _name551:
+        _rows551.append([InlineKeyboardButton("👀 Beispiel Standard", callback_data="start_style_example:standard"), InlineKeyboardButton("👀 Beispiel Kurz", callback_data="start_style_example:kurz")])
+        _rows551.append([InlineKeyboardButton("⬅️ Zurück", callback_data="settings")])
+    else:
+        _rows551.append([InlineKeyboardButton("👀 Beispiel Standard", callback_data="start_style_example:standard"), InlineKeyboardButton("⬅️ Zurück", callback_data="settings")])
+    await _cb_edit(update, "🏠 Start-Nachricht\n\nStandard = Willkommen mit Erklärung, wie bisher.\nKurz = deine persönliche Übersicht: Gruß, live, Ergebnisse, nächste Spiele, Bilanz und Countdown – nur die Zeilen, die unten an sind.\n\nName ist optional, ohne Name begrüße ich dich nur mit der Tageszeit. Beispiel Kurz zeigt genau deine echte Kurz-Nachricht!", InlineKeyboardMarkup(_rows551))
+async def start_style_example_cmd(update, ctx, style):
+    # V551: Vorschau als eigene Nachricht mit Loeschen-Button! Kurz = echte Daten, kein Fake-Beispiel!
+    uid = update.effective_user.id if update.effective_user else 0
+    if style == "kurz":
+        try: _txt551 = await asyncio.to_thread(_start_kurz_text551, uid)
+        except Exception: _txt551 = _start_greeting551(get_start_name551(uid))
+    else:
+        _txt551 = START_TEXT
+    try:
+        await ctx.bot.send_message(chat_id=uid, text=_txt551, reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton("🗑️ Nachricht löschen", callback_data="online_del")]]))
+    except Exception: pass
 async def leagues_cfg_cmd(update, ctx):
     # V483: Ligen ein-/ausblenden + Hauptteam waehlen!
     uid = update.effective_user.id if update.effective_user else 0
@@ -10742,7 +11035,11 @@ async def _cb_edit(update, text, kb):
 def _is_main_msg(msg):
     try:
         _tx = (msg.text or "") if getattr(msg, "text", None) else ""
-        return "Willkommen beim USA Sport Radar" in _tx[:300]  # V477: Spieltag-Zeile oben (V463) -> nicht mehr am Anfang suchen!
+        if "Willkommen beim USA Sport Radar" in _tx[:300]: return True  # V477: Spieltag-Zeile oben (V463) -> nicht mehr am Anfang suchen!
+        # V551: Kurz hat kein Willkommen mehr -> Hauptmenue an den Buttons erkennen (Kategorien + Alle Fenster schliessen)!
+        _kb551 = getattr(msg, "reply_markup", None)
+        _cbs551 = [getattr(_b551, "callback_data", None) for _r551 in (getattr(_kb551, "inline_keyboard", []) or []) for _b551 in _r551]
+        return "close_all" in _cbs551 and any(str(_c551 or "").startswith("menu_toggle:") for _c551 in _cbs551)
     except Exception: return False
 
 def _with_close(kb):
@@ -13668,6 +13965,22 @@ async def _pick_num_cmd(update, ctx, n):
     # V486: Button-Tipp laeuft durch dieselbe Logik wie eine geschriebene Zahl!
     await on_text(_PickUpdate486(update, n), ctx)
 async def on_text(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
+    # V551: Name fuer die Kurz-Begruessung eintippen (Einstellungen -> Start -> Name eintragen)!
+    _await_name551 = False
+    try: _await_name551 = bool(ctx.user_data.get("awaiting_start_name551"))
+    except Exception: _await_name551 = False
+    if _await_name551:
+        _raw551 = (update.message.text or "").strip() if update.message else ""
+        _name551 = _clean_start_name551(_raw551)
+        if not _name551:
+            await update.message.reply_text("😅 Das geht so nicht – nur der Name, max. 20 Zeichen, ohne Emoji oder Zahlen. Versuch's nochmal oder tippe /start zum Abbrechen.")
+            return
+        try: ctx.user_data.pop("awaiting_start_name551", None)
+        except Exception: pass
+        _uid551 = update.effective_user.id if update.effective_user else 0
+        set_start_name551(_uid551, _name551)
+        await update.message.reply_text(f"✅ Alles klar! Ab jetzt: {_start_greeting551(_name551)}\n\nDas steht bei /start oben, wenn Kurz an ist.", reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton("👀 Beispiel Kurz", callback_data="start_style_example:kurz"), InlineKeyboardButton("🏠 Start-Einstellung", callback_data="start_style")]]))
+        return
     # Zahl für Live-Stats-Auswahl (z.B. „1" nach „Tippe die Zahl ein")!
     try:
         _txt0=(update.message.text or "").strip() if update.message else ""
@@ -14959,19 +15272,16 @@ def _myweek_kb(_has_ncaaf, expanded=False):
     _arrow455 = " ▲" if expanded else " ▼"
     _rows = [[InlineKeyboardButton(f"⚙️ Aktionen{_arrow455}", callback_data="myweek_actions")]]
     if expanded:
-        _rows.append([InlineKeyboardButton("⏭️ Next Games", callback_data="next"), InlineKeyboardButton("📰 News", callback_data="news")])
-        _row449 = []
-        try:
-            if _bowls_visible(datetime.now(BERLIN)):
-                _bl442 = _bowl_countdown_label(has_ncaaf=_has_ncaaf)
-                if _bl442: _row449.append(InlineKeyboardButton("🥣 Bowl Games", callback_data="playoffs_bowls:NCAAF"))
-        except Exception: pass
-        if _has_ncaaf and not _cfp_fields_hidden(datetime.now(BERLIN)): _row449.append(InlineKeyboardButton("🏆 CFP Top 25", callback_data="cfp_top25:NCAAF"))
-        if _row449: _rows.append(_row449)  # Bowl + CFP nebeneinander! Nur einer da = allein in der Reihe, keiner da = Reihe weg!
-        _rows.append([InlineKeyboardButton("📊 Tabellen", callback_data="tables"), InlineKeyboardButton("🔄 Aktualisieren", callback_data="myweek_refresh")])  # Tabellen + Aktualisieren nebeneinander - gehoeren zusammen!
+        # V549: Nur Meine-Teams-Sachen, die es im Startmenue nicht direkt gibt! Next/News/Bowl/Tabellen raus (doppelt)!
+        _rows.append([InlineKeyboardButton("🏥 Verletzungen", callback_data="injuries_mine"), InlineKeyboardButton("📅 Spielplan", callback_data="sched_favs:0")])
+        _rows.append([InlineKeyboardButton("⭐ Favoriten", callback_data="fav_list"), InlineKeyboardButton("🔔 Meldungen", callback_data="notif")])
+        _rows.append([InlineKeyboardButton("⚙️ Woche anpassen", callback_data="myweek_cfg"), InlineKeyboardButton("🔄 Aktualisieren", callback_data="myweek_refresh")])
     _rows.append([_btn_back()])
     return InlineKeyboardMarkup(_rows)
 
+def _myweek_block_visible548(has_next, has_last):
+    # V548: Team-Block nur verstecken, wenn sicher durch: kein naechstes Spiel, aber letztes vorhanden!
+    return not (not has_next and has_last)
 async def _myweek_cmd_inner(update, ctx, force=False):
     # V446: Innerhalb von 2 Std. sofort aus Cache, ohne neu zu laden! Stand-Zeit steht in Zeile 1! force=True via Aktualisieren-Knopf!
     try:
@@ -15014,7 +15324,9 @@ async def _myweek_cmd_inner(update, ctx, force=False):
         _cfbd=(await asyncio.to_thread(_cfbd_records))
     except Exception:
         _rows=[]; _rank={}; _cfbd={}
+    _shown548 = []  # V548: Ligen der sichtbaren Bloecke!
     for _f in favs:
+        _block_start548 = len(lines); _season_over548 = False  # V548: Block ggf. wieder rauswerfen!
         _flg=_f.split(" (")[-1].replace(")","").strip() if " (" in _f else ""
         _name=_f.split(" (")[0].strip()
         _em=_EMOJI.get(_flg,"⭐")
@@ -15129,8 +15441,8 @@ async def _myweek_cmd_inner(update, ctx, force=False):
                         except Exception: pass
                         lines.append(f"⏮ Letztes: {_a_ab254} {_a_sc254} @ {_h_ab254} {_h_sc254}{_ld44}")  # V485 + Aenderung 44 Datum
             except Exception: pass
-        # Naechstes-Spiel-Zeile nur wenn in Einstellungen an!
-        if _cfg254.get("next", True):
+        # V548: Naechstes-Spiel-Check immer (Saison-durch-Erkennung), Zeile nur wenn in Einstellungen an!
+        if True:
             # Naechstes Spiel des Favoriten dazu! Nur wenn es eins in den naechsten 14 Tagen gibt - sonst keine Zeile, kein Zuemllen!
             try:
                 _nx253 = (await asyncio.to_thread(_v214_team_next_games, _flg, _name, n=1))
@@ -15138,12 +15450,10 @@ async def _myweek_cmd_inner(update, ctx, force=False):
                     # Aenderung 44: 60-Tage-Blick statt "kein Spiel in 14 Tagen" (macht keinen Sinn)!
                     _nx253 = (await asyncio.to_thread(_v214_team_next_games, _flg, _name, n=1, days=60))
                     if not _nx253:
-                        # Wirklich vorbei? Nur wenn letztes Spiel max. 45 Tage her (Saison gerade geendet)!
+                        # V548: Kein Spiel in 60 Tagen + letztes vorhanden = Team durch -> Block raus (wie Pirates)!
                         _last44 = (await asyncio.to_thread(_v214_team_last_results, _flg, _name, n=1))
-                        if _last44:
-                            _, _ldt44b = fmt_dt(_last44[0].get("date", ""))
-                            if _ldt44b and (datetime.now(BERLIN) - _ldt44b).days <= 45:
-                                lines.append("⏭️ Saison vorbei")
+                        if not _myweek_block_visible548(False, bool(_last44)):
+                            _season_over548 = True
                 if _nx253:
                     _ev253 = _nx253[0]
                     _comp253 = (_ev253.get("competitions", [{}])[0] or {})
@@ -15174,8 +15484,13 @@ async def _myweek_cmd_inner(update, ctx, force=False):
                             # Aenderung 45: US-Datum nur bei anderem Kalendertag (Nachtspiele), sonst doppelt!
                             _us253 = (f"{_wd253[_ko253.weekday()]} {_ko253.strftime('%d.%m.')} " if _ko253.date() != _dt253.date() else "") + _ko253.strftime('%H:%M')
                             # Aenderung 44: DE-Zeit zuerst (zaehlt fuer Sascha), US dahinter!
-                            lines.append(f"⏭ Nächstes: {_vs253} {_opp253} • {_day_de253} {_dt253.strftime('%H:%M')} 🇩🇪 / {_us253} 🇺🇸")
+                            if _cfg254.get("next", True):
+                                lines.append(f"⏭ Nächstes: {_vs253} {_opp253} • {_day_de253} {_dt253.strftime('%H:%M')} 🇩🇪 / {_us253} 🇺🇸")
             except Exception: pass
+        if _season_over548:
+            del lines[_block_start548:]  # V548: Durch = ganzer Block raus, keine Saison-vorbei-Leiche!
+            continue
+        _shown548.append(_flg)
         # V460: Verletzungen kompakt! Nur wenn wer verletzt ist (kein "keine Verletzten"-Spam)! Max 2 Namen + "+N weitere"!
         if _cfg254.get("inj", True) and _flg != "NCAAF":
             try:
@@ -15185,6 +15500,9 @@ async def _myweek_cmd_inner(update, ctx, force=False):
                     if _il460: lines.append(_il460)  # V485: Ohne Einrueckung, Symbol steht schon drin!
             except Exception: pass
         lines.append("┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄")  # V485: Feine Trennlinie zwischen Teams!
+    _has_ncaaf = "NCAAF" in _shown548  # V548: Navy durch = keine Bowl/CFP-Zeile mehr!
+    if not _shown548:
+        lines.append("🏖️ Alle deine Teams sind durch – gerade keine Spiele!")
     # Verweis, was 'neu' heisst! Nur 1 Zeile, kein Knopf-Wahnsinn!
     if _cfg254.get("news", True):
         lines.append("📰 Neu = letzte 24 Std. Details bei 📰 News!")
@@ -20427,6 +20745,9 @@ async def on_cb_inner(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
             else: _log_silent("q.answer", _e352b)
         except Exception: pass
     data=q.data
+    try:  # V551: Jeder andere Klick bricht die Name-Eingabe ab, sonst wird der naechste Text zum Namen!
+        if data != "start_name_set": ctx.user_data.pop("awaiting_start_name551", None)
+    except Exception: pass
     try:  # Aenderung 43: Erster Klick in der Start-Nachricht stoppt den Countdown-Auto-Update!
         if q.message is not None:
             _start_auto_stop43(update.effective_user.id if update.effective_user else 0, q.message.message_id)
@@ -20437,7 +20758,7 @@ async def on_cb_inner(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
             _qm249 = q.message if q else None
             _qt249 = (_qm249.text or "") if _qm249 is not None and getattr(_qm249, "text", None) else ""
             _uid249 = update.effective_user.id if update.effective_user else 0
-            if "Willkommen beim USA Sport Radar" in _qt249[:300]:  # V463: Spieltag-Zeile steht jetzt OBEN, Willkommen erst danach!
+            if _is_main_msg(_qm249):  # V551: Auch Kurz-Hauptmenue ohne Willkommen (Buttons erkennen)!
                 await _autoclose_prev(ctx, _uid249)
             elif _qt249.startswith("📅 Meine Woche") and (data.split(":")[0] if data else "") in ("news", "next", "tables", "cfp_top25"):
                 await _autoclose_prev(ctx, _uid249, keep_mid=_qm249.message_id)
@@ -20955,6 +21276,23 @@ async def on_cb_inner(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         await _pick_num_cmd(update, ctx, int(data.split(":", 1)[1])); return
     elif data=="settings": await settings_cmd(update, ctx)
     elif data=="leagues_cfg": await leagues_cfg_cmd(update, ctx)
+    elif data=="start_style": await start_style_cmd(update, ctx)
+    elif data.startswith("start_style_set:"):
+        set_start_style550(update.effective_user.id if update.effective_user else 0, data.split(":", 1)[1])
+        await start_style_cmd(update, ctx)
+    elif data.startswith("start_style_example:"):
+        await start_style_example_cmd(update, ctx, data.split(":", 1)[1])
+    elif data.startswith("start_kurz_toggle:"):
+        _key551 = data.split(":", 1)[1]; _uid551 = update.effective_user.id if update.effective_user else 0
+        set_start_kurz_cfg551(_uid551, _key551, not get_start_kurz_cfg551(_uid551).get(_key551, True))
+        await start_style_cmd(update, ctx)
+    elif data=="start_name_set":
+        try: ctx.user_data["awaiting_start_name551"] = True
+        except Exception: pass
+        await _cb_edit(update, "✏️ Dein Name\n\nSchreib einfach in den Chat, wie ich dich nennen soll (z.B. Sascha, max. 20 Zeichen).\nOhne Name begrüße ich dich nur mit der Tageszeit.", InlineKeyboardMarkup([[InlineKeyboardButton("⬅️ Zurück", callback_data="start_style")]]))
+    elif data=="start_name_clear":
+        set_start_name551(update.effective_user.id if update.effective_user else 0, "")
+        await start_style_cmd(update, ctx)
     elif data.startswith("league_toggle:"):
         _lg483 = data.split(":", 1)[1]
         if not toggle_hidden_league(update.effective_user.id, _lg483):
@@ -21581,6 +21919,83 @@ def _selftest_v538():
     assert live_clock({"status": {"displayClock": "15:00", "period": 2, "type": {"state": "in", "detail": "15:00 - 2nd Quarter"}}}, "NFL") == "Ende Q1", "V539: 15:00 Q2 = Q1 vorbei!"
     assert live_clock({"status": {"displayClock": "15:00", "period": 3, "type": {"state": "in", "detail": "15:00 - 3rd Quarter"}}}, "NFL") == "Halbzeit", "V541: 15:00 Q3 = Halftime!"
     return True
+def _selftest_v550():
+    # V550/V551: Start-Nachricht Standard/Kurz! Kurz hat seit V551 kein Willkommen mehr!
+    assert "Willkommen" not in START_KURZ_FALLBACK551, "V551: Kurz-Fallback ohne Willkommen!"
+    assert get_start_style550(0) == "standard", "V550: Default Standard!"
+    import inspect as _insp550
+    assert "_start_base_text550(uid)" in _insp550.getsource(_start_text43), "V550: Start nutzt Einstellung!"
+    assert "start_style" in _insp550.getsource(settings_cmd), "V550: Punkt in Einstellungen!"
+    return True
+def _selftest_v551():
+    # V551: Kurz persoenlich - Gruss mit Name, Zeilen schaltbar, Hauptmenue ohne Willkommen erkennen!
+    from datetime import datetime as _dt551
+    assert _start_greeting551("Sascha", _dt551(2026, 12, 22, 9, 0, tzinfo=BERLIN)) == "Guten Morgen, Sascha ☀️", "V551: Morgen-Gruss mit Name!"
+    assert _start_greeting551("Sascha", _dt551(2026, 12, 22, 21, 0, tzinfo=BERLIN)) == "Guten Abend, Sascha 👋", "V551: Abend-Gruss mit Name!"
+    assert _start_greeting551("", _dt551(2026, 12, 22, 14, 0, tzinfo=BERLIN)) == "Guten Tag 👋", "V551: Ohne Name nur Tageszeit!"
+    assert _start_greeting551("Sascha", _dt551(2026, 12, 22, 1, 0, tzinfo=BERLIN)) == "Noch wach, Sascha? 🌙", "V551: Nacht-Gruss ehrlich!"
+    assert _clean_start_name551("  Sascha ") == "Sascha" and _clean_start_name551("Mary-Jane") == "Mary-Jane", "V551: Name sauber!"
+    assert _clean_start_name551("Sascha😀") is None and _clean_start_name551("123") is None and _clean_start_name551("x" * 21) is None, "V551: Emoji/Zahlen/zu lang = kein Name!"
+    assert set(get_start_kurz_cfg551(0)) == set(_START_KURZ_DEFS551), "V551: Kurz-Zeilen alle da!"
+    _now551 = _dt551(2026, 12, 22, 21, 0, tzinfo=BERLIN)
+    assert _start_countdown551(_now551 + timedelta(minutes=30), _now551) == "noch 30 Min", "V551: Countdown Minuten!"
+    assert _start_countdown551(_now551 + timedelta(hours=2, minutes=15), _now551) == "noch 2h 15 Min", "V551: Countdown Stunden!"
+    assert _start_countdown551(_now551 + timedelta(days=3), _now551) == "in 3 Tagen", "V551: Countdown Tage!"
+    assert _start_countdown551(_now551 + timedelta(hours=47, minutes=59), _now551) == "in 2 Tagen", "V551: Countdown rundet Tage!"
+    assert _start_countdown551(_now551 + timedelta(hours=25), _now551) == "in 1 Tag", "V551: 25h = in 1 Tag!"
+    def _ev551(a_full, a_ab, a_sc, h_full, h_ab, h_sc, state="pre"):
+        return {"id": a_ab + h_ab, "status": {"displayClock": "08:32", "period": 4, "type": {"state": state, "detail": ""}}, "competitions": [{"competitors": [
+            {"homeAway": "away", "score": str(a_sc), "team": {"displayName": a_full, "shortDisplayName": a_full.split()[-1], "abbreviation": a_ab}},
+            {"homeAway": "home", "score": str(h_sc), "team": {"displayName": h_full, "shortDisplayName": h_full.split()[-1], "abbreviation": h_ab}}]}]}
+    _pay551 = {"fav_count": 2, "gameday": 1,
+        "live": [(_now551, "NFL", _ev551("Pittsburgh Steelers", "PIT", 14, "Denver Broncos", "DEN", 17, "in"))],
+        "recent": [(_now551 - timedelta(hours=20), "NHL", _ev551("Pittsburgh Penguins", "PIT", 4, "Tampa Bay Lightning", "TB", 2, "post"), "✅")],
+        "next": [(_now551 + timedelta(days=5), "NFL", _ev551("Pittsburgh Steelers", "PIT", 0, "Denver Broncos", "DEN", 0))],
+        "records": [("Steelers", "10-5", "W2"), ("Penguins", "18-12-3", "W3")],
+        "events": ["🏈 Christmas Games • noch 3 Tage (25.12.)"]}
+    _txt551 = _start_kurz_render551(0, _pay551, now=_now551)
+    assert _txt551.startswith("Guten Abend 👋"), f"V551: Gruss oben! {_txt551!r}"
+    assert "Willkommen" not in _txt551, "V551: Kein Willkommen in Kurz!"
+    assert "🔴 🏈 PIT 14 @ DEN 17" in _txt551 and "✅ 🏒 PIT 4 @ TB 2 • letzte Nacht" in _txt551, f"V551: Live + Ergebnis! {_txt551!r}"
+    assert "⏭️ 🏈 Steelers @ Broncos" in _txt551 and "in 5 Tagen" in _txt551, f"V551: Naechstes mit Countdown! {_txt551!r}"
+    assert "📊 Steelers 10-5 (W2) • Penguins 18-12-3 (W3)" in _txt551, f"V551: Bilanz + Serie! {_txt551!r}"
+    assert "Christmas Games" in _txt551, "V551: Saison-Countdown!"
+    assert _start_kurz_ttl551(_pay551, _now551) == 45 and _start_kurz_ttl551({"live": [], "next": []}, _now551) == 600, "V551: Cache live frisch, sonst 10 Min!"
+    class _Btn551:
+        def __init__(self, cb): self.callback_data = cb
+    class _Kb551:
+        def __init__(self, cbs): self.inline_keyboard = [[_Btn551(c)] for c in cbs]
+    class _Msg551:
+        def __init__(self, text, cbs): self.text = text; self.reply_markup = _Kb551(cbs)
+    assert _is_main_msg(_Msg551("Guten Abend, Sascha 👋", ["menu_toggle:games", "close_all"])) is True, "V551: Kurz-Hauptmenue an Buttons erkannt!"
+    assert _is_main_msg(_Msg551("Guten Abend, Sascha 👋", ["close"])) is False, "V551: Normales Fenster kein Hauptmenue!"
+    import inspect as _insp551
+    assert "_start_kurz_payload_cached551" in _insp551.getsource(_start_text43), "V551: Start baut Kurz!"
+    assert "awaiting_start_name551" in _insp551.getsource(on_text), "V551: Name im Chat eintippen!"
+    assert "start_kurz_toggle:" in _insp551.getsource(on_cb_inner), "V551: Zeilen schaltbar!"
+    assert "Name eintragen" in _insp551.getsource(start_style_cmd), "V551: Name in Einstellungen!"
+    return True
+def _selftest_v549():
+    # V549: Meine-Woche-Aktionen = nur Meine-Teams-Sachen, keine Startmenue-Doppelten!
+    _kb549 = _myweek_kb(True, expanded=True)
+    _txt549 = [[b.text for b in _r] for _r in _kb549.inline_keyboard]
+    _cb549 = [[b.callback_data for b in _r] for _r in _kb549.inline_keyboard]
+    assert _txt549[1] == ["🏥 Verletzungen", "📅 Spielplan"] and _cb549[1] == ["injuries_mine", "sched_favs:0"], f"V549 Reihe1: {_txt549}"
+    assert _txt549[2] == ["⭐ Favoriten", "🔔 Meldungen"], f"V549 Reihe2: {_txt549}"
+    assert _txt549[3] == ["⚙️ Woche anpassen", "🔄 Aktualisieren"], f"V549 Reihe3: {_txt549}"
+    assert not any("Next Games" in _t or "Bowl" in _t or "Tabellen" in _t for _r in _txt549 for _t in _r), "V549: Doppelten raus!"
+    assert len(_myweek_kb(True).inline_keyboard) == 2, "V549: Zugeklappt bleibt 2 Reihen!"
+    return True
+def _selftest_v548():
+    # V548: Meine Woche - Team raus wenn durch (Navy)!
+    assert not _myweek_block_visible548(False, True), "V548: Kein naechstes + letztes da = raus!"
+    assert _myweek_block_visible548(True, True), "V548: Naechstes da = bleibt!"
+    assert _myweek_block_visible548(False, False), "V548: Keine Daten = bleibt (kein falsches Verstecken)!"
+    import inspect as _insp548
+    _src548 = _insp548.getsource(_myweek_cmd_inner)
+    assert "_season_over548" in _src548 and "del lines[_block_start548:]" in _src548, "V548: Block-Loeschung im Code!"
+    assert "Saison vorbei" not in _src548.split("_season_over548 = True")[0].split("V548: Kein Spiel")[-1], "V548: Keine Saison-vorbei-Zeile mehr!"
+    return True
 def _selftest_v547():
     # V547: QB-Wechsel-Meldung (Mason out -> Will Howard startet)!
     _dc547 = {"depthchart": [{"positions": {"qb": {"position": {"abbreviation": "QB"}, "athletes": [{"athlete": {"displayName": "Will Howard"}}, {"athlete": {"displayName": "Mason Rudolph"}}]}}}]}
@@ -21712,7 +22127,7 @@ def _selftest_v530():
     _src530 = _insp530.getsource(_cfbd_bowl_day_view)
     assert "Alle Tage" in _src530 and "_btn_help" in _src530, "V530: Bowl-Tagesansicht Alle Tage + Hilfe zu zweit!"
     return True
-_SELFTEST_EXTRA526 = [("v526_etappe1", _selftest_v526), ("v527_etappe2", _selftest_v527), ("v528_start_leise", _selftest_v528), ("v529_etappe3", _selftest_v529), ("v530_etappe4", _selftest_v530), ("v531_live_notif_final", _selftest_v531), ("v532_etappe5", _selftest_v532), ("v533_spiel_detail", _selftest_v533), ("v534_rangliste_woche_kurz", _selftest_v534), ("v535_spiel_detail_umbruch", _selftest_v535), ("v536_widget", _selftest_v536), ("v537_widget_label", _selftest_v537), ("v538_widget_clock", _selftest_v538), ("v547_qb_wechsel", _selftest_v547)]  # V526: Neue Etappen-Tests hier anhaengen!
+_SELFTEST_EXTRA526 = [("v526_etappe1", _selftest_v526), ("v527_etappe2", _selftest_v527), ("v528_start_leise", _selftest_v528), ("v529_etappe3", _selftest_v529), ("v530_etappe4", _selftest_v530), ("v531_live_notif_final", _selftest_v531), ("v532_etappe5", _selftest_v532), ("v533_spiel_detail", _selftest_v533), ("v534_rangliste_woche_kurz", _selftest_v534), ("v535_spiel_detail_umbruch", _selftest_v535), ("v536_widget", _selftest_v536), ("v537_widget_label", _selftest_v537), ("v538_widget_clock", _selftest_v538), ("v547_qb_wechsel", _selftest_v547), ("v548_myweek_durch", _selftest_v548), ("v549_myweek_aktionen", _selftest_v549), ("v550_start_kurz", _selftest_v550), ("v551_start_kurz_persoenlich", _selftest_v551)]  # V526: Neue Etappen-Tests hier anhaengen!
 def _startup_should_notify528(last_version, current_version, fails):
     # V528: Nur melden bei neuer Version oder Selbsttest-Fehler! Gleicher Neustart = still!
     return bool(fails) or str(last_version or "") != str(current_version or "")
