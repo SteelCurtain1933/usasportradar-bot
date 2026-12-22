@@ -1,4 +1,5 @@
-# USA Sport Radar - V556
+# USA Sport Radar - V557
+# - Änderung 81: PIRATES-FIX (Sascha-Screenshot)! Playoff-Zeile zeigte im Dezember MLB-Platz aus alter Saison, weil _playoff_mode nur Spiele zaehlt! Jetzt wie Bilanz: Liga muss in Saison sein (_league_in_season), sonst keine Zeile! Selftest v557_pirates! Betroffene Funktion: Start
 # - Änderung 80: PLAYOFF-BILD IN KURZ (Sascha: so weiter = Punkt 3)! Eigener Schalter (Default an), nur spaet in der Saison (_playoff_mode): NFL Seed + Clinch von ESPN (Division/Playoffs sicher, sicher raus, aktuell draussen), andere Ligen Divisionsplatz! Bei Spoiler versteckt (Seed verrät Ergebnis)! Max 3 Zeilen! Selftest v556_playoff_bild! Betroffene Funktion: Start
 # - Änderung 79: SPOILER + GAMEDAY IN KURZ (Sascha: beides)! Spoiler eigener Schalter (getrennt von Nicht-stoeren, Default aus): Ergebnisse nur als Anzahl versteckt + 👀 Ergebnis(se) zeigen-Knopf NUR wenn fertige Spiele da sind, Live ohne Score/Uhr, Bilanz/Serie komplett weg (spoilert sonst)! Gameday-Schalter (Default an): an Spieltagen Block oben mit Anpfiff-Countdown + Starting QB (NFL Depth Chart), Live/Naechste von heute dann nicht doppelt! Selftest v555_spoiler_gameday! Betroffene Funktion: Start
 # - Änderung 78: SELBSTTEST-RENNEN GEFIXT (Sascha-Screenshot: v473b edits=0 removed=False beim Online-Gehen)! Test wartete fest 0.5s und guckte dann, auf Render-Kaltstart war der Job noch nicht fertig = falscher Alarm, Bot selbst ok! Jetzt Thread join(timeout=5) statt sleep, auch gleiches Muster in v472! Selftest v554_test_join! Betroffene Funktion: Selbsttest
@@ -239,7 +240,7 @@ for _n in ["apscheduler", "apscheduler.executors.default", "apscheduler.schedule
 # TOKEN: Auf Render kommt der Token aus der geheimen Variable BOT_TOKEN (auf der Render-Website eintragen).
 # In dieser Datei steht KEIN echter Token - so ist sie sicher fuer GitHub.
 TOKEN = os.getenv("BOT_TOKEN", "").strip()  # V476: Kein Platzhalter mehr - fehlt der Token, sagt der Env-Check das klar!
-BOT_VERSION = "V556"
+BOT_VERSION = "V557"
 # STILLE-FEHLER-SPEICHER! Statt except: pass -> Fehler landen hier (max 30, Ring)! Owner sieht sie per /fehler!
 _SILENT_ERRORS = []  # [(zeit, wo, fehler)]
 _SILENT_INFOS = []  # V408: Infos (keine Fehler!) - getrennt von _SILENT_ERRORS!
@@ -3982,6 +3983,7 @@ def _start_playoffs556(fav_list):
         if len(_out556) >= 3: break
         if _lg556 not in ("NFL", "NHL", "NBA", "MLB"): continue
         try:
+            if not _league_in_season(_lg556): continue  # V557: Offseason = alte Tabelle, keine Zeile (Pirates im Dezember)!
             if not _playoff_mode(_lg556): continue
             _short556 = _name556.split()[-1]
             if _lg556 == "NFL":
@@ -22041,6 +22043,19 @@ def _selftest_v550():
     assert "_start_base_text550(uid)" in _insp550.getsource(_start_text43), "V550: Start nutzt Einstellung!"
     assert "start_style" in _insp550.getsource(settings_cmd), "V550: Punkt in Einstellungen!"
     return True
+def _selftest_v557():
+    # V557: Pirates im Dezember = keine Playoff-Zeile, Steelers in Saison = Zeile!
+    _orig557 = (globals().get("_league_in_season"), globals().get("_playoff_mode"), globals().get("_espn_nfl_seeds38"), globals().get("_standings_row_for"))
+    try:
+        globals()["_league_in_season"] = lambda lg: lg == "NFL"
+        globals()["_playoff_mode"] = lambda lg: True
+        globals()["_espn_nfl_seeds38"] = lambda: {"Pittsburgh Steelers": 6}
+        globals()["_standings_row_for"] = lambda lg, name: ("National League", 7, 71, 91, 0, [])
+        _out557 = _start_playoffs556([("Pittsburgh Pirates (MLB)", "Pittsburgh Pirates", "MLB"), ("Pittsburgh Steelers (NFL)", "Pittsburgh Steelers", "NFL")])
+        assert _out557 == ["🏆 Steelers: Seed 6 • aktuell drin, noch nicht sicher"], f"V557: Nur Steelers, keine Pirates! {_out557!r}"
+    finally:
+        globals()["_league_in_season"], globals()["_playoff_mode"], globals()["_espn_nfl_seeds38"], globals()["_standings_row_for"] = _orig557
+    return True
 def _selftest_v556():
     # V556: Playoff-Zeile ehrlich (Seed/Clinch), Spoiler versteckt sie!
     assert _start_playoff_line556("Steelers", "NFL", seed=3, clinch="y") == "🏆 Steelers: Seed 3 • Division-Sieger sicher ✅", "V556: Division sicher!"
@@ -22320,7 +22335,7 @@ def _selftest_v530():
     _src530 = _insp530.getsource(_cfbd_bowl_day_view)
     assert "Alle Tage" in _src530 and "_btn_help" in _src530, "V530: Bowl-Tagesansicht Alle Tage + Hilfe zu zweit!"
     return True
-_SELFTEST_EXTRA526 = [("v526_etappe1", _selftest_v526), ("v527_etappe2", _selftest_v527), ("v528_start_leise", _selftest_v528), ("v529_etappe3", _selftest_v529), ("v530_etappe4", _selftest_v530), ("v531_live_notif_final", _selftest_v531), ("v532_etappe5", _selftest_v532), ("v533_spiel_detail", _selftest_v533), ("v534_rangliste_woche_kurz", _selftest_v534), ("v535_spiel_detail_umbruch", _selftest_v535), ("v536_widget", _selftest_v536), ("v537_widget_label", _selftest_v537), ("v538_widget_clock", _selftest_v538), ("v547_qb_wechsel", _selftest_v547), ("v548_myweek_durch", _selftest_v548), ("v549_myweek_aktionen", _selftest_v549), ("v550_start_kurz", _selftest_v550), ("v551_start_kurz_persoenlich", _selftest_v551), ("v552_start_sortiert", _selftest_v552), ("v553_name_nachricht_schliessen", _selftest_v553), ("v554_test_join", _selftest_v554), ("v555_spoiler_gameday", _selftest_v555), ("v556_playoff_bild", _selftest_v556)]  # V526: Neue Etappen-Tests hier anhaengen!
+_SELFTEST_EXTRA526 = [("v526_etappe1", _selftest_v526), ("v527_etappe2", _selftest_v527), ("v528_start_leise", _selftest_v528), ("v529_etappe3", _selftest_v529), ("v530_etappe4", _selftest_v530), ("v531_live_notif_final", _selftest_v531), ("v532_etappe5", _selftest_v532), ("v533_spiel_detail", _selftest_v533), ("v534_rangliste_woche_kurz", _selftest_v534), ("v535_spiel_detail_umbruch", _selftest_v535), ("v536_widget", _selftest_v536), ("v537_widget_label", _selftest_v537), ("v538_widget_clock", _selftest_v538), ("v547_qb_wechsel", _selftest_v547), ("v548_myweek_durch", _selftest_v548), ("v549_myweek_aktionen", _selftest_v549), ("v550_start_kurz", _selftest_v550), ("v551_start_kurz_persoenlich", _selftest_v551), ("v552_start_sortiert", _selftest_v552), ("v553_name_nachricht_schliessen", _selftest_v553), ("v554_test_join", _selftest_v554), ("v555_spoiler_gameday", _selftest_v555), ("v556_playoff_bild", _selftest_v556), ("v557_pirates", _selftest_v557)]  # V526: Neue Etappen-Tests hier anhaengen!
 def _startup_should_notify528(last_version, current_version, fails):
     # V528: Nur melden bei neuer Version oder Selbsttest-Fehler! Gleicher Neustart = still!
     return bool(fails) or str(last_version or "") != str(current_version or "")
