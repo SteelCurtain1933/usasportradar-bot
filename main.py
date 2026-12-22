@@ -1,4 +1,5 @@
-# USA Sport Radar - V551
+# USA Sport Radar - V552
+# - Änderung 76: START-EINSTELLUNG SORTIERT (Sascha-Screenshot: Text zu lang, Knoepfe wie Wand)! Text 4 Zeilen statt Roman, nur 1 Beispiel-Knopf (fuer die gewaehlte Art Standard/Kurz), Name weg wandert in den Name-Bildschirm, Schalter wie Meine Woche (Symbol + Wort + Haken hinten statt Doppel-Emoji vorne)! 6 Reihen statt 7! Selftest v552_start_sortiert! Betroffene Funktion: Einstellungen
 # - Änderung 75: KURZ-NACHRICHT PERSOENLICH (Sascha: Willkommen raus, dafuer Guten Abend + Name, letzte Nacht Ergebnisse, naechstes Spiel mit Countdown, Bilanz/Serie)! Kurz ist jetzt eigene Uebersicht statt nur Willkommens-Zeile: Tageszeit-Gruss mit optionalem Namen (Einstellungen -> Start -> Name eintragen, im Chat tippen), Live, Ergebnisse letzte 36 Std mit Sieg/Niederlage, naechste Spiele mit Countdown, Bilanz + Serie, Saison-Countdown! Jede Zeile einzeln an/aus schaltbar, Beispiel Kurz zeigt die echte Nachricht! Daten-Cache (live 45s, sonst bis 10 Min), Countdown wird trotzdem jede Minute frisch gerechnet! Hauptmenue-Erkennung jetzt auch ueber Buttons (Kategorien + Alle Fenster schliessen), weil Willkommen in Kurz weg ist! Selftest v551_start_kurz_persoenlich, v550 angepasst! Betroffene Funktionen: Start, Einstellungen
 # - Änderung 74: START-NACHRICHT STANDARD/KURZ (Sascha: Erklaer-Text kennt er, Hilfe steht alles drin)! Einstellungen -> Start: Standard (wie bisher) oder Kurz (nur Willkommens-Zeile, Countdown oben bleibt)! Beispiel-Buttons schicken Vorschau als eigene Nachricht mit Loeschen-Button! Default Standard, Neue sehen nix anderes! Selftest v550_start_kurz! Betroffene Funktionen: Start, Einstellungen
 # - Änderung 73: MEINE-WOCHE-AKTIONEN NEU (Sascha: Next Games/News/Bowl/Tabellen gibt es im Startmenue schon, doppelt sinnlos)! Aufklappen bleibt, aber drin jetzt nur Sachen fuer MEINE Teams, die es im Start nicht direkt gibt: Verletzungen|Spielplan, Favoriten|Meldungen, Woche anpassen|Aktualisieren! Selftest v549_myweek_aktionen, alte v449/v455 angepasst! Betroffene Funktion: Meine Woche
@@ -234,7 +235,7 @@ for _n in ["apscheduler", "apscheduler.executors.default", "apscheduler.schedule
 # TOKEN: Auf Render kommt der Token aus der geheimen Variable BOT_TOKEN (auf der Render-Website eintragen).
 # In dieser Datei steht KEIN echter Token - so ist sie sicher fuer GitHub.
 TOKEN = os.getenv("BOT_TOKEN", "").strip()  # V476: Kein Platzhalter mehr - fehlt der Token, sagt der Env-Check das klar!
-BOT_VERSION = "V551"
+BOT_VERSION = "V552"
 # STILLE-FEHLER-SPEICHER! Statt except: pass -> Fehler landen hier (max 30, Ring)! Owner sieht sie per /fehler!
 _SILENT_ERRORS = []  # [(zeit, wo, fehler)]
 _SILENT_INFOS = []  # V408: Infos (keine Fehler!) - getrennt von _SILENT_ERRORS!
@@ -10640,24 +10641,20 @@ async def settings_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     ])
     await _cb_edit(update, "⚙️ Einstellungen\n\nWas willst du einstellen?", kb)
 async def start_style_cmd(update, ctx):
-    # V551: Start-Nachricht Standard/Kurz + Name + Kurz-Zeilen einzeln schalten!
+    # V552: Sortiert! Kurzer Text, 1 Beispiel-Knopf (gewaehlte Art), Name weg im Name-Bildschirm, Schalter wie Meine Woche!
     uid = update.effective_user.id if update.effective_user else 0
     _cur550 = get_start_style550(uid); _cfg551 = get_start_kurz_cfg551(uid); _name551 = get_start_name551(uid)
-    def _tog551(key, label):
-        return InlineKeyboardButton(f"{'✅' if _cfg551.get(key) else '⬜'} {label}", callback_data=f"start_kurz_toggle:{key}")
-    _rows551 = [
+    def _tog552(key, label):
+        return InlineKeyboardButton(f"{label} {'✅' if _cfg551.get(key) else '❌'}", callback_data=f"start_kurz_toggle:{key}")
+    _rows552 = [
         [InlineKeyboardButton(f"{'✅' if _cur550 == 'standard' else '⬜'} Standard", callback_data="start_style_set:standard"), InlineKeyboardButton(f"{'✅' if _cur550 == 'kurz' else '⬜'} Kurz", callback_data="start_style_set:kurz")],
-        [InlineKeyboardButton(f"✏️ Name: {_name551}" if _name551 else "✏️ Name eintragen", callback_data="start_name_set"), InlineKeyboardButton("🗑️ Name weg", callback_data="start_name_clear") if _name551 else InlineKeyboardButton("👀 Beispiel Kurz", callback_data="start_style_example:kurz")],
-        [_tog551("greeting", "👋 Gruß"), _tog551("live", "🔴 Live")],
-        [_tog551("recent", "🏁 Ergebnisse"), _tog551("next", "⏭️ Nächste")],
-        [_tog551("record", "📊 Bilanz"), _tog551("event", "⏳ Countdown")],
+        [InlineKeyboardButton(f"✏️ Name: {_name551}" if _name551 else "✏️ Name eintragen", callback_data="start_name_set"), InlineKeyboardButton(f"👀 Beispiel {'Kurz' if _cur550 == 'kurz' else 'Standard'}", callback_data=f"start_style_example:{_cur550}")],
+        [_tog552("greeting", "👋 Gruß"), _tog552("live", "🔴 Live")],
+        [_tog552("recent", "🏁 Ergebnisse"), _tog552("next", "⏭️ Nächste")],
+        [_tog552("record", "📊 Bilanz"), _tog552("event", "⏳ Countdown")],
+        [InlineKeyboardButton("⬅️ Zurück", callback_data="settings")],
     ]
-    if _name551:
-        _rows551.append([InlineKeyboardButton("👀 Beispiel Standard", callback_data="start_style_example:standard"), InlineKeyboardButton("👀 Beispiel Kurz", callback_data="start_style_example:kurz")])
-        _rows551.append([InlineKeyboardButton("⬅️ Zurück", callback_data="settings")])
-    else:
-        _rows551.append([InlineKeyboardButton("👀 Beispiel Standard", callback_data="start_style_example:standard"), InlineKeyboardButton("⬅️ Zurück", callback_data="settings")])
-    await _cb_edit(update, "🏠 Start-Nachricht\n\nStandard = Willkommen mit Erklärung, wie bisher.\nKurz = deine persönliche Übersicht: Gruß, live, Ergebnisse, nächste Spiele, Bilanz und Countdown – nur die Zeilen, die unten an sind.\n\nName ist optional, ohne Name begrüße ich dich nur mit der Tageszeit. Beispiel Kurz zeigt genau deine echte Kurz-Nachricht!", InlineKeyboardMarkup(_rows551))
+    await _cb_edit(update, "🏠 Start-Nachricht\n\nStandard = Willkommen + Erklärung\nKurz = deine Übersicht bei /start\n\nKurz-Zeilen: ✅ an, ❌ aus", InlineKeyboardMarkup(_rows552))
 async def start_style_example_cmd(update, ctx, style):
     # V551: Vorschau als eigene Nachricht mit Loeschen-Button! Kurz = echte Daten, kein Fake-Beispiel!
     uid = update.effective_user.id if update.effective_user else 0
@@ -21289,7 +21286,9 @@ async def on_cb_inner(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     elif data=="start_name_set":
         try: ctx.user_data["awaiting_start_name551"] = True
         except Exception: pass
-        await _cb_edit(update, "✏️ Dein Name\n\nSchreib einfach in den Chat, wie ich dich nennen soll (z.B. Sascha, max. 20 Zeichen).\nOhne Name begrüße ich dich nur mit der Tageszeit.", InlineKeyboardMarkup([[InlineKeyboardButton("⬅️ Zurück", callback_data="start_style")]]))
+        _name552 = get_start_name551(update.effective_user.id if update.effective_user else 0)
+        _nrows552 = [[InlineKeyboardButton("🗑️ Name weg", callback_data="start_name_clear"), InlineKeyboardButton("⬅️ Zurück", callback_data="start_style")]] if _name552 else [[InlineKeyboardButton("⬅️ Zurück", callback_data="start_style")]]
+        await _cb_edit(update, "✏️ Dein Name\n\nSchreib einfach in den Chat, wie ich dich nennen soll (z.B. Sascha, max. 20 Zeichen).\nOhne Name begrüße ich dich nur mit der Tageszeit.", InlineKeyboardMarkup(_nrows552))
     elif data=="start_name_clear":
         set_start_name551(update.effective_user.id if update.effective_user else 0, "")
         await start_style_cmd(update, ctx)
@@ -21927,6 +21926,16 @@ def _selftest_v550():
     assert "_start_base_text550(uid)" in _insp550.getsource(_start_text43), "V550: Start nutzt Einstellung!"
     assert "start_style" in _insp550.getsource(settings_cmd), "V550: Punkt in Einstellungen!"
     return True
+def _selftest_v552():
+    # V552: Start-Einstellung sortiert - kurzer Text, 1 Beispiel, Name weg im Name-Bildschirm!
+    import inspect as _insp552
+    _src552 = _insp552.getsource(start_style_cmd)
+    assert "Kurz = deine Übersicht bei /start" in _src552 and "Name ist optional" not in _src552, "V552: Text kurz statt Roman!"
+    assert "start_name_clear" not in _src552, "V552: Name weg nicht mehr auf der Hauptseite!"
+    assert "start_name_clear" in _insp552.getsource(on_cb_inner), "V552: Name weg im Name-Bildschirm!"
+    assert "start_style_example:{_cur550}" in _src552, "V552: Nur 1 Beispiel-Knopf fuer die gewaehlte Art!"
+    assert "Beispiel Standard\", callback_data=\"start_style_example:standard\"" not in _src552, "V552: Keine doppelte Beispiel-Reihe!"
+    return True
 def _selftest_v551():
     # V551: Kurz persoenlich - Gruss mit Name, Zeilen schaltbar, Hauptmenue ohne Willkommen erkennen!
     from datetime import datetime as _dt551
@@ -22127,7 +22136,7 @@ def _selftest_v530():
     _src530 = _insp530.getsource(_cfbd_bowl_day_view)
     assert "Alle Tage" in _src530 and "_btn_help" in _src530, "V530: Bowl-Tagesansicht Alle Tage + Hilfe zu zweit!"
     return True
-_SELFTEST_EXTRA526 = [("v526_etappe1", _selftest_v526), ("v527_etappe2", _selftest_v527), ("v528_start_leise", _selftest_v528), ("v529_etappe3", _selftest_v529), ("v530_etappe4", _selftest_v530), ("v531_live_notif_final", _selftest_v531), ("v532_etappe5", _selftest_v532), ("v533_spiel_detail", _selftest_v533), ("v534_rangliste_woche_kurz", _selftest_v534), ("v535_spiel_detail_umbruch", _selftest_v535), ("v536_widget", _selftest_v536), ("v537_widget_label", _selftest_v537), ("v538_widget_clock", _selftest_v538), ("v547_qb_wechsel", _selftest_v547), ("v548_myweek_durch", _selftest_v548), ("v549_myweek_aktionen", _selftest_v549), ("v550_start_kurz", _selftest_v550), ("v551_start_kurz_persoenlich", _selftest_v551)]  # V526: Neue Etappen-Tests hier anhaengen!
+_SELFTEST_EXTRA526 = [("v526_etappe1", _selftest_v526), ("v527_etappe2", _selftest_v527), ("v528_start_leise", _selftest_v528), ("v529_etappe3", _selftest_v529), ("v530_etappe4", _selftest_v530), ("v531_live_notif_final", _selftest_v531), ("v532_etappe5", _selftest_v532), ("v533_spiel_detail", _selftest_v533), ("v534_rangliste_woche_kurz", _selftest_v534), ("v535_spiel_detail_umbruch", _selftest_v535), ("v536_widget", _selftest_v536), ("v537_widget_label", _selftest_v537), ("v538_widget_clock", _selftest_v538), ("v547_qb_wechsel", _selftest_v547), ("v548_myweek_durch", _selftest_v548), ("v549_myweek_aktionen", _selftest_v549), ("v550_start_kurz", _selftest_v550), ("v551_start_kurz_persoenlich", _selftest_v551), ("v552_start_sortiert", _selftest_v552)]  # V526: Neue Etappen-Tests hier anhaengen!
 def _startup_should_notify528(last_version, current_version, fails):
     # V528: Nur melden bei neuer Version oder Selbsttest-Fehler! Gleicher Neustart = still!
     return bool(fails) or str(last_version or "") != str(current_version or "")
