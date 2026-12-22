@@ -1,4 +1,5 @@
-# USA Sport Radar - V554
+# USA Sport Radar - V555
+# - Änderung 79: SPOILER + GAMEDAY IN KURZ (Sascha: beides)! Spoiler eigener Schalter (getrennt von Nicht-stoeren, Default aus): Ergebnisse nur als Anzahl versteckt + 👀 Ergebnis(se) zeigen-Knopf NUR wenn fertige Spiele da sind, Live ohne Score/Uhr, Bilanz/Serie komplett weg (spoilert sonst)! Gameday-Schalter (Default an): an Spieltagen Block oben mit Anpfiff-Countdown + Starting QB (NFL Depth Chart), Live/Naechste von heute dann nicht doppelt! Selftest v555_spoiler_gameday! Betroffene Funktion: Start
 # - Änderung 78: SELBSTTEST-RENNEN GEFIXT (Sascha-Screenshot: v473b edits=0 removed=False beim Online-Gehen)! Test wartete fest 0.5s und guckte dann, auf Render-Kaltstart war der Job noch nicht fertig = falscher Alarm, Bot selbst ok! Jetzt Thread join(timeout=5) statt sleep, auch gleiches Muster in v472! Selftest v554_test_join! Betroffene Funktion: Selbsttest
 # - Änderung 77: NAME-NACHRICHT MIT SCHLIESSEN (Sascha: getippte Namensnachricht blieb stehen)! Nur die Nachricht, NICHT der gespeicherte Name: Eingabe-Fenster + Bestaetigung werden per _CLOSE_NUM_MAP an die getippte Nachricht gehaengt, Schliessen loescht sie mit (wie Zahl-Fenster)! Auch Fehlversuch-Nachricht haengt an ihrem Versuch! Selftest v553_name_nachricht_schliessen! Betroffene Funktion: Einstellungen
 # - Änderung 76: START-EINSTELLUNG SORTIERT (Sascha-Screenshot: Text zu lang, Knoepfe wie Wand)! Text 4 Zeilen statt Roman, nur 1 Beispiel-Knopf (fuer die gewaehlte Art Standard/Kurz), Name weg wandert in den Name-Bildschirm, Schalter wie Meine Woche (Symbol + Wort + Haken hinten statt Doppel-Emoji vorne)! 6 Reihen statt 7! Selftest v552_start_sortiert! Betroffene Funktion: Einstellungen
@@ -237,7 +238,7 @@ for _n in ["apscheduler", "apscheduler.executors.default", "apscheduler.schedule
 # TOKEN: Auf Render kommt der Token aus der geheimen Variable BOT_TOKEN (auf der Render-Website eintragen).
 # In dieser Datei steht KEIN echter Token - so ist sie sicher fuer GitHub.
 TOKEN = os.getenv("BOT_TOKEN", "").strip()  # V476: Kein Platzhalter mehr - fehlt der Token, sagt der Env-Check das klar!
-BOT_VERSION = "V554"
+BOT_VERSION = "V555"
 # STILLE-FEHLER-SPEICHER! Statt except: pass -> Fehler landen hier (max 30, Ring)! Owner sieht sie per /fehler!
 _SILENT_ERRORS = []  # [(zeit, wo, fehler)]
 _SILENT_INFOS = []  # V408: Infos (keine Fehler!) - getrennt von _SILENT_ERRORS!
@@ -3653,6 +3654,11 @@ def main_kb(with_close=True, uid=None, expanded=None, gameday=0):
     # V463: Spieltag-Button GANZ OBEN im Hauptmenue! Vorher hing die Spieltag-Zeile unten im Text und ging unter!
     if gameday:
         rows.append([InlineKeyboardButton(f"🏟️ HEUTE SPIELTAG! ({gameday})", callback_data="gameday")])
+    try:  # V555: Ergebnis-Knopf NUR wenn Spoiler an + wirklich fertige Spiele versteckt sind!
+        _spn555 = int(_START_SPOILER_COUNT555.get(uid, 0) or 0) if uid else 0
+        if _spn555 and get_start_style550(uid) == "kurz" and get_start_kurz_cfg551(uid).get("spoiler"):
+            rows.append([InlineKeyboardButton("👀 Ergebnis zeigen" if _spn555 == 1 else f"👀 Ergebnisse zeigen ({_spn555})", callback_data="start_spoiler_reveal")])
+    except Exception: pass
     # Aenderung 36 (Variante B): Kategorien neu sortiert (Taegliches zuerst): Meine Teams, Spiele, Tippspiel, Playoffs, News, Einstellungen!
     # Unter-Buttons zu zweit gepaart, wo sie kurz sind - spart 5 Reihen, wenn alles offen ist!
     # ⭐ Meine Teams
@@ -3727,7 +3733,8 @@ NFL, NCAAF, NBA, NHL, MLB — alles an einem Ort!
 
 Einfach auf die Knöpfe drücken — los geht's!"""
 START_KURZ_FALLBACK551 = "USA Sport Radar 🇺🇸📡"  # V551: Nur wenn Kurz komplett leer waere (alles aus + keine Favoriten)!
-_START_KURZ_DEFS551 = {"greeting": True, "live": True, "recent": True, "next": True, "record": True, "event": True}
+_START_KURZ_DEFS551 = {"greeting": True, "live": True, "recent": True, "next": True, "record": True, "event": True, "spoiler": False, "gameday": True}  # V555: Spoiler Default AUS (nix aendert sich ungefragt), Gameday Default AN!
+_START_SPOILER_COUNT555 = {}  # uid -> Anzahl versteckter Ergebnisse (fuer den 👀-Knopf im Hauptmenue)!
 _START_KURZ_CACHE551 = {}  # uid -> (ts, signatur, payload)! Auto-Update alle 60s darf ESPN nicht vollballern!
 def get_start_style550(uid):
     try: return "kurz" if load_settings().get(str(uid), {}).get("start_style") == "kurz" else "standard"
@@ -3846,7 +3853,7 @@ def _start_kurz_payload551(uid):
     for _f551 in _start_kurz_favs551(uid):
         _lg551 = _f551.split(" (")[-1].replace(")", "").strip() if " (" in _f551 else ""
         if _lg551 in LEAGUES: _fav_list551.append((_f551, _f551.split(" (")[0].strip(), _lg551))
-    _pay551 = {"live": [], "recent": [], "next": [], "records": [], "events": [], "gameday": 0, "fav_count": len(_fav_list551)}
+    _pay551 = {"live": [], "recent": [], "next": [], "records": [], "events": [], "gameday": 0, "today": [], "qb": "", "fav_count": len(_fav_list551)}
     if not _fav_list551: return _pay551
     _leagues551 = []
     for _x551 in _fav_list551:
@@ -3865,6 +3872,7 @@ def _start_kurz_payload551(uid):
             _eid551 = str(_ev551.get("id", ""))
             if _dt551.date() == _now551.date() and _state551 in ("pre", "in") and _eid551 not in _seen_gd551:
                 _seen_gd551.add(_eid551); _pay551["gameday"] += 1
+                if _cfg551.get("gameday"): _pay551["today"].append((_dt551, _lg551, _ev551, _state551, _matched551[0][1]))  # V555: Gameday-Block!
             if _state551 == "in" and _cfg551.get("live"):
                 if _eid551 not in [str(x[2].get("id", "")) for x in _pay551["live"]]: _pay551["live"].append((_dt551, _lg551, _ev551))
             elif _state551 == "post" and _cfg551.get("recent") and _now551 - timedelta(hours=36) <= _dt551 <= _now551:
@@ -3899,6 +3907,13 @@ def _start_kurz_payload551(uid):
                     if not _dt551 or _dt551 < _now551: continue
                     for _mf551 in _matched551:
                         if _mf551[0] not in _next_by_fav551: _next_by_fav551[_mf551[0]] = (_dt551, _lg551, _ev551)
+    _pay551["today"] = sorted(_pay551["today"], key=lambda x: x[0])[:3]
+    if _cfg551.get("gameday"):  # V555: Starting QB fuers NFL-Spiel heute (Depth Chart, wie QB-Wechsel-Detektor)!
+        for _x555 in _pay551["today"]:
+            if _x555[1] == "NFL":
+                try: _pay551["qb"] = _team_qb1_547("NFL", _x555[4]) or ""
+                except Exception: _pay551["qb"] = ""
+                break
     _pay551["live"] = sorted(_pay551["live"], key=lambda x: x[0])[:3]
     _pay551["recent"] = sorted(_pay551["recent"], key=lambda x: x[0], reverse=True)[:3]
     _next_seen551 = set(); _next551 = []
@@ -3941,27 +3956,59 @@ def _start_recent_label551(dt, now):
     # V551: Spiel um 01:00 Berlin war letzte Nacht, nicht heute! Kalenderdatum luegt da!
     if dt.date() == now.date() and dt.hour < 6: return "letzte Nacht"
     return _day_label533(dt.date(), now.date())
-def _start_kurz_render551(uid, payload, now=None):
-    # V551: Kurz-Text bauen! Kein Willkommen, keine Erklaerung - Gruss + deine Zeilen, jede abschaltbar!
+def _start_spoiler_count555(uid, payload):
+    # V555: Wie viele fertige Spiele versteckt der Spoiler gerade? 0 = kein Knopf!
+    try:
+        _cfg555 = get_start_kurz_cfg551(uid)
+        if not _cfg555.get("spoiler") or not _cfg555.get("recent"): return 0
+        return len(payload.get("recent", []) or [])
+    except Exception: return 0
+def _start_kurz_render551(uid, payload, now=None, reveal=False):
+    # V551/V555: Kurz-Text! Gruss + Gameday-Block + Zeilen, Spoiler versteckt Ergebnisse/Live-Score/Bilanz!
     _cfg551 = get_start_kurz_cfg551(uid); _now551 = now or datetime.now(BERLIN); _lines551 = []
+    _spoiler555 = bool(_cfg551.get("spoiler")) and not reveal
     if _cfg551.get("greeting"): _lines551.append(_start_greeting551(get_start_name551(uid), _now551))
     if not payload.get("fav_count"):
         _lines551.append("⭐ Noch keine Favoriten – leg dir Teams an, dann steht hier dein Spieltag!")
         return "\n".join(_lines551) or START_KURZ_FALLBACK551
     _em551 = {"NFL": "🏈", "NBA": "🏀", "NHL": "🏒", "MLB": "⚾", "NCAAF": "🎓"}
+    _today555 = payload.get("today", []) if _cfg551.get("gameday") else []
+    _today_eids555 = {str(x[2].get("id", "")) for x in _today555}
+    if _today555:  # V555: Gameday-Modus oben!
+        _lines551.append(f"🏟️ HEUTE SPIELTAG!" + (f" ({len(_today555)} Spiele)" if len(_today555) > 1 else ""))
+        for _dt555, _lg555, _ev555, _st555, _fav555 in _today555:
+            _a555, _h555 = _start_event_parts551(_ev555, _lg555)
+            if not (_a555 and _h555): continue
+            if _st555 == "in":
+                if _spoiler555: _lines551.append(f"🔴 {_em551.get(_lg555, '')} {_a555['short']} @ {_h555['short']} läuft gerade 🤫")
+                else:
+                    _clock555 = live_clock(_ev555, _lg555)
+                    _lines551.append(f"🔴 {_em551.get(_lg555, '')} {_a555['abbr']} {_a555['score']} @ {_h555['abbr']} {_h555['score']}" + (f" • {_clock555}" if _clock555 else ""))
+            else:
+                _cd555 = _start_countdown551(_dt555, _now551)
+                _lines551.append(f"⏰ {_em551.get(_lg555, '')} {_a555['short']} @ {_h555['short']} • heute {_dt555.strftime('%H:%M')}" + (f" • {_cd555}" if _cd555 else ""))
+        if payload.get("qb"): _lines551.append(f"🏈 QB: {payload['qb']} startet")
     if _cfg551.get("live"):
         for _dt551, _lg551, _ev551 in payload.get("live", []):
+            if str(_ev551.get("id", "")) in _today_eids555: continue  # Steht schon im Gameday-Block!
             _a551, _h551 = _start_event_parts551(_ev551, _lg551)
             if _a551 and _h551:
-                _clock551 = live_clock(_ev551, _lg551)
-                _lines551.append(f"🔴 {_em551.get(_lg551, '')} {_a551['abbr']} {_a551['score']} @ {_h551['abbr']} {_h551['score']}" + (f" • {_clock551}" if _clock551 else ""))
+                if _spoiler555: _lines551.append(f"🔴 {_em551.get(_lg551, '')} {_a551['short']} @ {_h551['short']} läuft gerade 🤫")
+                else:
+                    _clock551 = live_clock(_ev551, _lg551)
+                    _lines551.append(f"🔴 {_em551.get(_lg551, '')} {_a551['abbr']} {_a551['score']} @ {_h551['abbr']} {_h551['score']}" + (f" • {_clock551}" if _clock551 else ""))
     if _cfg551.get("recent"):
-        for _dt551, _lg551, _ev551, _res551 in payload.get("recent", []):
-            _a551, _h551 = _start_event_parts551(_ev551, _lg551)
-            if _a551 and _h551: _lines551.append(f"{_res551} {_em551.get(_lg551, '')} {_a551['abbr']} {_a551['score']} @ {_h551['abbr']} {_h551['score']} • {_start_recent_label551(_dt551, _now551)}")
+        if _spoiler555 and payload.get("recent"):
+            _n555 = len(payload["recent"])
+            _lines551.append(f"🤫 {_n555} Ergebnis versteckt" if _n555 == 1 else f"🤫 {_n555} Ergebnisse versteckt")
+        else:
+            for _dt551, _lg551, _ev551, _res551 in payload.get("recent", []):
+                _a551, _h551 = _start_event_parts551(_ev551, _lg551)
+                if _a551 and _h551: _lines551.append(f"{_res551} {_em551.get(_lg551, '')} {_a551['abbr']} {_a551['score']} @ {_h551['abbr']} {_h551['score']} • {_start_recent_label551(_dt551, _now551)}")
     if _cfg551.get("next"):
         _wd551 = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"]
         for _dt551, _lg551, _ev551 in payload.get("next", []):
+            if str(_ev551.get("id", "")) in _today_eids555: continue  # Steht schon im Gameday-Block!
             _a551, _h551 = _start_event_parts551(_ev551, _lg551)
             if not (_a551 and _h551): continue
             if _dt551.date() == _now551.date(): _when551 = f"heute {_dt551.strftime('%H:%M')}"
@@ -3970,7 +4017,7 @@ def _start_kurz_render551(uid, payload, now=None):
             else: _when551 = f"{_wd551[_dt551.weekday()]} {_dt551.strftime('%d.%m.')} {_dt551.strftime('%H:%M')}"
             _cd551 = _start_countdown551(_dt551, _now551)
             _lines551.append(f"⏭️ {_em551.get(_lg551, '')} {_a551['short']} @ {_h551['short']} • {_when551}" + (f" • {_cd551}" if _cd551 else ""))
-    if _cfg551.get("record") and payload.get("records"):
+    if _cfg551.get("record") and payload.get("records") and not _spoiler555:  # V555: Bilanz/Serie spoilert -> bei Spoiler komplett weg!
         _chunks551 = [f"{_s551} {_r551}" + (f" ({_st551})" if _st551 else "") for _s551, _r551, _st551 in payload["records"]]
         for _i551 in range(0, len(_chunks551), 2): _lines551.append("📊 " + " • ".join(_chunks551[_i551:_i551 + 2]))
     if _cfg551.get("event"):
@@ -4063,6 +4110,7 @@ async def _start_text43(uid):
     if uid and get_start_style550(uid) == "kurz":
         try:
             _pay551 = await asyncio.to_thread(_start_kurz_payload_cached551, uid)
+            _START_SPOILER_COUNT555[uid] = _start_spoiler_count555(uid, _pay551)  # V555: Fuer den 👀-Knopf!
             return _start_kurz_render551(uid, _pay551), int(_pay551.get("gameday", 0) or 0)
         except Exception:
             return _start_greeting551(get_start_name551(uid)), 0  # Daten kaputt = wenigstens Gruss, nie leere Nachricht!
@@ -10653,19 +10701,25 @@ async def start_style_cmd(update, ctx):
         [_tog552("greeting", "👋 Gruß"), _tog552("live", "🔴 Live")],
         [_tog552("recent", "🏁 Ergebnisse"), _tog552("next", "⏭️ Nächste")],
         [_tog552("record", "📊 Bilanz"), _tog552("event", "⏳ Countdown")],
+        [_tog552("spoiler", "🤫 Spoiler"), _tog552("gameday", "🏟️ Gameday")],
         [InlineKeyboardButton("⬅️ Zurück", callback_data="settings")],
     ]
     await _cb_edit(update, "🏠 Start-Nachricht\n\nStandard = Willkommen + Erklärung\nKurz = deine Übersicht bei /start\n\nKurz-Zeilen: ✅ an, ❌ aus", InlineKeyboardMarkup(_rows552))
 async def start_style_example_cmd(update, ctx, style):
     # V551: Vorschau als eigene Nachricht mit Loeschen-Button! Kurz = echte Daten, kein Fake-Beispiel!
     uid = update.effective_user.id if update.effective_user else 0
+    _rows555 = [[InlineKeyboardButton("🗑️ Nachricht löschen", callback_data="online_del")]]
     if style == "kurz":
-        try: _txt551 = await asyncio.to_thread(_start_kurz_text551, uid)
+        try:
+            _pay555 = await asyncio.to_thread(_start_kurz_payload_cached551, uid)
+            _txt551 = _start_kurz_render551(uid, _pay555)
+            _spn555 = _start_spoiler_count555(uid, _pay555)
+            if _spn555: _rows555.insert(0, [InlineKeyboardButton("👀 Ergebnis zeigen" if _spn555 == 1 else f"👀 Ergebnisse zeigen ({_spn555})", callback_data="start_spoiler_reveal")])
         except Exception: _txt551 = _start_greeting551(get_start_name551(uid))
     else:
         _txt551 = START_TEXT
     try:
-        await ctx.bot.send_message(chat_id=uid, text=_txt551, reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton("🗑️ Nachricht löschen", callback_data="online_del")]]))
+        await ctx.bot.send_message(chat_id=uid, text=_txt551, reply_markup=InlineKeyboardMarkup(_rows555))
     except Exception: pass
 async def leagues_cfg_cmd(update, ctx):
     # V483: Ligen ein-/ausblenden + Hauptteam waehlen!
@@ -21290,6 +21344,15 @@ async def on_cb_inner(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         await start_style_cmd(update, ctx)
     elif data.startswith("start_style_example:"):
         await start_style_example_cmd(update, ctx, data.split(":", 1)[1])
+    elif data=="start_spoiler_reveal":
+        # V555: Versteckte Ergebnisse auf Knopfdruck zeigen (eigene Nachricht, Start bleibt versteckt)!
+        _uid555 = update.effective_user.id if update.effective_user else 0
+        try:
+            _pay555 = await asyncio.to_thread(_start_kurz_payload_cached551, _uid555)
+            _txt555 = _start_kurz_render551(_uid555, _pay555, reveal=True)
+        except Exception: _txt555 = "😅 Ergebnisse grad nicht ladbar!"
+        try: await ctx.bot.send_message(chat_id=_uid555, text=f"👀 Ergebnisse\n\n{_txt555}", reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton("🗑️ Nachricht löschen", callback_data="online_del")]]))
+        except Exception: pass
     elif data.startswith("start_kurz_toggle:"):
         _key551 = data.split(":", 1)[1]; _uid551 = update.effective_user.id if update.effective_user else 0
         set_start_kurz_cfg551(_uid551, _key551, not get_start_kurz_cfg551(_uid551).get(_key551, True))
@@ -21939,6 +22002,39 @@ def _selftest_v550():
     assert "_start_base_text550(uid)" in _insp550.getsource(_start_text43), "V550: Start nutzt Einstellung!"
     assert "start_style" in _insp550.getsource(settings_cmd), "V550: Punkt in Einstellungen!"
     return True
+def _selftest_v555():
+    # V555: Spoiler versteckt Ergebnis/Live/Bilanz, Gameday-Block mit QB, Knopf nur bei fertigen Spielen!
+    _now555 = datetime(2026, 12, 27, 18, 0, tzinfo=BERLIN)
+    def _ev555(a_ab, a_sc, h_ab, h_sc, state):
+        return {"id": a_ab + h_ab + state, "status": {"displayClock": "08:32", "period": 3, "type": {"state": state, "detail": ""}},
+            "competitions": [{"competitors": [
+                {"homeAway": "away", "score": str(a_sc), "team": {"displayName": "Pittsburgh Steelers", "shortDisplayName": "Steelers", "abbreviation": a_ab}},
+                {"homeAway": "home", "score": str(h_sc), "team": {"displayName": "Denver Broncos", "shortDisplayName": "Broncos", "abbreviation": h_ab}}]}]}
+    _pay555 = {"fav_count": 1, "gameday": 1, "qb": "Will Howard",
+        "today": [(_now555 + timedelta(hours=1), "NFL", _ev555("PIT", 0, "DEN", 0, "pre"), "pre", "Pittsburgh Steelers")],
+        "live": [], "recent": [(_now555 - timedelta(hours=20), "NHL", _ev555("PIT", 4, "TB", 2, "post"), "✅")],
+        "next": [(_now555 + timedelta(hours=1), "NFL", _ev555("PIT", 0, "DEN", 0, "pre"))],
+        "records": [("Steelers", "10-5", "W2")], "events": []}
+    _orig555 = globals().get("load_settings")
+    try:
+        globals()["load_settings"] = lambda: {"0": {"start_name": "Sascha", "start_kurz_cfg": {"spoiler": True, "gameday": True}}}
+        _t555 = _start_kurz_render551(0, _pay555, now=_now555)
+        assert "🏟️ HEUTE SPIELTAG!" in _t555 and "Steelers @ Broncos • heute 19:00" in _t555, f"V555: Gameday-Block! {_t555!r}"
+        assert "🏈 QB: Will Howard startet" in _t555, f"V555: QB-Zeile! {_t555!r}"
+        assert "🤫 1 Ergebnis versteckt" in _t555 and "4 @ TB 2" not in _t555 and "✅" not in _t555, f"V555: Ergebnis versteckt, kein Verrat! {_t555!r}"
+        assert "📊" not in _t555 and "10-5" not in _t555, f"V555: Bilanz weg bei Spoiler! {_t555!r}"
+        assert _t555.count("Steelers @ Broncos") == 1, f"V555: Heute nicht doppelt! {_t555!r}"
+        assert _start_spoiler_count555(0, _pay555) == 1, "V555: Knopf-Zaehler 1!"
+        _pay555b = dict(_pay555, recent=[])
+        assert _start_spoiler_count555(0, _pay555b) == 0, "V555: Kein fertiges Spiel = kein Knopf!"
+        _tr555 = _start_kurz_render551(0, _pay555, now=_now555, reveal=True)
+        assert "PIT 4 @ TB 2" in _tr555 and "📊 Steelers 10-5 (W2)" in _tr555, f"V555: Reveal zeigt alles! {_tr555!r}"
+        globals()["load_settings"] = lambda: {"0": {"start_kurz_cfg": {"spoiler": False, "gameday": False}}}
+        _t555c = _start_kurz_render551(0, _pay555, now=_now555)
+        assert "HEUTE SPIELTAG" not in _t555c and "PIT 4 @ TB 2" in _t555c, f"V555: Aus = wie vorher! {_t555c!r}"
+    finally:
+        globals()["load_settings"] = _orig555
+    return True
 def _selftest_v554():
     # V554: Job-Tests warten per join statt festem sleep (falscher Alarm beim Kaltstart)!
     import inspect as _insp554
@@ -22165,7 +22261,7 @@ def _selftest_v530():
     _src530 = _insp530.getsource(_cfbd_bowl_day_view)
     assert "Alle Tage" in _src530 and "_btn_help" in _src530, "V530: Bowl-Tagesansicht Alle Tage + Hilfe zu zweit!"
     return True
-_SELFTEST_EXTRA526 = [("v526_etappe1", _selftest_v526), ("v527_etappe2", _selftest_v527), ("v528_start_leise", _selftest_v528), ("v529_etappe3", _selftest_v529), ("v530_etappe4", _selftest_v530), ("v531_live_notif_final", _selftest_v531), ("v532_etappe5", _selftest_v532), ("v533_spiel_detail", _selftest_v533), ("v534_rangliste_woche_kurz", _selftest_v534), ("v535_spiel_detail_umbruch", _selftest_v535), ("v536_widget", _selftest_v536), ("v537_widget_label", _selftest_v537), ("v538_widget_clock", _selftest_v538), ("v547_qb_wechsel", _selftest_v547), ("v548_myweek_durch", _selftest_v548), ("v549_myweek_aktionen", _selftest_v549), ("v550_start_kurz", _selftest_v550), ("v551_start_kurz_persoenlich", _selftest_v551), ("v552_start_sortiert", _selftest_v552), ("v553_name_nachricht_schliessen", _selftest_v553), ("v554_test_join", _selftest_v554)]  # V526: Neue Etappen-Tests hier anhaengen!
+_SELFTEST_EXTRA526 = [("v526_etappe1", _selftest_v526), ("v527_etappe2", _selftest_v527), ("v528_start_leise", _selftest_v528), ("v529_etappe3", _selftest_v529), ("v530_etappe4", _selftest_v530), ("v531_live_notif_final", _selftest_v531), ("v532_etappe5", _selftest_v532), ("v533_spiel_detail", _selftest_v533), ("v534_rangliste_woche_kurz", _selftest_v534), ("v535_spiel_detail_umbruch", _selftest_v535), ("v536_widget", _selftest_v536), ("v537_widget_label", _selftest_v537), ("v538_widget_clock", _selftest_v538), ("v547_qb_wechsel", _selftest_v547), ("v548_myweek_durch", _selftest_v548), ("v549_myweek_aktionen", _selftest_v549), ("v550_start_kurz", _selftest_v550), ("v551_start_kurz_persoenlich", _selftest_v551), ("v552_start_sortiert", _selftest_v552), ("v553_name_nachricht_schliessen", _selftest_v553), ("v554_test_join", _selftest_v554), ("v555_spoiler_gameday", _selftest_v555)]  # V526: Neue Etappen-Tests hier anhaengen!
 def _startup_should_notify528(last_version, current_version, fails):
     # V528: Nur melden bei neuer Version oder Selbsttest-Fehler! Gleicher Neustart = still!
     return bool(fails) or str(last_version or "") != str(current_version or "")
