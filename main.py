@@ -1,4 +1,5 @@
-# USA Sport Radar - V546
+# USA Sport Radar - V547
+# - Änderung 71: QB-WECHSEL-MELDUNG (Sascha: Mason Rudolph out, Will Howard startet - das muss in Neues bei deinen Favoriten rein)! Neuer 3. Detektor im fav_changes_job: QB1 aus ESPN Depth Chart (NFL-Favoriten) wird in Redis gemerkt (qb_snapshot), aendert er sich -> 🏈 QB-Wechsel: X startet jetzt (vorher Y) in derselben Nachricht wie Verletzung/News! Erster Lauf seedet nur, News zum selben QB wird wegdedupliziert! Selftest v547_qb_wechsel! Betroffene Funktionen: Favoriten-Meldungen
 # - Änderung 70: WIDGET LIVE-DETAIL KLEIN (Sascha: Live-Stand geht, klein noch Zeit und so wie im Bot)! widget.json kriegt clock (live_clock wie Bot: "14:55 Q1", "Halbzeit", NHL "10:23 P2") + situation (Football: "2nd & 7 • PIT 42")! Nur live gefuellt, sonst leer -> KWGT kleine Zeile darunter bleibt bei kommenden Spielen unsichtbar leer! /widget-Seite zeigt clock klein unter Label! Selftest v538_widget_clock! Betroffene Funktionen: Widget
 # - Änderung 69: WIDGET-ZEILEN MIT WOCHENTAG + SPIELSTAND (Saschas KWGT-Widget sitzt, 11 Spiele, aber nur Uhrzeit verwirrt welcher Tag)! label jetzt "So 19:00" statt nur "19:00", live "🔴 14:7", vorbei "FT 24:17" - KWGT-Formel bleibt gleich, kein Umbau noetig! Widget-Cache 5 Min -> 1 Min fuer Live-Spiele, /widget-Refresh auch 60s! Nur widget.json + /widget, Telegram-Bot unveraendert! Dazu Screenshot-Fixes: Reminder Spiel doppelt (Favorit + Einzel-Spiel gleiches Event -> Dedup per Event-ID), Inactives Coach's Decision als 📋 Inaktiv statt 🏥 Verletzung! Selftest v537_widget_label! Betroffene Funktionen: Widget, Reminder, Favoriten-Meldungen
 # - Änderung 68: WIDGET-SEITE wie Sofascore-Screenshot (Sascha will Homescreen-Widget)! Bot serviert /widget als dunkle Liste: Header, Heute/Datum-Trenner, links FT/Live/Zeit + Liga, Team-Logos, Gast oben, @ Heim unten, Score rechts, Favorit fett! Dazu /widget.json fuer spaetere echte App! Optional WIDGET_TOKEN als ?key=... schuetzt die Seite, Cache 5 Min gegen ESPN-Hammern! Mit Widgetify als Homescreen-Widget anzeigen! Selftest v536_widget! Betroffene Funktionen: Webserver, Favoriten
@@ -13388,6 +13389,50 @@ def _dedupe_upcoming537(_items537):
         if _eid537: _seen537.add(_eid537)
         _out537.append(_it537)
     return _out537
+def _parse_dc_qb547(d):
+    # V547: QB-Reihenfolge aus Depth Chart! Knoten-Form (position QB + athletes) UND Dict-Form ({"QB": [...]})!
+    _found547 = []
+    def _names547(_lst):
+        _out547 = []
+        for _a547 in (_lst or []):
+            if not isinstance(_a547, dict): continue
+            _ath547 = _a547.get("athlete") if isinstance(_a547.get("athlete"), dict) else _a547
+            _nm547 = ((_ath547 or {}).get("displayName") or (_ath547 or {}).get("fullName") or "").strip()
+            if _nm547 and _nm547 not in _out547: _out547.append(_nm547)
+        return _out547
+    def _walk547(_node):
+        if _found547: return
+        if isinstance(_node, dict):
+            for _k547, _v547 in _node.items():
+                if isinstance(_k547, str) and _k547.upper().strip() == "QB" and isinstance(_v547, list):
+                    _n547 = _names547(_v547)
+                    if _n547: _found547.extend(_n547); return
+            _posd547 = _node.get("position") or {}
+            _abbr547 = ((_posd547.get("abbreviation") if isinstance(_posd547, dict) else _posd547) or _node.get("positionAbbreviation") or "")
+            if str(_abbr547).upper().strip() == "QB":
+                _n547 = _names547(_node.get("athletes") or _node.get("players") or [])
+                if _n547: _found547.extend(_n547); return
+            for _v547 in _node.values(): _walk547(_v547)
+        elif isinstance(_node, list):
+            for _v547 in _node: _walk547(_v547)
+    try: _walk547(d)
+    except Exception: pass
+    return _found547
+def _qb_change_line547(_old547, _new547):
+    # V547: Meldungs-Zeile nur bei echtem Wechsel! Reine Logik = testbar!
+    _o547 = str(_old547 or "").strip(); _n547 = str(_new547 or "").strip()
+    if not _o547 or not _n547 or _o547 == _n547: return ""
+    return f"🏈 QB-Wechsel: {_n547} startet jetzt (vorher {_o547})"
+def _team_qb1_547(league, name):
+    # V547: Aktueller QB1 (Depth Chart Platz 1), nur NFL! Leer bei Fehler = kein falscher Alarm!
+    try:
+        if league != "NFL": return ""
+        _tid547 = _espn_team_id_for(league, name)
+        if not _tid547: return ""
+        _r547 = _http_get(f"https://site.api.espn.com/apis/site/v2/sports/football/nfl/teams/{_tid547}/depthcharts", timeout=8, headers=_HEADERS401, quiet=True)
+        _qbs547 = _parse_dc_qb547(_http_json(_r547) or {})
+        return _qbs547[0] if _qbs547 else ""
+    except Exception: return ""
 async def fav_changes_job(context):
     # Handoff Punkt 2: Wichtige Aenderungen bei Favoriten melden! 1 Job, 2 Detektoren (News + Verletzungen), dedupliziert via Redis! Erster Lauf seedet nur (kein Spam beim Einschalten)! DND = kein Senden + nix als gesehen markieren! 1 Nachricht pro Nutzer pro Lauf! Cross-Dedup: Verletzung gepusht -> gleiche News dazu fliegt raus (keine doppelten Meldungen)!
     try:
@@ -13401,11 +13446,14 @@ async def fav_changes_job(context):
                 if dnd_active(_uid): continue
                 _seen_all = _redis_get(f"seen_news_{_uid}") or {}
                 _snap_all = _redis_get(f"inj_snapshot_{_uid}") or {}
+                _qb_all = _redis_get(f"qb_snapshot_{_uid}") or {}  # V547: QB1-Snapshot!
                 _first_run = not _seen_all and not _snap_all
                 _news_hits = []  # (team, headline, link)
                 _inj_hits = []  # (team, entry)
+                _qb_hits = []  # V547: (team, alte Zeile QB-Wechsel, alter QB, neuer QB)
                 _new_seen = {k: list(v) for k, v in (_seen_all or {}).items()}
                 _new_snap = {k: list(v) for k, v in (_snap_all or {}).items()}
+                _new_qb = dict(_qb_all or {})
                 for _f in _favs:
                     _name = _f.split(" (")[0].strip()
                     _lg = _f.split(" (")[-1].replace(")", "").strip() if " (" in _f else None
@@ -13419,6 +13467,15 @@ async def fav_changes_job(context):
                         _new_seen[_tkey] = ([(a.get("headline", "") or "") for a in _arts] + _new_seen.get(_tkey, []))[:30]
                     except Exception: pass
                     try:
+                        # V547: QB-Wechsel-Detektor (nur NFL)! Vor Verletzungen, weil deren continue sonst ueberspringen wuerde!
+                        if _lg == "NFL":
+                            _qb1_547 = await asyncio.to_thread(_team_qb1_547, _lg, _name)
+                            if _qb1_547:
+                                _line547 = _qb_change_line547(_new_qb.get(_tkey, ""), _qb1_547)
+                                if _line547: _qb_hits.append((_name, _line547, _new_qb.get(_tkey, ""), _qb1_547))
+                                _new_qb[_tkey] = _qb1_547
+                    except Exception: pass
+                    try:
                         if _lg == "NCAAF": continue  # Keine Verletzungsdaten bei NCAAF!
                         _cur, _has = await asyncio.to_thread(_team_injuries_with_status, _lg, _name)
                         if not _has: continue
@@ -13427,30 +13484,36 @@ async def fav_changes_job(context):
                         _new_snap[_tkey] = list(_cur or [])
                     except Exception: pass
                 if _first_run:
-                    try: _redis_set(f"seen_news_{_uid}", _new_seen); _redis_set(f"inj_snapshot_{_uid}", _new_snap)
+                    try: _redis_set(f"seen_news_{_uid}", _new_seen); _redis_set(f"inj_snapshot_{_uid}", _new_snap); _redis_set(f"qb_snapshot_{_uid}", _new_qb)
                     except Exception: pass
                     continue
                 # Cross-Dedup: Verletzung zu Spieler X gepusht -> News mit X-Nachname fliegt raus!
                 _inj_last = {_e.split(" — ")[0].strip().split()[-1].lower() for _, _e in _inj_hits if " — " in _e}
+                for _t547, _l547, _o547, _n547 in _qb_hits:  # V547: News zum QB-Wechsel nicht doppelt!
+                    for _nm547 in (_o547, _n547):
+                        if _nm547: _inj_last.add(_nm547.split()[-1].lower())
                 _news_hits = [(t, h, l) for (t, h, l) in _news_hits if not any(_ln and _ln in (h or "").lower() for _ln in _inj_last)]
-                if not _news_hits and not _inj_hits:
-                    try: _redis_set(f"seen_news_{_uid}", _new_seen); _redis_set(f"inj_snapshot_{_uid}", _new_snap)
+                if not _news_hits and not _inj_hits and not _qb_hits:
+                    try: _redis_set(f"seen_news_{_uid}", _new_seen); _redis_set(f"inj_snapshot_{_uid}", _new_snap); _redis_set(f"qb_snapshot_{_uid}", _new_qb)
                     except Exception: pass
                     continue
                 _lines = ["🚨 Neues bei deinen Favoriten:", ""]
                 _by_team = {}
-                for _t, _h, _l in _news_hits: _by_team.setdefault(_t, {"news": [], "inj": []})["news"].append((_h, _l))
-                for _t, _e in _inj_hits: _by_team.setdefault(_t, {"news": [], "inj": []})["inj"].append(_e)
+                for _t, _h, _l in _news_hits: _by_team.setdefault(_t, {"news": [], "inj": [], "qb": []})["news"].append((_h, _l))
+                for _t, _e in _inj_hits: _by_team.setdefault(_t, {"news": [], "inj": [], "qb": []})["inj"].append(_e)
+                for _t, _l547, _o547, _n547 in _qb_hits: _by_team.setdefault(_t, {"news": [], "inj": [], "qb": []})["qb"].append(_l547)
                 for _t, _d in _by_team.items():
                     _lines.append(f"⭐ {_t}:")
                     for _h, _l in _d["news"]:
                         _lines.append(f"📰 {_h}" + (f"\n{_l}" if _l else ""))
                     for _e in _d["inj"]:
                         _lines.append(_favchange_inj_line537(_e))  # V537: Inaktiv ehrlich statt Verletzung!
+                    for _l547 in _d.get("qb", []):
+                        _lines.append(_l547)  # V547: QB-Wechsel direkt unter der Verletzung!
                     _lines.append("")
                 try: await context.bot.send_message(chat_id=_uid, text="\n".join(_lines).strip(), reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton("🗑️ Nachricht löschen", callback_data="online_del")]]))
                 except Exception: pass
-                try: _redis_set(f"seen_news_{_uid}", _new_seen); _redis_set(f"inj_snapshot_{_uid}", _new_snap)
+                try: _redis_set(f"seen_news_{_uid}", _new_seen); _redis_set(f"inj_snapshot_{_uid}", _new_snap); _redis_set(f"qb_snapshot_{_uid}", _new_qb)
                 except Exception: pass
             except Exception: continue
     except Exception as e:
@@ -21518,6 +21581,16 @@ def _selftest_v538():
     assert live_clock({"status": {"displayClock": "15:00", "period": 2, "type": {"state": "in", "detail": "15:00 - 2nd Quarter"}}}, "NFL") == "Ende Q1", "V539: 15:00 Q2 = Q1 vorbei!"
     assert live_clock({"status": {"displayClock": "15:00", "period": 3, "type": {"state": "in", "detail": "15:00 - 3rd Quarter"}}}, "NFL") == "Halbzeit", "V541: 15:00 Q3 = Halftime!"
     return True
+def _selftest_v547():
+    # V547: QB-Wechsel-Meldung (Mason out -> Will Howard startet)!
+    _dc547 = {"depthchart": [{"positions": {"qb": {"position": {"abbreviation": "QB"}, "athletes": [{"athlete": {"displayName": "Will Howard"}}, {"athlete": {"displayName": "Mason Rudolph"}}]}}}]}
+    assert _parse_dc_qb547(_dc547) == ["Will Howard", "Mason Rudolph"], "V547: QB-Reihenfolge Knoten-Form!"
+    assert _parse_dc_qb547({"QB": [{"displayName": "Will Howard"}]}) == ["Will Howard"], "V547: QB Dict-Form!"
+    assert _qb_change_line547("Mason Rudolph", "Will Howard") == "🏈 QB-Wechsel: Will Howard startet jetzt (vorher Mason Rudolph)", "V547: Wechsel-Zeile!"
+    assert _qb_change_line547("", "Will Howard") == "" and _qb_change_line547("Will Howard", "Will Howard") == "", "V547: Erster Lauf/gleich = still!"
+    import inspect as _insp547
+    assert "qb_snapshot_" in _insp547.getsource(fav_changes_job), "V547: Snapshot im Job!"
+    return True
 def _selftest_v537():
     # V537: Widget-Label mit Wochentag + Spielstand, Cache 1 Min!
     def _ev537(_state537, _sa537="0", _sh537="0"):
@@ -21639,7 +21712,7 @@ def _selftest_v530():
     _src530 = _insp530.getsource(_cfbd_bowl_day_view)
     assert "Alle Tage" in _src530 and "_btn_help" in _src530, "V530: Bowl-Tagesansicht Alle Tage + Hilfe zu zweit!"
     return True
-_SELFTEST_EXTRA526 = [("v526_etappe1", _selftest_v526), ("v527_etappe2", _selftest_v527), ("v528_start_leise", _selftest_v528), ("v529_etappe3", _selftest_v529), ("v530_etappe4", _selftest_v530), ("v531_live_notif_final", _selftest_v531), ("v532_etappe5", _selftest_v532), ("v533_spiel_detail", _selftest_v533), ("v534_rangliste_woche_kurz", _selftest_v534), ("v535_spiel_detail_umbruch", _selftest_v535), ("v536_widget", _selftest_v536), ("v537_widget_label", _selftest_v537), ("v538_widget_clock", _selftest_v538)]  # V526: Neue Etappen-Tests hier anhaengen!
+_SELFTEST_EXTRA526 = [("v526_etappe1", _selftest_v526), ("v527_etappe2", _selftest_v527), ("v528_start_leise", _selftest_v528), ("v529_etappe3", _selftest_v529), ("v530_etappe4", _selftest_v530), ("v531_live_notif_final", _selftest_v531), ("v532_etappe5", _selftest_v532), ("v533_spiel_detail", _selftest_v533), ("v534_rangliste_woche_kurz", _selftest_v534), ("v535_spiel_detail_umbruch", _selftest_v535), ("v536_widget", _selftest_v536), ("v537_widget_label", _selftest_v537), ("v538_widget_clock", _selftest_v538), ("v547_qb_wechsel", _selftest_v547)]  # V526: Neue Etappen-Tests hier anhaengen!
 def _startup_should_notify528(last_version, current_version, fails):
     # V528: Nur melden bei neuer Version oder Selbsttest-Fehler! Gleicher Neustart = still!
     return bool(fails) or str(last_version or "") != str(current_version or "")
