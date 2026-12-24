@@ -1,4 +1,5 @@
-# USA Sport Radar - V564
+# USA Sport Radar - V565
+# - Änderung 89: EVENT-ZEILE KUERZER (Sascha-Screenshot: Winter Classic brach um, "(01.01.)" allein in Zeile 2)! Jetzt "Winter Classic • in 8 Tagen" ohne Datum in Klammern! Tests season_events/v450 angepasst! Betroffene Funktionen: Start, Meine Woche
 # - Änderung 88: SELBSTTEST v557 ANGEPASST (Sascha-Screenshot)! Test rief echte Tabelle ab und bekam die neue Rechner-Zeile dazu, erwartete aber genau 1 Zeile = falscher Alarm, Bot ok! Jetzt espn_standings im Test gemockt! Betroffene Funktion: Selbsttest
 # - Änderung 87: PLAYOFF-RECHNER NFL (Sascha-Wahl A)! In Playoffs NFL neuer Block "Was muss passieren?" pro Favorit: Bilanz, Seed, Restspiele, naechster Gegner, Siege bis rechnerisch drin / Division sicher, Konkurrenz Seed 5-9! In Kurz eine kurze Zeile darunter (Sieg = rechnerisch drin / Hilfe noetig)! Ehrlich: rechnerisch ohne Tiebreaker, ESPN-Clinch schlaegt Rechnung! Selftest v563_playoff_rechner! Betroffene Funktionen: Start, Playoffs
 # - Änderung 86: FEIERTAGS-GRUSS IN KURZ (Sascha-Wahl B)! Deutsche Feiertage + US-/Sporttage ersetzen den Tageszeit-Gruss: Heiligabend/Weihnachten/Nikolaus/Silvester/Neujahr/Ostern/Pfingsten/1. Mai/Tag der Einheit + Thanksgiving, Super Bowl Sunday, 4th of July, Halloween, Army-Navy! Name bleibt drin, Zeilen kurz! Selftest v562_feiertags_gruss! Betroffene Funktion: Start
@@ -247,7 +248,7 @@ for _n in ["apscheduler", "apscheduler.executors.default", "apscheduler.schedule
 # TOKEN: Auf Render kommt der Token aus der geheimen Variable BOT_TOKEN (auf der Render-Website eintragen).
 # In dieser Datei steht KEIN echter Token - so ist sie sicher fuer GitHub.
 TOKEN = os.getenv("BOT_TOKEN", "").strip()  # V476: Kein Platzhalter mehr - fehlt der Token, sagt der Env-Check das klar!
-BOT_VERSION = "V564"
+BOT_VERSION = "V565"
 # STILLE-FEHLER-SPEICHER! Statt except: pass -> Fehler landen hier (max 30, Ring)! Owner sieht sie per /fehler!
 _SILENT_ERRORS = []  # [(zeit, wo, fehler)]
 _SILENT_INFOS = []  # V408: Infos (keine Fehler!) - getrennt von _SILENT_ERRORS!
@@ -2094,7 +2095,7 @@ def _season_event_line(league, today=None):
         _lbl450 = _lbl[len(league)+1:] if _lbl.startswith(league + " ") else _lbl  # "NFL Christmas Games" -> "Christmas Games"!
         if _days == 0: return f"{_em} {_lbl450} • heute!"
         if _days == 1: return f"{_em} {_lbl450} • morgen!"
-        return f"{_em} {_lbl450} • noch {_days} Tage ({_dt.strftime('%d.%m.')})"
+        return f"{_em} {_lbl450} • in {_days} Tagen"  # V565: Datum in Klammern brach um!
     except Exception: return None
 def _season_events_lines_for_leagues(leagues, today=None):
     # V445: Eine Zeile pro Liga, Reihenfolge NFL -> NCAAF -> NBA -> NHL -> MLB (kein Durcheinander)!
@@ -2135,7 +2136,7 @@ def _selftest_season_events():
     # V451: NEUES Format! Kein Liga-Praefix mehr ("🏈 Christmas Games • noch 17 Tage") -> auf Event-Namen pruefen, nicht auf "NFL"! (V450 hat das Format geaendert, aber dieser Test hat noch das alte erwartet -> FEHLER!)
     assert len(_lines) == 2 and "Christmas" in _lines[0] and "Christmas" in _lines[1]  # Dedup + Reihenfolge!
     assert all("NFL:" not in _l and "NBA:" not in _l for _l in _lines)  # Kein Liga-Praefix mehr!
-    assert all("• noch" in _l for _l in _lines)  # Neues •-Format!
+    assert all("• in " in _l and "Tagen" in _l for _l in _lines)  # V565: in X Tagen, kein Datum!
     assert _season_event_line("NHL", _today) is not None and "NHL" not in _season_event_line("NHL", _today)
     return True
 def _selftest_v464():
@@ -3516,9 +3517,9 @@ def _selftest_v450():
     assert _l450 is not None
     assert "NFL:" not in _l450 and "NFL " not in _l450, f"Liga doppelt: {_l450}"
     assert _l450.count("⏳") == 0, f"⏳ doppelt: {_l450}"
-    assert "• noch" in _l450 and "Christmas" in _l450, f"Countdown-Format: {_l450}"
+    assert "• in " in _l450 and "Tagen" in _l450 and "Christmas" in _l450, f"Countdown-Format: {_l450}"
     _l450b = _season_event_line("NCAAF", _d450(2026, 12, 8))
-    assert _l450b is not None and "Army-Navy" in _l450b and "• noch" in _l450b
+    assert _l450b is not None and "Army-Navy" in _l450b and "• in " in _l450b
     _l450c = _season_event_line("MLB", _d450(2026, 2, 1))
     assert _l450c is not None and "MLB" not in _l450c and "Spring Training" in _l450c
     return True
