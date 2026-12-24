@@ -1,4 +1,5 @@
-# USA Sport Radar - V563
+# USA Sport Radar - V564
+# - Änderung 88: SELBSTTEST v557 ANGEPASST (Sascha-Screenshot)! Test rief echte Tabelle ab und bekam die neue Rechner-Zeile dazu, erwartete aber genau 1 Zeile = falscher Alarm, Bot ok! Jetzt espn_standings im Test gemockt! Betroffene Funktion: Selbsttest
 # - Änderung 87: PLAYOFF-RECHNER NFL (Sascha-Wahl A)! In Playoffs NFL neuer Block "Was muss passieren?" pro Favorit: Bilanz, Seed, Restspiele, naechster Gegner, Siege bis rechnerisch drin / Division sicher, Konkurrenz Seed 5-9! In Kurz eine kurze Zeile darunter (Sieg = rechnerisch drin / Hilfe noetig)! Ehrlich: rechnerisch ohne Tiebreaker, ESPN-Clinch schlaegt Rechnung! Selftest v563_playoff_rechner! Betroffene Funktionen: Start, Playoffs
 # - Änderung 86: FEIERTAGS-GRUSS IN KURZ (Sascha-Wahl B)! Deutsche Feiertage + US-/Sporttage ersetzen den Tageszeit-Gruss: Heiligabend/Weihnachten/Nikolaus/Silvester/Neujahr/Ostern/Pfingsten/1. Mai/Tag der Einheit + Thanksgiving, Super Bowl Sunday, 4th of July, Halloween, Army-Navy! Name bleibt drin, Zeilen kurz! Selftest v562_feiertags_gruss! Betroffene Funktion: Start
 # - Änderung 85: WETTER-ZEILE KUERZER (Screenshot Sascha: "Boston 13°C, Leichter Nieselregen" zu lang)! Leichter/Leichte/Maessiger raus, Nieselregen bleibt, max 1 Wort wo moeglich! Selftest v560 angepasst! Betroffene Funktion: Start
@@ -246,7 +247,7 @@ for _n in ["apscheduler", "apscheduler.executors.default", "apscheduler.schedule
 # TOKEN: Auf Render kommt der Token aus der geheimen Variable BOT_TOKEN (auf der Render-Website eintragen).
 # In dieser Datei steht KEIN echter Token - so ist sie sicher fuer GitHub.
 TOKEN = os.getenv("BOT_TOKEN", "").strip()  # V476: Kein Platzhalter mehr - fehlt der Token, sagt der Env-Check das klar!
-BOT_VERSION = "V563"
+BOT_VERSION = "V564"
 # STILLE-FEHLER-SPEICHER! Statt except: pass -> Fehler landen hier (max 30, Ring)! Owner sieht sie per /fehler!
 _SILENT_ERRORS = []  # [(zeit, wo, fehler)]
 _SILENT_INFOS = []  # V408: Infos (keine Fehler!) - getrennt von _SILENT_ERRORS!
@@ -22380,16 +22381,17 @@ def _selftest_v558():
     return True
 def _selftest_v557():
     # V557: Pirates im Dezember = keine Playoff-Zeile, Steelers in Saison = Zeile!
-    _orig557 = (globals().get("_league_in_season"), globals().get("_playoff_mode"), globals().get("_espn_nfl_seeds38"), globals().get("_standings_row_for"))
+    _orig557 = (globals().get("_league_in_season"), globals().get("_playoff_mode"), globals().get("_espn_nfl_seeds38"), globals().get("_standings_row_for"), globals().get("espn_standings"))
     try:
         globals()["_league_in_season"] = lambda lg: lg == "NFL"
         globals()["_playoff_mode"] = lambda lg: True
         globals()["_espn_nfl_seeds38"] = lambda: {"Pittsburgh Steelers": 6}
         globals()["_standings_row_for"] = lambda lg, name: ("National League", 7, 71, 91, 0, [])
+        globals()["espn_standings"] = lambda lg: {}  # V564: Keine echte Tabelle im Test, sonst Rechner-Zeile dazu!
         _out557 = _start_playoffs556([("Pittsburgh Pirates (MLB)", "Pittsburgh Pirates", "MLB"), ("Pittsburgh Steelers (NFL)", "Pittsburgh Steelers", "NFL")])
         assert _out557 == ["🏆 Steelers: Seed 6, unsicher"], f"V557: Nur Steelers, keine Pirates! {_out557!r}"
     finally:
-        globals()["_league_in_season"], globals()["_playoff_mode"], globals()["_espn_nfl_seeds38"], globals()["_standings_row_for"] = _orig557
+        globals()["_league_in_season"], globals()["_playoff_mode"], globals()["_espn_nfl_seeds38"], globals()["_standings_row_for"], globals()["espn_standings"] = _orig557
     return True
 def _selftest_v556():
     # V556: Playoff-Zeile ehrlich (Seed/Clinch), Spoiler versteckt sie!
