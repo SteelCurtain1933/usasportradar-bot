@@ -1,4 +1,5 @@
-# USA Sport Radar - V561
+# USA Sport Radar - V562
+# - Änderung 86: FEIERTAGS-GRUSS IN KURZ (Sascha-Wahl B)! Deutsche Feiertage + US-/Sporttage ersetzen den Tageszeit-Gruss: Heiligabend/Weihnachten/Nikolaus/Silvester/Neujahr/Ostern/Pfingsten/1. Mai/Tag der Einheit + Thanksgiving, Super Bowl Sunday, 4th of July, Halloween, Army-Navy! Name bleibt drin, Zeilen kurz! Selftest v562_feiertags_gruss! Betroffene Funktion: Start
 # - Änderung 85: WETTER-ZEILE KUERZER (Screenshot Sascha: "Boston 13°C, Leichter Nieselregen" zu lang)! Leichter/Leichte/Maessiger raus, Nieselregen bleibt, max 1 Wort wo moeglich! Selftest v560 angepasst! Betroffene Funktion: Start
 # - Änderung 84: ALLE 3 IDEEN IN KURZ (Sascha-Wahl)! 🎯 Tipp fehlt (Spiel heute/morgen, Favorit, noch nicht getippt, Tippspiel an), 🏥 Ausfaelle (nur Spieltag, max 2 Namen wie Meine Woche), ❄️ Wetter (nur Outdoor NFL/NCAAF/MLB, max 3 Tage vorher, nur wenn relevant: Schnee/Regen/Gewitter/eisig/heiss)! Jede mit eigenem Schalter, Default an! Tipp-Aenderung bricht Kurz-Cache (Sig)! Selftest v560_alle_drei! Betroffene Funktion: Start
 # - Änderung 83: KURZ VARIANTE A2 (Sascha: perfekt)! Zweite Zeile ohne Einrueckung, ohne Countdown (ausser heute), Sender schlicht mit · dahinter ohne 📺! Playoff-Zeile noch kuerzer (Seed 6, unsicher)! Grund: B brach auf dem Handy trotzdem um (ESPN+ allein in Zeile 3)! Selftest v559_kurz_a2! Betroffene Funktion: Start
@@ -244,7 +245,7 @@ for _n in ["apscheduler", "apscheduler.executors.default", "apscheduler.schedule
 # TOKEN: Auf Render kommt der Token aus der geheimen Variable BOT_TOKEN (auf der Render-Website eintragen).
 # In dieser Datei steht KEIN echter Token - so ist sie sicher fuer GitHub.
 TOKEN = os.getenv("BOT_TOKEN", "").strip()  # V476: Kein Platzhalter mehr - fehlt der Token, sagt der Env-Check das klar!
-BOT_VERSION = "V561"
+BOT_VERSION = "V562"
 # STILLE-FEHLER-SPEICHER! Statt except: pass -> Fehler landen hier (max 30, Ring)! Owner sieht sie per /fehler!
 _SILENT_ERRORS = []  # [(zeit, wo, fehler)]
 _SILENT_INFOS = []  # V408: Infos (keine Fehler!) - getrennt von _SILENT_ERRORS!
@@ -3779,9 +3780,55 @@ def set_start_kurz_cfg551(uid, key, val):
         _s551 = load_settings(); _s551.setdefault(str(uid), {}).setdefault("start_kurz_cfg", {})[key] = bool(val); save_settings(_s551)
     except Exception: pass
     _START_KURZ_CACHE551.pop(uid, None); _START_KURZ_CACHE551.pop(str(uid), None)
+def _easter_sunday562(year):
+    # V562: Ostersonntag per Computus, fuer Ostern/Pfingsten/Himmelfahrt!
+    _a562 = year % 19; _b562 = year // 100; _c562 = year % 100
+    _d562 = _b562 // 4; _e562 = _b562 % 4; _f562 = (_b562 + 8) // 25; _g562 = (_b562 - _f562 + 1) // 3
+    _h562 = (19 * _a562 + _b562 - _d562 - _g562 + 15) % 30
+    _i562 = _c562 // 4; _k562 = _c562 % 4
+    _l562 = (32 + 2 * _e562 + 2 * _i562 - _h562 - _k562) % 7
+    _m562 = (_a562 + 11 * _h562 + 22 * _l562) // 451
+    _month562 = (_h562 + _l562 - 7 * _m562 + 114) // 31
+    _day562 = ((_h562 + _l562 - 7 * _m562 + 114) % 31) + 1
+    from datetime import date as _date562
+    return _date562(year, _month562, _day562)
+def _nth_weekday562(year, month, weekday, n):
+    # V562: n-ter Wochentag im Monat (Montag=0), z.B. Thanksgiving = 4. Donnerstag im November!
+    from datetime import date as _date562
+    _first562 = _date562(year, month, 1)
+    return _first562 + timedelta(days=((weekday - _first562.weekday()) % 7) + 7 * (n - 1))
+def _start_holiday_greeting562(name, now):
+    # V562: Feiertags-Gruss (Wahl B) oder ""! Deutsche Feiertage + US-/Sporttage, kurz und mit Name!
+    try:
+        _n562 = f", {name}" if name else ""
+        _d562 = now.date(); _md562 = (_d562.month, _d562.day); _y562 = _d562.year
+        _fixed562 = {
+            (12, 24): f"Frohen Heiligabend{_n562} 🎄",
+            (12, 25): f"Frohe Weihnachten{_n562} 🎄",
+            (12, 26): f"Frohe Weihnachten{_n562} 🎄",
+            (12, 6): f"Frohen Nikolaus{_n562} 🎅",
+            (12, 31): f"Guten Rutsch{_n562} 🎆",
+            (1, 1): f"Frohes neues Jahr{_n562} 🍀",
+            (5, 1): f"Schönen 1. Mai{_n562} 🌷",
+            (10, 3): f"Schönen Feiertag{_n562} 🇩🇪",
+            (7, 4): f"Happy 4th of July{_n562} 🇺🇸",
+            (10, 31): f"Happy Halloween{_n562} 🎃",
+        }
+        if _md562 in _fixed562: return _fixed562[_md562]
+        if _d562 == _nth_weekday562(_y562, 11, 3, 4): return f"Happy Thanksgiving{_n562} 🦃"
+        if _d562 == _nth_weekday562(_y562, 2, 6, 2): return f"Super Bowl Sunday{_n562} 🏆"
+        if _d562 == _nth_weekday562(_y562, 12, 5, 2): return f"Army-Navy Day{_n562} ⚓"
+        _easter562 = _easter_sunday562(_y562)
+        if _d562 in (_easter562, _easter562 + timedelta(days=1)): return f"Frohe Ostern{_n562} 🐰"
+        if _d562 == _easter562 + timedelta(days=39): return f"Schönen Vatertag{_n562} 🍺"
+        if _d562 in (_easter562 + timedelta(days=49), _easter562 + timedelta(days=50)): return f"Frohe Pfingsten{_n562} 🌿"
+        return ""
+    except Exception: return ""
 def _start_greeting551(name="", now=None):
-    # V551: Tageszeit-Gruss statt Willkommen! Nachts ehrlich statt Gute Nacht als Begruessung!
+    # V551: Tageszeit-Gruss statt Willkommen! Nachts ehrlich statt Gute Nacht als Begruessung! V562: Feiertag schlaegt Tageszeit!
     _now551 = now or datetime.now(BERLIN); _h551 = _now551.hour; _n551 = f", {name}" if name else ""
+    _holiday562 = _start_holiday_greeting562(name, _now551)
+    if _holiday562: return _holiday562
     if 5 <= _h551 <= 10: return f"Guten Morgen{_n551} ☀️"
     if 11 <= _h551 <= 17: return f"Guten Tag{_n551} 👋"
     if 18 <= _h551 <= 22: return f"Guten Abend{_n551} 👋"
@@ -22120,6 +22167,28 @@ def _selftest_v550():
     assert "_start_base_text550(uid)" in _insp550.getsource(_start_text43), "V550: Start nutzt Einstellung!"
     assert "start_style" in _insp550.getsource(settings_cmd), "V550: Punkt in Einstellungen!"
     return True
+def _selftest_v562():
+    # V562: Feiertags-Gruss Wahl B, deutsche Feiertage + US-/Sporttage!
+    from datetime import datetime as _dt562
+    def _g562(y, mo, d, h=14, name="Sascha"):
+        return _start_greeting551(name, _dt562(y, mo, d, h, 0, tzinfo=BERLIN))
+    assert _g562(2026, 12, 24) == "Frohen Heiligabend, Sascha 🎄", "V562: Heiligabend!"
+    assert _g562(2026, 12, 25, 9) == "Frohe Weihnachten, Sascha 🎄", "V562: Weihnachten schlaegt Morgen!"
+    assert _g562(2026, 12, 26, 1) == "Frohe Weihnachten, Sascha 🎄", "V562: 2. Weihnachtstag auch nachts!"
+    assert _g562(2026, 12, 25, name="") == "Frohe Weihnachten 🎄", "V562: Ohne Name sauber!"
+    assert _g562(2026, 12, 6) == "Frohen Nikolaus, Sascha 🎅", "V562: Nikolaus!"
+    assert _g562(2026, 12, 31, 20) == "Guten Rutsch, Sascha 🎆", "V562: Silvester!"
+    assert _g562(2027, 1, 1, 0) == "Frohes neues Jahr, Sascha 🍀", "V562: Neujahr!"
+    assert _g562(2026, 11, 26) == "Happy Thanksgiving, Sascha 🦃", "V562: Thanksgiving 4. Donnerstag!"
+    assert _g562(2026, 2, 8) == "Super Bowl Sunday, Sascha 🏆", "V562: Super Bowl 2. Sonntag Februar!"
+    assert _g562(2026, 7, 4) == "Happy 4th of July, Sascha 🇺🇸", "V562: 4th of July!"
+    assert _g562(2026, 10, 31) == "Happy Halloween, Sascha 🎃", "V562: Halloween!"
+    assert _g562(2026, 12, 12) == "Army-Navy Day, Sascha ⚓", "V562: Army-Navy 2. Samstag Dezember!"
+    assert _g562(2026, 4, 5) == "Frohe Ostern, Sascha 🐰" and _g562(2026, 4, 6) == "Frohe Ostern, Sascha 🐰", "V562: Ostern + Ostermontag!"
+    assert _g562(2026, 5, 14) == "Schönen Vatertag, Sascha 🍺", "V562: Vatertag!"
+    assert _g562(2026, 5, 24) == "Frohe Pfingsten, Sascha 🌿", "V562: Pfingsten!"
+    assert _g562(2026, 12, 22) == "Guten Tag, Sascha 👋", "V562: Normaler Tag bleibt Tageszeit!"
+    return True
 def _selftest_v560():
     # V560: Tipp fehlt / Ausfaelle Spieltag / Wetter relevant, alles mit Schaltern!
     _now560 = datetime(2026, 12, 27, 12, 0, tzinfo=BERLIN)
@@ -22482,7 +22551,7 @@ def _selftest_v530():
     _src530 = _insp530.getsource(_cfbd_bowl_day_view)
     assert "Alle Tage" in _src530 and "_btn_help" in _src530, "V530: Bowl-Tagesansicht Alle Tage + Hilfe zu zweit!"
     return True
-_SELFTEST_EXTRA526 = [("v526_etappe1", _selftest_v526), ("v527_etappe2", _selftest_v527), ("v528_start_leise", _selftest_v528), ("v529_etappe3", _selftest_v529), ("v530_etappe4", _selftest_v530), ("v531_live_notif_final", _selftest_v531), ("v532_etappe5", _selftest_v532), ("v533_spiel_detail", _selftest_v533), ("v534_rangliste_woche_kurz", _selftest_v534), ("v535_spiel_detail_umbruch", _selftest_v535), ("v536_widget", _selftest_v536), ("v537_widget_label", _selftest_v537), ("v538_widget_clock", _selftest_v538), ("v547_qb_wechsel", _selftest_v547), ("v548_myweek_durch", _selftest_v548), ("v549_myweek_aktionen", _selftest_v549), ("v550_start_kurz", _selftest_v550), ("v551_start_kurz_persoenlich", _selftest_v551), ("v552_start_sortiert", _selftest_v552), ("v553_name_nachricht_schliessen", _selftest_v553), ("v554_test_join", _selftest_v554), ("v555_spoiler_gameday", _selftest_v555), ("v556_playoff_bild", _selftest_v556), ("v557_pirates", _selftest_v557), ("v558_kurz_b_sender", _selftest_v558), ("v559_kurz_a2", _selftest_v559), ("v560_alle_drei", _selftest_v560)]  # V526: Neue Etappen-Tests hier anhaengen!
+_SELFTEST_EXTRA526 = [("v526_etappe1", _selftest_v526), ("v527_etappe2", _selftest_v527), ("v528_start_leise", _selftest_v528), ("v529_etappe3", _selftest_v529), ("v530_etappe4", _selftest_v530), ("v531_live_notif_final", _selftest_v531), ("v532_etappe5", _selftest_v532), ("v533_spiel_detail", _selftest_v533), ("v534_rangliste_woche_kurz", _selftest_v534), ("v535_spiel_detail_umbruch", _selftest_v535), ("v536_widget", _selftest_v536), ("v537_widget_label", _selftest_v537), ("v538_widget_clock", _selftest_v538), ("v547_qb_wechsel", _selftest_v547), ("v548_myweek_durch", _selftest_v548), ("v549_myweek_aktionen", _selftest_v549), ("v550_start_kurz", _selftest_v550), ("v551_start_kurz_persoenlich", _selftest_v551), ("v552_start_sortiert", _selftest_v552), ("v553_name_nachricht_schliessen", _selftest_v553), ("v554_test_join", _selftest_v554), ("v555_spoiler_gameday", _selftest_v555), ("v556_playoff_bild", _selftest_v556), ("v557_pirates", _selftest_v557), ("v558_kurz_b_sender", _selftest_v558), ("v559_kurz_a2", _selftest_v559), ("v560_alle_drei", _selftest_v560), ("v562_feiertags_gruss", _selftest_v562)]  # V526: Neue Etappen-Tests hier anhaengen!
 def _startup_should_notify528(last_version, current_version, fails):
     # V528: Nur melden bei neuer Version oder Selbsttest-Fehler! Gleicher Neustart = still!
     return bool(fails) or str(last_version or "") != str(current_version or "")
