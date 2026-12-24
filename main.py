@@ -1,4 +1,5 @@
-# USA Sport Radar - V559
+# USA Sport Radar - V560
+# - Änderung 84: ALLE 3 IDEEN IN KURZ (Sascha-Wahl)! 🎯 Tipp fehlt (Spiel heute/morgen, Favorit, noch nicht getippt, Tippspiel an), 🏥 Ausfaelle (nur Spieltag, max 2 Namen wie Meine Woche), ❄️ Wetter (nur Outdoor NFL/NCAAF/MLB, max 3 Tage vorher, nur wenn relevant: Schnee/Regen/Gewitter/eisig/heiss)! Jede mit eigenem Schalter, Default an! Tipp-Aenderung bricht Kurz-Cache (Sig)! Selftest v560_alle_drei! Betroffene Funktion: Start
 # - Änderung 83: KURZ VARIANTE A2 (Sascha: perfekt)! Zweite Zeile ohne Einrueckung, ohne Countdown (ausser heute), Sender schlicht mit · dahinter ohne 📺! Playoff-Zeile noch kuerzer (Seed 6, unsicher)! Grund: B brach auf dem Handy trotzdem um (ESPN+ allein in Zeile 3)! Selftest v559_kurz_a2! Betroffene Funktion: Start
 # - Änderung 82: KURZ SCHOENER VARIANTE B + SENDER (Sascha-Wahl)! Naechste/Gameday-Spiele zweizeilig: Teams oben, darunter eingerueckt Zeit + Countdown + 📺 US-Sender (erster von ESPN, eigener Schalter Default an)! ⏭️ weg (Liga-Emoji reicht), Playoff-Zeile kuerzer (drin, nicht sicher)! Kein Umbruch mehr mitten in der Zeile! Selftest v558_kurz_b_sender! Betroffene Funktion: Start
 # - Änderung 81: PIRATES-FIX (Sascha-Screenshot)! Playoff-Zeile zeigte im Dezember MLB-Platz aus alter Saison, weil _playoff_mode nur Spiele zaehlt! Jetzt wie Bilanz: Liga muss in Saison sein (_league_in_season), sonst keine Zeile! Selftest v557_pirates! Betroffene Funktion: Start
@@ -242,7 +243,7 @@ for _n in ["apscheduler", "apscheduler.executors.default", "apscheduler.schedule
 # TOKEN: Auf Render kommt der Token aus der geheimen Variable BOT_TOKEN (auf der Render-Website eintragen).
 # In dieser Datei steht KEIN echter Token - so ist sie sicher fuer GitHub.
 TOKEN = os.getenv("BOT_TOKEN", "").strip()  # V476: Kein Platzhalter mehr - fehlt der Token, sagt der Env-Check das klar!
-BOT_VERSION = "V559"
+BOT_VERSION = "V560"
 # STILLE-FEHLER-SPEICHER! Statt except: pass -> Fehler landen hier (max 30, Ring)! Owner sieht sie per /fehler!
 _SILENT_ERRORS = []  # [(zeit, wo, fehler)]
 _SILENT_INFOS = []  # V408: Infos (keine Fehler!) - getrennt von _SILENT_ERRORS!
@@ -3737,7 +3738,7 @@ NFL, NCAAF, NBA, NHL, MLB — alles an einem Ort!
 
 Einfach auf die Knöpfe drücken — los geht's!"""
 START_KURZ_FALLBACK551 = "USA Sport Radar 🇺🇸📡"  # V551: Nur wenn Kurz komplett leer waere (alles aus + keine Favoriten)!
-_START_KURZ_DEFS551 = {"greeting": True, "live": True, "recent": True, "next": True, "record": True, "event": True, "spoiler": False, "gameday": True, "playoffs": True, "sender": True}  # V555: Spoiler Default AUS (nix aendert sich ungefragt), Gameday Default AN!
+_START_KURZ_DEFS551 = {"greeting": True, "live": True, "recent": True, "next": True, "record": True, "event": True, "spoiler": False, "gameday": True, "playoffs": True, "sender": True, "tip": True, "inj": True, "weather": True}  # V555: Spoiler Default AUS (nix aendert sich ungefragt), Gameday Default AN!
 _START_SPOILER_COUNT555 = {}  # uid -> Anzahl versteckter Ergebnisse (fuer den 👀-Knopf im Hauptmenue)!
 _START_KURZ_CACHE551 = {}  # uid -> (ts, signatur, payload)! Auto-Update alle 60s darf ESPN nicht vollballern!
 def get_start_style550(uid):
@@ -3849,7 +3850,9 @@ def _start_kurz_favs551(uid):
     _favs551 = [_f551 for _f551 in favs_for(uid) if (_f551.split(" (")[-1].replace(")", "").strip() if " (" in _f551 else "") not in _hidden551]
     return sort_favs_main_first(_favs551, get_main_team(uid))
 def _start_kurz_sig551(uid):
-    return (tuple(_start_kurz_favs551(uid)), get_main_team(uid), tuple(sorted(get_start_kurz_cfg551(uid).items())), tuple(get_hidden_leagues(uid)))
+    try: _tips560 = tuple(sorted((_tips_get(uid) or {}).keys()))
+    except Exception: _tips560 = ()
+    return (tuple(_start_kurz_favs551(uid)), get_main_team(uid), tuple(sorted(get_start_kurz_cfg551(uid).items())), tuple(get_hidden_leagues(uid)), _tips560)  # V560: Getippt = Tipp-Zeile sofort weg!
 def _start_kurz_payload551(uid):
     # V551: Daten fuer Kurz holen (sync, laeuft im Thread)! Nur Favoriten-Ligen, Fenster gestern-morgen + naechstes Spiel bis +14 Tage!
     _cfg551 = get_start_kurz_cfg551(uid); _now551 = datetime.now(BERLIN)
@@ -3857,7 +3860,7 @@ def _start_kurz_payload551(uid):
     for _f551 in _start_kurz_favs551(uid):
         _lg551 = _f551.split(" (")[-1].replace(")", "").strip() if " (" in _f551 else ""
         if _lg551 in LEAGUES: _fav_list551.append((_f551, _f551.split(" (")[0].strip(), _lg551))
-    _pay551 = {"live": [], "recent": [], "next": [], "records": [], "events": [], "gameday": 0, "today": [], "qb": "", "playoffs": [], "fav_count": len(_fav_list551)}
+    _pay551 = {"live": [], "recent": [], "next": [], "records": [], "events": [], "gameday": 0, "today": [], "qb": "", "playoffs": [], "extras": {}, "fav_count": len(_fav_list551)}
     if not _fav_list551: return _pay551
     _leagues551 = []
     for _x551 in _fav_list551:
@@ -3934,6 +3937,8 @@ def _start_kurz_payload551(uid):
     if _cfg551.get("playoffs"):
         try: _pay551["playoffs"] = _start_playoffs556(_fav_list551)
         except Exception: _pay551["playoffs"] = []
+    try: _pay551["extras"] = _start_extras560(uid, _cfg551, _pay551, _fav_list551, _now551)
+    except Exception: _pay551["extras"] = {}
     if _cfg551.get("event"):
         _ev_lines551 = []
         for _lg551 in _leagues551:
@@ -4004,6 +4009,59 @@ def _start_spoiler_count555(uid, payload):
         if not _cfg555.get("spoiler") or not _cfg555.get("recent"): return 0
         return len(payload.get("recent", []) or [])
     except Exception: return 0
+def _start_weather560(ev, lg, dt, now):
+    # V560: Wetter nur Outdoor, max 3 Tage, nur wenn relevant! "❄️ Pittsburgh -1°C, Schnee" oder ""!
+    try:
+        if lg not in ("NFL", "NCAAF", "MLB"): return ""
+        if dt - now > timedelta(days=3) or dt < now - timedelta(hours=6): return ""
+        _comp560 = (ev.get("competitions", [{}])[0] or {})
+        _venue560 = _comp560.get("venue", {}) or {}
+        if _venue560.get("indoor"): return ""
+        _city560 = ((_venue560.get("address", {}) or {}).get("city", "") or "").strip()
+        if not _city560: return ""
+        _w560, _tz560 = _game_weather235(_city560, dt, "pre")
+        if not _w560: return ""
+        import re as _re560
+        _m560 = _re560.match(r"(\S+)\s+(.+?),\s*(-?\d+)°C", _w560)
+        if not _m560: return ""
+        _em560, _cond560, _temp560 = _m560.group(1), _m560.group(2), int(_m560.group(3))
+        if _em560 not in ("❄️", "🌧️", "⛈️", "🌨️") and not (_temp560 <= 0 or _temp560 >= 32): return ""
+        return f"{_em560} {_city560} {_temp560}°C, {_cond560}"
+    except Exception: return ""
+def _start_extras560(uid, cfg, payload, fav_list, now):
+    # V560: Extra-Zeilen pro Spiel-ID: Wetter, Ausfaelle (Spieltag), Tipp fehlt (heute/morgen)!
+    _extras560 = {}
+    _cands560 = []
+    for _dt560, _lg560, _ev560, _st560, _fav560 in payload.get("today", []):
+        if _st560 == "pre": _cands560.append((_dt560, _lg560, _ev560, _fav560, True))
+    _today_eids560 = {str(x[2].get("id", "")) for x in payload.get("today", [])}
+    for _dt560, _lg560, _ev560 in payload.get("next", []):
+        if str(_ev560.get("id", "")) in _today_eids560: continue
+        _matched560 = _start_matched_favs551(_ev560, [x for x in fav_list if x[2] == _lg560])
+        _cands560.append((_dt560, _lg560, _ev560, _matched560[0][1] if _matched560 else "", False))
+    _tips560 = {}
+    if cfg.get("tip"):
+        try: _tips560 = _tips_get(uid) or {}
+        except Exception: _tips560 = {}
+    for _dt560, _lg560, _ev560, _fav560, _is_today560 in _cands560:
+        _eid560 = str(_ev560.get("id", ""))
+        if not _eid560: continue
+        _lines560 = []
+        if cfg.get("weather"):
+            _w560 = _start_weather560(_ev560, _lg560, _dt560, now)
+            if _w560: _lines560.append(_w560)
+        if cfg.get("inj") and _is_today560 and _fav560:
+            try:
+                _labels560, _has560 = _team_injuries_with_status(_lg560, _fav560)
+                _inj560 = _myweek_injury_line(_labels560) if _has560 else ""
+                if _inj560: _lines560.append(_inj560)
+            except Exception: pass
+        if cfg.get("tip") and _dt560.date() <= now.date() + timedelta(days=1) and _eid560 not in _tips560:
+            try:
+                if get_tippspiel(uid): _lines560.append("🎯 Tipp fehlt noch!")
+            except Exception: pass
+        if _lines560: _extras560[_eid560] = _lines560
+    return _extras560
 def _start_sender558(ev, cfg):
     # V558: Erster US-Sender von ESPN fuer Kurz, leer wenn Schalter aus/keine Daten!
     try:
@@ -4036,6 +4094,7 @@ def _start_kurz_render551(uid, payload, now=None, reveal=False):
                 _cd555 = _start_countdown551(_dt555, _now551)
                 _lines551.append(f"⏰ {_em551.get(_lg555, '')} {_a555['short']} @ {_h555['short']}")
                 _lines551.append(f"heute {_dt555.strftime('%H:%M')}" + (f" · {_cd555}" if _cd555 else "") + _start_sender558(_ev555, _cfg551))
+                for _x560 in (payload.get("extras", {}) or {}).get(str(_ev555.get("id", "")), []): _lines551.append(_x560)
         if payload.get("qb"): _lines551.append(f"🏈 QB: {payload['qb']} startet")
     if _cfg551.get("live"):
         for _dt551, _lg551, _ev551 in payload.get("live", []):
@@ -4067,6 +4126,7 @@ def _start_kurz_render551(uid, payload, now=None, reveal=False):
             _cd551 = _start_countdown551(_dt551, _now551) if _dt551.date() == _now551.date() else ""  # V559 A2: Countdown nur heute, Wochentag reicht sonst!
             _lines551.append(f"{_em551.get(_lg551, '')} {_a551['short']} @ {_h551['short']}")
             _lines551.append(f"{_when551}" + (f" · {_cd551}" if _cd551 else "") + _start_sender558(_ev551, _cfg551))
+            for _x560 in (payload.get("extras", {}) or {}).get(str(_ev551.get("id", "")), []): _lines551.append(_x560)
     if _cfg551.get("record") and payload.get("records") and not _spoiler555:  # V555: Bilanz/Serie spoilert -> bei Spoiler komplett weg!
         _chunks551 = [f"{_s551} {_r551}" + (f" ({_st551})" if _st551 else "") for _s551, _r551, _st551 in payload["records"]]
         for _i551 in range(0, len(_chunks551), 2): _lines551.append("📊 " + " • ".join(_chunks551[_i551:_i551 + 2]))
@@ -10755,7 +10815,8 @@ async def start_style_cmd(update, ctx):
         [_tog552("record", "📊 Bilanz"), _tog552("event", "⏳ Countdown")],
         [_tog552("spoiler", "🤫 Spoiler"), _tog552("gameday", "🏟️ Gameday")],
         [_tog552("sender", "📺 Sender"), _tog552("playoffs", "🏆 Playoffs")],
-        [InlineKeyboardButton("⬅️ Zurück", callback_data="settings")],
+        [_tog552("tip", "🎯 Tipp"), _tog552("inj", "🏥 Ausfälle")],
+        [_tog552("weather", "❄️ Wetter"), InlineKeyboardButton("⬅️ Zurück", callback_data="settings")],
     ]
     await _cb_edit(update, "🏠 Start-Nachricht\n\nStandard = Willkommen + Erklärung\nKurz = deine Übersicht bei /start\n\nKurz-Zeilen: ✅ an, ❌ aus", InlineKeyboardMarkup(_rows552))
 async def start_style_example_cmd(update, ctx, style):
@@ -22055,6 +22116,36 @@ def _selftest_v550():
     assert "_start_base_text550(uid)" in _insp550.getsource(_start_text43), "V550: Start nutzt Einstellung!"
     assert "start_style" in _insp550.getsource(settings_cmd), "V550: Punkt in Einstellungen!"
     return True
+def _selftest_v560():
+    # V560: Tipp fehlt / Ausfaelle Spieltag / Wetter relevant, alles mit Schaltern!
+    _now560 = datetime(2026, 12, 27, 12, 0, tzinfo=BERLIN)
+    def _ev560(eid, city="Pittsburgh"):
+        return {"id": eid, "status": {"type": {"state": "pre"}}, "competitions": [{"venue": {"address": {"city": city}}, "competitors": [
+            {"homeAway": "away", "score": "0", "team": {"displayName": "Carolina Panthers", "shortDisplayName": "Panthers", "abbreviation": "CAR"}},
+            {"homeAway": "home", "score": "0", "team": {"displayName": "Pittsburgh Steelers", "shortDisplayName": "Steelers", "abbreviation": "PIT"}}]}]}
+    _pay560 = {"today": [(_now560 + timedelta(hours=7), "NFL", _ev560("g1"), "pre", "Pittsburgh Steelers")],
+               "next": [(_now560 + timedelta(days=5), "NFL", _ev560("g2"))]}
+    _fav560 = [("Pittsburgh Steelers (NFL)", "Pittsburgh Steelers", "NFL")]
+    _cfg560 = {"tip": True, "inj": True, "weather": True}
+    _orig560 = {k: globals().get(k) for k in ("_game_weather235", "_team_injuries_with_status", "_tips_get", "get_tippspiel")}
+    try:
+        globals()["_game_weather235"] = lambda city, dt, state: ("❄️ Schnee, -1°C (30°F)", None)
+        globals()["_team_injuries_with_status"] = lambda lg, name: (["T.J. Watt (LB) - Knie — Questionable", "Cameron Heyward (DT) — Out"], True)
+        globals()["_tips_get"] = lambda uid: {}
+        globals()["get_tippspiel"] = lambda uid: True
+        _ex560 = _start_extras560(0, _cfg560, _pay560, _fav560, _now560)
+        assert _ex560.get("g1") == ["❄️ Pittsburgh -1°C, Schnee", "🏥 Heyward ❌, Watt ❓", "🎯 Tipp fehlt noch!"], f"V560: Alle 3 am Spieltag! {_ex560!r}"
+        assert "g2" not in _ex560, f"V560: In 5 Tagen kein Tipp/Wetter/Ausfall! {_ex560!r}"
+        globals()["_tips_get"] = lambda uid: {"g1": {"pick": "PIT"}}
+        assert "🎯 Tipp fehlt noch!" not in _start_extras560(0, _cfg560, _pay560, _fav560, _now560).get("g1", []), "V560: Getippt = Zeile weg!"
+        globals()["_tips_get"] = lambda uid: {}
+        globals()["_game_weather235"] = lambda city, dt, state: ("☀️ Klar, 18°C (64°F)", None)
+        assert not any("Pittsburgh" in x for x in _start_extras560(0, _cfg560, _pay560, _fav560, _now560).get("g1", [])), "V560: Schoenes Wetter = keine Zeile!"
+        _ex560b = _start_extras560(0, {"tip": False, "inj": False, "weather": False}, _pay560, _fav560, _now560)
+        assert _ex560b == {}, f"V560: Alle Schalter aus = nix! {_ex560b!r}"
+    finally:
+        for _k560, _v560 in _orig560.items(): globals()[_k560] = _v560
+    return True
 def _selftest_v559():
     # V559 A2: Keine Einrueckung, kein Countdown ausser heute, Sender schlicht!
     _now559 = datetime(2026, 12, 24, 12, 0, tzinfo=BERLIN)
@@ -22387,7 +22478,7 @@ def _selftest_v530():
     _src530 = _insp530.getsource(_cfbd_bowl_day_view)
     assert "Alle Tage" in _src530 and "_btn_help" in _src530, "V530: Bowl-Tagesansicht Alle Tage + Hilfe zu zweit!"
     return True
-_SELFTEST_EXTRA526 = [("v526_etappe1", _selftest_v526), ("v527_etappe2", _selftest_v527), ("v528_start_leise", _selftest_v528), ("v529_etappe3", _selftest_v529), ("v530_etappe4", _selftest_v530), ("v531_live_notif_final", _selftest_v531), ("v532_etappe5", _selftest_v532), ("v533_spiel_detail", _selftest_v533), ("v534_rangliste_woche_kurz", _selftest_v534), ("v535_spiel_detail_umbruch", _selftest_v535), ("v536_widget", _selftest_v536), ("v537_widget_label", _selftest_v537), ("v538_widget_clock", _selftest_v538), ("v547_qb_wechsel", _selftest_v547), ("v548_myweek_durch", _selftest_v548), ("v549_myweek_aktionen", _selftest_v549), ("v550_start_kurz", _selftest_v550), ("v551_start_kurz_persoenlich", _selftest_v551), ("v552_start_sortiert", _selftest_v552), ("v553_name_nachricht_schliessen", _selftest_v553), ("v554_test_join", _selftest_v554), ("v555_spoiler_gameday", _selftest_v555), ("v556_playoff_bild", _selftest_v556), ("v557_pirates", _selftest_v557), ("v558_kurz_b_sender", _selftest_v558), ("v559_kurz_a2", _selftest_v559)]  # V526: Neue Etappen-Tests hier anhaengen!
+_SELFTEST_EXTRA526 = [("v526_etappe1", _selftest_v526), ("v527_etappe2", _selftest_v527), ("v528_start_leise", _selftest_v528), ("v529_etappe3", _selftest_v529), ("v530_etappe4", _selftest_v530), ("v531_live_notif_final", _selftest_v531), ("v532_etappe5", _selftest_v532), ("v533_spiel_detail", _selftest_v533), ("v534_rangliste_woche_kurz", _selftest_v534), ("v535_spiel_detail_umbruch", _selftest_v535), ("v536_widget", _selftest_v536), ("v537_widget_label", _selftest_v537), ("v538_widget_clock", _selftest_v538), ("v547_qb_wechsel", _selftest_v547), ("v548_myweek_durch", _selftest_v548), ("v549_myweek_aktionen", _selftest_v549), ("v550_start_kurz", _selftest_v550), ("v551_start_kurz_persoenlich", _selftest_v551), ("v552_start_sortiert", _selftest_v552), ("v553_name_nachricht_schliessen", _selftest_v553), ("v554_test_join", _selftest_v554), ("v555_spoiler_gameday", _selftest_v555), ("v556_playoff_bild", _selftest_v556), ("v557_pirates", _selftest_v557), ("v558_kurz_b_sender", _selftest_v558), ("v559_kurz_a2", _selftest_v559), ("v560_alle_drei", _selftest_v560)]  # V526: Neue Etappen-Tests hier anhaengen!
 def _startup_should_notify528(last_version, current_version, fails):
     # V528: Nur melden bei neuer Version oder Selbsttest-Fehler! Gleicher Neustart = still!
     return bool(fails) or str(last_version or "") != str(current_version or "")
