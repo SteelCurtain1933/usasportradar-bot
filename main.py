@@ -1,4 +1,5 @@
-# USA Sport Radar - V560
+# USA Sport Radar - V561
+# - Änderung 85: WETTER-ZEILE KUERZER (Screenshot Sascha: "Boston 13°C, Leichter Nieselregen" zu lang)! Leichter/Leichte/Maessiger raus, Nieselregen bleibt, max 1 Wort wo moeglich! Selftest v560 angepasst! Betroffene Funktion: Start
 # - Änderung 84: ALLE 3 IDEEN IN KURZ (Sascha-Wahl)! 🎯 Tipp fehlt (Spiel heute/morgen, Favorit, noch nicht getippt, Tippspiel an), 🏥 Ausfaelle (nur Spieltag, max 2 Namen wie Meine Woche), ❄️ Wetter (nur Outdoor NFL/NCAAF/MLB, max 3 Tage vorher, nur wenn relevant: Schnee/Regen/Gewitter/eisig/heiss)! Jede mit eigenem Schalter, Default an! Tipp-Aenderung bricht Kurz-Cache (Sig)! Selftest v560_alle_drei! Betroffene Funktion: Start
 # - Änderung 83: KURZ VARIANTE A2 (Sascha: perfekt)! Zweite Zeile ohne Einrueckung, ohne Countdown (ausser heute), Sender schlicht mit · dahinter ohne 📺! Playoff-Zeile noch kuerzer (Seed 6, unsicher)! Grund: B brach auf dem Handy trotzdem um (ESPN+ allein in Zeile 3)! Selftest v559_kurz_a2! Betroffene Funktion: Start
 # - Änderung 82: KURZ SCHOENER VARIANTE B + SENDER (Sascha-Wahl)! Naechste/Gameday-Spiele zweizeilig: Teams oben, darunter eingerueckt Zeit + Countdown + 📺 US-Sender (erster von ESPN, eigener Schalter Default an)! ⏭️ weg (Liga-Emoji reicht), Playoff-Zeile kuerzer (drin, nicht sicher)! Kein Umbruch mehr mitten in der Zeile! Selftest v558_kurz_b_sender! Betroffene Funktion: Start
@@ -243,7 +244,7 @@ for _n in ["apscheduler", "apscheduler.executors.default", "apscheduler.schedule
 # TOKEN: Auf Render kommt der Token aus der geheimen Variable BOT_TOKEN (auf der Render-Website eintragen).
 # In dieser Datei steht KEIN echter Token - so ist sie sicher fuer GitHub.
 TOKEN = os.getenv("BOT_TOKEN", "").strip()  # V476: Kein Platzhalter mehr - fehlt der Token, sagt der Env-Check das klar!
-BOT_VERSION = "V560"
+BOT_VERSION = "V561"
 # STILLE-FEHLER-SPEICHER! Statt except: pass -> Fehler landen hier (max 30, Ring)! Owner sieht sie per /fehler!
 _SILENT_ERRORS = []  # [(zeit, wo, fehler)]
 _SILENT_INFOS = []  # V408: Infos (keine Fehler!) - getrennt von _SILENT_ERRORS!
@@ -4025,6 +4026,9 @@ def _start_weather560(ev, lg, dt, now):
         _m560 = _re560.match(r"(\S+)\s+(.+?),\s*(-?\d+)°C", _w560)
         if not _m560: return ""
         _em560, _cond560, _temp560 = _m560.group(1), _m560.group(2), int(_m560.group(3))
+        for _pre561 in ("Leichter ", "Leichte ", "Leichtes ", "Mäßiger ", "Mäßige ", "Überwiegend "):
+            if _cond560.startswith(_pre561): _cond560 = _cond560[len(_pre561):]; break
+        _cond560 = _cond560[:1].upper() + _cond560[1:]
         if _em560 not in ("❄️", "🌧️", "⛈️", "🌨️") and not (_temp560 <= 0 or _temp560 >= 32): return ""
         return f"{_em560} {_city560} {_temp560}°C, {_cond560}"
     except Exception: return ""
@@ -22129,12 +22133,12 @@ def _selftest_v560():
     _cfg560 = {"tip": True, "inj": True, "weather": True}
     _orig560 = {k: globals().get(k) for k in ("_game_weather235", "_team_injuries_with_status", "_tips_get", "get_tippspiel")}
     try:
-        globals()["_game_weather235"] = lambda city, dt, state: ("❄️ Schnee, -1°C (30°F)", None)
+        globals()["_game_weather235"] = lambda city, dt, state: ("🌧️ Leichter Nieselregen, 13°C (55°F)", None)
         globals()["_team_injuries_with_status"] = lambda lg, name: (["T.J. Watt (LB) - Knie — Questionable", "Cameron Heyward (DT) — Out"], True)
         globals()["_tips_get"] = lambda uid: {}
         globals()["get_tippspiel"] = lambda uid: True
         _ex560 = _start_extras560(0, _cfg560, _pay560, _fav560, _now560)
-        assert _ex560.get("g1") == ["❄️ Pittsburgh -1°C, Schnee", "🏥 Heyward ❌, Watt ❓", "🎯 Tipp fehlt noch!"], f"V560: Alle 3 am Spieltag! {_ex560!r}"
+        assert _ex560.get("g1") == ["🌧️ Pittsburgh 13°C, Nieselregen", "🏥 Heyward ❌, Watt ❓", "🎯 Tipp fehlt noch!"], f"V560: Alle 3 am Spieltag! {_ex560!r}"
         assert "g2" not in _ex560, f"V560: In 5 Tagen kein Tipp/Wetter/Ausfall! {_ex560!r}"
         globals()["_tips_get"] = lambda uid: {"g1": {"pick": "PIT"}}
         assert "🎯 Tipp fehlt noch!" not in _start_extras560(0, _cfg560, _pay560, _fav560, _now560).get("g1", []), "V560: Getippt = Zeile weg!"
