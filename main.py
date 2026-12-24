@@ -1,4 +1,5 @@
-# USA Sport Radar - V562
+# USA Sport Radar - V563
+# - Änderung 87: PLAYOFF-RECHNER NFL (Sascha-Wahl A)! In Playoffs NFL neuer Block "Was muss passieren?" pro Favorit: Bilanz, Seed, Restspiele, naechster Gegner, Siege bis rechnerisch drin / Division sicher, Konkurrenz Seed 5-9! In Kurz eine kurze Zeile darunter (Sieg = rechnerisch drin / Hilfe noetig)! Ehrlich: rechnerisch ohne Tiebreaker, ESPN-Clinch schlaegt Rechnung! Selftest v563_playoff_rechner! Betroffene Funktionen: Start, Playoffs
 # - Änderung 86: FEIERTAGS-GRUSS IN KURZ (Sascha-Wahl B)! Deutsche Feiertage + US-/Sporttage ersetzen den Tageszeit-Gruss: Heiligabend/Weihnachten/Nikolaus/Silvester/Neujahr/Ostern/Pfingsten/1. Mai/Tag der Einheit + Thanksgiving, Super Bowl Sunday, 4th of July, Halloween, Army-Navy! Name bleibt drin, Zeilen kurz! Selftest v562_feiertags_gruss! Betroffene Funktion: Start
 # - Änderung 85: WETTER-ZEILE KUERZER (Screenshot Sascha: "Boston 13°C, Leichter Nieselregen" zu lang)! Leichter/Leichte/Maessiger raus, Nieselregen bleibt, max 1 Wort wo moeglich! Selftest v560 angepasst! Betroffene Funktion: Start
 # - Änderung 84: ALLE 3 IDEEN IN KURZ (Sascha-Wahl)! 🎯 Tipp fehlt (Spiel heute/morgen, Favorit, noch nicht getippt, Tippspiel an), 🏥 Ausfaelle (nur Spieltag, max 2 Namen wie Meine Woche), ❄️ Wetter (nur Outdoor NFL/NCAAF/MLB, max 3 Tage vorher, nur wenn relevant: Schnee/Regen/Gewitter/eisig/heiss)! Jede mit eigenem Schalter, Default an! Tipp-Aenderung bricht Kurz-Cache (Sig)! Selftest v560_alle_drei! Betroffene Funktion: Start
@@ -245,7 +246,7 @@ for _n in ["apscheduler", "apscheduler.executors.default", "apscheduler.schedule
 # TOKEN: Auf Render kommt der Token aus der geheimen Variable BOT_TOKEN (auf der Render-Website eintragen).
 # In dieser Datei steht KEIN echter Token - so ist sie sicher fuer GitHub.
 TOKEN = os.getenv("BOT_TOKEN", "").strip()  # V476: Kein Platzhalter mehr - fehlt der Token, sagt der Env-Check das klar!
-BOT_VERSION = "V562"
+BOT_VERSION = "V563"
 # STILLE-FEHLER-SPEICHER! Statt except: pass -> Fehler landen hier (max 30, Ring)! Owner sieht sie per /fehler!
 _SILENT_ERRORS = []  # [(zeit, wo, fehler)]
 _SILENT_INFOS = []  # V408: Infos (keine Fehler!) - getrennt von _SILENT_ERRORS!
@@ -4016,6 +4017,66 @@ def _start_recent_label551(dt, now):
     # V551: Spiel um 01:00 Berlin war letzte Nacht, nicht heute! Kalenderdatum luegt da!
     if dt.date() == now.date() and dt.hour < 6: return "letzte Nacht"
     return _day_label533(dt.date(), now.date())
+def _nfl_scenario563(divs, seeds, clinch, fav_names, next_opp=None):
+    # V563: Playoff-Szenario pro NFL-Favorit, reine Logik! -> [{name, lines, kurz}]
+    # Rechnerisch ohne Tiebreaker: "drin" = hoechstens 6 Rivalen koennen noch strikt vorbeiziehen!
+    _out563 = []
+    try:
+        _teams563 = []
+        for _dk563, _rows563 in (divs or {}).items():
+            _conf563 = "AFC" if "AFC" in _dk563.upper() else ("NFC" if "NFC" in _dk563.upper() else "")
+            if not _conf563: continue
+            for _idx563, _row563 in enumerate(_rows563 or []):
+                _disp563, _short563, _abbr563, _W563, _L563, _T563 = _row563[:6]
+                _T563 = _T563 or 0
+                _rem563 = max(0, 17 - (_W563 + _L563 + _T563))
+                _teams563.append({"disp": _disp563, "short": _disp563.split()[-1], "conf": _conf563, "div": _dk563,
+                                  "W": _W563, "L": _L563, "T": _T563, "rem": _rem563,
+                                  "pts": _W563 + 0.5 * _T563, "seed": (seeds or {}).get(_disp563),
+                                  "clinch": (clinch or {}).get(_disp563, "")})
+        for _fav563 in fav_names or []:
+            _me563 = next((x for x in _teams563 if x["disp"].lower() == (_fav563 or "").lower()), None)
+            if not _me563: continue
+            _rec563 = f'{_me563["W"]}-{_me563["L"]}' + (f'-{_me563["T"]}' if _me563["T"] else "")
+            _seed_txt563 = f' · Seed {_me563["seed"]}' if _me563["seed"] else ""
+            _rem_txt563 = f' · noch {_me563["rem"]} Spiel' + ("e" if _me563["rem"] != 1 else "") if _me563["rem"] else " · Saison fertig"
+            _lines563 = [f'⭐ {_me563["short"]} ({_rec563}){_seed_txt563}{_rem_txt563}']
+            _opp563 = (next_opp or {}).get(_me563["disp"], "")
+            if _opp563 and _me563["rem"]: _lines563.append(f'🏈 Nächstes: {_opp563}')
+            _kurz563 = ""
+            if _me563["clinch"] in ("x", "y", "z"):
+                _lines563.append("✅ Playoffs sicher, nix mehr nötig!")
+            elif _me563["clinch"] == "e":
+                _lines563.append("❌ Sicher raus, da geht nix mehr.")
+            elif _me563["rem"]:
+                _rivals563 = [x for x in _teams563 if x["conf"] == _me563["conf"] and x["disp"] != _me563["disp"] and x["clinch"] != "e"]
+                _magic563 = None
+                for _x563 in range(0, _me563["rem"] + 1):
+                    _ahead563 = sum(1 for x in _rivals563 if x["pts"] + x["rem"] > _me563["pts"] + _x563)
+                    if _ahead563 <= 6: _magic563 = _x563; break
+                _div_rivals563 = [x for x in _rivals563 if x["div"] == _me563["div"]]
+                _div_magic563 = None
+                for _x563 in range(0, _me563["rem"] + 1):
+                    if all(_me563["pts"] + _x563 > x["pts"] + x["rem"] for x in _div_rivals563): _div_magic563 = _x563; break
+                if _magic563 is not None and _magic563 > 0:
+                    _lines563.append(f'✅ {_magic563} Sieg{"e" if _magic563 != 1 else ""} = rechnerisch drin')
+                    _kurz563 = f'✅ {_magic563} Sieg{"e" if _magic563 != 1 else ""} = rechnerisch drin'
+                elif _magic563 == 0:
+                    _lines563.append("✅ Rechnerisch schon drin, Tiebreaker offen")
+                    _kurz563 = "✅ Rechnerisch schon drin"
+                else:
+                    _lines563.append("👀 Eigene Siege reichen nicht, Hilfe nötig!")
+                if _div_magic563 is not None and _div_magic563 > 0:
+                    _lines563.append(f'👑 {_div_magic563} Sieg{"e" if _div_magic563 != 1 else ""} = Division sicher')
+                _watch563 = [x for x in _rivals563 if x["seed"] and 5 <= x["seed"] <= 9]
+                _watch563.sort(key=lambda x: x["seed"])
+                if _watch563:
+                    _lines563.append("👀 Konkurrenz: " + ", ".join(f'{x["short"]} {x["W"]}-{x["L"]}' for x in _watch563[:4]))
+                    if not _kurz563:
+                        _kurz563 = "👀 Hilfe nötig: " + ", ".join(x["short"] for x in _watch563[:2])
+            _out563.append({"name": _me563["disp"], "lines": _lines563, "kurz": _kurz563})
+    except Exception: return []
+    return _out563
 def _start_playoff_line556(short, lg, seed=None, clinch="", div="", rank=None):
     # V556: Eine Playoff-Zeile pro Favorit, nur was Seed/Clinch/Platz hergeben!
     try:
@@ -4033,9 +4094,9 @@ def _start_playoff_line556(short, lg, seed=None, clinch="", div="", rank=None):
     return ""
 def _start_playoffs556(fav_list):
     # V556: Playoff-Zeilen holen (sync, Thread)! Nur spaet in der Saison, sonst leer!
-    _out556 = []; _seeds556 = None
+    _out556 = []; _seeds556 = None; _nfl_divs563 = None
     for _f556, _name556, _lg556 in fav_list:
-        if len(_out556) >= 3: break
+        if len(_out556) >= 5: break
         if _lg556 not in ("NFL", "NHL", "NBA", "MLB"): continue
         try:
             if not _league_in_season(_lg556): continue  # V557: Offseason = alte Tabelle, keine Zeile (Pirates im Dezember)!
@@ -4048,6 +4109,12 @@ def _start_playoffs556(fav_list):
                 _row556 = _standings_row_for(_lg556, _name556)
                 _line556 = _start_playoff_line556(_short556, _lg556, div=_row556[0], rank=_row556[1]) if _row556 else ""
             if _line556 and _line556 not in _out556: _out556.append(_line556)
+            if _lg556 == "NFL" and _line556:
+                # V563: Eine Rechner-Zeile unter Seed, nur wenn noch nicht sicher/raus!
+                if _nfl_divs563 is None: _nfl_divs563 = espn_standings("NFL") or {}
+                _sc563 = _nfl_scenario563(_nfl_divs563, _seeds556 or {}, _CLINCH41, [_name556])
+                if _sc563 and _sc563[0].get("kurz") and _sc563[0]["kurz"] not in _out556:
+                    _out556.append(_sc563[0]["kurz"])
         except Exception: continue
     return _out556
 def _start_spoiler_count555(uid, payload):
@@ -7439,6 +7506,30 @@ async def playoffs_league_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE, le
                 _raus41 = [s.rsplit(" (", 1)[0].split()[-1] for s in _raus]
             _all17_41 = bool(divs) and all((r[3] + r[4] + (r[5] or 0)) >= 17 for rows in divs.values() for r in rows)
             lines.extend(_nfl_sicher_lines41(_sicher41, _raus41, _all17_41 or len(_sicher41) >= 14))
+        except Exception: pass
+        # V563: Playoff-Rechner fuer eigene NFL-Favoriten!
+        try:
+            _nfl_favs563 = [x.rsplit(" (", 1)[0] for x in (_favs38 or []) if x.endswith("(NFL)")]
+            _next_opp563 = {}
+            for _ev563 in sorted(_future or [], key=lambda e: e.get("date", "")):
+                _st563 = ((_ev563.get("status", {}) or {}).get("type", {}) or {}).get("state", "")
+                if _st563 not in ("pre", "in"): continue
+                _comps563 = ((_ev563.get("competitions", [{}])[0] or {}).get("competitors", []) or [])
+                _names563 = {}
+                for _c563 in _comps563:
+                    _full563 = ((_c563.get("team", {}) or {}).get("displayName", "") or "")
+                    if _full563: _names563[_c563.get("homeAway", "")] = _full563
+                if "away" not in _names563 or "home" not in _names563: continue
+                _ds563, _dt563 = fmt_dt(_ev563.get("date", ""))
+                _when563 = _dt563.strftime("%a %H:%M") if _dt563 else ""
+                _match563 = f'{_names563["away"].split()[-1]} @ {_names563["home"].split()[-1]}' + (f" · {_when563}" if _when563 else "")
+                for _full563 in _names563.values():
+                    _next_opp563.setdefault(_full563, _match563)
+            _scen563 = _nfl_scenario563(divs, _seeds38 or {}, _CLINCH41, _nfl_favs563, _next_opp563)
+            if _scen563:
+                lines.append("\n🧮 Was muss passieren?")
+                for _one563 in _scen563: lines.extend(_one563["lines"])
+                lines.append("Rechnerisch ohne Tiebreaker.")
         except Exception: pass
     if not _sicher and not _raus:
         if not _pic_lines38:
@@ -22167,6 +22258,34 @@ def _selftest_v550():
     assert "_start_base_text550(uid)" in _insp550.getsource(_start_text43), "V550: Start nutzt Einstellung!"
     assert "start_style" in _insp550.getsource(settings_cmd), "V550: Punkt in Einstellungen!"
     return True
+def _selftest_v563():
+    # V563: Playoff-Rechner, Magic Number + Konkurrenz + Clinch schlaegt Rechnung!
+    def _r563(disp, W, L): return (disp, disp.split()[-1], disp.split()[-1][:3].upper(), W, L, 0, "")
+    _divs563 = {
+        "AFC East": [_r563("Buffalo Bills", 11, 4), _r563("Miami Dolphins", 8, 7), _r563("New York Jets", 5, 10), _r563("New England Patriots", 4, 11)],
+        "AFC North": [_r563("Baltimore Ravens", 10, 5), _r563("Pittsburgh Steelers", 9, 6), _r563("Cincinnati Bengals", 8, 7), _r563("Cleveland Browns", 5, 10)],
+        "AFC South": [_r563("Houston Texans", 10, 5), _r563("Indianapolis Colts", 8, 7), _r563("Jacksonville Jaguars", 6, 9), _r563("Tennessee Titans", 4, 11)],
+        "AFC West": [_r563("Kansas City Chiefs", 12, 3), _r563("Denver Broncos", 9, 6), _r563("Los Angeles Chargers", 8, 7), _r563("Las Vegas Raiders", 5, 10)],
+    }
+    _seeds563 = {"Kansas City Chiefs": 1, "Buffalo Bills": 2, "Baltimore Ravens": 3, "Houston Texans": 4,
+                 "Denver Broncos": 5, "Pittsburgh Steelers": 6, "Indianapolis Colts": 7, "Miami Dolphins": 8,
+                 "Cincinnati Bengals": 9, "Los Angeles Chargers": 10}
+    _sc563 = _nfl_scenario563(_divs563, _seeds563, {}, ["Pittsburgh Steelers"], {"Pittsburgh Steelers": "Panthers @ Steelers · So 19:00"})
+    assert len(_sc563) == 1, f"V563: Ein Favorit! {_sc563!r}"
+    _txt563 = "\n".join(_sc563[0]["lines"])
+    assert "⭐ Steelers (9-6) · Seed 6 · noch 2 Spiele" in _txt563, f"V563: Kopf! {_txt563!r}"
+    assert "🏈 Nächstes: Panthers @ Steelers · So 19:00" in _txt563, "V563: Naechster Gegner!"
+    assert "✅ 1 Sieg = rechnerisch drin" in _txt563, f"V563: Magic Number 1! {_txt563!r}"
+    assert "👀 Konkurrenz: Broncos 9-6, Colts 8-7, Dolphins 8-7, Bengals 8-7" in _txt563, f"V563: Konkurrenz Seed 5-9! {_txt563!r}"
+    assert _sc563[0]["kurz"] == "✅ 1 Sieg = rechnerisch drin", "V563: Kurz-Zeile!"
+    _sc563b = _nfl_scenario563(_divs563, _seeds563, {"Pittsburgh Steelers": "x"}, ["Pittsburgh Steelers"])
+    assert "✅ Playoffs sicher, nix mehr nötig!" in "\n".join(_sc563b[0]["lines"]) and _sc563b[0]["kurz"] == "", "V563: Clinch = keine Kurz-Zeile doppelt!"
+    _divs563["AFC North"][1] = _r563("Pittsburgh Steelers", 7, 8)
+    _sc563c = _nfl_scenario563(_divs563, _seeds563, {}, ["Pittsburgh Steelers"])
+    assert "👀 Eigene Siege reichen nicht, Hilfe nötig!" in "\n".join(_sc563c[0]["lines"]), "V563: Hilfe noetig erkannt!"
+    assert _sc563c[0]["kurz"].startswith("👀 Hilfe nötig: Broncos"), f"V563: Kurz Hilfe! {_sc563c[0]['kurz']!r}"
+    assert _nfl_scenario563({}, {}, {}, ["Pittsburgh Steelers"]) == [], "V563: Leer = leer!"
+    return True
 def _selftest_v562():
     # V562: Feiertags-Gruss Wahl B, deutsche Feiertage + US-/Sporttage!
     from datetime import datetime as _dt562
@@ -22551,7 +22670,7 @@ def _selftest_v530():
     _src530 = _insp530.getsource(_cfbd_bowl_day_view)
     assert "Alle Tage" in _src530 and "_btn_help" in _src530, "V530: Bowl-Tagesansicht Alle Tage + Hilfe zu zweit!"
     return True
-_SELFTEST_EXTRA526 = [("v526_etappe1", _selftest_v526), ("v527_etappe2", _selftest_v527), ("v528_start_leise", _selftest_v528), ("v529_etappe3", _selftest_v529), ("v530_etappe4", _selftest_v530), ("v531_live_notif_final", _selftest_v531), ("v532_etappe5", _selftest_v532), ("v533_spiel_detail", _selftest_v533), ("v534_rangliste_woche_kurz", _selftest_v534), ("v535_spiel_detail_umbruch", _selftest_v535), ("v536_widget", _selftest_v536), ("v537_widget_label", _selftest_v537), ("v538_widget_clock", _selftest_v538), ("v547_qb_wechsel", _selftest_v547), ("v548_myweek_durch", _selftest_v548), ("v549_myweek_aktionen", _selftest_v549), ("v550_start_kurz", _selftest_v550), ("v551_start_kurz_persoenlich", _selftest_v551), ("v552_start_sortiert", _selftest_v552), ("v553_name_nachricht_schliessen", _selftest_v553), ("v554_test_join", _selftest_v554), ("v555_spoiler_gameday", _selftest_v555), ("v556_playoff_bild", _selftest_v556), ("v557_pirates", _selftest_v557), ("v558_kurz_b_sender", _selftest_v558), ("v559_kurz_a2", _selftest_v559), ("v560_alle_drei", _selftest_v560), ("v562_feiertags_gruss", _selftest_v562)]  # V526: Neue Etappen-Tests hier anhaengen!
+_SELFTEST_EXTRA526 = [("v526_etappe1", _selftest_v526), ("v527_etappe2", _selftest_v527), ("v528_start_leise", _selftest_v528), ("v529_etappe3", _selftest_v529), ("v530_etappe4", _selftest_v530), ("v531_live_notif_final", _selftest_v531), ("v532_etappe5", _selftest_v532), ("v533_spiel_detail", _selftest_v533), ("v534_rangliste_woche_kurz", _selftest_v534), ("v535_spiel_detail_umbruch", _selftest_v535), ("v536_widget", _selftest_v536), ("v537_widget_label", _selftest_v537), ("v538_widget_clock", _selftest_v538), ("v547_qb_wechsel", _selftest_v547), ("v548_myweek_durch", _selftest_v548), ("v549_myweek_aktionen", _selftest_v549), ("v550_start_kurz", _selftest_v550), ("v551_start_kurz_persoenlich", _selftest_v551), ("v552_start_sortiert", _selftest_v552), ("v553_name_nachricht_schliessen", _selftest_v553), ("v554_test_join", _selftest_v554), ("v555_spoiler_gameday", _selftest_v555), ("v556_playoff_bild", _selftest_v556), ("v557_pirates", _selftest_v557), ("v558_kurz_b_sender", _selftest_v558), ("v559_kurz_a2", _selftest_v559), ("v560_alle_drei", _selftest_v560), ("v562_feiertags_gruss", _selftest_v562), ("v563_playoff_rechner", _selftest_v563)]  # V526: Neue Etappen-Tests hier anhaengen!
 def _startup_should_notify528(last_version, current_version, fails):
     # V528: Nur melden bei neuer Version oder Selbsttest-Fehler! Gleicher Neustart = still!
     return bool(fails) or str(last_version or "") != str(current_version or "")
