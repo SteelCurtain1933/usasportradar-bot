@@ -1,4 +1,5 @@
-# USA Sport Radar - V569
+# USA Sport Radar - V570
+# - Änderung 94: GAMEDAY LIVE SCHOENER (B) + DRIVES-POSITION (Sascha)! Live/Final in GAMEDAY kurze Zeilen statt Wurst: Dukes 0 : 0 Panthers / 🔴 LIVE • 5:48 Q1 / 🏆 Fenway Bowl / 🏈 Ball: PITT / 📍 2nd & 7 at PITT 42 / 🎯 Tipp! Position aus Summary-Drives wenn Scoreboard-Feed keine Zahlen gibt (aktueller Drive, letzter Spielzug), auch auf Live-Seite, 45 Sek gecacht! ▶️ None Bug weg (leerer Spielzug = keine Zeile)! Selftest v570_gameday_b_drives! Betroffene Funktionen: GAMEDAY, Live-Spielstand
 # - Änderung 93: GAMEDAY LIVE-KNOPF DIREKT + COLLEGE-POSITION (Sascha, B)! Ab Anpfiff (auch wenn ESPN noch pre meldet): 🔴 Live: A @ B Knopf direkt auf die Live-Seite des Spiels (Rueckweg GAMEDAY!), Zeile 🔴 laeuft schon!, GAMEDAY-Auto-Update ab Anpfiff! College-Position: ESPN liefert nur down/distance/yardLine als Zahlen, keine Texte/Ballbesitz -> Bot baut 2nd & 7 at PITT 42 + Ball: PITT selbst (Ballbesitz aus letztem Spielzug), auch im Widget! Zwischen Spielzuegen (down=-1) keine kaputte Zeile! Selftest v569_live_knopf_position! Betroffene Funktionen: GAMEDAY, Live-Spielstand, Widget
 # - Änderung 92: GAMEDAY EIN SPIEL PRO SEITE + NFL PLAYOFFS (Sascha)! GAMEDAY-Fenster zeigt bei mehreren Spielen immer nur EIN Spiel (naechstes/live zuerst), darunter eine Blaetter-Reihe ◀ 🎮 Spiel x/y ▶, Mitte oeffnet Auswahlliste (2 Knoepfe nebeneinander, Kuerzel), Antippen springt direkt hin! Egal ob 2 oder 10 Spiele, Seite bleibt gleich kurz, bei 1 Spiel keine Reihe! Live-Auto-Update bleibt auf dem gewaehlten Spiel! Start-Event: allgemeine Namen behalten Liga (NFL Playoffs / NBA Preseason), eindeutige nicht (Winter Classic)! Selftest v568_gameday_ein_spiel! Betroffene Funktionen: GAMEDAY, Start
 # - Änderung 91: GAMEDAY AUSGEBAUT + TIPP-BUTTON-FIX (Sascha: genau so)! Start-Button hing auf alter Zahl, weil erster Klick das Start-Auto-Update stoppt (Menue soll nicht zuklappen): nach Tipp speichern/loeschen werden jetzt gezielt nur die Start-Buttons frisch gemacht, (3)->(2), bei 0 weg! GAMEDAY neu dazu: Spielname (Pinstripe Bowl ohne Sponsor / Woche 17), Bilanz beider Teams, Was steht auf dem Spiel (Seed+Rechner wie Kurz), live letzter Spielzug + Seite aktualisiert sich jede Minute selbst solange live (Klick woanders stoppt)! Doppelte Tipp-gespeichert-Zeile auf GAMEDAY raus (Dein Tipp steht schon da)! Selftest v567_gameday_ausbau, v566 angepasst! Betroffene Funktionen: Start, GAMEDAY, Tippspiel
@@ -252,7 +253,7 @@ for _n in ["apscheduler", "apscheduler.executors.default", "apscheduler.schedule
 # TOKEN: Auf Render kommt der Token aus der geheimen Variable BOT_TOKEN (auf der Render-Website eintragen).
 # In dieser Datei steht KEIN echter Token - so ist sie sicher fuer GitHub.
 TOKEN = os.getenv("BOT_TOKEN", "").strip()  # V476: Kein Platzhalter mehr - fehlt der Token, sagt der Env-Check das klar!
-BOT_VERSION = "V569"
+BOT_VERSION = "V570"
 # STILLE-FEHLER-SPEICHER! Statt except: pass -> Fehler landen hier (max 30, Ring)! Owner sieht sie per /fehler!
 _SILENT_ERRORS = []  # [(zeit, wo, fehler)]
 _SILENT_INFOS = []  # V408: Infos (keine Fehler!) - getrennt von _SILENT_ERRORS!
@@ -8530,7 +8531,9 @@ def _gameday_last_play567(ev, lg):
     try:
         _sit567 = ((ev.get("competitions", [{}])[0] or {}).get("situation") or {})
         _lp567 = _sit567.get("lastPlay") or {}
-        _txt567 = str(_lp567.get("text") if isinstance(_lp567, dict) else _lp567 or "").strip()
+        _raw570 = _lp567.get("text") if isinstance(_lp567, dict) else _lp567
+        _txt567 = str(_raw570 or "").strip()  # V570: None = leer, nicht "None" schreiben!
+        if _txt567.lower() in ("none", "null"): _txt567 = ""
         if not _txt567: _txt567 = str(_sit567.get("lastPlayText") or "").strip()
         if not _txt567: return ""
         _em567 = "🚨" if (lg == "NHL" and "goal" in _txt567.lower()) else "🏈" if "touchdown" in _txt567.lower() else "▶️"
@@ -8666,12 +8669,32 @@ async def _gameday_render567(uid, ctx, sel_eid=None):  # V568: Immer nur EIN Spi
                     if _inj_parts461: lines.append(f"🏥 {', '.join(_inj_parts461)}")
                 except Exception: pass
             else:
-                # Live / Final: game_line hat schon Score + LIVE/Final-Label!
-                lines.append(f"{LEAGUES[_lg461]['emoji']} {game_line(_ev461, _lg461)}")
+                # V570: B-Layout! Kurze Zeilen: Namen + Score / LIVE + Uhr / Spielname / Ball / Position!
+                lines.append(f"{LEAGUES[_lg461]['emoji']} {_score_line_short(_ev461, _lg461)}")
+                if _st461 == "in":
+                    _clk570 = live_clock(_ev461, _lg461)
+                    lines.append("🔴 LIVE" + (f" • {_clk570}" if _clk570 else ""))
+                else:
+                    _det570 = str(((_ev461.get("status") or {}).get("type") or {}).get("detail") or "")
+                    lines.append("✅ Final/SO" if "/SO" in _det570 else "✅ Final/OT" if "/OT" in _det570 else "✅ Final")
                 _gn567 = _gameday_name567(_ev461, _lg461)  # V567: Spielname auch live!
                 if _gn567: lines.append(_gn567)
-                if _st461 == "in":
-                    _lp567 = _gameday_last_play567(_ev461, _lg461)  # V567: Letzter Spielzug!
+                if _st461 == "in" and _lg461 in ("NFL", "NCAAF"):
+                    _poss570, _dd570, _pos570, _last570 = await _football_situation_full570(_eid566, _lg461, _ev461)  # V570: Drives!
+                    if _poss570: lines.append(f"🏈 Ball: {_poss570}")
+                    if _dd570 and _pos570 and _pos570 not in _dd570: lines.append(f"📍 {_dd570} at {_pos570}")
+                    elif _dd570: lines.append(f"📍 {_dd570}")
+                    elif _pos570: lines.append(f"📍 {_pos570}")
+                    _lp567 = _gameday_last_play567(_ev461, _lg461)
+                    if not _lp567 and _last570:
+                        _em570 = "🏈" if "touchdown" in _last570.lower() else "▶️"
+                        _t570 = _last570 if len(_last570) <= 30 else _last570[:29].rsplit(" ", 1)[0] + "…"
+                        _lp567 = f"{_em570} {_t570}"
+                    if _lp567: lines.append(_lp567)
+                elif _st461 == "in":
+                    _sit570 = _live_situation_line(_lg461, _ev461)
+                    if _sit570: lines.append(_sit570)
+                    _lp567 = _gameday_last_play567(_ev461, _lg461)
                     if _lp567: lines.append(_lp567)
                 if (_tips566.get(_eid566) or {}).get("away_score") is not None:
                     lines.append(f"🎯 Dein Tipp: {_tips566[_eid566].get('away_score')}:{_tips566[_eid566].get('home_score')}")
@@ -10264,7 +10287,65 @@ def _live_situation_line(lg, ev, _poss_override=""):
     except Exception:
         return ""
 
-def _scoreboard_game_block(ev, lg):
+_DRIVES_CACHE570 = {}  # V570: eid -> (ts, (poss,dd,pos,last_text))!
+def _football_drives_parse570(summary, ev):
+    # V570: Position aus Summary-Drives! Aktueller Drive, letzter Spielzug, Ende = neue Situation!
+    try:
+        _drives570 = (summary or {}).get("drives") or {}
+        _cur570 = _drives570.get("current") or {}
+        _plays570 = _cur570.get("plays") or []
+        _comp570 = (ev.get("competitions") or [{}])[0] or {}
+        _abbr570 = {}
+        for _c570 in (_comp570.get("competitors") or []):
+            _t570 = _c570.get("team") or {}
+            if _t570.get("id") is not None: _abbr570[str(_t570.get("id"))] = (_t570.get("abbreviation") or "").upper()
+        _poss570 = str((_cur570.get("team") or {}).get("abbreviation") or "").upper()
+        if not _poss570: _poss570 = _abbr570.get(str((_cur570.get("team") or {}).get("id") or ""), "")
+        _other570 = next((_a570 for _a570 in _abbr570.values() if _a570 and _a570 != _poss570), "")
+        if not _plays570: return _poss570, "", "", ""
+        _play570 = _plays570[-1] or {}
+        _last570 = str(_play570.get("text") or "").strip()
+        if _last570.lower() in ("none", "null"): _last570 = ""
+        _end570 = _play570.get("end") or {}
+        _dd570 = str(_end570.get("downDistanceText") or _end570.get("shortDownDistanceText") or "").strip()
+        if not _dd570:
+            try:
+                _d570 = int(_end570.get("down")); _dist570 = int(_end570.get("distance"))
+                if 1 <= _d570 <= 4 and _dist570 >= 0:
+                    _ord570 = {1: "1st", 2: "2nd", 3: "3rd", 4: "4th"}[_d570]
+                    _dd570 = f"{_ord570} & Goal" if _dist570 == 0 else f"{_ord570} & {_dist570}"
+            except Exception: pass
+        _pos570 = str(_end570.get("possessionText") or "").strip()
+        if not _pos570 and _poss570:
+            try:
+                _y570 = int(_end570.get("yardLine"))
+                if 1 <= _y570 < 50: _pos570 = f"{_poss570} {_y570}"
+                elif _y570 == 50: _pos570 = "50"
+                elif _other570 and 50 < _y570 < 100: _pos570 = f"{_other570} {100 - _y570}"
+            except Exception: pass
+        return _poss570, _dd570, _pos570, _last570
+    except Exception:
+        return "", "", "", ""
+def _football_summary_situation570(eid, lg, ev):
+    # V570: Summary holen (45 Sek Cache), Drives-Position parsen! Sync, per to_thread rufen!
+    try:
+        import time as _t570
+        _hit570 = _DRIVES_CACHE570.get(str(eid))
+        if _hit570 and _t570.time() - _hit570[0] < 45: return _hit570[1]
+        _key570 = LEAGUES[lg]["espn"]
+        _r570 = _http_get(f"https://site.api.espn.com/apis/site/v2/sports/football/{_key570}/summary", params={"event": eid}, timeout=10)
+        _res570 = _football_drives_parse570(_http_json(_r570) or {}, ev)
+        _DRIVES_CACHE570[str(eid)] = (_t570.time(), _res570)
+        return _res570
+    except Exception:
+        return "", "", "", ""
+async def _football_situation_full570(eid, lg, ev):
+    # V570: Erst Scoreboard-Zahlen, fehlt was -> Drives dazu!
+    _poss570, _dd570, _pos570 = _football_situation569(ev)
+    if _poss570 and _dd570 and _pos570: return _poss570, _dd570, _pos570, ""
+    _p570, _d570, _y570, _last570 = await asyncio.to_thread(_football_summary_situation570, eid, lg, ev)
+    return _poss570 or _p570, _dd570 or _d570, _pos570 or _y570, _last570
+def _scoreboard_game_block(ev, lg, sit570=None):  # V570: sit570=(poss,dd,pos,last) = kurze Zeilen!
     # V471: 1 Spiel als Scoreboard-Block! NFL/NCAAF: Score + Situation (Uhr + Ball + Down & Distance + Feldposition steckt schon in _live_situation_line)! NBA/NHL/MLB: Score + Uhr + Situation (Ball / Power Play / Outs + Count + Runner)!
     try:
         _sc = _score_line_short(ev, lg) or ""
@@ -10272,6 +10353,19 @@ def _scoreboard_game_block(ev, lg):
         if _state531 == "post": return f"{_sc}\n🏁 Spiel vorbei" if _sc else "🏁 Spiel vorbei"  # V531: keine Uhr/Situation mehr!
         _sit = _live_situation_line(lg, ev) or ""
         if lg in ("NFL", "NCAAF"):
+            if sit570 is not None:  # V570: B-Layout, kurze Zeilen statt Wurst!
+                _poss570, _dd570, _pos570 = (list(sit570) + ["", "", ""])[:3]
+                _st570 = ev.get("status") or {}
+                _clk570 = str(_st570.get("displayClock") or "").strip()
+                _per570 = {1: "1st", 2: "2nd", 3: "3rd", 4: "4th", 5: "OT"}.get(_st570.get("period"), "")
+                _lines570 = [_sc] if _sc else []
+                if _clk570 and _per570: _lines570.append(f"⏱️ {_clk570} - {_per570}")
+                elif _clk570: _lines570.append(f"⏱️ {_clk570}")
+                if _poss570: _lines570.append(f"🏈 Ball: {_poss570}")
+                if _dd570 and _pos570 and _pos570 not in _dd570: _lines570.append(f"📍 {_dd570} at {_pos570}")
+                elif _dd570: _lines570.append(f"📍 {_dd570}")
+                elif _pos570: _lines570.append(f"📍 {_pos570}")
+                return "\n".join(_lines570)
             return f"{_sc}\n{_sit}" if (_sc and _sit) else (_sc or _sit)
         _clk = live_clock(ev, lg) or ""
         _line1 = f"{_sc} • {_clk}" if (_sc and _clk) else (_sc or _clk)
@@ -10477,13 +10571,14 @@ def _scoreboard_one_find(eid, lg):
             if str(_ev.get("id", "")) == str(eid): return _ev
     except Exception: pass
     return None
-def _scoreboard_one_text(ev, lg):
+def _scoreboard_one_text(ev, lg, sit570=None):  # V570
     # V473/V531: Per-Game-Text! Live = Live-Spielstand + Uhrzeit, vorbei = Endstand • Spiel vorbei (KEIN Live mehr im Kopf)!
     _state531 = ((ev.get("status", {}) or {}).get("type", {}) or {}).get("state", "") if ev else ""
     if _state531 == "post": _head531 = "🏁 Endstand • Spiel vorbei!"
     elif _state531 == "pre": _head531 = "⏰ Noch nicht gestartet"
     else: _head531 = f"📺 Live-Spielstand • {datetime.now(BERLIN).strftime('%H:%M')} Uhr"
-    return f"{_head531}\n\n{LEAGUES[lg]['emoji']} {lg}\n{_scoreboard_game_block(ev, lg)}"
+    if sit570 is None and lg in ("NFL", "NCAAF") and _state531 == "in": sit570 = _football_situation569(ev) + ("",)  # V570
+    return f"{_head531}\n\n{LEAGUES[lg]['emoji']} {lg}\n{_scoreboard_game_block(ev, lg, sit570=sit570)}"
 async def _scoreboard_one_update_job(context):
     # V473: Per-Game-Auto-Update! Alle 60 Sek frisch editieren! Endstand = letzte Edit + Job aus! Event weg = Job aus!
     try:
@@ -10502,7 +10597,8 @@ async def _scoreboard_one_update_job(context):
             return
         _st473 = ((_ev473.get("status", {}) or {}).get("type", {}) or {}).get("state", "")
         if _st473 == "in":
-            try: await context.bot.edit_message_text(chat_id=_uid473, message_id=_mid473, text=_scoreboard_one_text(_ev473, _lg473), reply_markup=_scoreboard_one_kb(_eid473, _lg473, _d473.get("origin", "all"), uid=_uid473, state=_st473))
+            _sit570 = await _football_situation_full570(_eid473, _lg473, _ev473) if _lg473 in ("NFL", "NCAAF") else None  # V570: Drives-Position!
+            try: await context.bot.edit_message_text(chat_id=_uid473, message_id=_mid473, text=_scoreboard_one_text(_ev473, _lg473, sit570=_sit570), reply_markup=_scoreboard_one_kb(_eid473, _lg473, _d473.get("origin", "all"), uid=_uid473, state=_st473))
             except Exception as _e473:
                 if "not modified" in str(_e473).lower(): return
                 _scoreboard_one_stop(_uid473, _eid473)  # Nachricht weg = Job aus!
@@ -10527,10 +10623,11 @@ async def live_one_cmd(update, ctx, eid, lg):
             if update.callback_query: await _cb_edit(update, "🏁 Spiel vorbei!", _scoreboard_one_kb(eid, lg, _origin500, uid=_uid, state="post"))
             else: await _target.reply_text("🏁 Spiel vorbei!", reply_markup=InlineKeyboardMarkup([[_btn_close()]]))
             return
+        _sit570 = await _football_situation_full570(eid, lg, _ev) if (lg in ("NFL", "NCAAF") and _state531 == "in") else None  # V570
         if update.callback_query:
-            _m = await _cb_edit(update, _scoreboard_one_text(_ev, lg), _scoreboard_one_kb(eid, lg, _origin500, uid=_uid, state=_state531))
+            _m = await _cb_edit(update, _scoreboard_one_text(_ev, lg, sit570=_sit570), _scoreboard_one_kb(eid, lg, _origin500, uid=_uid, state=_state531))
         else:
-            _m = await _target.reply_text(_scoreboard_one_text(_ev, lg), reply_markup=_scoreboard_one_kb(eid, lg, _origin500, uid=_uid, state=_state531))
+            _m = await _target.reply_text(_scoreboard_one_text(_ev, lg, sit570=_sit570), reply_markup=_scoreboard_one_kb(eid, lg, _origin500, uid=_uid, state=_state531))
             try: _chain_add(_uid, _m.message_id)
             except Exception: pass
         if _state531 != "in": _scoreboard_one_stop(_uid, str(eid)); return  # V531: vorbei/noch nicht gestartet = Endstand zeigen, kein Auto-Job!
@@ -10547,8 +10644,9 @@ async def live_one_refresh_cmd(update, ctx, eid, lg):
         if not _ev:
             await _cb_edit(update, "🏁 Spiel vorbei!", _scoreboard_one_kb(eid, lg, _origin500, uid=_uid, state="post")); _scoreboard_one_stop(_uid, str(eid)); return
         _st = ((_ev.get("status", {}) or {}).get("type", {}) or {}).get("state", "")
+        _sit570 = await _football_situation_full570(eid, lg, _ev) if (lg in ("NFL", "NCAAF") and _st == "in") else None  # V570
         if _st == "in":
-            _m = await _cb_edit(update, _scoreboard_one_text(_ev, lg), _scoreboard_one_kb(eid, lg, _origin500, uid=_uid, state=_st))
+            _m = await _cb_edit(update, _scoreboard_one_text(_ev, lg, sit570=_sit570), _scoreboard_one_kb(eid, lg, _origin500, uid=_uid, state=_st))
             _mid = getattr(_m, "message_id", None)
             if _mid: _scoreboard_one_start(_uid, str(eid), lg, int(_mid), ctx, _origin500)
         elif _st == "post":
@@ -23090,7 +23188,25 @@ def _selftest_v569():
     _src569 = _insp569.getsource(_gameday_render567)
     assert "live569" in _src569 and "🔴 läuft schon!" in _src569
     return True
-_SELFTEST_EXTRA526 = [("v526_etappe1", _selftest_v526), ("v527_etappe2", _selftest_v527), ("v528_start_leise", _selftest_v528), ("v529_etappe3", _selftest_v529), ("v530_etappe4", _selftest_v530), ("v531_live_notif_final", _selftest_v531), ("v532_etappe5", _selftest_v532), ("v533_spiel_detail", _selftest_v533), ("v534_rangliste_woche_kurz", _selftest_v534), ("v535_spiel_detail_umbruch", _selftest_v535), ("v536_widget", _selftest_v536), ("v537_widget_label", _selftest_v537), ("v538_widget_clock", _selftest_v538), ("v547_qb_wechsel", _selftest_v547), ("v548_myweek_durch", _selftest_v548), ("v549_myweek_aktionen", _selftest_v549), ("v550_start_kurz", _selftest_v550), ("v551_start_kurz_persoenlich", _selftest_v551), ("v552_start_sortiert", _selftest_v552), ("v553_name_nachricht_schliessen", _selftest_v553), ("v554_test_join", _selftest_v554), ("v555_spoiler_gameday", _selftest_v555), ("v556_playoff_bild", _selftest_v556), ("v557_pirates", _selftest_v557), ("v558_kurz_b_sender", _selftest_v558), ("v559_kurz_a2", _selftest_v559), ("v560_alle_drei", _selftest_v560), ("v562_feiertags_gruss", _selftest_v562), ("v563_playoff_rechner", _selftest_v563), ("v566_gameday_tipp_button", _selftest_v566), ("v567_gameday_ausbau", _selftest_v567), ("v568_gameday_ein_spiel", _selftest_v568), ("v569_live_knopf_position", _selftest_v569)]  # V526: Neue Etappen-Tests hier anhaengen!
+def _selftest_v570():
+    import inspect as _insp570
+    _ev570 = {"id": "pitt", "status": {"displayClock": "5:48", "period": 1, "type": {"state": "in"}},
+              "competitions": [{"competitors": [
+                  {"homeAway": "away", "score": "0", "team": {"id": "256", "abbreviation": "JMU", "displayName": "James Madison Dukes", "shortDisplayName": "Dukes"}},
+                  {"homeAway": "home", "score": "0", "team": {"id": "221", "abbreviation": "PITT", "displayName": "Pittsburgh Panthers", "shortDisplayName": "Panthers"}}],
+                  "situation": {"lastPlay": {"text": None}}}]}
+    assert _gameday_last_play567(_ev570, "NCAAF") == "", "V570: None = keine Zeile!"
+    _sum570 = {"drives": {"current": {"team": {"id": "221", "abbreviation": "PITT"}, "plays": [
+        {"text": "Run for 3 yards", "end": {"down": 2, "distance": 7, "yardLine": 42}}]}}}
+    assert _football_drives_parse570(_sum570, _ev570) == ("PITT", "2nd & 7", "PITT 42", "Run for 3 yards")
+    _sum570b = {"drives": {"current": {"team": {"id": "221"}, "plays": [{"text": "Pass complete", "end": {"down": 1, "distance": 10, "yardLine": 65}}]}}}
+    assert _football_drives_parse570(_sum570b, _ev570)[2] == "JMU 35"
+    _txt570 = _scoreboard_one_text(_ev570, "NCAAF", sit570=("PITT", "2nd & 7", "PITT 42", ""))
+    assert "Dukes 0 : 0 Panthers" in _txt570 and "🏈 Ball: PITT" in _txt570 and "📍 2nd & 7 at PITT 42" in _txt570, _txt570
+    _src570 = _insp570.getsource(_gameday_render567)
+    assert "_score_line_short" in _src570 and "🔴 LIVE" in _src570 and "📍" in _src570
+    return True
+_SELFTEST_EXTRA526 = [("v526_etappe1", _selftest_v526), ("v527_etappe2", _selftest_v527), ("v528_start_leise", _selftest_v528), ("v529_etappe3", _selftest_v529), ("v530_etappe4", _selftest_v530), ("v531_live_notif_final", _selftest_v531), ("v532_etappe5", _selftest_v532), ("v533_spiel_detail", _selftest_v533), ("v534_rangliste_woche_kurz", _selftest_v534), ("v535_spiel_detail_umbruch", _selftest_v535), ("v536_widget", _selftest_v536), ("v537_widget_label", _selftest_v537), ("v538_widget_clock", _selftest_v538), ("v547_qb_wechsel", _selftest_v547), ("v548_myweek_durch", _selftest_v548), ("v549_myweek_aktionen", _selftest_v549), ("v550_start_kurz", _selftest_v550), ("v551_start_kurz_persoenlich", _selftest_v551), ("v552_start_sortiert", _selftest_v552), ("v553_name_nachricht_schliessen", _selftest_v553), ("v554_test_join", _selftest_v554), ("v555_spoiler_gameday", _selftest_v555), ("v556_playoff_bild", _selftest_v556), ("v557_pirates", _selftest_v557), ("v558_kurz_b_sender", _selftest_v558), ("v559_kurz_a2", _selftest_v559), ("v560_alle_drei", _selftest_v560), ("v562_feiertags_gruss", _selftest_v562), ("v563_playoff_rechner", _selftest_v563), ("v566_gameday_tipp_button", _selftest_v566), ("v567_gameday_ausbau", _selftest_v567), ("v568_gameday_ein_spiel", _selftest_v568), ("v569_live_knopf_position", _selftest_v569), ("v570_gameday_b_drives", _selftest_v570)]  # V526: Neue Etappen-Tests hier anhaengen!
 def _startup_should_notify528(last_version, current_version, fails):
     # V528: Nur melden bei neuer Version oder Selbsttest-Fehler! Gleicher Neustart = still!
     return bool(fails) or str(last_version or "") != str(current_version or "")
