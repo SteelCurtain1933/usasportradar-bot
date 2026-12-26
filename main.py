@@ -1,4 +1,5 @@
-# USA Sport Radar - V576
+# USA Sport Radar - V577
+# - Änderung 101: PLAYS AUFGERÄUMT (Sascha-Go)! Kopf kurz JMU 28 : 17 PITT + 🔴 Ende Q3 • Plays! Alle: Uhr nur bei Wechsel (ESPN wiederholt sie sonst), Spieler + 1st Down in Ergebniszeile, FG daneben erkannt, aktueller Drive 2 Zeilen, nur letzte 3 Drives + 📂 Alle Drives (n)! Punkte: 🏈 JMU TD statt Touchdown JMU, kurze Spieler, FG/Pass-Rohtext weg, Zeit = Drive-Ende statt ESPN-Scoring-Uhr! Clips: kurze Buttons 🏈 JC Evans • 1-Yd TD • 0:29, INT/FG-Icons, Dauer sichtbar! Drive-Buttons mit Q + Icon + Yds! Selftest v577_plays_aufgeraeumt, v576 angepasst! Betroffene Funktionen: Plays, Play-Ergebnis
 # - Änderung 100: PLAYS-SEITE B (Sascha-Go)! 🏈 Plays-Knopf in GAMEDAY (live/final, nur NFL/College, bei Kurz-Spoiler weg) + auf Live-Seite! Reiter 🎯 Punkte (Start, nach Quarter, neueste oben, TD/FG/Safety, XP/2-Pt am TD, Spielstand danach, Drive-Stats wenn da) | 🏈 Alle (aktueller Drive aufgeklappt A-Format, vorherige Drives als Knoepfe, Drive antippen = alle Plays, aeltere Drives blaettern) | 🎥 Clips (ESPN-Key-Plays als Video-Knoepfe, wenn ESPN Links liefert, sonst Reiter weg)! Kein Auto-Update auf Plays-Seite (Live/GAMEDAY-Job stoppt), Aktualisieren manuell, Rueckweg Herkunft! Selftest v576_plays_b, v566/v569 angepasst! Betroffene Funktionen: GAMEDAY, Live-Spielstand, Plays
 # - Änderung 99: PAUSE A SAUBER (Sascha)! Halbzeit nur Score + ⏱️ Halbzeit (+Bowl/Tipp in GAMEDAY), kein toter Ball/Position, keine doppelte 🏁 Halbzeit-Zeile! Ende Q1/Q3 behaelt Ball+Position (geht weiter), nur doppelte 🏁 Zeile weg! GAMEDAY + Live-Seite! Selftest v575_pause_a! Betroffene Funktionen: GAMEDAY, Live-Spielstand
 # - Änderung 98: TURNOVER A BALLWECHSEL-PFEIL (Sascha)! Nach INT/Fumble/Turnover on Downs: 🏈 Ball: PITT → JMU statt nur Ball: JMU, Spieler mit Team 👤 N. Jackson (JMU) • Return +15, Pick Six mit TOUCHDOWN-Zeile, Fumble Recovered mit Team! GAMEDAY + Live-Seite! Selftest v574_turnover_a! Betroffene Funktionen: GAMEDAY, Live-Spielstand
@@ -259,7 +260,7 @@ for _n in ["apscheduler", "apscheduler.executors.default", "apscheduler.schedule
 # TOKEN: Auf Render kommt der Token aus der geheimen Variable BOT_TOKEN (auf der Render-Website eintragen).
 # In dieser Datei steht KEIN echter Token - so ist sie sicher fuer GitHub.
 TOKEN = os.getenv("BOT_TOKEN", "").strip()  # V476: Kein Platzhalter mehr - fehlt der Token, sagt der Env-Check das klar!
-BOT_VERSION = "V576"
+BOT_VERSION = "V577"
 # STILLE-FEHLER-SPEICHER! Statt except: pass -> Fehler landen hier (max 30, Ring)! Owner sieht sie per /fehler!
 _SILENT_ERRORS = []  # [(zeit, wo, fehler)]
 _SILENT_INFOS = []  # V408: Infos (keine Fehler!) - getrennt von _SILENT_ERRORS!
@@ -10287,9 +10288,12 @@ def _play_lines572(text, stat_yards=None, poss_after=""):  # V574: poss_after = 
             _out574 = "🔄 Fumble!" + (f"\n👤 Recovered: {_who574}" if _who574 else "")
             if "touchdown" in _low572: _out574 += "\n🏈 TOUCHDOWN!"
             return _out574
+        _fga577 = _re572.search(_name572 + r"\s+field goal attempt from ([0-9]+) yards?\s+(no good|good|is no good|is good)", _t572, _re572.I)  # V577
+        if _fga577:
+            return ("❌ FG daneben" if "no good" in _fga577.group(3).lower() else "🎯 Field Goal ✅") + f" • {_fga577.group(2)} Yds\n👤 {_fga577.group(1)}"
         _fg572 = _re572.search(_name572 + r"\s+([0-9]+) yard field goal is (good|no good)", _t572, _re572.I)
         if _fg572:
-            return ("🎯 Field Goal ✅" if _fg572.group(3).lower() == "good" else "🎯 Field Goal ❌") + f" • {_fg572.group(2)} Yds\n👤 {_fg572.group(1)}"
+            return ("🎯 Field Goal ✅" if _fg572.group(3).lower() == "good" else "❌ FG daneben") + f" • {_fg572.group(2)} Yds\n👤 {_fg572.group(1)}"
         if "extra point" in _low572:
             _k572 = _find572(_name572 + r"\s+extra point")
             return ("🎯 Extra Point ✅" if "good" in _low572 and "no good" not in _low572 else "🎯 Extra Point ❌") + (f"\n👤 {_k572}" if _k572 else "")
@@ -10592,6 +10596,65 @@ def _plays_period_clock576(play):
         _clock576 = str(_clk576.get("displayValue") or _clk576.get("value") or "") if isinstance(_clk576, dict) else str(_clk576 or "")
     except Exception: _clock576 = ""
     return _pn576, _clock576
+def _plays_short_name577(name):
+    # V577: Beau Jackson -> B.Jackson, JC Evans bleibt, Shawn Lee Jr. -> S.Lee Jr.!
+    import re as _re577
+    _n577 = _re577.sub(r"\s+", " ", str(name or "")).strip(" .")
+    if not _n577: return ""
+    _parts577 = _n577.split(); _suffix577 = ""
+    if len(_parts577) > 2 and _parts577[-1].lower().strip(".") in ("jr", "sr", "ii", "iii", "iv"):
+        _suffix577 = " " + _parts577.pop()
+        if _suffix577.strip().lower() in ("jr", "sr"): _suffix577 += "."
+    if len(_parts577) == 1: return _parts577[0] + _suffix577
+    _first577, _last577 = _parts577[0], _parts577[-1]
+    if _re577.fullmatch(r"[A-Z]{2,3}", _first577): return f"{_first577} {_last577}{_suffix577}"
+    return f"{_first577[0]}.{_last577}{_suffix577}"
+def _plays_compact_body577(body):
+    # V577: Spieler/1st Down/TD in die Ergebniszeile, keine extra 👤-Zeile mehr!
+    _out577 = []
+    for _line577 in str(body or "").splitlines():
+        _clean577 = _line577.strip()
+        if not _clean577: continue
+        if _clean577.startswith("👤"):
+            _clean577 = _clean577.replace("👤", "", 1).strip()
+            if _out577 and _clean577: _out577[-1] += f" • {_clean577}"; continue
+        if _out577 and (_clean577.startswith("✅ 1st Down") or _clean577.startswith("🏈 TOUCHDOWN")):
+            _out577[-1] += f" • {_clean577}"; continue
+        _out577.append(_clean577)
+    return "\n".join(_out577)
+def _plays_clip_label577(headline, duration=""):
+    # V577: ESPN-Headline -> kurzer Button, Dauer bleibt sichtbar!
+    import re as _re577
+    _h577 = _re577.sub(r"\s+", " ", str(headline or "")).strip()
+    _clean577 = _re577.sub(r"^(Picked!|Watch:|Highlight:)\s*", "", _h577, flags=_re577.I)
+    _low577 = _clean577.lower()
+    _name577 = ""
+    _m577 = _re577.match(r"([A-Z][A-Za-z'\-]+(?:\s+(?:[A-Z][A-Za-z'\-]+|Jr\.|Sr\.|II|III|IV)){1,2})\s+(?:finds|scores|snags|throws|tosses|makes|picks|hauls|catches|runs|rushes|returns|sacks|forces|recovers|intercepts|grabs|connects|delivers|launches|drills|nails|blocks|breaks|takes|goes|adds|hits|pulls|brings)\b", _clean577)
+    if _m577: _name577 = _plays_short_name577(_m577.group(1))
+    _yd577 = _re577.search(r"([0-9]+)-yard", _clean577)
+    _yds577 = _yd577.group(1) if _yd577 else ""
+    _icon577, _detail577 = "▶️", ""
+    if "interception" in _low577 or "picks off" in _low577 or "picked" in _low577:
+        _icon577, _detail577 = "🔄", "INT" + (" PITT" if ("pitt" in _low577 or "pittsburgh" in _low577) else "")
+    elif "field goal" in _low577:
+        _icon577, _detail577 = "🎯", f"{_yds577}-Yd FG" if _yds577 else "FG"
+    elif "touchdown" in _low577 or _re577.search(r"\bTD\b", _clean577):
+        _icon577, _detail577 = "🏈", f"{_yds577}-Yd TD" if _yds577 else "TD"
+    elif "sack" in _low577:
+        _icon577, _detail577 = "💥", "Sack"
+    elif "fumble" in _low577:
+        _icon577, _detail577 = "🔄", "Fumble"
+    elif _yds577 and ("catch" in _low577 or "reception" in _low577 or "hauls in" in _low577):
+        _detail577 = f"{_yds577}-Yd Catch"
+    elif _yds577 and ("run" in _low577 or "rush" in _low577):
+        _detail577 = f"{_yds577}-Yd Run"
+    elif _yds577:
+        _detail577 = f"{_yds577}-Yd Play"
+    _label577 = f"{_icon577} {_name577} • {_detail577}" if (_name577 and _detail577) else "▶️ " + _h577
+    _suffix577 = f" • {duration}" if duration else ""
+    if len(_label577 + _suffix577) > 38:
+        _label577 = _label577[:max(1, 37 - len(_suffix577))].rstrip() + "…"
+    return _label577 + _suffix577
 def _plays_pos576(state, team, other):
     try:
         _pos576 = _alias572(str((state or {}).get("possessionText") or (state or {}).get("yardLineText") or "").strip())
@@ -10613,8 +10676,8 @@ def _plays_dd576(state):
             return (f"{_ord576} & Goal" if _dist576 == 0 else f"{_ord576} & {_dist576}"), ""
     except Exception: pass
     return "", ""
-def _plays_play_block576(play, team, other, away_abbr, home_abbr):
-    # V576: Ein Play im A-Format + Uhr/Down-Kopf!
+def _plays_play_block576(play, team, other, away_abbr, home_abbr, show_clock=True):
+    # V577: Ein Play kompakt, Uhr nur bei Wechsel (Render entscheidet)!
     try:
         _txt576 = str((play or {}).get("text") or "").strip()
         _per576, _clock576 = _plays_period_clock576(play)
@@ -10622,9 +10685,9 @@ def _plays_play_block576(play, team, other, away_abbr, home_abbr):
         _dd576, _pos576 = _plays_dd576(_start576)
         if not _pos576: _pos576 = _plays_pos576(_start576, team, other)
         _head576 = []
-        if _clock576 and _per576: _head576.append(f"⏱️ {_clock576} Q{_per576}" if _per576 <= 4 else f"⏱️ {_clock576} OT")
-        elif _clock576: _head576.append(f"⏱️ {_clock576}")
-        if _dd576 and _pos576 and _pos576 not in _dd576: _head576.append(f"{_dd576} at {_pos576}")
+        if show_clock and _clock576 and _per576: _head576.append(f"⏱️ {_clock576} Q{_per576}" if _per576 <= 4 else f"⏱️ {_clock576} OT")
+        elif show_clock and _clock576: _head576.append(f"⏱️ {_clock576}")
+        if _dd576 and _pos576 and _pos576 not in _dd576: _head576.append(f"{_dd576} {_pos576}")
         elif _dd576: _head576.append(_dd576)
         elif _pos576: _head576.append(_pos576)
         if _txt576.upper().startswith("PENALTY"):
@@ -10635,6 +10698,15 @@ def _plays_play_block576(play, team, other, away_abbr, home_abbr):
             import re as _re576
             _clean576 = _re576.sub(r"#[0-9]+\s+", "", _txt576).strip()
             _body576 = "▶️ " + (_clean576 if len(_clean576) <= 105 else _clean576[:104].rsplit(" ", 1)[0] + "…")
+        if _body576 == "⏸️ Timeout":  # V577: Team dazu, wenn ESPN es im Text nennt!
+            import re as _re577
+            _raw577 = _txt576.upper()
+            for _abbr577 in (team, other):
+                if _abbr577 and _re577.search(r"\b" + _re577.escape(str(_abbr577).upper()) + r"\b", _raw577):
+                    _body576 += f" {_abbr577}"; break
+            else:
+                if "PITT" in (team, other) and ("PITTSBURGH" in _raw577 or _re577.search(r"\bUP\b", _raw577)): _body576 += " PITT"
+        _body576 = _plays_compact_body577(_body576)
         _out576 = []
         if _head576: _out576.append(" • ".join(_head576))
         if _body576: _out576.append(_body576)
@@ -10643,20 +10715,21 @@ def _plays_play_block576(play, team, other, away_abbr, home_abbr):
         return "\n".join(_out576)
     except Exception: return ""
 def _plays_result576(result, current=False):
-    _low576 = str(result or "").lower()
+    # V577: ESPN-Kuerzel TD/FG/INT auch erkennen, kurze Labels!
+    _raw577 = str(result or "").strip(); _low576 = _raw577.lower(); _up577 = _raw577.upper()
     if current: return "🔴", "läuft"
     if "missed" in _low576 and ("field goal" in _low576 or "fg" in _low576): return "❌", "FG daneben"
-    if "touchdown" in _low576: return "🏈", "Touchdown"
-    if "field goal" in _low576: return "🎯", "Field Goal"
-    if "interception" in _low576: return "🔄", "Interception"
+    if _up577 == "TD" or "touchdown" in _low576: return "🏈", "TD"
+    if _up577 == "FG" or "field goal" in _low576: return "🎯", "FG"
+    if _up577 == "INT" or "interception" in _low576: return "🔄", "INT"
     if "fumble" in _low576: return "🔄", "Fumble"
-    if "downs" in _low576: return "🛑", "Turnover on Downs"
+    if "downs" in _low576: return "🛑", "Downs"
     if "safety" in _low576: return "🛡️", "Safety"
     if "punt" in _low576: return "🦵", "Punt"
-    if "end of half" in _low576: return "🏁", "Halbzeit"
+    if "end of half" in _low576 or _up577 == "HALF": return "🏁", "Halbzeit"
     if "end of game" in _low576 or "end of regulation" in _low576: return "🏁", "Spielende"
     if "kneel" in _low576: return "🧎", "Kneel"
-    return "▶️", str(result or "Drive").strip()
+    return "▶️", _raw577 or "Drive"
 def _plays_drives576(summary, ev):
     # V576: Drives normalisieren (previous + current, Dedup per ID)!
     _teams576, _by_id576 = _plays_teams576(ev, summary)
@@ -10693,15 +10766,22 @@ def _plays_drives576(summary, ev):
             _time576 = str(_te576.get("displayValue") or "") if isinstance(_te576, dict) else str(_te576 or "")
         except Exception: pass
         _is_cur576 = bool(_cur576 and _i576 == len(_raw576) - 1 and (str(_d576.get("id") or "") == str(_cur576.get("id") or "") or _d576 is _cur576))
+        _start_per577, _start_clock577 = _plays_period_clock576(_d576.get("start") or {})  # V577
+        _end_per577, _end_clock577 = _plays_period_clock576(_d576.get("end") or {})
+        _last_per577 = _plays_period_clock576(_plays576[-1])[0] if _plays576 else 0
         _out576.append({"idx": _i576, "team": _team576, "other": _other576, "plays": _plays576,
                         "result": _d576.get("result") or _d576.get("displayResult") or _d576.get("shortDisplayResult") or "",
-                        "yards": _yards576, "n": _n576, "time": _time576, "current": _is_cur576})
+                        "yards": _yards576, "n": _n576, "time": _time576, "current": _is_cur576,
+                        "start_period": _start_per577, "start_clock": _start_clock577,
+                        "end_period": _end_per577, "end_clock": _end_clock577,
+                        "period": _end_per577 or _last_per577 or _start_per577})
     return _out576, _teams576, _by_id576
 def _plays_drive_label576(drive):
+    # V577: ❌ Q3 PITT • FG daneben • 69 Yds!
     _em576, _lab576 = _plays_result576(drive.get("result"), drive.get("current"))
-    _out576 = f"{_em576} {drive.get('team') or '?'} • {_lab576} • {drive.get('n', 0)} Plays"
-    if drive.get("yards"): _out576 += f" • {drive.get('yards')} Yds"
-    return _out576
+    _per577 = int(drive.get("period") or 0)
+    _q577 = f"Q{_per577} " if 1 <= _per577 <= 4 else ("OT " if _per577 > 4 else "")
+    return f"{_em576} {_q577}{drive.get('team') or '?'} • {_lab576} • {drive.get('yards', 0)} Yds"
 def _plays_scoring576(summary, ev, drives, teams, by_id):
     # V576: Punkte aus scoringPlays, sonst Scoring-Plays aus Drives, sonst Details! XP/2-Pt an den TD gehaengt!
     import re as _re576
@@ -10740,39 +10820,42 @@ def _plays_scoring576(summary, ev, drives, teams, by_id):
                 _km576 = _re576.search(r"([A-Z]\.[A-Za-z'\-]+)", _txt576)
                 _e576["note"] = "🎯 XP " + ("❌" if ("no good" in _low576 or "missed" in _low576) else "✅") + (f" {_km576.group(1)}" if _km576 else "")
             continue
-        if ("two point" in _low576 or "2-point" in _low576 or "two-point" in _low576) and _entries576 and _entries576[-1]["kind"] == "Touchdown" and _entries576[-1]["team"] == _team576:
+        if ("two point" in _low576 or "2-point" in _low576 or "two-point" in _low576) and _entries576 and _entries576[-1]["kind"] in ("Touchdown", "TD") and _entries576[-1]["team"] == _team576:
             _e576 = _entries576[-1]
             if _p576.get("awayScore") is not None: _e576["awayScore"] = _p576.get("awayScore")
             if _p576.get("homeScore") is not None: _e576["homeScore"] = _p576.get("homeScore")
             _e576["note"] = "🔥 2-Pt " + ("❌" if ("fail" in _low576 or "no good" in _low576) else "✅")
             continue
         if "safety" in _low576: _em576, _kind576 = "🛡️", "Safety"
-        elif "field goal" in _low576: _em576, _kind576 = "🎯", "Field Goal"
+        elif "field goal" in _low576 or _re576.search(r"\bFG\b", _txt576): _em576, _kind576 = "🎯", "FG"  # V577
         elif "two point" in _low576 or "2-point" in _low576 or "two-point" in _low576: _em576, _kind576 = "🔥", "2-Pt Conversion"
         elif "intercept" in _low576 and "touchdown" in _low576: _em576, _kind576 = "🔄", "Pick Six"
         elif "fumble" in _low576 and "touchdown" in _low576: _em576, _kind576 = "🔄", "Fumble Return TD"
         elif ("punt return" in _low576 or "kickoff return" in _low576 or "kick return" in _low576) and "touchdown" in _low576: _em576, _kind576 = "🦵", "Return TD"
-        else: _em576, _kind576 = "🏈", "Touchdown"
+        else: _em576, _kind576 = "🏈", "TD"  # V577
         _names576 = []
         for _part576 in (_p576.get("participants") or _p576.get("athletesInvolved") or []):
             _ath576 = (_part576.get("athlete") or _part576) if isinstance(_part576, dict) else {}
             if _ath576.get("displayName"): _names576.append(_ath576["displayName"])
         _detail576 = ""
-        _fg576 = _re576.search(r"([A-Z][A-Za-z'\-]+(?:\s+[A-Z][A-Za-z'\-]+)?|[A-Z]\.[A-Za-z'\-]+)\s+([0-9]+)\s*(?:Yd|yard)\s+Field Goal", _txt576, _re576.I)
-        _pass576 = _re576.search(r"([A-Z][A-Za-z'\-]+(?:\s+[A-Z][A-Za-z'\-]+)?|[A-Z]\.[A-Za-z'\-]+)\s+pass complete to\s+(?:#[0-9]+\s+)?([A-Z][A-Za-z'\-]+(?:\s+[A-Z][A-Za-z'\-]+)?|[A-Z]\.[A-Za-z'\-]+).*?for\s+([0-9]+)\s+yards", _txt576, _re576.I)
-        _run576 = _re576.search(r"([A-Z][A-Za-z'\-]+(?:\s+[A-Z][A-Za-z'\-]+)?|[A-Z]\.[A-Za-z'\-]+)\s+([0-9]+)\s+Yd\s+(Run|Rush)", _txt576, _re576.I) or _re576.search(r"(?:#[0-9]+\s+)?([A-Z]\.[A-Za-z'\-]+)\s+(?:rush|run).*?for\s+([0-9]+)\s+yards", _txt576, _re576.I)
-        if _fg576: _detail576 = f"{_fg576.group(1)} • {_fg576.group(2)} Yds"
-        elif _pass576: _detail576 = f"{_pass576.group(1)} → {_pass576.group(2)} • {_pass576.group(3)} Yds"
-        elif _run576: _detail576 = f"{_run576.group(1)} • {_run576.group(2)}-Yd Run"
-        elif _names576: _detail576 = _names576[0]
+        _name_pat577 = r"(?:[A-Z]\.[A-Za-z'\-]+|(?:[A-Z]{2,3}|[A-Z]\.|[A-Z][A-Za-z'\-]+)(?:\s+(?:[A-Z]\.|[A-Z][A-Za-z'\-]+))?(?:\s+(?:Jr\.|Sr\.|II|III|IV))?)"  # V577
+        _fg576 = _re576.search(r"(" + _name_pat577 + r")\s+([0-9]+)\s*(?:yd|yds|yard|yards)\s+(?:FG|field goal)\b", _txt576, _re576.I)
+        _pass576 = _re576.search(r"(" + _name_pat577 + r")\s+pass(?:\s+complete)?\s+to\s+(?:#[0-9]+\s+)?(" + _name_pat577 + r").*?\bfor\s+([0-9]+)\s*(?:yds|yards|yd)\b", _txt576, _re576.I)
+        _run576 = _re576.search(r"(" + _name_pat577 + r")\s+([0-9]+)\s*(?:yd|yard)\s+(?:run|rush)\b", _txt576, _re576.I) or _re576.search(r"(?:#[0-9]+\s+)?(" + _name_pat577 + r")\s+(?:rush|run|scramble).*?\bfor\s+([0-9]+)\s*(?:yds|yards|yd)\b", _txt576, _re576.I)
+        if _fg576: _detail576 = f"{_plays_short_name577(_fg576.group(1))} • {_fg576.group(2)} Yds"
+        elif _pass576: _detail576 = f"{_plays_short_name577(_pass576.group(1))} → {_plays_short_name577(_pass576.group(2))} • {_pass576.group(3)} Yds"
+        elif _run576: _detail576 = f"{_plays_short_name577(_run576.group(1))} • {_run576.group(2)}-Yd Run"
+        elif _names576: _detail576 = _plays_short_name577(_names576[0])
         elif _txt576:
             _clean576 = _re576.sub(r"#[0-9]+\s+", "", _txt576).strip()
             _detail576 = _clean576 if len(_clean576) <= 80 else _clean576[:79].rsplit(" ", 1)[0] + "…"
         if not _drive576 and _p576.get("id") is not None:
             for _d576 in drives or []:
                 if any(str(_x576.get("id") or "") == str(_p576.get("id")) for _x576 in _d576.get("plays") or []): _drive576 = _d576; break
+        if _drive576 and _drive576.get("end_clock"):  # V577: Drive-Ende = echte Punkte-Zeit!
+            _per576 = int(_drive576.get("end_period") or _per576 or 0); _clock576 = str(_drive576.get("end_clock") or _clock576)
         _dstats576 = ""
-        if _drive576 and _kind576 in ("Touchdown", "Field Goal"):
+        if _drive576 and _kind576 in ("Touchdown", "Field Goal", "TD", "FG"):
             _dstats576 = f"Drive: {_drive576.get('n', 0)} Plays • {_drive576.get('yards', 0)} Yds" + (f" • {_drive576.get('time')}" if _drive576.get("time") else "")
         _entries576.append({"emoji": _em576, "kind": _kind576, "team": _team576, "period": _per576, "clock": _clock576,
                             "detail": _detail576, "awayScore": _p576.get("awayScore"), "homeScore": _p576.get("homeScore"),
@@ -10815,8 +10898,7 @@ def _plays_clips576(summary):
             _ds576 = int(float(_v576.get("duration") or 0))
             if _ds576 > 0: _dur576 = f"{_ds576 // 60}:{_ds576 % 60:02d}"
         except Exception: pass
-        _lbl576 = _head576 if len(_head576) <= 54 else _head576[:53].rsplit(" ", 1)[0] + "…"
-        _out576.append({"headline": _head576, "label": "▶️ " + _lbl576 + (f" • {_dur576}" if _dur576 else ""), "url": _url576})
+        _out576.append({"headline": _head576, "label": _plays_clip_label577(_head576, _dur576), "url": _url576})  # V577
         if len(_out576) >= 10: break
     return _out576
 def _plays_cb576(eid, lg, tab, arg, origin, page=0, force=0):
@@ -10828,15 +10910,19 @@ def _plays_render576(eid, lg, ev, summary, tab="points", arg=-1, origin="g", pag
     if tab not in ("points", "all", "clips"): tab = "points"
     if tab == "clips" and not _clips576: tab = "points"  # Kein Link = Reiter weg!
     _away576 = _teams576[0]["abbr"] if _teams576 else ""; _home576 = _teams576[1]["abbr"] if len(_teams576) > 1 else ""
-    _score576 = _score_line_short(ev, lg) if ev else ""
-    if not _score576 and len(_teams576) >= 2: _score576 = f"{_teams576[0]['short']} {_teams576[0]['score']} : {_teams576[1]['score']} {_teams576[1]['short']}"
+    _score576 = ""
+    if len(_teams576) >= 2 and _teams576[0].get("abbr") and _teams576[1].get("abbr"):
+        _score576 = f"{_teams576[0]['abbr']} {_teams576[0]['score']} : {_teams576[1]['score']} {_teams576[1]['abbr']}"  # V577: Kuerzel statt Dukes/Panthers!
+    if not _score576: _score576 = _score_line_short(ev, lg) if ev else ""
     _state576 = (((ev or {}).get("status") or {}).get("type") or {}).get("state", "") if ev else ""
-    _lines576 = [f"🏈 Plays • {_score576}" if _score576 else "🏈 Plays"]
-    if _state576 == "post": _lines576.append("🏁 Endstand")
-    elif _state576 == "pre": _lines576.append("⏰ Noch nicht gestartet")
+    _lines576 = [f"🏈 {_score576}" if _score576 else "🏈 Plays"]
+    if _state576 == "post": _lines576.append("🏁 Endstand • Plays")
+    elif _state576 == "pre": _lines576.append("⏰ Noch nicht gestartet • Plays")
     else:
         _clk576 = live_clock(ev, lg) if ev else ""
-        _lines576.append("⏱️ Halbzeit" if _clk576 == "Halbzeit" else "🔴 LIVE" + (f" • {_clk576}" if _clk576 else ""))
+        if _clk576 == "Halbzeit": _lines576.append("⏱️ Halbzeit • Plays")
+        elif _clk576.startswith("Ende "): _lines576.append(f"🔴 {_clk576} • Plays")
+        else: _lines576.append("🔴 LIVE" + (f" • {_clk576}" if _clk576 else "") + " • Plays")
     _lines576.append("")
     _content_rows576 = []
     if tab == "points":
@@ -10847,7 +10933,7 @@ def _plays_render576(eid, lg, ev, summary, tab="points", arg=-1, origin="g", pag
                 _lines576.append(f"— {'OT' if _per576 > 4 else 'Q' + str(_per576) if _per576 else 'Punkte'} —")
                 for _e576 in reversed([e for e in _entries576 if e["period"] == _per576]):
                     _when576 = f" • {_e576['clock']} Q{_per576}" if (_e576["clock"] and _per576 and _per576 <= 4) else (f" • {_e576['clock']} OT" if _e576["clock"] else "")
-                    _lines576.append(f"{_e576['emoji']} {_e576['kind']} {_e576['team']}{_when576}")
+                    _lines576.append(f"{_e576['emoji']} {_e576['team']} {_e576['kind']}{_when576}")  # V577
                     if _e576["detail"]: _lines576.append(f"👤 {_e576['detail']}")
                     if _e576["note"]: _lines576.append(_e576["note"])
                     if _e576["awayScore"] is not None and _e576["homeScore"] is not None:
@@ -10863,21 +10949,27 @@ def _plays_render576(eid, lg, ev, summary, tab="points", arg=-1, origin="g", pag
         if arg >= 0 and arg < len(_drives576):
             _d576 = _drives576[arg]
             _em576, _lab576 = _plays_result576(_d576.get("result"), _d576.get("current"))
-            _lines576.append(f"{_em576} {_d576.get('team') or '?'}-Drive • {_lab576} • {_d576.get('n', 0)} Plays • {_d576.get('yards', 0)} Yds" + (f" • {_d576.get('time')}" if _d576.get("time") else ""))
+            _lines576.append(f"{_em576} {_d576.get('team') or '?'}-Drive • {_lab576}")  # V577: 2 Zeilen statt Wurst!
+            _lines576.append(f"{_d576.get('n', 0)} Plays • {_d576.get('yards', 0)} Yds" + (f" • {_d576.get('time')}" if _d576.get("time") else ""))
+            _lines576.append("")
             _rev576 = list(reversed(_d576.get("plays") or []))
             _chunk576 = _rev576[page * 12:(page + 1) * 12]
             if not _chunk576: _lines576.append("Keine Plays in diesem Drive!")
+            _last_clock577 = None
             for _p576 in _chunk576:
-                _blk576 = _plays_play_block576(_p576, _d576.get("team"), _d576.get("other"), _away576, _home576)
+                _key577 = _plays_period_clock576(_p576)
+                _show577 = bool(_key577[1] and _key577 != _last_clock577)
+                if _key577[1]: _last_clock577 = _key577
+                _blk576 = _plays_play_block576(_p576, _d576.get("team"), _d576.get("other"), _away576, _home576, show_clock=_show577)
                 if _blk576: _lines576.append(_blk576); _lines576.append("")
             _nav576 = []
             if page > 0: _nav576.append(InlineKeyboardButton("⬅️ Neuere Plays", callback_data=_plays_cb576(eid, lg, "all", arg, origin, page - 1)))
             if (page + 1) * 12 < len(_rev576): _nav576.append(InlineKeyboardButton("➡️ Ältere Plays", callback_data=_plays_cb576(eid, lg, "all", arg, origin, page + 1)))
             if _nav576: _content_rows576.append(_nav576)
-            _content_rows576.append([InlineKeyboardButton("⬅️ Alle Drives", callback_data=_plays_cb576(eid, lg, "all", -1, origin, 0))])
+            _content_rows576.append([InlineKeyboardButton("⬅️ Drives", callback_data=_plays_cb576(eid, lg, "all", -1, origin, 0))])  # V577
         elif arg == -2:
             _prev576 = [d for d in reversed(_drives576) if not d.get("current")]
-            _lines576.append("📂 Alle Drives")
+            _lines576.append(f"📂 Alle Drives ({len(_prev576)})")  # V577
             _lines576.append("Tippe einen Drive an!")
             for _d576 in _prev576[page * 10:(page + 1) * 10]:
                 _content_rows576.append([InlineKeyboardButton(_plays_drive_label576(_d576), callback_data=_plays_cb576(eid, lg, "all", _d576["idx"], origin, 0))])
@@ -10893,16 +10985,22 @@ def _plays_render576(eid, lg, ev, summary, tab="points", arg=-1, origin="g", pag
                 _lines576.append("🏈 Noch keine Plays von ESPN!")
             else:
                 _title576 = "🔴 Aktueller Drive" if _cur576.get("current") else "🏁 Letzter Drive"
-                _lines576.append(f"{_title576}: {_cur576.get('team') or '?'} • {_cur576.get('n', 0)} Plays • {_cur576.get('yards', 0)} Yds")
+                _lines576.append(f"{_title576}: {_cur576.get('team') or '?'}")  # V577
+                _lines576.append(f"{_cur576.get('n', 0)} Plays • {_cur576.get('yards', 0)} Yds")
+                _lines576.append("")
+                _last_clock577 = None
                 for _p576 in list(reversed(_cur576.get("plays") or []))[:8]:
-                    _blk576 = _plays_play_block576(_p576, _cur576.get("team"), _cur576.get("other"), _away576, _home576)
+                    _key577 = _plays_period_clock576(_p576)
+                    _show577 = bool(_key577[1] and _key577 != _last_clock577)
+                    if _key577[1]: _last_clock577 = _key577
+                    _blk576 = _plays_play_block576(_p576, _cur576.get("team"), _cur576.get("other"), _away576, _home576, show_clock=_show577)
                     if _blk576: _lines576.append(_blk576); _lines576.append("")
                 _prev576 = [d for d in reversed(_drives576) if d is not _cur576 and not d.get("current")]
                 if _prev576:
                     _lines576.append("📂 Vorherige Drives:")
-                    for _d576 in _prev576[:8]:
+                    for _d576 in _prev576[:3]:  # V577: nur letzte 3, keine Button-Wand!
                         _content_rows576.append([InlineKeyboardButton(_plays_drive_label576(_d576), callback_data=_plays_cb576(eid, lg, "all", _d576["idx"], origin, 0))])
-                    if len(_prev576) > 8:
+                    if len(_prev576) > 3:
                         _content_rows576.append([InlineKeyboardButton(f"📂 Alle Drives ({len(_prev576)})", callback_data=_plays_cb576(eid, lg, "all", -2, origin, 0))])
     while _lines576 and not _lines576[-1]: _lines576.pop()
     _text576 = "\n".join(_lines576)
@@ -23892,23 +23990,23 @@ def _selftest_v576():
             {"headline": "JC Evans tosses 50-yard TD", "links": {"source": {"href": "https://www.espn.com/video/clip/_/id/2"}}},
             {"headline": "Ohne Link", "links": {}}]}
     _txt576, _kb576 = _plays_render576("pitt", "NCAAF", _ev576, _sum576, "points", -1, "g", 0)
-    assert "Dukes 21 : 17 Panthers" in _txt576 and "8:18 Q3" in _txt576, _txt576
+    assert "JMU 21 : 17 PITT" in _txt576 and "8:18 Q3" in _txt576, _txt576  # V577: Kuerzel-Kopf!
     assert _txt576.index("— Q2 —") < _txt576.index("— Q1 —") and "JC Evans → J.Scott • 50 Yds" in _txt576 and "JMU 21 : 10 PITT" in _txt576, _txt576
-    assert "Beau Jackson • 2-Yd Run" in _txt576 and "Extra Point" not in _txt576 and "Drive: 8 Plays • 75 Yds • 3:12" in _txt576, _txt576
+    assert "B.Jackson • 2-Yd Run" in _txt576  # V577: kurzer Name! and "Extra Point" not in _txt576 and "Drive: 8 Plays • 75 Yds • 3:12" in _txt576, _txt576
     assert "🎥 Clips" in [b.text for r in _kb576.inline_keyboard for b in r]
     _txt576b, _kb576b = _plays_render576("pitt", "NCAAF", _ev576, _sum576, "all", -1, "g", 0)
     assert "Aktueller Drive: JMU" in _txt576b and "Pass complete • +8 Yds" in _txt576b and "🚩 PITT: False Start" in _txt576b, _txt576b
     _cbs576 = [b.callback_data for r in _kb576b.inline_keyboard for b in r]
     assert "plays:pitt:NCAAF:all:2:g:0:0" in _cbs576 and "plays:pitt:NCAAF:points:-1:g:0:0" in _cbs576, _cbs576
     _txt576c, _kb576c = _plays_render576("pitt", "NCAAF", _ev576, _sum576, "all", 2, "g", 0)
-    assert "Interception" in _txt576c and "N.Jackson (JMU)" in _txt576c and any("Alle Drives" in b.text for r in _kb576c.inline_keyboard for b in r), _txt576c
+    assert "INT" in _txt576c and "N.Jackson (JMU)" in _txt576c and any(b.text == "⬅️ Drives" for r in _kb576c.inline_keyboard for b in r), _txt576c  # V577
     _txt576d, _kb576d = _plays_render576("pitt", "NCAAF", _ev576, _sum576, "clips", -1, "l", 0)
     _urls576 = [b.url for r in _kb576d.inline_keyboard for b in r if getattr(b, "url", None)]
     assert _urls576 == ["https://www.espn.com/video/clip/_/id/1", "https://www.espn.com/video/clip/_/id/2"], _urls576
-    assert "Nakian Jackson" in [b.text for r in _kb576d.inline_keyboard for b in r][3]
+    assert [b.text for r in _kb576d.inline_keyboard for b in r][3] == "🔄 N.Jackson • INT PITT • 0:32"  # V577: kurzer Clip-Button!
     _sum576e = dict(_sum576); _sum576e["videos"] = []
     _txt576e, _kb576e = _plays_render576("pitt", "NCAAF", _ev576, _sum576e, "clips", -1, "g", 0)
-    assert "Clips" not in [b.text for r in _kb576e.inline_keyboard for b in r] and "Punkte" in _txt576e or "Touchdown" in _txt576e
+    assert "Clips" not in [b.text for r in _kb576e.inline_keyboard for b in r] and "TD" in _txt576e  # V577
     assert "plays:pitt:NCAAF:points:-1:g:0:0" in [b.callback_data for r in _gameday_kb566([("post", "pitt", "NCAAF", "JMU @ PITT", False)]).inline_keyboard for b in r]
     assert not any(str(b.callback_data or "").startswith("plays:") for r in _gameday_kb566([("pre", "pitt", "NCAAF", "JMU @ PITT", False)]).inline_keyboard for b in r)
     assert not any(str(b.callback_data or "").startswith("plays:") for r in _gameday_kb566([("in", "pens", "NHL", "PIT @ CAR", False)]).inline_keyboard for b in r)
@@ -23923,10 +24021,81 @@ def _selftest_v576():
         globals()["get_start_style550"] = _orig_style576; globals()["get_start_kurz_cfg551"] = _orig_cfg576
     _sum576f = dict(_sum576); _sum576f["scoringPlays"] = []
     _txt576f, _kb576f = _plays_render576("pitt", "NCAAF", _ev576, _sum576f, "points", -1, "g", 0)
-    assert "🎯 XP ✅" in _txt576f and "JMU 7 : 0 PITT" in _txt576f and "Field Goal PITT" in _txt576f, _txt576f
+    assert "🎯 XP ✅" in _txt576f and "JMU 7 : 0 PITT" in _txt576f and "PITT FG" in _txt576f, _txt576f  # V577
     assert "plays:" in _insp576.getsource(on_cb_inner) and "_scoreboard_one_stop" in _insp576.getsource(plays_cmd)
     return True
-_SELFTEST_EXTRA526 = [("v526_etappe1", _selftest_v526), ("v527_etappe2", _selftest_v527), ("v528_start_leise", _selftest_v528), ("v529_etappe3", _selftest_v529), ("v530_etappe4", _selftest_v530), ("v531_live_notif_final", _selftest_v531), ("v532_etappe5", _selftest_v532), ("v533_spiel_detail", _selftest_v533), ("v534_rangliste_woche_kurz", _selftest_v534), ("v535_spiel_detail_umbruch", _selftest_v535), ("v536_widget", _selftest_v536), ("v537_widget_label", _selftest_v537), ("v538_widget_clock", _selftest_v538), ("v547_qb_wechsel", _selftest_v547), ("v548_myweek_durch", _selftest_v548), ("v549_myweek_aktionen", _selftest_v549), ("v550_start_kurz", _selftest_v550), ("v551_start_kurz_persoenlich", _selftest_v551), ("v552_start_sortiert", _selftest_v552), ("v553_name_nachricht_schliessen", _selftest_v553), ("v554_test_join", _selftest_v554), ("v555_spoiler_gameday", _selftest_v555), ("v556_playoff_bild", _selftest_v556), ("v557_pirates", _selftest_v557), ("v558_kurz_b_sender", _selftest_v558), ("v559_kurz_a2", _selftest_v559), ("v560_alle_drei", _selftest_v560), ("v562_feiertags_gruss", _selftest_v562), ("v563_playoff_rechner", _selftest_v563), ("v566_gameday_tipp_button", _selftest_v566), ("v567_gameday_ausbau", _selftest_v567), ("v568_gameday_ein_spiel", _selftest_v568), ("v569_live_knopf_position", _selftest_v569), ("v570_gameday_b_drives", _selftest_v570), ("v571_penalty_a", _selftest_v571), ("v572_play_a_penalty", _selftest_v572), ("v573_kickoff_reste", _selftest_v573), ("v574_turnover_a", _selftest_v574), ("v575_pause_a", _selftest_v575), ("v576_plays_b", _selftest_v576)]  # V526: Neue Etappen-Tests hier anhaengen!
+def _selftest_v577():
+    # V577: Plays aufgeräumt mit Saschas Screenshot-Fällen!
+    _ev577 = {"id": "pitt577", "status": {"displayClock": "0:00", "period": 3, "type": {"state": "in", "detail": "End of 3rd Quarter"}},
+              "competitions": [{"competitors": [
+                  {"homeAway": "away", "score": "28", "team": {"id": "256", "abbreviation": "JMU", "displayName": "James Madison Dukes", "shortDisplayName": "Dukes"}},
+                  {"homeAway": "home", "score": "17", "team": {"id": "221", "abbreviation": "PITT", "displayName": "Pittsburgh Panthers", "shortDisplayName": "Panthers"}}]}]}
+    _sum577 = {"drives": {"previous": [
+        {"id": "fg", "team": {"id": "221", "abbreviation": "PITT"}, "result": "FG", "yards": 40, "offensivePlays": 6, "timeElapsed": {"displayValue": "2:54"},
+         "start": {"period": {"number": 2}, "clock": {"displayValue": "8:50"}}, "end": {"period": {"number": 2}, "clock": {"displayValue": "5:56"}},
+         "plays": [{"id": "p_fg", "text": "#48 A.Chadha 45 yard field goal is good", "scoringPlay": True, "awayScore": 14, "homeScore": 10, "period": {"number": 2}, "clock": {"displayValue": "5:56"}}]},
+        {"id": "punt", "team": {"id": "256", "abbreviation": "JMU"}, "result": "Punt", "yards": -5, "offensivePlays": 3,
+         "end": {"period": {"number": 2}, "clock": {"displayValue": "0:30"}},
+         "plays": [{"id": "p_punt", "text": "#9 J.Punter punt 40 yards", "period": {"number": 2}, "clock": {"displayValue": "0:30"}}]},
+        {"id": "pitt_td", "team": {"id": "221", "abbreviation": "PITT"}, "result": "TD", "yards": 65, "offensivePlays": 10, "timeElapsed": {"displayValue": "4:54"},
+         "start": {"period": {"number": 3}, "clock": {"displayValue": "13:12"}}, "end": {"period": {"number": 3}, "clock": {"displayValue": "8:18"}},
+         "plays": [{"id": "p_pitt_td", "text": "#12 B.Jackson pass complete to #3 C.Lee for 13 yards for a TOUCHDOWN", "scoringPlay": True, "awayScore": 21, "homeScore": 17, "period": {"number": 3}, "clock": {"displayValue": "8:18"}}]},
+        {"id": "jmu_td", "team": {"id": "256", "abbreviation": "JMU"}, "result": "TD", "yards": 75, "offensivePlays": 5, "timeElapsed": {"displayValue": "1:44"},
+         "start": {"period": {"number": 3}, "clock": {"displayValue": "8:18"}}, "end": {"period": {"number": 3}, "clock": {"displayValue": "6:34"}},
+         "plays": [{"id": "p_jmu_td", "text": "#7 J.Evans pass complete to #3 J.Harrison for 65 yards for a TOUCHDOWN", "scoringPlay": True, "awayScore": 28, "homeScore": 17, "period": {"number": 3}, "clock": {"displayValue": "8:18"}}]},
+        {"id": "missed", "team": {"id": "221", "abbreviation": "PITT"}, "result": "Missed FG", "yards": 69, "offensivePlays": 15, "timeElapsed": {"displayValue": "5:36"},
+         "start": {"period": {"number": 3}, "clock": {"displayValue": "6:34"}}, "end": {"period": {"number": 3}, "clock": {"displayValue": "0:58"}},
+         "plays": [
+             {"id": "m1", "text": "#12 B.Jackson pass incomplete to #3 C.Lee", "period": {"number": 3}, "clock": {"displayValue": "6:34"}, "start": {"down": 3, "distance": 10, "yardLine": 75}},
+             {"id": "m2", "text": "#12 B.Jackson rush up the middle for 5 yards", "statYardage": 5, "period": {"number": 3}, "clock": {"displayValue": "6:34"}, "start": {"down": 2, "distance": 5, "yardLine": 80}},
+             {"id": "m3", "text": "Timeout by UP at 01:06", "period": {"number": 3}, "clock": {"displayValue": "1:06"}, "start": {"down": 2, "distance": 0, "yardLine": 94}},
+             {"id": "m4", "text": "#12 B.Jackson pass incomplete to #3 C.Lee", "period": {"number": 3}, "clock": {"displayValue": "1:06"}, "start": {"down": 3, "distance": 0, "yardLine": 94}},
+             {"id": "m5", "text": "#48 A.Chadha field goal attempt from 24 yards NO GOOD (H: #1 X, LS: #2 Y), clock 00:58", "period": {"number": 3}, "clock": {"displayValue": "0:58"}, "start": {"down": 4, "distance": 0, "yardLine": 94}}]}],
+        "current": {"id": "cur", "team": {"id": "256", "abbreviation": "JMU"}, "yards": 29, "offensivePlays": 3, "plays": [
+            {"id": "c1", "text": "#22 S.Cromwell rush up the middle for 10 yards for a 1st down", "statYardage": 10, "period": {"number": 3}, "clock": {"displayValue": "0:58"}, "start": {"down": 1, "distance": 10, "yardLine": 41}},
+            {"id": "c2", "text": "#7 J.Evans pass incomplete", "period": {"number": 3}, "clock": {"displayValue": "0:58"}, "start": {"down": 1, "distance": 10, "yardLine": 51}},
+            {"id": "c3", "text": "#22 S.Cromwell rush up the middle for 19 yards for a 1st down", "statYardage": 19, "period": {"number": 3}, "clock": {"displayValue": "0:58"}, "start": {"down": 2, "distance": 10, "yardLine": 51}},
+            {"id": "c4", "text": "End of 3rd Quarter", "period": {"number": 3}, "clock": {"displayValue": "0:00"}, "start": {"down": 2, "distance": 10, "yardLine": 70}}]}},
+        "scoringPlays": [
+            {"id": "p_fg", "text": "A. Chadha 45 yd FG GOOD", "type": {"text": "Field Goal"}, "team": {"id": "221"}, "awayScore": 14, "homeScore": 10, "period": {"number": 2}, "clock": {"displayValue": "5:56"}},
+            {"id": "p_pitt_td", "text": "B. Jackson pass to C. Lee for 13 yds, for a TD (A. Chadha KICK)", "type": {"text": "Passing Touchdown"}, "team": {"id": "221"}, "awayScore": 21, "homeScore": 17, "period": {"number": 3}, "clock": {"displayValue": "8:18"}},
+            {"id": "p_jmu_td", "text": "JC Evans pass to J. Harrison for 65 yds, for a TD (M. Suarez KICK)", "type": {"text": "Passing Touchdown"}, "team": {"id": "256"}, "awayScore": 28, "homeScore": 17, "period": {"number": 3}, "clock": {"displayValue": "8:18"}}],
+        "videos": [
+            {"headline": "JC Evans finds the end zone for 1-yard TD", "duration": 29, "links": {"web": {"href": "https://www.espn.com/video/clip/_/id/1"}}},
+            {"headline": "Beau Jackson scores 2-yard rushing TD", "duration": 24, "links": {"web": {"href": "https://www.espn.com/video/clip/_/id/2"}}},
+            {"headline": "Shawn Lee Jr. snags an interception for Pitt", "duration": 31, "links": {"web": {"href": "https://www.espn.com/video/clip/_/id/3"}}},
+            {"headline": "JC Evans throws 17-yard TD pass to Noah Grevious", "duration": 28, "links": {"web": {"href": "https://www.espn.com/video/clip/_/id/4"}}},
+            {"headline": "Antonio Chadha makes 45-yard field goal", "duration": 22, "links": {"web": {"href": "https://www.espn.com/video/clip/_/id/5"}}},
+            {"headline": "JC Evans tosses 50-yard touchdown", "duration": 26, "links": {"web": {"href": "https://www.espn.com/video/clip/_/id/6"}}},
+            {"headline": "Nakian Jackson picks off Pittsburgh Panthers", "duration": 32, "links": {"web": {"href": "https://www.espn.com/video/clip/_/id/7"}}},
+            {"headline": "Picked! Tony Forney hauls in the interception", "duration": 30, "links": {"web": {"href": "https://www.espn.com/video/clip/_/id/8"}}},
+            {"headline": "Beau Jackson throws 13-yard touchdown", "duration": 27, "links": {"web": {"href": "https://www.espn.com/video/clip/_/id/9"}}},
+            {"headline": "JC Evans throws 65-yard TD pass to Jeremiah Harrison", "duration": 35, "links": {"web": {"href": "https://www.espn.com/video/clip/_/id/10"}}}]}
+    _txt577, _kb577 = _plays_render576("pitt577", "NCAAF", _ev577, _sum577, "points", -1, "g", 0)
+    assert _txt577.startswith("🏈 JMU 28 : 17 PITT\n🔴 Ende Q3 • Plays"), _txt577
+    assert "🏈 JMU TD • 6:34 Q3" in _txt577 and "JC Evans → J.Harrison • 65 Yds" in _txt577, _txt577
+    assert "🏈 PITT TD • 8:18 Q3" in _txt577 and "B.Jackson → C.Lee • 13 Yds" in _txt577, _txt577
+    assert "🎯 PITT FG • 5:56 Q2" in _txt577 and "A.Chadha • 45 Yds" in _txt577 and "pass to" not in _txt577, _txt577
+    _txt577b, _kb577b = _plays_render576("pitt577", "NCAAF", _ev577, _sum577, "all", -1, "g", 0)
+    assert "🔴 Aktueller Drive: JMU\n3 Plays • 29 Yds" in _txt577b, _txt577b
+    assert _txt577b.count("0:58") == 1 and "Run • +19 Yds • S.Cromwell • ✅ 1st Down" in _txt577b and "👤" not in _txt577b, _txt577b
+    _labels577 = [b.text for r in _kb577b.inline_keyboard for b in r]
+    assert "❌ Q3 PITT • FG daneben • 69 Yds" in _labels577 and "🏈 Q3 JMU • TD • 75 Yds" in _labels577 and "🏈 Q3 PITT • TD • 65 Yds" in _labels577, _labels577
+    assert "📂 Alle Drives (5)" in _labels577 and not any("Punt" in _x577 for _x577 in _labels577), _labels577
+    _txt577c, _kb577c = _plays_render576("pitt577", "NCAAF", _ev577, _sum577, "all", 4, "g", 0)
+    assert "❌ PITT-Drive • FG daneben\n15 Plays • 69 Yds • 5:36" in _txt577c, _txt577c
+    assert "❌ FG daneben • 24 Yds • A.Chadha" in _txt577c and "⏸️ Timeout PITT" in _txt577c, _txt577c
+    assert _txt577c.count("6:34") == 1 and _txt577c.count("1:06") == 1 and _txt577c.count("0:58") == 1, _txt577c
+    _txt577d, _kb577d = _plays_render576("pitt577", "NCAAF", _ev577, _sum577, "clips", -1, "g", 0)
+    _clips577 = [b.text for r in _kb577d.inline_keyboard for b in r if getattr(b, "url", None)]
+    assert _clips577 == ["🏈 JC Evans • 1-Yd TD • 0:29", "🏈 B.Jackson • 2-Yd TD • 0:24", "🔄 S.Lee Jr. • INT PITT • 0:31",
+                         "🏈 JC Evans • 17-Yd TD • 0:28", "🎯 A.Chadha • 45-Yd FG • 0:22", "🏈 JC Evans • 50-Yd TD • 0:26",
+                         "🔄 N.Jackson • INT PITT • 0:32", "🔄 T.Forney • INT • 0:30", "🏈 B.Jackson • 13-Yd TD • 0:27",
+                         "🏈 JC Evans • 65-Yd TD • 0:35"], _clips577
+    assert all(len(_x577) <= 38 for _x577 in _clips577), _clips577
+    return True
+
+_SELFTEST_EXTRA526 = [("v526_etappe1", _selftest_v526), ("v527_etappe2", _selftest_v527), ("v528_start_leise", _selftest_v528), ("v529_etappe3", _selftest_v529), ("v530_etappe4", _selftest_v530), ("v531_live_notif_final", _selftest_v531), ("v532_etappe5", _selftest_v532), ("v533_spiel_detail", _selftest_v533), ("v534_rangliste_woche_kurz", _selftest_v534), ("v535_spiel_detail_umbruch", _selftest_v535), ("v536_widget", _selftest_v536), ("v537_widget_label", _selftest_v537), ("v538_widget_clock", _selftest_v538), ("v547_qb_wechsel", _selftest_v547), ("v548_myweek_durch", _selftest_v548), ("v549_myweek_aktionen", _selftest_v549), ("v550_start_kurz", _selftest_v550), ("v551_start_kurz_persoenlich", _selftest_v551), ("v552_start_sortiert", _selftest_v552), ("v553_name_nachricht_schliessen", _selftest_v553), ("v554_test_join", _selftest_v554), ("v555_spoiler_gameday", _selftest_v555), ("v556_playoff_bild", _selftest_v556), ("v557_pirates", _selftest_v557), ("v558_kurz_b_sender", _selftest_v558), ("v559_kurz_a2", _selftest_v559), ("v560_alle_drei", _selftest_v560), ("v562_feiertags_gruss", _selftest_v562), ("v563_playoff_rechner", _selftest_v563), ("v566_gameday_tipp_button", _selftest_v566), ("v567_gameday_ausbau", _selftest_v567), ("v568_gameday_ein_spiel", _selftest_v568), ("v569_live_knopf_position", _selftest_v569), ("v570_gameday_b_drives", _selftest_v570), ("v571_penalty_a", _selftest_v571), ("v572_play_a_penalty", _selftest_v572), ("v573_kickoff_reste", _selftest_v573), ("v574_turnover_a", _selftest_v574), ("v575_pause_a", _selftest_v575), ("v576_plays_b", _selftest_v576), ("v577_plays_aufgeraeumt", _selftest_v577)]  # V526: Neue Etappen-Tests hier anhaengen!
 def _startup_should_notify528(last_version, current_version, fails):
     # V528: Nur melden bei neuer Version oder Selbsttest-Fehler! Gleicher Neustart = still!
     return bool(fails) or str(last_version or "") != str(current_version or "")
