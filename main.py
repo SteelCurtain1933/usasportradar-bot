@@ -1,4 +1,5 @@
-# USA Sport Radar - V572
+# USA Sport Radar - V573
+# - Änderung 97: KICKOFF + RESTE PLAY A (Sascha)! Kickoff als Ergebnis: 🦵 Kickoff • 63 Yds / 👤 A. Chadha • Touchback, mit Return/Fair Catch/Out of Bounds, Onside Kick ✅/❌, Timeout ⏸️ PITT (UP alias), 2-Minute Warning, Ende Q/Halbzeit/Spielende, Punt Fair Catch! Kein Rohtext-Abschnitt mehr bei denen! Selftest v573_kickoff_reste! Betroffene Funktionen: GAMEDAY, Live-Spielstand
 # - Änderung 96: PLAY-ERGEBNIS A + PENALTY KOMPLETT (Sascha)! Letzter Spielzug als Ergebnis statt Rohtext-Abschnitt: ▶️ Pass complete • +8 Yds / 👤 B. Jackson → Empfaenger, Run/Sack/Incomplete/Interception/Fumble/Punt/FG/TD/1st Down erkannt, GAMEDAY + Live-Seite! Penalty: UP = PITT, Pfeil aus "from UP 25 to UP 20", Spieler-Zeile 👤 #74 N. Olivieri! Selftest v572_play_a_penalty! Betroffene Funktionen: GAMEDAY, Live-Spielstand
 # - Änderung 95: PENALTY A + KLEINKRAM (Sascha)! Strafe komplett: 🚩 JMU: Delay of Game / 5 Yards • JMU 23 → JMU 18 (vorher -> nachher aus Drives, abgelehnt steht dabei, lange Namen gekuerzt), GAMEDAY + Live-Seite! Live-Uhr wie GAMEDAY (⏱️ 14:36 Q2 / Ende Q1 statt 15:00 - 2nd)! Zurueck-Button ⬅️ Alle Live statt abgeschnitten! Doppel-at Bug weg (4th & 5 at JMU 30 at PITT 30): Down-Text und Position aus einer Quelle! Selftest v571_penalty_a! Betroffene Funktionen: GAMEDAY, Live-Spielstand
 # - Änderung 94: GAMEDAY LIVE SCHOENER (B) + DRIVES-POSITION (Sascha)! Live/Final in GAMEDAY kurze Zeilen statt Wurst: Dukes 0 : 0 Panthers / 🔴 LIVE • 5:48 Q1 / 🏆 Fenway Bowl / 🏈 Ball: PITT / 📍 2nd & 7 at PITT 42 / 🎯 Tipp! Position aus Summary-Drives wenn Scoreboard-Feed keine Zahlen gibt (aktueller Drive, letzter Spielzug), auch auf Live-Seite, 45 Sek gecacht! ▶️ None Bug weg (leerer Spielzug = keine Zeile)! Selftest v570_gameday_b_drives! Betroffene Funktionen: GAMEDAY, Live-Spielstand
@@ -255,7 +256,7 @@ for _n in ["apscheduler", "apscheduler.executors.default", "apscheduler.schedule
 # TOKEN: Auf Render kommt der Token aus der geheimen Variable BOT_TOKEN (auf der Render-Website eintragen).
 # In dieser Datei steht KEIN echter Token - so ist sie sicher fuer GitHub.
 TOKEN = os.getenv("BOT_TOKEN", "").strip()  # V476: Kein Platzhalter mehr - fehlt der Token, sagt der Env-Check das klar!
-BOT_VERSION = "V572"
+BOT_VERSION = "V573"
 # STILLE-FEHLER-SPEICHER! Statt except: pass -> Fehler landen hier (max 30, Ring)! Owner sieht sie per /fehler!
 _SILENT_ERRORS = []  # [(zeit, wo, fehler)]
 _SILENT_INFOS = []  # V408: Infos (keine Fehler!) - getrennt von _SILENT_ERRORS!
@@ -10275,7 +10276,25 @@ def _play_lines572(text, stat_yards=None):
             _k572 = _find572(_name572 + r"\s+extra point")
             return ("🎯 Extra Point ✅" if "good" in _low572 and "no good" not in _low572 else "🎯 Extra Point ❌") + (f"\n👤 {_k572}" if _k572 else "")
         _punt572 = _re572.search(_name572 + r"\s+punt\s+([0-9]+) yards?", _t572, _re572.I)
-        if _punt572: return f"🦵 Punt • {_punt572.group(2)} Yds\n👤 {_punt572.group(1)}"
+        if _punt572: return f"🦵 Punt • {_punt572.group(2)} Yds\n👤 {_punt572.group(1)}" + (" • Fair Catch" if "fair catch" in _low572 else " • Touchback" if "touchback" in _low572 else "")
+        # V573: Kickoff + Reste, kein Rohtext mehr!
+        if "onside kick" in _low572:
+            _rec573 = _find572(r"recovered by\s+([A-Z]{2,4})")
+            return "🦵 Onside Kick" + (f"\n👤 Ball: {_alias572(_rec573 + ' ').strip()}" if _rec573 else "")
+        _ko573 = _re572.search(_name572 + r"\s+kickoff\s+([0-9]+) yards?", _t572, _re572.I)
+        if _ko573:
+            _ret573 = _re572.search(_name572 + r"\s+return\s+([0-9]+) yards?", _t572, _re572.I)
+            if _ret573: return f"🦵 Kickoff • {_ko573.group(2)} Yds\n👤 {_ko573.group(1)} → Return +{_ret573.group(2)}"
+            _note573 = "Touchback" if "touchback" in _low572 else "Fair Catch" if "fair catch" in _low572 else "Out of Bounds" if "out of bounds" in _low572 else ""
+            return f"🦵 Kickoff • {_ko573.group(2)} Yds\n👤 {_ko573.group(1)}" + (f" • {_note573}" if _note573 else "")
+        if "timeout" in _low572:
+            _to573 = _find572(r"timeout[^A-Za-z]*by\s+([A-Z]{2,4})") or _find572(r"by\s+([A-Z]{2,4})\s+at\s+[0-9]")
+            return "⏸️ Timeout" + (f" {_alias572(_to573 + ' ').strip()}" if _to573 else "")
+        if "two-minute warning" in _low572 or "two minute warning" in _low572: return "⏱️ 2-Minute Warning"
+        _end573 = _re572.search(r"end of (?:the )?(1st|2nd|3rd|4th) quarter", _low572)
+        if _end573: return "🏁 Ende Q" + {"1st": "1", "2nd": "2", "3rd": "3", "4th": "4"}[_end573.group(1)]
+        if "end of half" in _low572 or "end of the half" in _low572: return "🏁 Halbzeit"
+        if "end of game" in _low572 or "end of the game" in _low572: return "🏁 Spielende"
         if "kneel" in _low572:
             _kn572 = _find572(_name572 + r"\s+kneel")
             return "🧎 Kneel" + _yd572() + (f"\n👤 {_kn572}" if _kn572 else "")
@@ -10494,7 +10513,7 @@ def _scoreboard_game_block(ev, lg, sit570=None):  # V570: sit570=(poss,dd,pos,la
                 elif _dd570: _lines570.append(f"📍 {_dd570}")
                 elif _pos570: _lines570.append(f"📍 {_pos570}")
                 if _pen571: _lines570.append(_pen571)  # V571: Penalty A auch live!
-                elif _last572 and ("▶️" in _last572 or "❌" in _last572 or "💥" in _last572 or "🏈" in _last572 or "🔄" in _last572 or "🦵" in _last572 or "🎯" in _last572 or "🧎" in _last572): _lines570.append(_last572)  # V572: Play A auch live!
+                elif _last572 and ("▶️" in _last572 or "❌" in _last572 or "💥" in _last572 or "🏈" in _last572 or "🔄" in _last572 or "🦵" in _last572 or "🎯" in _last572 or "🧎" in _last572 or "⏸️" in _last572 or "⏱️" in _last572 or "🏁" in _last572): _lines570.append(_last572)  # V572: Play A auch live!
                 return "\n".join(_lines570)
             return f"{_sc}\n{_sit}" if (_sc and _sit) else (_sc or _sit)
         _clk = live_clock(ev, lg) or ""
@@ -23358,7 +23377,15 @@ def _selftest_v572():
     assert _play_lines572("#12 B.Jackson pass complete to #3 K.Johnson for 12 yards for a TOUCHDOWN").startswith("🏈 TOUCHDOWN!")
     assert _play_lines572("#12 B.Jackson pass intercepted by #5 J.Smith").startswith("🔄 Interception!")
     return True
-_SELFTEST_EXTRA526 = [("v526_etappe1", _selftest_v526), ("v527_etappe2", _selftest_v527), ("v528_start_leise", _selftest_v528), ("v529_etappe3", _selftest_v529), ("v530_etappe4", _selftest_v530), ("v531_live_notif_final", _selftest_v531), ("v532_etappe5", _selftest_v532), ("v533_spiel_detail", _selftest_v533), ("v534_rangliste_woche_kurz", _selftest_v534), ("v535_spiel_detail_umbruch", _selftest_v535), ("v536_widget", _selftest_v536), ("v537_widget_label", _selftest_v537), ("v538_widget_clock", _selftest_v538), ("v547_qb_wechsel", _selftest_v547), ("v548_myweek_durch", _selftest_v548), ("v549_myweek_aktionen", _selftest_v549), ("v550_start_kurz", _selftest_v550), ("v551_start_kurz_persoenlich", _selftest_v551), ("v552_start_sortiert", _selftest_v552), ("v553_name_nachricht_schliessen", _selftest_v553), ("v554_test_join", _selftest_v554), ("v555_spoiler_gameday", _selftest_v555), ("v556_playoff_bild", _selftest_v556), ("v557_pirates", _selftest_v557), ("v558_kurz_b_sender", _selftest_v558), ("v559_kurz_a2", _selftest_v559), ("v560_alle_drei", _selftest_v560), ("v562_feiertags_gruss", _selftest_v562), ("v563_playoff_rechner", _selftest_v563), ("v566_gameday_tipp_button", _selftest_v566), ("v567_gameday_ausbau", _selftest_v567), ("v568_gameday_ein_spiel", _selftest_v568), ("v569_live_knopf_position", _selftest_v569), ("v570_gameday_b_drives", _selftest_v570), ("v571_penalty_a", _selftest_v571), ("v572_play_a_penalty", _selftest_v572)]  # V526: Neue Etappen-Tests hier anhaengen!
+def _selftest_v573():
+    assert _play_lines572("#48 A.Chadha kickoff 63 yards to the JMU2, touchback") == "🦵 Kickoff • 63 Yds\n👤 A.Chadha • Touchback"
+    assert "Return +23" in _play_lines572("#48 A.Chadha kickoff 63 yards to the JMU2, #7 J.Smith return 23 yards to the JMU25")
+    assert _play_lines572("Timeout #1 by UP at 05:56") == "⏸️ Timeout PITT"
+    assert _play_lines572("Two-minute warning") == "⏱️ 2-Minute Warning"
+    assert _play_lines572("End of 2nd quarter") == "🏁 Ende Q2"
+    assert "Fair Catch" in _play_lines572("#48 A.Chadha punt 45 yards, fair catch")
+    return True
+_SELFTEST_EXTRA526 = [("v526_etappe1", _selftest_v526), ("v527_etappe2", _selftest_v527), ("v528_start_leise", _selftest_v528), ("v529_etappe3", _selftest_v529), ("v530_etappe4", _selftest_v530), ("v531_live_notif_final", _selftest_v531), ("v532_etappe5", _selftest_v532), ("v533_spiel_detail", _selftest_v533), ("v534_rangliste_woche_kurz", _selftest_v534), ("v535_spiel_detail_umbruch", _selftest_v535), ("v536_widget", _selftest_v536), ("v537_widget_label", _selftest_v537), ("v538_widget_clock", _selftest_v538), ("v547_qb_wechsel", _selftest_v547), ("v548_myweek_durch", _selftest_v548), ("v549_myweek_aktionen", _selftest_v549), ("v550_start_kurz", _selftest_v550), ("v551_start_kurz_persoenlich", _selftest_v551), ("v552_start_sortiert", _selftest_v552), ("v553_name_nachricht_schliessen", _selftest_v553), ("v554_test_join", _selftest_v554), ("v555_spoiler_gameday", _selftest_v555), ("v556_playoff_bild", _selftest_v556), ("v557_pirates", _selftest_v557), ("v558_kurz_b_sender", _selftest_v558), ("v559_kurz_a2", _selftest_v559), ("v560_alle_drei", _selftest_v560), ("v562_feiertags_gruss", _selftest_v562), ("v563_playoff_rechner", _selftest_v563), ("v566_gameday_tipp_button", _selftest_v566), ("v567_gameday_ausbau", _selftest_v567), ("v568_gameday_ein_spiel", _selftest_v568), ("v569_live_knopf_position", _selftest_v569), ("v570_gameday_b_drives", _selftest_v570), ("v571_penalty_a", _selftest_v571), ("v572_play_a_penalty", _selftest_v572), ("v573_kickoff_reste", _selftest_v573)]  # V526: Neue Etappen-Tests hier anhaengen!
 def _startup_should_notify528(last_version, current_version, fails):
     # V528: Nur melden bei neuer Version oder Selbsttest-Fehler! Gleicher Neustart = still!
     return bool(fails) or str(last_version or "") != str(current_version or "")
