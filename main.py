@@ -1,4 +1,5 @@
-# USA Sport Radar - V568
+# USA Sport Radar - V569
+# - Änderung 93: GAMEDAY LIVE-KNOPF DIREKT + COLLEGE-POSITION (Sascha, B)! Ab Anpfiff (auch wenn ESPN noch pre meldet): 🔴 Live: A @ B Knopf direkt auf die Live-Seite des Spiels (Rueckweg GAMEDAY!), Zeile 🔴 laeuft schon!, GAMEDAY-Auto-Update ab Anpfiff! College-Position: ESPN liefert nur down/distance/yardLine als Zahlen, keine Texte/Ballbesitz -> Bot baut 2nd & 7 at PITT 42 + Ball: PITT selbst (Ballbesitz aus letztem Spielzug), auch im Widget! Zwischen Spielzuegen (down=-1) keine kaputte Zeile! Selftest v569_live_knopf_position! Betroffene Funktionen: GAMEDAY, Live-Spielstand, Widget
 # - Änderung 92: GAMEDAY EIN SPIEL PRO SEITE + NFL PLAYOFFS (Sascha)! GAMEDAY-Fenster zeigt bei mehreren Spielen immer nur EIN Spiel (naechstes/live zuerst), darunter eine Blaetter-Reihe ◀ 🎮 Spiel x/y ▶, Mitte oeffnet Auswahlliste (2 Knoepfe nebeneinander, Kuerzel), Antippen springt direkt hin! Egal ob 2 oder 10 Spiele, Seite bleibt gleich kurz, bei 1 Spiel keine Reihe! Live-Auto-Update bleibt auf dem gewaehlten Spiel! Start-Event: allgemeine Namen behalten Liga (NFL Playoffs / NBA Preseason), eindeutige nicht (Winter Classic)! Selftest v568_gameday_ein_spiel! Betroffene Funktionen: GAMEDAY, Start
 # - Änderung 91: GAMEDAY AUSGEBAUT + TIPP-BUTTON-FIX (Sascha: genau so)! Start-Button hing auf alter Zahl, weil erster Klick das Start-Auto-Update stoppt (Menue soll nicht zuklappen): nach Tipp speichern/loeschen werden jetzt gezielt nur die Start-Buttons frisch gemacht, (3)->(2), bei 0 weg! GAMEDAY neu dazu: Spielname (Pinstripe Bowl ohne Sponsor / Woche 17), Bilanz beider Teams, Was steht auf dem Spiel (Seed+Rechner wie Kurz), live letzter Spielzug + Seite aktualisiert sich jede Minute selbst solange live (Klick woanders stoppt)! Doppelte Tipp-gespeichert-Zeile auf GAMEDAY raus (Dein Tipp steht schon da)! Selftest v567_gameday_ausbau, v566 angepasst! Betroffene Funktionen: Start, GAMEDAY, Tippspiel
 # - Änderung 90: GAMEDAY + TIPP-BUTTON DER VERSCHWINDET (Sascha-Go)! Ueberall GAMEDAY! statt HEUTE SPIELTAG/Spieltag (Start-Text, oberer Button, Spiele-Menue, Seite)! Start: 🎯 Tipps fehlen (n) nur wenn Favoriten-Spiele heute/morgen ungetippt + nicht gesperrt sind, oeffnet nur die fehlenden, nach jedem Tipp zurueck in die Liste, bei 0 Button weg + Alle Tipps drin! Die 3 Tipp-fehlt-Zeilen im Start raus (doppelt)! GAMEDAY-Seite neu: Teams/Zeit DE+US/Countdown/Sender/Tipp-Status/Wetter/QB/Ausfaelle, Buttons nach Stand (Tipp pro Spiel verschwindet nach Abgabe, live=Live+Spielstaende, vorbei=Ergebnisse, Aktualisieren; Next Games/Meine Woche raus)! Selftest v566_gameday_tipp_button, v465/v555/v560 angepasst! Betroffene Funktionen: Start, GAMEDAY, Tippspiel
@@ -251,7 +252,7 @@ for _n in ["apscheduler", "apscheduler.executors.default", "apscheduler.schedule
 # TOKEN: Auf Render kommt der Token aus der geheimen Variable BOT_TOKEN (auf der Render-Website eintragen).
 # In dieser Datei steht KEIN echter Token - so ist sie sicher fuer GitHub.
 TOKEN = os.getenv("BOT_TOKEN", "").strip()  # V476: Kein Platzhalter mehr - fehlt der Token, sagt der Env-Check das klar!
-BOT_VERSION = "V568"
+BOT_VERSION = "V569"
 # STILLE-FEHLER-SPEICHER! Statt except: pass -> Fehler landen hier (max 30, Ring)! Owner sieht sie per /fehler!
 _SILENT_ERRORS = []  # [(zeit, wo, fehler)]
 _SILENT_INFOS = []  # V408: Infos (keine Fehler!) - getrennt von _SILENT_ERRORS!
@@ -8465,8 +8466,11 @@ def _gameday_kb566(infos, pager=None):  # V568: pager=(index,total,prev_eid,next
         if _miss566:
             _txt566 = "🎯 Tipp abgeben" if len(infos) == 1 else f"🎯 Tipp: {_lbl566}"
             _rows566.append([InlineKeyboardButton(_txt566, callback_data=f"tip_game_from:gameday:{_eid566}:{_lg566}")])
-    if any(x[0] == "in" for x in infos or []):
-        _rows566.append([InlineKeyboardButton("🔴 Live", callback_data="live"), InlineKeyboardButton("📺 Spielstände", callback_data="live_scoreboard")])
+    for _st569, _eid569, _lg569, _lbl569, _miss569 in infos or []:
+        if _st569 in ("in", "live569"):  # V569: Direkt zum Live-Spiel, kein Menue dazwischen!
+            _rows566.append([InlineKeyboardButton(f"🔴 Live: {_lbl569}", callback_data=f"gameday_live:{_eid569}:{_lg569}")])
+    if any(x[0] in ("in", "live569") for x in infos or []):
+        _rows566.append([InlineKeyboardButton("📺 Spielstände", callback_data="live_scoreboard")])
     elif infos and all(x[0] == "post" for x in infos):
         _rows566.append([InlineKeyboardButton("✅ Ergebnisse", callback_data="results")])
     if pager and pager[1] > 1:  # V568: Eine Blaetter-Reihe, egal wie viele Spiele!
@@ -8624,7 +8628,8 @@ async def _gameday_render567(uid, ctx, sel_eid=None):  # V568: Immer nur EIN Spi
             _eid566 = str(_ev461.get("id", ""))
             _a566, _h566, _, _ = _gameday_abbr_scores(_ev461)
             _miss566 = bool(get_tippspiel(uid) and _st461 == "pre" and _eid566 not in _tips566 and _dt461 > _now + timedelta(minutes=30))
-            _infos566.append((_st461, _eid566, _lg461, f"{_a566} @ {_h566}", _miss566))
+            _eff569 = "live569" if (_st461 == "pre" and _dt461 <= _now) else _st461  # V569: Anpfiff durch = live, auch wenn ESPN noch pre sagt!
+            _infos566.append((_eff569, _eid566, _lg461, f"{_a566} @ {_h566}", _miss566))
             lines.append("")
             if _st461 == "pre":
                 _gl461 = game_line(_ev461, _lg461)
@@ -8636,7 +8641,8 @@ async def _gameday_render567(uid, ctx, sel_eid=None):  # V568: Immer nur EIN Spi
                 _gr567 = _gameday_records567(_ev461)  # V567: Bilanz beider Teams!
                 if _gr567: lines.append(_gr567)
                 lines.append(f"⏰ {_morning_dual_time(_dt461, _now)}")
-                lines.append(f"⌛ {_countdown_str(_dt461, _now)}" + (f" · {_bc461}" if _bc461 else ""))
+                if _eff569 == "live569": lines.append("🔴 läuft schon!" + (f" · {_bc461}" if _bc461 else ""))  # V569
+                else: lines.append(f"⌛ {_countdown_str(_dt461, _now)}" + (f" · {_bc461}" if _bc461 else ""))
                 for _stake567 in await _gameday_stakes567(_lg461, _name461):  # V567: Was steht auf dem Spiel!
                     lines.append(_stake567)
                 if _miss566: lines.append("🎯 Tipp fehlt noch!")
@@ -8675,7 +8681,7 @@ async def _gameday_render567(uid, ctx, sel_eid=None):  # V568: Immer nur EIN Spi
         if _total568 > 1:
             _pager568 = (_idx568, _total568, str(_games[(_idx568 - 1) % _total568][2].get("id", "")), str(_games[(_idx568 + 1) % _total568][2].get("id", "")))
     _kb566 = _gameday_kb566(_infos566, pager=_pager568)
-    return "\n".join(lines), _kb566, any(x[0] == "in" for x in _infos566), _sel568
+    return "\n".join(lines), _kb566, any(x[0] in ("in", "live569") for x in _infos566), _sel568  # V569: Auto-Update ab Anpfiff!
 async def gameday_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE, edit=False, just_saved=None, sel_eid=None):
     # V461/V566/V567: GAMEDAY! Heutige Favoriten-Spiele, Buttons nach Stand, live Auto-Update!
     target = update.message or update.callback_query.message
@@ -10145,6 +10151,40 @@ async def results_league_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE, lea
         _chain_add(_uid_r, _rm.message_id)
     except Exception: pass
 
+def _football_situation569(ev):
+    # V569: Ballbesitz + Down & Distance + Feldposition! College: ESPN gibt nur Zahlen (down/distance/yardLine),
+    # keine Texte und keinen Ballbesitz -> Ballbesitz aus letztem Spielzug, Text selbst bauen!
+    try:
+        _comp569 = (ev.get("competitions") or [{}])[0] or {}
+        _sit569 = _comp569.get("situation") or {}
+        _lp569 = _sit569.get("lastPlay") or {}
+        _poss_id569 = str(_sit569.get("possession") or _sit569.get("possessionId") or "")
+        if not _poss_id569 and isinstance(_lp569, dict):
+            _poss_id569 = str(((_lp569.get("team") or {}).get("id")) or _lp569.get("teamId") or "")
+        _poss569 = ""; _other569 = ""
+        for _c569 in (_comp569.get("competitors") or []):
+            _ab569 = ((_c569.get("team") or {}).get("abbreviation") or "").upper()
+            if _poss_id569 and str((_c569.get("team") or {}).get("id") or "") == _poss_id569: _poss569 = _ab569
+            elif _ab569: _other569 = _ab569
+        _dd569 = str(_sit569.get("downDistanceText") or _sit569.get("shortDownDistanceText") or "").strip()
+        if not _dd569:
+            try:
+                _d569 = int(_sit569.get("down")); _dist569 = int(_sit569.get("distance"))
+                if 1 <= _d569 <= 4 and _dist569 >= 0:  # down=-1 = zwischen Spielzuegen, nix zeigen!
+                    _ord569 = {1: "1st", 2: "2nd", 3: "3rd", 4: "4th"}[_d569]
+                    _dd569 = f"{_ord569} & Goal" if _dist569 == 0 else f"{_ord569} & {_dist569}"
+            except Exception: pass
+        _pos569 = str(_sit569.get("possessionText") or _sit569.get("yardLineText") or "").strip()
+        if not _pos569:
+            try:
+                _y569 = int(_sit569.get("yardLine"))
+                if _poss569 and 1 <= _y569 < 50: _pos569 = f"{_poss569} {_y569}"
+                elif _poss569 and _y569 == 50: _pos569 = "50"
+                elif _poss569 and _other569 and 50 < _y569 < 100: _pos569 = f"{_other569} {100 - _y569}"  # Gegnerische Seite = Gegner-Name!
+            except Exception: pass
+        return _poss569, _dd569, _pos569
+    except Exception:
+        return "", "", ""
 def _live_situation_line(lg, ev, _poss_override=""):
     # ESPN-Stil! Genau wie auf dem Screenshot: „0:09 - 2nd • 1st & 10, PIT 22"!
     # ESPN: status.displayClock + status.period + situation.downDistanceText + situation.possessionText / yardLine!
@@ -10168,62 +10208,9 @@ def _live_situation_line(lg, ev, _poss_override=""):
             if _clock and _per_s: _clock_part=f"{_clock} - {_per_s}"
             elif _clock: _clock_part=_clock
             elif _per_s: _clock_part=_per_s
-            # Down & Distance + Feldposition: ESPN liefert downDistanceText („1st & 10") + possessionText („PIT 22") / yardLine!
-            _dd=str(_sit.get("downDistanceText") or _sit.get("shortDownDistanceText") or "").strip()
-            if not _dd:
-                try:
-                    _d=_sit.get("down"); _dist=_sit.get("distance")
-                    if _d is not None and _dist is not None:
-                        _ord={1:"1st",2:"2nd",3:"3rd",4:"4th"}.get(int(_d), f"{_d}th")
-                        _dd=f"{_ord} & {_dist}"
-                except Exception: pass
-            # Feldposition: possessionText („PIT 22") hat Vorrang, sonst aus possession + yardLine bauen!
-            _pos=str(_sit.get("possessionText") or _sit.get("yardLineText") or "").strip()
-            if not _pos:
-                try:
-                    _poss_abbr=""
-                    _poss_id=str(_sit.get("possession") or _sit.get("possessionId") or "")
-                    for _c in (_comp.get("competitors") or []):
-                        _tid=str((_c.get("team") or {}).get("id") or "")
-                        if _tid and _tid==_poss_id:
-                            _poss_abbr=(_c.get("team") or {}).get("abbreviation") or ""
-                            break
-                    _yl=_sit.get("yardLine")
-                    if _poss_abbr and isinstance(_yl,(int,float)):
-                        _y=int(_yl)
-                        # yardLine 0-50 = eigene Seite, 51-99 = gegnerische Seite (aus Sicht des Ballbesitzers)!
-                        # ESPN: yardLine = Yards von eigener Endzone -> „PIT 22" = PIT an eigener 22!
-                        if 0 <= _y <= 50: _pos=f"{_poss_abbr} {_y}"
-                        elif 50 < _y < 100: _pos=f"{_poss_abbr} {100-_y}"
-                    elif _poss_abbr and isinstance(_yl,str) and _yl.strip():
-                        _pos=_yl.strip()
-                except Exception: pass
-            # Feldposition fehlt bei 0:00 / Halbzeit (situation.yardLine = leer)! Fallback: status.detail parsen!
-            # ESPN-Detail ist oft „1st & 10 at PIT 22" oder „1st & 10, PIT 22" oder „PIT 22"!
-            if not _pos:
-                try:
-                    _det=str((_st.get("type") or {}).get("detail") or "") + " " + str((_st.get("type") or {}).get("shortDetail") or "")
-                    # „at PIT 22" / „, PIT 22" / „PIT 22" suchen!
-                    import re as _re2
-                    _mm=_re2.search(r"(?:at|,)\s*([A-Z]{2,4}\s+\d{1,2})", _det)
-                    if _mm: _pos=_mm.group(1).strip()
-                    else:
-                        _mm2=_re2.search(r"\b([A-Z]{2,4}\s+\d{1,2})\b", _det)
-                        if _mm2 and _dd and _mm2.group(1) not in _dd: _pos=_mm2.group(1).strip()
-                except Exception: pass
-            # Ballbesitz immer anzeigen + Duplikat weg!
-            # „1st & 10 at CIN 22" enthält schon die Position -> kein „, CIN 22" nochmal dranhängen!
-            # Und: „Ball: PIT" dazu, sonst weiß man nicht wer den Ball hat!
-            # Ballbesitz aus Summary-Drives (Override) hat Vorrang! Scoreboard-possession war falsch (PIT statt CIN)!
-            _poss_abbr2=str(_poss_override or "").strip()
-            if not _poss_abbr2:
-                try:
-                    _pid2=str(_sit.get("possession") or _sit.get("possessionId") or "")
-                    for _cc in (_comp.get("competitors") or []):
-                        if str((_cc.get("team") or {}).get("id") or "")==_pid2 and _pid2:
-                            _poss_abbr2=(_cc.get("team") or {}).get("abbreviation") or ""
-                            break
-                except Exception: pass
+            # V569: Texte wie NFL oder selbst gebaut wie College (Zahlen + letzter Spielzug)!
+            _poss569, _dd, _pos = _football_situation569(ev)
+            _poss_abbr2 = str(_poss_override or _poss569 or "").strip()
             # Dedup: Wenn _dd schon die Position enthält (z.B. „1st & 10 at CIN 22"), _pos nicht nochmal!
             if _pos and _pos in _dd:
                 _pos=""
@@ -10372,9 +10359,11 @@ async def _scoreboard_update_job(context):
         try: logger.warning(f"scoreboard_job: {_e472b}")
         except Exception: pass
 def _live_origin(origin):
-    return origin if origin in ("all", "mine") else "all"
+    return origin if origin in ("all", "mine", "gameday") else "all"  # V569: Herkunft GAMEDAY!
 def _live_back_button(origin):
     # V500: Rueckweg zur Herkunft, damit kein Fenster eine Sackgasse ist!
+    if _live_origin(origin) == "gameday":
+        return InlineKeyboardButton("⬅️ GAMEDAY!", callback_data="gameday_refresh")  # V569
     if _live_origin(origin) == "mine":
         return InlineKeyboardButton("⬅️ Nur meine Favoriten", callback_data="live_mine_back")
     return InlineKeyboardButton("⬅️ Alle Live-Spiele", callback_data="live_all_back")
@@ -22011,6 +22000,12 @@ async def on_cb_inner(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     elif data == "gameday_refresh": await gameday_cmd(update, ctx, edit=True, sel_eid=(ctx.user_data or {}).get("gameday_sel568"))  # V568
     elif data == "gameday_list": await gameday_list_cmd(update, ctx)  # V568
     elif data.startswith("gameday_game:"): await gameday_cmd(update, ctx, edit=True, sel_eid=data.split(":", 1)[1])  # V568
+    elif data.startswith("gameday_live:"):  # V569: Direkt aufs Live-Spiel, Rueckweg GAMEDAY!
+        _p569 = data.split(":")
+        if len(_p569) >= 3:
+            try: ctx.user_data["live_origin"] = "gameday"
+            except Exception: pass
+            await live_one_cmd(update, ctx, _p569[1], _p569[2])
     elif data == "tip_missing": await tip_missing_cmd(update, ctx)  # V566
     elif data.startswith("tip_game_from:"):  # V566: Herkunft merken (missing/gameday)!
         _p566 = data.split(":")
@@ -22281,9 +22276,12 @@ def _widget_game536(_ev536, _lg536, _fav_map536):
     _sit538 = ((_ev536.get("competitions") or [{}])[0].get("situation") or {}) if _state536 == "in" else {}
     _dd538 = str(_sit538.get("downDistanceText") or _sit538.get("shortDownDistanceText") or "").strip()
     _pos538 = str(_sit538.get("possessionText") or "").strip()
+    if _state536 == "in" and (not _dd538 or not _pos538):  # V569: College-Zahlen selbst bauen, nur live!
+        _p569w, _dd569w, _pos569w = _football_situation569(_ev536)
+        _dd538 = _dd538 or _dd569w; _pos538 = _pos538 or _pos569w
     _situation538 = _dd538 if (_pos538 and _pos538 in _dd538) else " • ".join([x for x in [_dd538, _pos538] if x])  # ESPN: "4th & 11 at BAL 20" + possessionText BAL 20 = doppelt!
     # V538b: Ballbesitz dazu (Sascha: weiss nicht wer dran ist)! possession = Team-ID -> Kurzname!
-    _poss538 = str(_sit538.get("possession") or "")
+    _poss538 = str(_sit538.get("possession") or ((_sit538.get("lastPlay") or {}).get("team") or {}).get("id") or "")  # V569: College Ballbesitz aus letztem Spielzug!
     if _poss538 and _situation538:
         for _c538 in _comps536:
             if str((_c538.get("team") or {}).get("id", "")) == _poss538:
@@ -23026,7 +23024,7 @@ def _selftest_v566():
     assert _pre566.inline_keyboard[0][0].text == "🎯 Tipp abgeben", "V566: Ein Spiel = Tipp abgeben!"
     _multi566 = _gameday_kb566([("pre", "a", "NFL", "CAR @ PIT", True), ("pre", "b", "NHL", "PIT @ CAR", False)])
     assert _multi566.inline_keyboard[0][0].text == "🎯 Tipp: CAR @ PIT" and len(_multi566.inline_keyboard) == 3, "V566: Mehrere = Tipp pro Spiel, getipptes ohne Button!"
-    assert _cbs_of566(_gameday_kb566([("in", "a", "NFL", "CAR @ PIT", False)]))[:2] == ["live", "live_scoreboard"], "V566: Live = Live+Spielstaende!"
+    assert _cbs_of566(_gameday_kb566([("in", "a", "NFL", "CAR @ PIT", False)]))[:2] == ["gameday_live:a:NFL", "live_scoreboard"], "V569: Live direkt zum Spiel + Spielstaende!"
     assert _cbs_of566(_gameday_kb566([("post", "a", "NFL", "CAR @ PIT", False)]))[0] == "results", "V566: Vorbei = Ergebnisse!"
     class _Ctx566: user_data = {"tip_origin": "missing"}
     class _Ctx566b: user_data = {"tip_origin": "gameday"}
@@ -23070,7 +23068,29 @@ def _selftest_v568():
     _src568 = _insp568.getsource(_gameday_render567)
     assert "Nur das gewaehlte Spiel" in _src568 and "Spiel {_idx568 + 1} von" in _src568
     return True
-_SELFTEST_EXTRA526 = [("v526_etappe1", _selftest_v526), ("v527_etappe2", _selftest_v527), ("v528_start_leise", _selftest_v528), ("v529_etappe3", _selftest_v529), ("v530_etappe4", _selftest_v530), ("v531_live_notif_final", _selftest_v531), ("v532_etappe5", _selftest_v532), ("v533_spiel_detail", _selftest_v533), ("v534_rangliste_woche_kurz", _selftest_v534), ("v535_spiel_detail_umbruch", _selftest_v535), ("v536_widget", _selftest_v536), ("v537_widget_label", _selftest_v537), ("v538_widget_clock", _selftest_v538), ("v547_qb_wechsel", _selftest_v547), ("v548_myweek_durch", _selftest_v548), ("v549_myweek_aktionen", _selftest_v549), ("v550_start_kurz", _selftest_v550), ("v551_start_kurz_persoenlich", _selftest_v551), ("v552_start_sortiert", _selftest_v552), ("v553_name_nachricht_schliessen", _selftest_v553), ("v554_test_join", _selftest_v554), ("v555_spoiler_gameday", _selftest_v555), ("v556_playoff_bild", _selftest_v556), ("v557_pirates", _selftest_v557), ("v558_kurz_b_sender", _selftest_v558), ("v559_kurz_a2", _selftest_v559), ("v560_alle_drei", _selftest_v560), ("v562_feiertags_gruss", _selftest_v562), ("v563_playoff_rechner", _selftest_v563), ("v566_gameday_tipp_button", _selftest_v566), ("v567_gameday_ausbau", _selftest_v567), ("v568_gameday_ein_spiel", _selftest_v568)]  # V526: Neue Etappen-Tests hier anhaengen!
+def _selftest_v569():
+    import inspect as _insp569
+    _kb569 = _gameday_kb566([("live569", "pitt", "NCAAF", "JMU @ PITT", False)])
+    _rows569 = [[(b.text, b.callback_data) for b in r] for r in _kb569.inline_keyboard]
+    assert _rows569[0] == [("🔴 Live: JMU @ PITT", "gameday_live:pitt:NCAAF")], _rows569
+    assert _rows569[1] == [("📺 Spielstände", "live_scoreboard")]
+    assert _live_back_button("gameday").callback_data == "gameday_refresh"
+    def _ev569(sit):
+        return {"status": {"displayClock": "13:42", "period": 1, "type": {"state": "in"}},
+                "competitions": [{"competitors": [
+                    {"homeAway": "away", "score": "0", "team": {"id": "256", "abbreviation": "JMU", "displayName": "James Madison Dukes"}},
+                    {"homeAway": "home", "score": "0", "team": {"id": "221", "abbreviation": "PITT", "displayName": "Pittsburgh Panthers"}}],
+                    "situation": sit}]}
+    _line569 = _live_situation_line("NCAAF", _ev569({"down": 2, "distance": 7, "yardLine": 42, "lastPlay": {"team": {"id": "221"}, "text": "Run"}}))
+    assert "13:42 - 1st" in _line569 and "Ball: PITT" in _line569 and "2nd & 7 at PITT 42" in _line569, _line569
+    _line569b = _live_situation_line("NCAAF", _ev569({"down": 1, "distance": 10, "yardLine": 65, "lastPlay": {"team": {"id": "221"}}}))
+    assert "1st & 10 at JMU 35" in _line569b, _line569b
+    _line569c = _live_situation_line("NCAAF", _ev569({"down": -1, "distance": -1, "lastPlay": {"team": {"id": "221"}}}))
+    assert "-1" not in _line569c and "&" not in _line569c, _line569c
+    _src569 = _insp569.getsource(_gameday_render567)
+    assert "live569" in _src569 and "🔴 läuft schon!" in _src569
+    return True
+_SELFTEST_EXTRA526 = [("v526_etappe1", _selftest_v526), ("v527_etappe2", _selftest_v527), ("v528_start_leise", _selftest_v528), ("v529_etappe3", _selftest_v529), ("v530_etappe4", _selftest_v530), ("v531_live_notif_final", _selftest_v531), ("v532_etappe5", _selftest_v532), ("v533_spiel_detail", _selftest_v533), ("v534_rangliste_woche_kurz", _selftest_v534), ("v535_spiel_detail_umbruch", _selftest_v535), ("v536_widget", _selftest_v536), ("v537_widget_label", _selftest_v537), ("v538_widget_clock", _selftest_v538), ("v547_qb_wechsel", _selftest_v547), ("v548_myweek_durch", _selftest_v548), ("v549_myweek_aktionen", _selftest_v549), ("v550_start_kurz", _selftest_v550), ("v551_start_kurz_persoenlich", _selftest_v551), ("v552_start_sortiert", _selftest_v552), ("v553_name_nachricht_schliessen", _selftest_v553), ("v554_test_join", _selftest_v554), ("v555_spoiler_gameday", _selftest_v555), ("v556_playoff_bild", _selftest_v556), ("v557_pirates", _selftest_v557), ("v558_kurz_b_sender", _selftest_v558), ("v559_kurz_a2", _selftest_v559), ("v560_alle_drei", _selftest_v560), ("v562_feiertags_gruss", _selftest_v562), ("v563_playoff_rechner", _selftest_v563), ("v566_gameday_tipp_button", _selftest_v566), ("v567_gameday_ausbau", _selftest_v567), ("v568_gameday_ein_spiel", _selftest_v568), ("v569_live_knopf_position", _selftest_v569)]  # V526: Neue Etappen-Tests hier anhaengen!
 def _startup_should_notify528(last_version, current_version, fails):
     # V528: Nur melden bei neuer Version oder Selbsttest-Fehler! Gleicher Neustart = still!
     return bool(fails) or str(last_version or "") != str(current_version or "")
