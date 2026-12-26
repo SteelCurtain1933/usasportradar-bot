@@ -1,4 +1,5 @@
-# USA Sport Radar - V565
+# USA Sport Radar - V566
+# - Änderung 90: GAMEDAY + TIPP-BUTTON DER VERSCHWINDET (Sascha-Go)! Ueberall GAMEDAY! statt HEUTE SPIELTAG/Spieltag (Start-Text, oberer Button, Spiele-Menue, Seite)! Start: 🎯 Tipps fehlen (n) nur wenn Favoriten-Spiele heute/morgen ungetippt + nicht gesperrt sind, oeffnet nur die fehlenden, nach jedem Tipp zurueck in die Liste, bei 0 Button weg + Alle Tipps drin! Die 3 Tipp-fehlt-Zeilen im Start raus (doppelt)! GAMEDAY-Seite neu: Teams/Zeit DE+US/Countdown/Sender/Tipp-Status/Wetter/QB/Ausfaelle, Buttons nach Stand (Tipp pro Spiel verschwindet nach Abgabe, live=Live+Spielstaende, vorbei=Ergebnisse, Aktualisieren; Next Games/Meine Woche raus)! Selftest v566_gameday_tipp_button, v465/v555/v560 angepasst! Betroffene Funktionen: Start, GAMEDAY, Tippspiel
 # - Änderung 89: EVENT-ZEILE KUERZER (Sascha-Screenshot: Winter Classic brach um, "(01.01.)" allein in Zeile 2)! Jetzt "Winter Classic • in 8 Tagen" ohne Datum in Klammern! Tests season_events/v450 angepasst! Betroffene Funktionen: Start, Meine Woche
 # - Änderung 88: SELBSTTEST v557 ANGEPASST (Sascha-Screenshot)! Test rief echte Tabelle ab und bekam die neue Rechner-Zeile dazu, erwartete aber genau 1 Zeile = falscher Alarm, Bot ok! Jetzt espn_standings im Test gemockt! Betroffene Funktion: Selbsttest
 # - Änderung 87: PLAYOFF-RECHNER NFL (Sascha-Wahl A)! In Playoffs NFL neuer Block "Was muss passieren?" pro Favorit: Bilanz, Seed, Restspiele, naechster Gegner, Siege bis rechnerisch drin / Division sicher, Konkurrenz Seed 5-9! In Kurz eine kurze Zeile darunter (Sieg = rechnerisch drin / Hilfe noetig)! Ehrlich: rechnerisch ohne Tiebreaker, ESPN-Clinch schlaegt Rechnung! Selftest v563_playoff_rechner! Betroffene Funktionen: Start, Playoffs
@@ -248,7 +249,7 @@ for _n in ["apscheduler", "apscheduler.executors.default", "apscheduler.schedule
 # TOKEN: Auf Render kommt der Token aus der geheimen Variable BOT_TOKEN (auf der Render-Website eintragen).
 # In dieser Datei steht KEIN echter Token - so ist sie sicher fuer GitHub.
 TOKEN = os.getenv("BOT_TOKEN", "").strip()  # V476: Kein Platzhalter mehr - fehlt der Token, sagt der Env-Check das klar!
-BOT_VERSION = "V565"
+BOT_VERSION = "V566"
 # STILLE-FEHLER-SPEICHER! Statt except: pass -> Fehler landen hier (max 30, Ring)! Owner sieht sie per /fehler!
 _SILENT_ERRORS = []  # [(zeit, wo, fehler)]
 _SILENT_INFOS = []  # V408: Infos (keine Fehler!) - getrennt von _SILENT_ERRORS!
@@ -1359,7 +1360,7 @@ def _gameday_start_line(today_games, now):
                 _cd465 = _countdown_str(_dt465, now)
                 _lines465.append(f"⏰ {_a465} @ {_h465} • {_cd465} bis Anpfiff")
         _n465 = len(today_games)
-        _head465 = f"🏟️ HEUTE SPIELTAG! {_n465} Spiel" + ("e" if _n465 > 1 else "") + (f" • {_live465} live!" if _live465 else "")
+        _head465 = f"🏟️ GAMEDAY! {_n465} Spiel" + ("e" if _n465 > 1 else "") + (f" • {_live465} live!" if _live465 else "")
         return _head465 + "\n" + "\n".join(_lines465)
     except Exception: return ""
 def _gameday_pre_line(teams_text, dt, now, broadcast=""):
@@ -3334,7 +3335,7 @@ def _selftest_v465():
                   "competitions": [{"competitors": [{"team": {"displayName": "Navy Midshipmen", "abbreviation": "NAVY", "shortDisplayName": "Navy"}, "homeAway": "away", "score": "0"},
                                                      {"team": {"displayName": "Army Black Knights", "abbreviation": "ARMY", "shortDisplayName": "Army"}, "homeAway": "home", "score": "0"}]}]}
     _l465 = _gameday_start_line([(_dt465(2026, 12, 12, 21, 30, tzinfo=_ber465), "NCAAF", _ev_pre465, "Navy")], _now465)
-    assert _l465 == "🏟️ HEUTE SPIELTAG! 1 Spiel\n⏰ NAVY @ ARMY • noch 29 Min bis Anpfiff", f"V465: 1 Spiel pre: {_l465!r}"
+    assert _l465 == "🏟️ GAMEDAY! 1 Spiel\n⏰ NAVY @ ARMY • noch 29 Min bis Anpfiff", f"V465: 1 Spiel pre: {_l465!r}"
     _ev_live465 = {"id": "2", "date": "2026-12-12T20:00:00Z", "status": {"type": {"state": "in", "detail": "1:12 - 2nd Quarter"}, "displayClock": "1:12", "period": 2},
                    "competitions": [{"competitors": [{"team": {"displayName": "Navy Midshipmen", "abbreviation": "NAVY"}, "homeAway": "away", "score": "14"},
                                                       {"team": {"displayName": "Army Black Knights", "abbreviation": "ARMY"}, "homeAway": "home", "score": "17"}]}]}
@@ -3343,7 +3344,7 @@ def _selftest_v465():
                                                      {"team": {"displayName": "Tampa Bay Lightning", "abbreviation": "TB"}, "homeAway": "home", "score": "2"}]}]}
     _l465b = _gameday_start_line([(_dt465(2026, 12, 12, 21, 0, tzinfo=_ber465), "NCAAF", _ev_live465, "Navy"),
                                   (_dt465(2026, 12, 12, 21, 30, tzinfo=_ber465), "NHL", _ev_nhl465, "Penguins")], _dt465(2026, 12, 12, 22, 21, tzinfo=_ber465))
-    assert _l465b == "🏟️ HEUTE SPIELTAG! 2 Spiele • 2 live!\n🔴 NAVY 14 @ ARMY 17 • 1:12 Q2\n🔴 PIT 1 @ TB 2 • 12:34 P2", f"V465: 2 live: {_l465b!r}"
+    assert _l465b == "🏟️ GAMEDAY! 2 Spiele • 2 live!\n🔴 NAVY 14 @ ARMY 17 • 1:12 Q2\n🔴 PIT 1 @ TB 2 • 12:34 P2", f"V465: 2 live: {_l465b!r}"
     assert "bis Anpfiff" not in _l465b, "V465: Live-Spiele duerfen KEIN 'bis Anpfiff' haben!"
     assert "Midshipmen" not in _l465b and "Black Knights" not in _l465b, "V465: Keine vollen Teamnamen mehr!"
     _kb465 = main_kb(with_close=False, uid=999999999, gameday=2)
@@ -3627,7 +3628,7 @@ def _menu_my_teams_kb():
     return InlineKeyboardMarkup([[InlineKeyboardButton("⭐ Meine Favoriten", callback_data="fav_list"), InlineKeyboardButton("📅 Meine Woche", callback_data="myweek")], [_btn_back(), _btn_close()]])
 def _menu_games_kb():
     # V446: Untermenue Spiele! Aenderung 49: Top 10 hierher (Spiele der Woche)!
-    return InlineKeyboardMarkup([[InlineKeyboardButton("🔴 Live", callback_data="live"), InlineKeyboardButton("📺 Spielstände", callback_data="live_scoreboard")], [InlineKeyboardButton("⏭️ Next Games", callback_data="next"), InlineKeyboardButton("🏆 Top 10", callback_data="top10")], [InlineKeyboardButton("🏟️ Spieltag", callback_data="gameday"), InlineKeyboardButton("✅ Ergebnisse", callback_data="results")], [InlineKeyboardButton("📊 Tabellen", callback_data="tables")], [_btn_back(), _btn_close()]])  # V529: Zurueck|Schliessen wie ueberall!
+    return InlineKeyboardMarkup([[InlineKeyboardButton("🔴 Live", callback_data="live"), InlineKeyboardButton("📺 Spielstände", callback_data="live_scoreboard")], [InlineKeyboardButton("⏭️ Next Games", callback_data="next"), InlineKeyboardButton("🏆 Top 10", callback_data="top10")], [InlineKeyboardButton("🏟️ GAMEDAY", callback_data="gameday"), InlineKeyboardButton("✅ Ergebnisse", callback_data="results")], [InlineKeyboardButton("📊 Tabellen", callback_data="tables")], [_btn_back(), _btn_close()]])  # V529: Zurueck|Schliessen wie ueberall!
 def _menu_playoffs_kb(uid=None):
     # V446: Untermenue Playoffs & Saison! Bowl-Gating bleibt: Bowl + CFP nur mit NCAAF-Favorit!
     # Aenderung 49: Top 10 raus (jetzt bei Spiele)! Alles zu zweit packen, Draft-Label kurz!
@@ -3663,7 +3664,12 @@ def main_kb(with_close=True, uid=None, expanded=None, gameday=0):
     rows = []
     # V463: Spieltag-Button GANZ OBEN im Hauptmenue! Vorher hing die Spieltag-Zeile unten im Text und ging unter!
     if gameday:
-        rows.append([InlineKeyboardButton(f"🏟️ HEUTE SPIELTAG! ({gameday})", callback_data="gameday")])
+        rows.append([InlineKeyboardButton(f"🏟️ GAMEDAY! ({gameday})", callback_data="gameday")])
+    try:  # V566: Tipp-Button nur solange wirklich Tipps fehlen (heute/morgen), danach weg!
+        _tipn566 = int(_START_TIP_COUNT566.get(uid, 0) or 0) if uid else 0
+        if _tipn566 and get_tippspiel(uid):
+            rows.append([InlineKeyboardButton("🎯 Tipp fehlt (1)" if _tipn566 == 1 else f"🎯 Tipps fehlen ({_tipn566})", callback_data="tip_missing")])
+    except Exception: pass
     try:  # V555: Ergebnis-Knopf NUR wenn Spoiler an + wirklich fertige Spiele versteckt sind!
         _spn555 = int(_START_SPOILER_COUNT555.get(uid, 0) or 0) if uid else 0
         if _spn555 and get_start_style550(uid) == "kurz" and get_start_kurz_cfg551(uid).get("spoiler"):
@@ -3681,7 +3687,7 @@ def main_kb(with_close=True, uid=None, expanded=None, gameday=0):
         rows.append([InlineKeyboardButton("  ↳ 🔴 Live", callback_data="live"), InlineKeyboardButton("  ↳ 📺 Spielstände", callback_data="live_scoreboard")])
         # Aenderung 49: Top 10 bei Spiele (Spiele der Woche)! Tabellen allein volle Breite!
         rows.append([InlineKeyboardButton("  ↳ ⏭️ Next Games", callback_data="next"), InlineKeyboardButton("  ↳ 🏆 Top 10", callback_data="top10")])
-        rows.append([InlineKeyboardButton("  ↳ 🏟️ Spieltag", callback_data="gameday"), InlineKeyboardButton("  ↳ ✅ Ergebnisse", callback_data="results")])
+        rows.append([InlineKeyboardButton("  ↳ 🏟️ GAMEDAY", callback_data="gameday"), InlineKeyboardButton("  ↳ ✅ Ergebnisse", callback_data="results")])
         rows.append([InlineKeyboardButton("  ↳ 📊 Tabellen", callback_data="tables")])
     # 🏆 Tippspiel (nur wenn eingeschaltet): machen (Tippen+Meine Tipps) / Punkte-Stand (Meine Punkte+Rangliste)
     try: _show473 = True if uid is None else get_tippspiel(uid)
@@ -3745,6 +3751,7 @@ Einfach auf die Knöpfe drücken — los geht's!"""
 START_KURZ_FALLBACK551 = "USA Sport Radar 🇺🇸📡"  # V551: Nur wenn Kurz komplett leer waere (alles aus + keine Favoriten)!
 _START_KURZ_DEFS551 = {"greeting": True, "live": True, "recent": True, "next": True, "record": True, "event": True, "spoiler": False, "gameday": True, "playoffs": True, "sender": True, "tip": True, "inj": True, "weather": True}  # V555: Spoiler Default AUS (nix aendert sich ungefragt), Gameday Default AN!
 _START_SPOILER_COUNT555 = {}  # uid -> Anzahl versteckter Ergebnisse (fuer den 👀-Knopf im Hauptmenue)!
+_START_TIP_COUNT566 = {}  # V566: uid -> Anzahl fehlender Tipps heute/morgen (fuer den 🎯-Knopf, 0 = kein Knopf)!
 _START_KURZ_CACHE551 = {}  # uid -> (ts, signatur, payload)! Auto-Update alle 60s darf ESPN nicht vollballern!
 def get_start_style550(uid):
     try: return "kurz" if load_settings().get(str(uid), {}).get("start_style") == "kurz" else "standard"
@@ -4149,7 +4156,7 @@ def _start_weather560(ev, lg, dt, now):
         return f"{_em560} {_city560} {_temp560}°C, {_cond560}"
     except Exception: return ""
 def _start_extras560(uid, cfg, payload, fav_list, now):
-    # V560: Extra-Zeilen pro Spiel-ID: Wetter, Ausfaelle (Spieltag), Tipp fehlt (heute/morgen)!
+    # V560/V566: Extra-Zeilen pro Spiel-ID: Wetter + Ausfaelle (GAMEDAY)! Tipp fehlt = Button statt Zeile!
     _extras560 = {}
     _cands560 = []
     for _dt560, _lg560, _ev560, _st560, _fav560 in payload.get("today", []):
@@ -4159,10 +4166,6 @@ def _start_extras560(uid, cfg, payload, fav_list, now):
         if str(_ev560.get("id", "")) in _today_eids560: continue
         _matched560 = _start_matched_favs551(_ev560, [x for x in fav_list if x[2] == _lg560])
         _cands560.append((_dt560, _lg560, _ev560, _matched560[0][1] if _matched560 else "", False))
-    _tips560 = {}
-    if cfg.get("tip"):
-        try: _tips560 = _tips_get(uid) or {}
-        except Exception: _tips560 = {}
     for _dt560, _lg560, _ev560, _fav560, _is_today560 in _cands560:
         _eid560 = str(_ev560.get("id", ""))
         if not _eid560: continue
@@ -4176,12 +4179,39 @@ def _start_extras560(uid, cfg, payload, fav_list, now):
                 _inj560 = _myweek_injury_line(_labels560) if _has560 else ""
                 if _inj560: _lines560.append(_inj560)
             except Exception: pass
-        if cfg.get("tip") and _dt560.date() <= now.date() + timedelta(days=1) and _eid560 not in _tips560:
-            try:
-                if get_tippspiel(uid): _lines560.append("🎯 Tipp fehlt noch!")
-            except Exception: pass
+        # V566: Keine Tipp-fehlt-Zeile mehr im Start - dafuer der 🎯-Button mit Anzahl!
         if _lines560: _extras560[_eid560] = _lines560
     return _extras560
+def _tip_missing_filter566(cands, tips, now):
+    # V566: Fehlende Tipps = Favoriten-Spiele heute/morgen, noch nicht getippt, Tipp noch offen (>30 Min)!
+    _out566 = []; _seen566 = set()
+    for _dt566, _lg566, _ev566 in cands or []:
+        _eid566 = str((_ev566 or {}).get("id", ""))
+        _st566 = (((_ev566 or {}).get("status", {}) or {}).get("type", {}) or {}).get("state", "")
+        if not _eid566 or _eid566 in _seen566 or _eid566 in (tips or {}): continue
+        if _st566 != "pre" or _dt566.date() > now.date() + timedelta(days=1) or _dt566 <= now + timedelta(minutes=30): continue
+        _seen566.add(_eid566); _out566.append((_dt566, _lg566, _ev566))
+    return sorted(_out566, key=lambda x: x[0])
+def _tip_missing_games566(uid, now=None):
+    # V566: Fehlende Tipps holen (sync, Thread)! Unabhaengig von Next/Gameday-Schaltern im Kurz-Text!
+    try:
+        if not uid or not get_tippspiel(uid) or not get_start_kurz_cfg551(uid).get("tip", True): return []
+        _now566 = now or datetime.now(BERLIN)
+        _fav_list566 = []
+        for _f566 in _start_kurz_favs551(uid):
+            _lg566 = _f566.split(" (")[-1].replace(")", "").strip() if " (" in _f566 else ""
+            if _lg566 in LEAGUES: _fav_list566.append((_f566, _f566.split(" (")[0].strip(), _lg566))
+        _cands566 = []
+        for _lg566 in dict.fromkeys(x[2] for x in _fav_list566):
+            _lfavs566 = [x for x in _fav_list566 if x[2] == _lg566]
+            try: _evs566 = _scoreboard_dates(_lg566) or []
+            except Exception: _evs566 = []
+            for _ev566 in _evs566:
+                if not _start_matched_favs551(_ev566, _lfavs566): continue
+                _, _dt566 = fmt_dt(_ev566.get("date", ""))
+                if _dt566: _cands566.append((_dt566, _lg566, _ev566))
+        return _tip_missing_filter566(_cands566, _tips_get(uid) or {}, _now566)
+    except Exception: return []
 def _start_sender558(ev, cfg):
     # V558: Erster US-Sender von ESPN fuer Kurz, leer wenn Schalter aus/keine Daten!
     try:
@@ -4195,13 +4225,13 @@ def _start_kurz_render551(uid, payload, now=None, reveal=False):
     _spoiler555 = bool(_cfg551.get("spoiler")) and not reveal
     if _cfg551.get("greeting"): _lines551.append(_start_greeting551(get_start_name551(uid), _now551))
     if not payload.get("fav_count"):
-        _lines551.append("⭐ Noch keine Favoriten – leg dir Teams an, dann steht hier dein Spieltag!")
+        _lines551.append("⭐ Noch keine Favoriten – leg dir Teams an, dann steht hier dein GAMEDAY!")
         return "\n".join(_lines551) or START_KURZ_FALLBACK551
     _em551 = {"NFL": "🏈", "NBA": "🏀", "NHL": "🏒", "MLB": "⚾", "NCAAF": "🎓"}
     _today555 = payload.get("today", []) if _cfg551.get("gameday") else []
     _today_eids555 = {str(x[2].get("id", "")) for x in _today555}
     if _today555:  # V555: Gameday-Modus oben!
-        _lines551.append(f"🏟️ HEUTE SPIELTAG!" + (f" ({len(_today555)} Spiele)" if len(_today555) > 1 else ""))
+        _lines551.append(f"🏟️ GAMEDAY!" + (f" ({len(_today555)} Spiele)" if len(_today555) > 1 else ""))
         for _dt555, _lg555, _ev555, _st555, _fav555 in _today555:
             _a555, _h555 = _start_event_parts551(_ev555, _lg555)
             if not (_a555 and _h555): continue
@@ -4343,10 +4373,14 @@ async def _start_text43(uid):
         try:
             _pay551 = await asyncio.to_thread(_start_kurz_payload_cached551, uid)
             _START_SPOILER_COUNT555[uid] = _start_spoiler_count555(uid, _pay551)  # V555: Fuer den 👀-Knopf!
+            _START_TIP_COUNT566[uid] = len(await asyncio.to_thread(_tip_missing_games566, uid))  # V566: Fuer den 🎯-Knopf!
             return _start_kurz_render551(uid, _pay551), int(_pay551.get("gameday", 0) or 0)
         except Exception:
+            _START_TIP_COUNT566[uid] = 0
             return _start_greeting551(get_start_name551(uid)), 0  # Daten kaputt = wenigstens Gruss, nie leere Nachricht!
     _text = _start_base_text550(uid); _gd = 0
+    try: _START_TIP_COUNT566[uid] = len(await asyncio.to_thread(_tip_missing_games566, uid)) if uid else 0  # V566
+    except Exception: _START_TIP_COUNT566[uid] = 0
     try:
         if uid:
             _today = await asyncio.to_thread(_gameday_today_games, uid, False)
@@ -4375,20 +4409,22 @@ def _start_auto_stop43(uid, msg_id=None):
         try: _t.cancel()
         except Exception: pass
 async def _start_auto_loop43(bot, uid, chat_id, msg_id, last_text):
+    _last_tip566 = int(_START_TIP_COUNT566.get(uid, 0) or 0)  # V566: Tipp-Button kann ohne Text-Aenderung verschwinden!
     try:
         for _ in range(2880):  # max. 48 Std, danach ist eh ein neues /start faellig
             await asyncio.sleep(5 if not last_text else 60)  # V520: Nach Neustart sofort frisch editieren!
             _e = _START_AUTO43.get(uid)
             if not _e or _e.get("msg_id") != msg_id: return  # ersetzt oder per Klick gestoppt
             _text, _gd = await _start_text43(uid)
-            if _text == last_text: continue  # nix geaendert -> kein Edit
+            _tip566 = int(_START_TIP_COUNT566.get(uid, 0) or 0)
+            if _text == last_text and _tip566 == _last_tip566: continue  # nix geaendert -> kein Edit
             try:
                 await bot.edit_message_text(chat_id=chat_id, message_id=msg_id, text=_text,
                     reply_markup=main_kb(with_close=False, uid=uid, gameday=_gd))
-                last_text = _text
+                last_text = _text; _last_tip566 = _tip566
             except Exception as _err:
                 if "not modified" in str(_err).lower():
-                    last_text = _text; continue
+                    last_text = _text; _last_tip566 = _tip566; continue
                 return  # Nachricht geloescht o.ae. -> still aufhoeren
     except asyncio.CancelledError:
         return
@@ -8399,17 +8435,37 @@ async def next_mine_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     _kb = InlineKeyboardMarkup([[InlineKeyboardButton("🏥 Verletzungen", callback_data="injuries_mine"), InlineKeyboardButton("ℹ️ Spiel-Infos", callback_data="game_info_leagues")], [_btn_back()]])  # V532: zu zweit + kurz!
     await _loading_done(ctx, user.id if user else 0, _load380)
     _m201 = await _cb_edit(update, "\n".join(lines), _kb)
-async def gameday_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
-    # V461: Spieltag-Modus! Heute spielen deine Favoriten - mit Countdown, Dual-Zeit, Verletzungen + Sender!
+def _gameday_kb566(infos):
+    # V566: Buttons nach Spielstand! infos = [(state, eid, lg, "A @ B", tipp_fehlt)]!
+    _rows566 = []
+    for _st566, _eid566, _lg566, _lbl566, _miss566 in infos or []:
+        if _miss566:
+            _txt566 = "🎯 Tipp abgeben" if len(infos) == 1 else f"🎯 Tipp: {_lbl566}"
+            _rows566.append([InlineKeyboardButton(_txt566, callback_data=f"tip_game_from:gameday:{_eid566}:{_lg566}")])
+    if any(x[0] == "in" for x in infos or []):
+        _rows566.append([InlineKeyboardButton("🔴 Live", callback_data="live"), InlineKeyboardButton("📺 Spielstände", callback_data="live_scoreboard")])
+    elif infos and all(x[0] == "post" for x in infos):
+        _rows566.append([InlineKeyboardButton("✅ Ergebnisse", callback_data="results")])
+    _rows566.append([InlineKeyboardButton("🔄 Aktualisieren", callback_data="gameday_refresh")])
+    _rows566.append([_btn_back()])
+    return _with_close(InlineKeyboardMarkup(_rows566))
+async def gameday_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE, edit=False, just_saved=None):
+    # V461/V566: GAMEDAY! Heutige Favoriten-Spiele, Buttons nach Stand statt Next Games/Meine Woche!
     target = update.message or update.callback_query.message
     user = update.effective_user or (update.callback_query.from_user if update.callback_query else None)
     uid = user.id if user else 0
     _now = datetime.now(BERLIN)
     _games = await asyncio.to_thread(_gameday_today_games, uid, True)
+    _tips566 = {}
+    try:
+        if get_tippspiel(uid): _tips566 = await asyncio.to_thread(_tips_get, uid) or {}
+    except Exception: _tips566 = {}
     _wd461 = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"][_now.weekday()]
-    lines = [f"🏟️ Spieltag – {_wd461}, {_now.strftime('%d.%m.')}!"]
+    lines = [f"🏟️ GAMEDAY! – {_wd461}, {_now.strftime('%d.%m.')}!"]
+    if just_saved: lines.append(f"✅ Tipp gespeichert: {just_saved}")
+    _infos566 = []
     if not _games:
-        lines.append("\n😴 Heute kein Spieltag – deine Favoriten machen Pause!")
+        lines.append("\n😴 Heute kein GAMEDAY – deine Favoriten machen Pause!")
         try:
             _fav_map461 = []
             for _f461 in (load_favs().get(str(uid), []) or []):
@@ -8420,15 +8476,36 @@ async def gameday_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
             if _nx461: lines.append(_nx461)
         except Exception: pass
     else:
+        try:  # Tipp-Editor findet die Spiele ohne Umweg ueber Tippen-Liste!
+            _te566 = dict(ctx.user_data.get("tip_events", {}) or {})
+            for _dt566, _lg566, _ev566, _name566 in _games: _te566[str(_ev566.get("id", ""))] = _ev566
+            ctx.user_data["tip_events"] = _te566
+        except Exception: pass
         for _dt461, _lg461, _ev461, _name461 in _games:
             _st461 = (_ev461.get("status", {}) or {}).get("type", {}).get("state", "")
             _teams461, _ = event_teams(_ev461)
+            _eid566 = str(_ev461.get("id", ""))
+            _a566, _h566, _, _ = _gameday_abbr_scores(_ev461)
+            _miss566 = bool(get_tippspiel(uid) and _st461 == "pre" and _eid566 not in _tips566 and _dt461 > _now + timedelta(minutes=30))
+            _infos566.append((_st461, _eid566, _lg461, f"{_a566} @ {_h566}", _miss566))
             lines.append("")
             if _st461 == "pre":
                 _gl461 = game_line(_ev461, _lg461)
                 _tm461 = _gl461.split(" • ⏰ ")[0] if " • ⏰ " in _gl461 else _gl461
-                _bc461 = broadcast_line(_ev461) or ""
-                lines.append(f"{LEAGUES[_lg461]['emoji']} {_gameday_pre_line(_tm461, _dt461, _now, _bc461)}")
+                _bc461 = (broadcast_line(_ev461) or "").split(" / ")[0].strip()
+                lines.append(f"{LEAGUES[_lg461]['emoji']} {_tm461}")
+                lines.append(f"⏰ {_morning_dual_time(_dt461, _now)}")
+                lines.append(f"⌛ {_countdown_str(_dt461, _now)}" + (f" · {_bc461}" if _bc461 else ""))
+                if _miss566: lines.append("🎯 Tipp fehlt noch!")
+                elif (_tips566.get(_eid566) or {}).get("away_score") is not None:
+                    lines.append(f"✅ Dein Tipp: {_tips566[_eid566].get('away_score')}:{_tips566[_eid566].get('home_score')}")
+                _w566 = _start_weather560(_ev461, _lg461, _dt461, _now)
+                if _w566: lines.append(_w566)
+                if _lg461 == "NFL":
+                    try:
+                        _qb566 = await asyncio.to_thread(_team_qb1_547, _lg461, _name461)
+                        if _qb566: lines.append(f"🏈 QB: {_qb566} startet")
+                    except Exception: pass
                 # Verletzungen beider Teams - kompakt, wie in Meine Woche!
                 try:
                     _inj_parts461 = []
@@ -8437,17 +8514,18 @@ async def gameday_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
                         if _has461 and _il461:
                             _one461 = _myweek_injury_line(_il461).replace("🏥 ", "", 1)
                             if _one461: _inj_parts461.append(f"{_one461} ({_tm2461.split()[-1]})")
-                    if _inj_parts461: lines.append(f"   🏥 {', '.join(_inj_parts461)}")
+                    if _inj_parts461: lines.append(f"🏥 {', '.join(_inj_parts461)}")
                 except Exception: pass
             else:
                 # Live / Final: game_line hat schon Score + LIVE/Final-Label!
                 lines.append(f"{LEAGUES[_lg461]['emoji']} {game_line(_ev461, _lg461)}")
-    _kb461 = _with_close(InlineKeyboardMarkup([
-        [InlineKeyboardButton("🔴 Live", callback_data="live"), InlineKeyboardButton("⏭️ Next Games", callback_data="next")],
-        [InlineKeyboardButton("📅 Meine Woche", callback_data="myweek")],
-        [_btn_back()],
-    ]))
-    _m461 = await target.reply_text("\n".join(lines), reply_markup=_kb461)
+                if (_tips566.get(_eid566) or {}).get("away_score") is not None:
+                    lines.append(f"🎯 Dein Tipp: {_tips566[_eid566].get('away_score')}:{_tips566[_eid566].get('home_score')}")
+    _kb566 = _gameday_kb566(_infos566)
+    if edit and update.callback_query:
+        await _cb_edit(update, "\n".join(lines), _kb566)
+        return
+    _m461 = await target.reply_text("\n".join(lines), reply_markup=_kb566)
     try: _chain_add(uid, _m461.message_id)
     except Exception: pass
 async def injuries_mine_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
@@ -8832,16 +8910,19 @@ _TIP_STEPS = {"NFL": [2, 3, 6, 7], "NCAAF": [2, 3, 6, 7], "NBA": [1, 2, 3, 10], 
 def _tip_steps(lg):
     return list(_TIP_STEPS.get(lg, [1, 2, 3]))
 def _tip_back_cb518(ctx, lg):
-    # V518: Herkunft merken - Favoriten bleiben Favoriten!
+    # V518/V566: Herkunft merken - Favoriten/fehlende Tipps/GAMEDAY bleiben Herkunft!
     try:
-        if (ctx.user_data or {}).get("tip_origin") == "fav":
-            return "tip_games:fav"
+        _org566 = (ctx.user_data or {}).get("tip_origin")
+        if _org566 == "fav": return "tip_games:fav"
+        if _org566 == "missing": return "tip_missing"
+        if _org566 == "gameday": return "gameday_refresh"
     except Exception:
         pass
     return f"tip_games:{lg}"
 def _tip_editor_kb(eid, lg, a, h, draft, back_cb="tip_games", locked=False):
+    _back_lbl566 = "⬅️ Zurück zu fehlenden Tipps" if back_cb == "tip_missing" else "⬅️ Zurück zum GAMEDAY" if back_cb == "gameday_refresh" else "⬅️ Zurück zu den Spielen"  # V566
     if locked:
-        return InlineKeyboardMarkup([[InlineKeyboardButton("⬅️ Zurück zu den Spielen", callback_data=back_cb)]])
+        return InlineKeyboardMarkup([[InlineKeyboardButton(_back_lbl566, callback_data=back_cb)]])
     # V481: 2 Reihen pro Team! Team+Score gross (Reset), darunter -1 + Scoring-Schritte!
     def _rows(_abbr, _side):
         _head = [InlineKeyboardButton(f"{_abbr}: {draft[_side]} ↺", callback_data=f"tip_score:{eid}:{lg}:{_side}:reset")]
@@ -8852,7 +8933,7 @@ def _tip_editor_kb(eid, lg, a, h, draft, back_cb="tip_games", locked=False):
     return InlineKeyboardMarkup(
         _rows(a, "a") + _rows(h, "h") + [
         [InlineKeyboardButton("✅ Tipp abgeben", callback_data=f"tip_save:{eid}:{lg}"), InlineKeyboardButton("🗑️ Tipp löschen", callback_data=f"tip_delete:{eid}:{lg}")],
-        [InlineKeyboardButton("⬅️ Zurück zu den Spielen", callback_data=back_cb)],
+        [InlineKeyboardButton(_back_lbl566, callback_data=back_cb)],
     ])
 def _fav_map_for(uid):
     # V482: Favoriten als (Liga, Name-klein) Liste - gleiche Logik wie der Nur-Favoriten-Schnellweg!
@@ -8915,6 +8996,43 @@ def _tip_page(games, page, size=_TIP_PAGE_SIZE):
     _pages = max(1, (_total + size - 1) // size)
     _pg = max(0, min(int(page or 0), _pages - 1))
     return (games or [])[_pg * size:(_pg + 1) * size], _pages, _pg
+async def tip_missing_cmd(update, ctx, just_saved=None):
+    # V566: Nur die fehlenden Tipps heute/morgen! Nach Abgabe zurueck hierher, bei 0 = Alle drin + Button weg!
+    try:
+        _uid566 = update.effective_user.id if update.effective_user else 0
+        if not get_tippspiel(_uid566):
+            await _cb_edit(update, "🏆 Tippspiel ist aus!\n\nSchalte es in ⚙️ Einstellungen wieder an, wenn du mitmachen willst!", InlineKeyboardMarkup([[_btn_back()], [_btn_close()]])); return
+        try: ctx.user_data["tip_origin"] = "missing"
+        except Exception: pass
+        _games566 = await asyncio.to_thread(_tip_missing_games566, _uid566)
+        _START_TIP_COUNT566[_uid566] = len(_games566)
+        try:
+            _te566 = dict(ctx.user_data.get("tip_events", {}) or {})
+            for _dt566, _lg566, _ev566 in _games566: _te566[str(_ev566.get("id", ""))] = _ev566
+            ctx.user_data["tip_events"] = _te566
+        except Exception: pass
+        if not _games566:
+            _lines566 = ["🎯 Fehlende Tipps", ""]
+            if just_saved: _lines566.append(f"✅ Tipp gespeichert: {just_saved}")
+            _lines566.append("✅ Alle Tipps drin! 🎯")
+            _kb566 = InlineKeyboardMarkup([
+                [InlineKeyboardButton("📋 Meine Tipps", callback_data="tip_mine"), InlineKeyboardButton("🏆 Punkte", callback_data="tip_standings:menu")],
+                [_btn_back()],
+            ])
+            await _cb_edit(update, "\n".join(_lines566), _kb566); return
+        _now566 = datetime.now(BERLIN)
+        _lines566 = [f"🎯 Fehlende Tipps ({len(_games566)})"]
+        if just_saved: _lines566.append(f"✅ Tipp gespeichert: {just_saved}")
+        _lines566 += ["", "Tippe ein Spiel an und stell den Score ein!"]
+        _rows566 = []
+        for _dt566, _lg566, _ev566 in _games566:
+            _a566, _h566, _, _ = _gameday_abbr_scores(_ev566)
+            _when566 = "heute" if _dt566.date() == _now566.date() else "morgen" if _dt566.date() == _now566.date() + timedelta(days=1) else f"{_TIP_DAYS[_dt566.weekday()]} {_dt566.strftime('%d.%m.')}"
+            _rows566.append([InlineKeyboardButton(f"{LEAGUES[_lg566]['emoji']} {_lg566} · {_when566} {_a566} @ {_h566} · {_dt566.strftime('%H:%M')}", callback_data=f"tip_game_from:missing:{_ev566.get('id', '')}:{_lg566}")])
+        _rows566.append([_btn_back()])
+        await _cb_edit(update, "\n".join(_lines566), InlineKeyboardMarkup(_rows566))
+    except Exception as e:
+        logger.warning(f"tip_missing: {e}")
 async def tip_games_cmd(update, ctx, lg_filter=None, day=None, page=0):
     # V474: Tippen = erst Liga-Auswahl (ALLE Ligen, mit Spiel-Anzahl)! Dann ALLE kommenden Spiele der Liga (7 Tage) - nicht nur Favoriten! "fav" = alter Schnellweg (nur Favoriten)!
     # V475: Tippen = Liga-Auswahl -> Tages-Auswahl -> Spiele (10 pro Seite)! Kein Text-Duplikat mehr (Buttons SIND die Liste)!
@@ -9094,6 +9212,11 @@ async def tip_save_cmd(update, ctx, eid, lg):
         await asyncio.to_thread(_tips_set, _uid, _tips)
         try: await _q.answer(f"✅ Tipp gespeichert: {_draft['a']}:{_draft['h']}!", show_alert=False)
         except Exception: pass
+        _org566 = (ctx.user_data or {}).get("tip_origin")  # V566: Von fehlenden Tipps/GAMEDAY = direkt zurueck, Button ist dann weg!
+        if _org566 == "missing":
+            await tip_missing_cmd(update, ctx, just_saved=f"{_draft['a']}:{_draft['h']}"); return
+        if _org566 == "gameday":
+            await gameday_cmd(update, ctx, edit=True, just_saved=f"{_draft['a']}:{_draft['h']}"); return
         await _cb_edit(update, _tip_editor_text(_ev, lg, _draft, _tips[str(eid)]), _tip_editor_kb(eid, lg, _a, _h, _draft, _tip_back_cb518(ctx, lg), locked=_tip_locked519(_ev)))
     except Exception as e:
         logger.warning(f"tip_save: {e}")
@@ -21703,6 +21826,14 @@ async def on_cb_inner(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     elif data.startswith("next_tomorrow:"): await heute_morgen(update, ctx, True, lg_filter=data.split(":")[1], edit=True)
     elif data=="next_mine": await next_mine_cmd(update, ctx)
     elif data == "gameday": await gameday_cmd(update, ctx)
+    elif data == "gameday_refresh": await gameday_cmd(update, ctx, edit=True)  # V566
+    elif data == "tip_missing": await tip_missing_cmd(update, ctx)  # V566
+    elif data.startswith("tip_game_from:"):  # V566: Herkunft merken (missing/gameday)!
+        _p566 = data.split(":")
+        if len(_p566) >= 4:
+            try: ctx.user_data["tip_origin"] = _p566[1]
+            except Exception: pass
+            await tip_game_cmd(update, ctx, _p566[2], _p566[3])
     elif data=="injuries_mine": await injuries_mine_cmd(update, ctx)
     elif data.startswith("injuries_ir:"): _p=data.split(":"); await injuries_ir_cmd(update, ctx, _p[1], ":".join(_p[2:]))
     elif data=="game_info_leagues": await game_info_leagues_cmd(update, ctx)
@@ -22328,7 +22459,7 @@ def _selftest_v560():
         globals()["_tips_get"] = lambda uid: {}
         globals()["get_tippspiel"] = lambda uid: True
         _ex560 = _start_extras560(0, _cfg560, _pay560, _fav560, _now560)
-        assert _ex560.get("g1") == ["🌧️ Pittsburgh 13°C, Nieselregen", "🏥 Heyward ❌, Watt ❓", "🎯 Tipp fehlt noch!"], f"V560: Alle 3 am Spieltag! {_ex560!r}"
+        assert _ex560.get("g1") == ["🌧️ Pittsburgh 13°C, Nieselregen", "🏥 Heyward ❌, Watt ❓"], f"V560/V566: Wetter+Ausfaelle, Tipp-Zeile raus (Button)! {_ex560!r}"
         assert "g2" not in _ex560, f"V560: In 5 Tagen kein Tipp/Wetter/Ausfall! {_ex560!r}"
         globals()["_tips_get"] = lambda uid: {"g1": {"pick": "PIT"}}
         assert "🎯 Tipp fehlt noch!" not in _start_extras560(0, _cfg560, _pay560, _fav560, _now560).get("g1", []), "V560: Getippt = Zeile weg!"
@@ -22431,7 +22562,7 @@ def _selftest_v555():
     try:
         globals()["load_settings"] = lambda: {"0": {"start_name": "Sascha", "start_kurz_cfg": {"spoiler": True, "gameday": True}}}
         _t555 = _start_kurz_render551(0, _pay555, now=_now555)
-        assert "🏟️ HEUTE SPIELTAG!" in _t555 and "Steelers @ Broncos" in _t555 and "heute 19:00" in _t555, f"V555: Gameday-Block! {_t555!r}"
+        assert "🏟️ GAMEDAY!" in _t555 and "Steelers @ Broncos" in _t555 and "heute 19:00" in _t555, f"V555: Gameday-Block! {_t555!r}"
         assert "🏈 QB: Will Howard startet" in _t555, f"V555: QB-Zeile! {_t555!r}"
         assert "🤫 1 Ergebnis versteckt" in _t555 and "4 @ TB 2" not in _t555 and "✅" not in _t555, f"V555: Ergebnis versteckt, kein Verrat! {_t555!r}"
         assert "📊" not in _t555 and "10-5" not in _t555, f"V555: Bilanz weg bei Spoiler! {_t555!r}"
@@ -22443,7 +22574,7 @@ def _selftest_v555():
         assert "PIT 4 @ TB 2" in _tr555 and "📊 Steelers 10-5 (W2)" in _tr555, f"V555: Reveal zeigt alles! {_tr555!r}"
         globals()["load_settings"] = lambda: {"0": {"start_kurz_cfg": {"spoiler": False, "gameday": False}}}
         _t555c = _start_kurz_render551(0, _pay555, now=_now555)
-        assert "HEUTE SPIELTAG" not in _t555c and "PIT 4 @ TB 2" in _t555c, f"V555: Aus = wie vorher! {_t555c!r}"
+        assert "🏟️ GAMEDAY" not in _t555c and "PIT 4 @ TB 2" in _t555c, f"V555: Aus = wie vorher! {_t555c!r}"
     finally:
         globals()["load_settings"] = _orig555
     return True
@@ -22673,7 +22804,54 @@ def _selftest_v530():
     _src530 = _insp530.getsource(_cfbd_bowl_day_view)
     assert "Alle Tage" in _src530 and "_btn_help" in _src530, "V530: Bowl-Tagesansicht Alle Tage + Hilfe zu zweit!"
     return True
-_SELFTEST_EXTRA526 = [("v526_etappe1", _selftest_v526), ("v527_etappe2", _selftest_v527), ("v528_start_leise", _selftest_v528), ("v529_etappe3", _selftest_v529), ("v530_etappe4", _selftest_v530), ("v531_live_notif_final", _selftest_v531), ("v532_etappe5", _selftest_v532), ("v533_spiel_detail", _selftest_v533), ("v534_rangliste_woche_kurz", _selftest_v534), ("v535_spiel_detail_umbruch", _selftest_v535), ("v536_widget", _selftest_v536), ("v537_widget_label", _selftest_v537), ("v538_widget_clock", _selftest_v538), ("v547_qb_wechsel", _selftest_v547), ("v548_myweek_durch", _selftest_v548), ("v549_myweek_aktionen", _selftest_v549), ("v550_start_kurz", _selftest_v550), ("v551_start_kurz_persoenlich", _selftest_v551), ("v552_start_sortiert", _selftest_v552), ("v553_name_nachricht_schliessen", _selftest_v553), ("v554_test_join", _selftest_v554), ("v555_spoiler_gameday", _selftest_v555), ("v556_playoff_bild", _selftest_v556), ("v557_pirates", _selftest_v557), ("v558_kurz_b_sender", _selftest_v558), ("v559_kurz_a2", _selftest_v559), ("v560_alle_drei", _selftest_v560), ("v562_feiertags_gruss", _selftest_v562), ("v563_playoff_rechner", _selftest_v563)]  # V526: Neue Etappen-Tests hier anhaengen!
+def _selftest_v566():
+    # V566: GAMEDAY ueberall + Tipp-Button verschwindet + GAMEDAY-Buttons nach Stand!
+    import inspect as _insp566
+    _now566 = datetime(2026, 12, 26, 9, 3, tzinfo=BERLIN)
+    def _ev566(eid, state="pre"):
+        return {"id": eid, "status": {"type": {"state": state}}, "competitions": [{"competitors": [
+            {"homeAway": "away", "score": "0", "team": {"displayName": "James Madison Dukes", "shortDisplayName": "James Madison", "abbreviation": "JMU"}},
+            {"homeAway": "home", "score": "0", "team": {"displayName": "Pittsburgh Panthers", "shortDisplayName": "Pitt", "abbreviation": "PITT"}}]}]}
+    _cands566 = [(_now566 + timedelta(hours=11), "NCAAF", _ev566("pitt")),
+                 (_now566 + timedelta(hours=16), "NHL", _ev566("pens")),
+                 (_now566 + timedelta(days=1, hours=10), "NFL", _ev566("steelers")),
+                 (_now566 + timedelta(hours=5), "NFL", _ev566("getippt")),
+                 (_now566 + timedelta(minutes=20), "NFL", _ev566("gesperrt")),
+                 (_now566 + timedelta(days=2), "NFL", _ev566("spaeter")),
+                 (_now566 + timedelta(hours=3), "NFL", _ev566("live", "in"))]
+    _miss566 = _tip_missing_filter566(_cands566, {"getippt": {"pick": "PIT"}}, _now566)
+    assert [x[2]["id"] for x in _miss566] == ["pitt", "pens", "steelers"], f"V566: Nur heute/morgen ungetippt+offen! {_miss566!r}"
+    _orig566 = globals().get("get_tippspiel")
+    try:
+        globals()["get_tippspiel"] = lambda uid: True
+        _START_TIP_COUNT566[123] = 3
+        _kb566 = main_kb(with_close=False, uid=123, gameday=1)
+        _rows566 = [[(b.text, b.callback_data) for b in r] for r in _kb566.inline_keyboard]
+        assert _rows566[0] == [("🏟️ GAMEDAY! (1)", "gameday")], f"V566: GAMEDAY-Button oben! {_rows566[:2]!r}"
+        assert _rows566[1] == [("🎯 Tipps fehlen (3)", "tip_missing")], f"V566: Tipp-Button darunter! {_rows566[:3]!r}"
+        _START_TIP_COUNT566[123] = 0
+        _cbs566 = [b.callback_data for r in main_kb(with_close=False, uid=123, gameday=1).inline_keyboard for b in r]
+        assert "tip_missing" not in _cbs566, "V566: Alle getippt = Button weg!"
+        _lbls566 = [b.text for r in main_kb(with_close=False, uid=123, expanded="games", gameday=0).inline_keyboard for b in r]
+        assert "  ↳ 🏟️ GAMEDAY" in _lbls566 and not any("Spieltag" in x for x in _lbls566), f"V566: Spiele-Menue GAMEDAY! {_lbls566!r}"
+    finally:
+        globals()["get_tippspiel"] = _orig566; _START_TIP_COUNT566.pop(123, None)
+    def _cbs_of566(kb): return [b.callback_data for r in kb.inline_keyboard for b in r]
+    _pre566 = _gameday_kb566([("pre", "pitt", "NCAAF", "JMU @ PITT", True)])
+    assert _cbs_of566(_pre566) == ["tip_game_from:gameday:pitt:NCAAF", "gameday_refresh", "back", "close"], f"V566: Vor Spiel Tipp+Aktualisieren! {_cbs_of566(_pre566)!r}"
+    assert _pre566.inline_keyboard[0][0].text == "🎯 Tipp abgeben", "V566: Ein Spiel = Tipp abgeben!"
+    _multi566 = _gameday_kb566([("pre", "a", "NFL", "CAR @ PIT", True), ("pre", "b", "NHL", "PIT @ CAR", False)])
+    assert _multi566.inline_keyboard[0][0].text == "🎯 Tipp: CAR @ PIT" and len(_multi566.inline_keyboard) == 3, "V566: Mehrere = Tipp pro Spiel, getipptes ohne Button!"
+    assert _cbs_of566(_gameday_kb566([("in", "a", "NFL", "CAR @ PIT", False)]))[:2] == ["live", "live_scoreboard"], "V566: Live = Live+Spielstaende!"
+    assert _cbs_of566(_gameday_kb566([("post", "a", "NFL", "CAR @ PIT", False)]))[0] == "results", "V566: Vorbei = Ergebnisse!"
+    class _Ctx566: user_data = {"tip_origin": "missing"}
+    class _Ctx566b: user_data = {"tip_origin": "gameday"}
+    assert _tip_back_cb518(_Ctx566(), "NFL") == "tip_missing" and _tip_back_cb518(_Ctx566b(), "NFL") == "gameday_refresh", "V566: Herkunft zurueck!"
+    _src566 = _insp566.getsource(gameday_cmd)
+    assert "🏟️ GAMEDAY!" in _src566 and 'callback_data="next"' not in _src566 and 'callback_data="myweek"' not in _src566, "V566: Seite GAMEDAY ohne alte Buttons!"
+    assert "Alle Tipps drin" in _insp566.getsource(tip_missing_cmd), "V566: Alle drin in Liste!"
+    return True
+_SELFTEST_EXTRA526 = [("v526_etappe1", _selftest_v526), ("v527_etappe2", _selftest_v527), ("v528_start_leise", _selftest_v528), ("v529_etappe3", _selftest_v529), ("v530_etappe4", _selftest_v530), ("v531_live_notif_final", _selftest_v531), ("v532_etappe5", _selftest_v532), ("v533_spiel_detail", _selftest_v533), ("v534_rangliste_woche_kurz", _selftest_v534), ("v535_spiel_detail_umbruch", _selftest_v535), ("v536_widget", _selftest_v536), ("v537_widget_label", _selftest_v537), ("v538_widget_clock", _selftest_v538), ("v547_qb_wechsel", _selftest_v547), ("v548_myweek_durch", _selftest_v548), ("v549_myweek_aktionen", _selftest_v549), ("v550_start_kurz", _selftest_v550), ("v551_start_kurz_persoenlich", _selftest_v551), ("v552_start_sortiert", _selftest_v552), ("v553_name_nachricht_schliessen", _selftest_v553), ("v554_test_join", _selftest_v554), ("v555_spoiler_gameday", _selftest_v555), ("v556_playoff_bild", _selftest_v556), ("v557_pirates", _selftest_v557), ("v558_kurz_b_sender", _selftest_v558), ("v559_kurz_a2", _selftest_v559), ("v560_alle_drei", _selftest_v560), ("v562_feiertags_gruss", _selftest_v562), ("v563_playoff_rechner", _selftest_v563), ("v566_gameday_tipp_button", _selftest_v566)]  # V526: Neue Etappen-Tests hier anhaengen!
 def _startup_should_notify528(last_version, current_version, fails):
     # V528: Nur melden bei neuer Version oder Selbsttest-Fehler! Gleicher Neustart = still!
     return bool(fails) or str(last_version or "") != str(current_version or "")
