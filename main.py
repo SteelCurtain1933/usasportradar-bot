@@ -1,4 +1,5 @@
-# USA Sport Radar - V567
+# USA Sport Radar - V568
+# - Änderung 92: GAMEDAY EIN SPIEL PRO SEITE + NFL PLAYOFFS (Sascha)! GAMEDAY-Fenster zeigt bei mehreren Spielen immer nur EIN Spiel (naechstes/live zuerst), darunter eine Blaetter-Reihe ◀ 🎮 Spiel x/y ▶, Mitte oeffnet Auswahlliste (2 Knoepfe nebeneinander, Kuerzel), Antippen springt direkt hin! Egal ob 2 oder 10 Spiele, Seite bleibt gleich kurz, bei 1 Spiel keine Reihe! Live-Auto-Update bleibt auf dem gewaehlten Spiel! Start-Event: allgemeine Namen behalten Liga (NFL Playoffs / NBA Preseason), eindeutige nicht (Winter Classic)! Selftest v568_gameday_ein_spiel! Betroffene Funktionen: GAMEDAY, Start
 # - Änderung 91: GAMEDAY AUSGEBAUT + TIPP-BUTTON-FIX (Sascha: genau so)! Start-Button hing auf alter Zahl, weil erster Klick das Start-Auto-Update stoppt (Menue soll nicht zuklappen): nach Tipp speichern/loeschen werden jetzt gezielt nur die Start-Buttons frisch gemacht, (3)->(2), bei 0 weg! GAMEDAY neu dazu: Spielname (Pinstripe Bowl ohne Sponsor / Woche 17), Bilanz beider Teams, Was steht auf dem Spiel (Seed+Rechner wie Kurz), live letzter Spielzug + Seite aktualisiert sich jede Minute selbst solange live (Klick woanders stoppt)! Doppelte Tipp-gespeichert-Zeile auf GAMEDAY raus (Dein Tipp steht schon da)! Selftest v567_gameday_ausbau, v566 angepasst! Betroffene Funktionen: Start, GAMEDAY, Tippspiel
 # - Änderung 90: GAMEDAY + TIPP-BUTTON DER VERSCHWINDET (Sascha-Go)! Ueberall GAMEDAY! statt HEUTE SPIELTAG/Spieltag (Start-Text, oberer Button, Spiele-Menue, Seite)! Start: 🎯 Tipps fehlen (n) nur wenn Favoriten-Spiele heute/morgen ungetippt + nicht gesperrt sind, oeffnet nur die fehlenden, nach jedem Tipp zurueck in die Liste, bei 0 Button weg + Alle Tipps drin! Die 3 Tipp-fehlt-Zeilen im Start raus (doppelt)! GAMEDAY-Seite neu: Teams/Zeit DE+US/Countdown/Sender/Tipp-Status/Wetter/QB/Ausfaelle, Buttons nach Stand (Tipp pro Spiel verschwindet nach Abgabe, live=Live+Spielstaende, vorbei=Ergebnisse, Aktualisieren; Next Games/Meine Woche raus)! Selftest v566_gameday_tipp_button, v465/v555/v560 angepasst! Betroffene Funktionen: Start, GAMEDAY, Tippspiel
 # - Änderung 89: EVENT-ZEILE KUERZER (Sascha-Screenshot: Winter Classic brach um, "(01.01.)" allein in Zeile 2)! Jetzt "Winter Classic • in 8 Tagen" ohne Datum in Klammern! Tests season_events/v450 angepasst! Betroffene Funktionen: Start, Meine Woche
@@ -250,7 +251,7 @@ for _n in ["apscheduler", "apscheduler.executors.default", "apscheduler.schedule
 # TOKEN: Auf Render kommt der Token aus der geheimen Variable BOT_TOKEN (auf der Render-Website eintragen).
 # In dieser Datei steht KEIN echter Token - so ist sie sicher fuer GitHub.
 TOKEN = os.getenv("BOT_TOKEN", "").strip()  # V476: Kein Platzhalter mehr - fehlt der Token, sagt der Env-Check das klar!
-BOT_VERSION = "V567"
+BOT_VERSION = "V568"
 # STILLE-FEHLER-SPEICHER! Statt except: pass -> Fehler landen hier (max 30, Ring)! Owner sieht sie per /fehler!
 _SILENT_ERRORS = []  # [(zeit, wo, fehler)]
 _SILENT_INFOS = []  # V408: Infos (keine Fehler!) - getrennt von _SILENT_ERRORS!
@@ -2095,6 +2096,7 @@ def _season_event_line(league, today=None):
         _dt, _lbl, _days = _nxt
         _em = _SEASON_EVENT_EMOJI.get(league, "⏳")
         _lbl450 = _lbl[len(league)+1:] if _lbl.startswith(league + " ") else _lbl  # "NFL Christmas Games" -> "Christmas Games"!
+        if _lbl450 in ("Playoffs", "Preseason", "Saisonstart"): _lbl450 = _lbl  # V568: Allgemein = Liga davor lassen (NFL Playoffs)!
         if _days == 0: return f"{_em} {_lbl450} • heute!"
         if _days == 1: return f"{_em} {_lbl450} • morgen!"
         return f"{_em} {_lbl450} • in {_days} Tagen"  # V565: Datum in Klammern brach um!
@@ -8456,7 +8458,7 @@ async def next_mine_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     _kb = InlineKeyboardMarkup([[InlineKeyboardButton("🏥 Verletzungen", callback_data="injuries_mine"), InlineKeyboardButton("ℹ️ Spiel-Infos", callback_data="game_info_leagues")], [_btn_back()]])  # V532: zu zweit + kurz!
     await _loading_done(ctx, user.id if user else 0, _load380)
     _m201 = await _cb_edit(update, "\n".join(lines), _kb)
-def _gameday_kb566(infos):
+def _gameday_kb566(infos, pager=None):  # V568: pager=(index,total,prev_eid,next_eid)!
     # V566: Buttons nach Spielstand! infos = [(state, eid, lg, "A @ B", tipp_fehlt)]!
     _rows566 = []
     for _st566, _eid566, _lg566, _lbl566, _miss566 in infos or []:
@@ -8467,9 +8469,19 @@ def _gameday_kb566(infos):
         _rows566.append([InlineKeyboardButton("🔴 Live", callback_data="live"), InlineKeyboardButton("📺 Spielstände", callback_data="live_scoreboard")])
     elif infos and all(x[0] == "post" for x in infos):
         _rows566.append([InlineKeyboardButton("✅ Ergebnisse", callback_data="results")])
+    if pager and pager[1] > 1:  # V568: Eine Blaetter-Reihe, egal wie viele Spiele!
+        _rows566.append([InlineKeyboardButton("◀", callback_data=f"gameday_game:{pager[2]}"),
+                         InlineKeyboardButton(f"🎮 Spiel {pager[0] + 1}/{pager[1]}", callback_data="gameday_list"),
+                         InlineKeyboardButton("▶", callback_data=f"gameday_game:{pager[3]}")])
     _rows566.append([InlineKeyboardButton("🔄 Aktualisieren", callback_data="gameday_refresh")])
     _rows566.append([_btn_back()])
     return _with_close(InlineKeyboardMarkup(_rows566))
+def _gameday_list_kb568(items, back_eid=None):
+    # V568: Auswahlliste, 2 Knoepfe nebeneinander! items=[(eid,lg,"A @ B")]!
+    _btns568 = [InlineKeyboardButton(f"{LEAGUES[_lg568]['emoji']} {_lbl568}", callback_data=f"gameday_game:{_eid568}") for _eid568, _lg568, _lbl568 in items or []]
+    _rows568 = [_btns568[_i568:_i568 + 2] for _i568 in range(0, len(_btns568), 2)]
+    _rows568.append([InlineKeyboardButton("⬅️ Zurück", callback_data=f"gameday_game:{back_eid}" if back_eid else "gameday_refresh")])
+    return _with_close(InlineKeyboardMarkup(_rows568))
 _GAMEDAY_AUTO567 = {}  # V567: uid -> {chat_id,msg_id,task} der live GAMEDAY-Seite!
 _GAMEDAY_STAKES567 = {}  # V567: (lg,name,datum) -> (ts, Zeilen), Rechner nicht jede Minute neu!
 def _gameday_name567(ev, lg):
@@ -8543,14 +8555,14 @@ def _gameday_auto_stop567(uid, msg_id=None):
     if _t567 is not None and not _t567.done():
         try: _t567.cancel()
         except Exception: pass
-async def _gameday_auto_loop567(bot, uid, chat_id, msg_id, ctx, last_text):
+async def _gameday_auto_loop567(bot, uid, chat_id, msg_id, ctx, last_text, sel_eid=None):  # V568
     # V567: Live-Seite jede Minute selbst frischen, bis nix mehr live ist!
     try:
         for _ in range(360):  # max. 6 Std, laenger laeuft kein Spiel!
             await asyncio.sleep(60)
             _e567 = _GAMEDAY_AUTO567.get(uid)
             if not _e567 or _e567.get("msg_id") != msg_id: return
-            _text567, _kb567, _live567 = await _gameday_render567(uid, ctx)
+            _text567, _kb567, _live567, _sel568 = await _gameday_render567(uid, ctx, sel_eid)
             if _text567 != last_text:
                 try:
                     await bot.edit_message_text(chat_id=chat_id, message_id=msg_id, text=_text567, reply_markup=_kb567)
@@ -8563,15 +8575,15 @@ async def _gameday_auto_loop567(bot, uid, chat_id, msg_id, ctx, last_text):
     finally:
         _e567 = _GAMEDAY_AUTO567.get(uid)
         if _e567 and _e567.get("msg_id") == msg_id: _GAMEDAY_AUTO567.pop(uid, None)
-def _gameday_auto_begin567(bot, uid, chat_id, msg_id, ctx, text, has_live):
+def _gameday_auto_begin567(bot, uid, chat_id, msg_id, ctx, text, has_live, sel_eid=None):
     _gameday_auto_stop567(uid)
     if not has_live or not uid or not chat_id or not msg_id or bot is None: return
-    _task567 = asyncio.create_task(_gameday_auto_loop567(bot, uid, chat_id, msg_id, ctx, text))
+    _task567 = asyncio.create_task(_gameday_auto_loop567(bot, uid, chat_id, msg_id, ctx, text, sel_eid))
     _GAMEDAY_AUTO567[uid] = {"chat_id": chat_id, "msg_id": msg_id, "task": _task567}
     try:
         _BG_TASKS.add(_task567); _task567.add_done_callback(_BG_TASKS.discard)
     except Exception: pass
-async def _gameday_render567(uid, ctx):
+async def _gameday_render567(uid, ctx, sel_eid=None):  # V568: Immer nur EIN Spiel!
     # V567: GAMEDAY-Text + Buttons bauen (auch fuer Live-Auto-Update)! Rueckgabe (Text, Buttons, live?)!
     _now = datetime.now(BERLIN)
     _games = await asyncio.to_thread(_gameday_today_games, uid, True)
@@ -8599,7 +8611,14 @@ async def _gameday_render567(uid, ctx):
             for _dt566, _lg566, _ev566, _name566 in _games: _te566[str(_ev566.get("id", ""))] = _ev566
             ctx.user_data["tip_events"] = _te566
         except Exception: pass
-        for _dt461, _lg461, _ev461, _name461 in _games:
+        _total568 = len(_games)
+        _idx568 = next((_i568 for _i568, _g568 in enumerate(_games) if str(_g568[2].get("id", "")) == str(sel_eid or "")), None)
+        if _idx568 is None:
+            _states568 = [(_g568[2].get("status", {}) or {}).get("type", {}).get("state", "") for _g568 in _games]
+            _idx568 = _states568.index("in") if "in" in _states568 else _states568.index("pre") if "pre" in _states568 else 0
+        if _total568 > 1: lines.append(f"🎮 Spiel {_idx568 + 1} von {_total568}")
+        for _pos568, (_dt461, _lg461, _ev461, _name461) in enumerate(_games):
+            if _pos568 != _idx568: continue  # V568: Nur das gewaehlte Spiel steht da!
             _st461 = (_ev461.get("status", {}) or {}).get("type", {}).get("state", "")
             _teams461, _ = event_teams(_ev461)
             _eid566 = str(_ev461.get("id", ""))
@@ -8650,23 +8669,43 @@ async def _gameday_render567(uid, ctx):
                     if _lp567: lines.append(_lp567)
                 if (_tips566.get(_eid566) or {}).get("away_score") is not None:
                     lines.append(f"🎯 Dein Tipp: {_tips566[_eid566].get('away_score')}:{_tips566[_eid566].get('home_score')}")
-    _kb566 = _gameday_kb566(_infos566)
-    return "\n".join(lines), _kb566, any(x[0] == "in" for x in _infos566)
-async def gameday_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE, edit=False, just_saved=None):
+    _pager568 = None; _sel568 = None
+    if _games:
+        _sel568 = str(_games[_idx568][2].get("id", ""))
+        if _total568 > 1:
+            _pager568 = (_idx568, _total568, str(_games[(_idx568 - 1) % _total568][2].get("id", "")), str(_games[(_idx568 + 1) % _total568][2].get("id", "")))
+    _kb566 = _gameday_kb566(_infos566, pager=_pager568)
+    return "\n".join(lines), _kb566, any(x[0] == "in" for x in _infos566), _sel568
+async def gameday_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE, edit=False, just_saved=None, sel_eid=None):
     # V461/V566/V567: GAMEDAY! Heutige Favoriten-Spiele, Buttons nach Stand, live Auto-Update!
     target = update.message or update.callback_query.message
     user = update.effective_user or (update.callback_query.from_user if update.callback_query else None)
     uid = user.id if user else 0
-    _text567, _kb567, _live567 = await _gameday_render567(uid, ctx)
+    _text567, _kb567, _live567, _sel568 = await _gameday_render567(uid, ctx, sel_eid)
+    try: ctx.user_data["gameday_sel568"] = _sel568
+    except Exception: pass
     if edit and update.callback_query:
         await _cb_edit(update, _text567, _kb567)
         _msg567 = update.callback_query.message
-        _gameday_auto_begin567(ctx.bot, uid, _msg567.chat_id if _msg567 else None, _msg567.message_id if _msg567 else None, ctx, _text567, _live567)
+        _gameday_auto_begin567(ctx.bot, uid, _msg567.chat_id if _msg567 else None, _msg567.message_id if _msg567 else None, ctx, _text567, _live567, _sel568)
         return
     _m461 = await target.reply_text(_text567, reply_markup=_kb567)
     try: _chain_add(uid, _m461.message_id)
     except Exception: pass
-    _gameday_auto_begin567(ctx.bot, uid, _m461.chat_id, _m461.message_id, ctx, _text567, _live567)
+    _gameday_auto_begin567(ctx.bot, uid, _m461.chat_id, _m461.message_id, ctx, _text567, _live567, _sel568)
+async def gameday_list_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
+    # V568: Auswahlliste aller heutigen GAMEDAY-Spiele!
+    user = update.effective_user or (update.callback_query.from_user if update.callback_query else None)
+    uid = user.id if user else 0
+    _games568 = await asyncio.to_thread(_gameday_today_games, uid, True)
+    _items568 = []
+    for _dt568, _lg568, _ev568, _name568 in _games568:
+        _a568, _h568, _, _ = _gameday_abbr_scores(_ev568)
+        _items568.append((str(_ev568.get("id", "")), _lg568, f"{_a568} @ {_h568}"))
+    _back568 = None
+    try: _back568 = (ctx.user_data or {}).get("gameday_sel568")
+    except Exception: pass
+    await _cb_edit(update, "🎮 Welches Spiel?\nTippe eins an!", _gameday_list_kb568(_items568, _back568))
 async def injuries_mine_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     target = update.message or update.callback_query.message
     user = update.effective_user or (update.callback_query.from_user if update.callback_query else None)
@@ -9356,7 +9395,7 @@ async def tip_save_cmd(update, ctx, eid, lg):
         if _org566 == "missing":
             await tip_missing_cmd(update, ctx, just_saved=f"{_draft['a']}:{_draft['h']}"); return
         if _org566 == "gameday":
-            await gameday_cmd(update, ctx, edit=True, just_saved=f"{_draft['a']}:{_draft['h']}"); return
+            await gameday_cmd(update, ctx, edit=True, just_saved=f"{_draft['a']}:{_draft['h']}", sel_eid=str(eid)); return  # V568
         await _cb_edit(update, _tip_editor_text(_ev, lg, _draft, _tips[str(eid)]), _tip_editor_kb(eid, lg, _a, _h, _draft, _tip_back_cb518(ctx, lg), locked=_tip_locked519(_ev)))
     except Exception as e:
         logger.warning(f"tip_save: {e}")
@@ -21969,7 +22008,9 @@ async def on_cb_inner(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     elif data.startswith("next_tomorrow:"): await heute_morgen(update, ctx, True, lg_filter=data.split(":")[1], edit=True)
     elif data=="next_mine": await next_mine_cmd(update, ctx)
     elif data == "gameday": await gameday_cmd(update, ctx)
-    elif data == "gameday_refresh": await gameday_cmd(update, ctx, edit=True)  # V566
+    elif data == "gameday_refresh": await gameday_cmd(update, ctx, edit=True, sel_eid=(ctx.user_data or {}).get("gameday_sel568"))  # V568
+    elif data == "gameday_list": await gameday_list_cmd(update, ctx)  # V568
+    elif data.startswith("gameday_game:"): await gameday_cmd(update, ctx, edit=True, sel_eid=data.split(":", 1)[1])  # V568
     elif data == "tip_missing": await tip_missing_cmd(update, ctx)  # V566
     elif data.startswith("tip_game_from:"):  # V566: Herkunft merken (missing/gameday)!
         _p566 = data.split(":")
@@ -23013,7 +23054,23 @@ def _selftest_v567():
     assert "_refresh_start_tip567" in _insp567.getsource(tip_save_cmd) and "_refresh_start_tip567" in _insp567.getsource(tip_delete_cmd), "V567: Nach Tipp speichern/loeschen frischen!"
     assert "_gameday_auto_begin567" in _insp567.getsource(gameday_cmd), "V567: Live-Auto-Update startet!"
     return True
-_SELFTEST_EXTRA526 = [("v526_etappe1", _selftest_v526), ("v527_etappe2", _selftest_v527), ("v528_start_leise", _selftest_v528), ("v529_etappe3", _selftest_v529), ("v530_etappe4", _selftest_v530), ("v531_live_notif_final", _selftest_v531), ("v532_etappe5", _selftest_v532), ("v533_spiel_detail", _selftest_v533), ("v534_rangliste_woche_kurz", _selftest_v534), ("v535_spiel_detail_umbruch", _selftest_v535), ("v536_widget", _selftest_v536), ("v537_widget_label", _selftest_v537), ("v538_widget_clock", _selftest_v538), ("v547_qb_wechsel", _selftest_v547), ("v548_myweek_durch", _selftest_v548), ("v549_myweek_aktionen", _selftest_v549), ("v550_start_kurz", _selftest_v550), ("v551_start_kurz_persoenlich", _selftest_v551), ("v552_start_sortiert", _selftest_v552), ("v553_name_nachricht_schliessen", _selftest_v553), ("v554_test_join", _selftest_v554), ("v555_spoiler_gameday", _selftest_v555), ("v556_playoff_bild", _selftest_v556), ("v557_pirates", _selftest_v557), ("v558_kurz_b_sender", _selftest_v558), ("v559_kurz_a2", _selftest_v559), ("v560_alle_drei", _selftest_v560), ("v562_feiertags_gruss", _selftest_v562), ("v563_playoff_rechner", _selftest_v563), ("v566_gameday_tipp_button", _selftest_v566), ("v567_gameday_ausbau", _selftest_v567)]  # V526: Neue Etappen-Tests hier anhaengen!
+def _selftest_v568():
+    import inspect as _insp568
+    from datetime import date as _d568
+    assert _season_event_line("NFL", _d568(2026, 12, 26)) == "🏈 NFL Playoffs • in 15 Tagen"
+    assert _season_event_line("NHL", _d568(2026, 12, 26)) == "🏒 Winter Classic • in 6 Tagen"
+    _kb568 = _gameday_kb566([("pre", "a", "NFL", "CAR @ PIT", False)], pager=(0, 10, "prev", "next"))
+    _rows568 = [[(b.text, b.callback_data) for b in r] for r in _kb568.inline_keyboard]
+    assert [("◀", "gameday_game:prev"), ("🎮 Spiel 1/10", "gameday_list"), ("▶", "gameday_game:next")] in _rows568
+    _kb568b = _gameday_kb566([("pre", "a", "NFL", "CAR @ PIT", False)])
+    assert not any("Spiel 1" in b.text for r in _kb568b.inline_keyboard for b in r)
+    _list568 = _gameday_list_kb568([("1", "NCAAF", "JMU @ PITT"), ("2", "NHL", "PIT @ CAR"), ("3", "NFL", "CAR @ PIT")], "1")
+    assert [len(r) for r in _list568.inline_keyboard] == [2, 1, 2]  # Zurueck+Schliessen eine Reihe!
+    assert _list568.inline_keyboard[0][0].callback_data == "gameday_game:1"
+    _src568 = _insp568.getsource(_gameday_render567)
+    assert "Nur das gewaehlte Spiel" in _src568 and "Spiel {_idx568 + 1} von" in _src568
+    return True
+_SELFTEST_EXTRA526 = [("v526_etappe1", _selftest_v526), ("v527_etappe2", _selftest_v527), ("v528_start_leise", _selftest_v528), ("v529_etappe3", _selftest_v529), ("v530_etappe4", _selftest_v530), ("v531_live_notif_final", _selftest_v531), ("v532_etappe5", _selftest_v532), ("v533_spiel_detail", _selftest_v533), ("v534_rangliste_woche_kurz", _selftest_v534), ("v535_spiel_detail_umbruch", _selftest_v535), ("v536_widget", _selftest_v536), ("v537_widget_label", _selftest_v537), ("v538_widget_clock", _selftest_v538), ("v547_qb_wechsel", _selftest_v547), ("v548_myweek_durch", _selftest_v548), ("v549_myweek_aktionen", _selftest_v549), ("v550_start_kurz", _selftest_v550), ("v551_start_kurz_persoenlich", _selftest_v551), ("v552_start_sortiert", _selftest_v552), ("v553_name_nachricht_schliessen", _selftest_v553), ("v554_test_join", _selftest_v554), ("v555_spoiler_gameday", _selftest_v555), ("v556_playoff_bild", _selftest_v556), ("v557_pirates", _selftest_v557), ("v558_kurz_b_sender", _selftest_v558), ("v559_kurz_a2", _selftest_v559), ("v560_alle_drei", _selftest_v560), ("v562_feiertags_gruss", _selftest_v562), ("v563_playoff_rechner", _selftest_v563), ("v566_gameday_tipp_button", _selftest_v566), ("v567_gameday_ausbau", _selftest_v567), ("v568_gameday_ein_spiel", _selftest_v568)]  # V526: Neue Etappen-Tests hier anhaengen!
 def _startup_should_notify528(last_version, current_version, fails):
     # V528: Nur melden bei neuer Version oder Selbsttest-Fehler! Gleicher Neustart = still!
     return bool(fails) or str(last_version or "") != str(current_version or "")
