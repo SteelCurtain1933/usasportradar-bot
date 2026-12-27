@@ -1,4 +1,5 @@
-# USA Sport Radar - V583
+# USA Sport Radar - V584
+# - V584: Plays Kopf A (Play-Zahl raus, 67 Yds • 6:10 • Seite 1/3 in einer Zeile, Buttons Frühere/Spätere bzw. Neuere/Ältere kurz)!
 # - V583: Plays Verlauf A (nummeriert, 2 Zeilen, Spieler in Ergebniszeile, Uhr raus, Seite 1/3 statt Plays 1-6 von 15)!
 # - V582: Plays A aufgeteilt (6 Plays pro Seite statt 12, Plays 1-6 von 13 im Kopf, Spätere/Frühere bzw. Ältere/Neuere)!
 # - V581: Plays A hybrid (Final chronologisch, Live neueste oben, jeder Play eigener Block, Down/Position/Uhr oben, Ergebnis+Spieler getrennt, Receiver auch volle Namen, Stand nur Zahlen)!
@@ -266,7 +267,7 @@ for _n in ["apscheduler", "apscheduler.executors.default", "apscheduler.schedule
 # TOKEN: Auf Render kommt der Token aus der geheimen Variable BOT_TOKEN (auf der Render-Website eintragen).
 # In dieser Datei steht KEIN echter Token - so ist sie sicher fuer GitHub.
 TOKEN = os.getenv("BOT_TOKEN", "").strip()  # V476: Kein Platzhalter mehr - fehlt der Token, sagt der Env-Check das klar!
-BOT_VERSION = "V583"
+BOT_VERSION = "V584"
 # STILLE-FEHLER-SPEICHER! Statt except: pass -> Fehler landen hier (max 30, Ring)! Owner sieht sie per /fehler!
 _SILENT_ERRORS = []  # [(zeit, wo, fehler)]
 _SILENT_INFOS = []  # V408: Infos (keine Fehler!) - getrennt von _SILENT_ERRORS!
@@ -11359,9 +11360,10 @@ def _plays_render576(eid, lg, ev, summary, tab="points", arg=-1, origin="g", pag
             page = max(0, min(page, _pages582 - 1))
             _chunk576 = _ordered581[page * 6:(page + 1) * 6]
             _lines576.append(f"{_em576} {_d576.get('team') or '?'}-Drive • {_lab576}")
-            _lines576.append(f"{_d576.get('n', 0)} Plays • {_d576.get('yards', 0)} Yds" + (f" • {_d576.get('time')}" if _d576.get("time") else ""))
-            if _pages582 > 1:
-                _lines576.append(f"Seite {page + 1}/{_pages582}")  # V583: kein 13 Plays vs von 15 mehr!
+            _meta584 = [f"{_d576.get('yards', 0)} Yds"]  # V584 A: Play-Zahl raus (13 vs Nummer 15)!
+            if _d576.get("time"): _meta584.append(str(_d576.get("time")))
+            if _pages582 > 1: _meta584.append(f"Seite {page + 1}/{_pages582}")
+            _lines576.append(" • ".join(_meta584))
             _lines576.append("")
             if not _chunk576: _lines576.append("Keine Plays in diesem Drive!")
             _blocks581 = []
@@ -11373,8 +11375,8 @@ def _plays_render576(eid, lg, ev, summary, tab="points", arg=-1, origin="g", pag
                 if _i581: _lines576.append("")  # V581: jeder Play eigener Block!
                 _lines576.append(_blk581)
             _nav576 = []
-            if page > 0: _nav576.append(InlineKeyboardButton("⬅️ Frühere Plays" if _chrono581 else "⬅️ Neuere Plays", callback_data=_plays_cb576(eid, lg, "all", arg, origin, page - 1,0,q)))
-            if (page + 1) * 6 < len(_ordered581): _nav576.append(InlineKeyboardButton("➡️ Spätere Plays" if _chrono581 else "➡️ Ältere Plays", callback_data=_plays_cb576(eid, lg, "all", arg, origin, page + 1,0,q)))
+            if page > 0: _nav576.append(InlineKeyboardButton("⬅️ Frühere" if _chrono581 else "⬅️ Neuere", callback_data=_plays_cb576(eid, lg, "all", arg, origin, page - 1,0,q)))
+            if (page + 1) * 6 < len(_ordered581): _nav576.append(InlineKeyboardButton("Spätere ➡️" if _chrono581 else "Ältere ➡️", callback_data=_plays_cb576(eid, lg, "all", arg, origin, page + 1,0,q)))
             if _nav576: _content_rows576.append(_nav576)
             _content_rows576.append([InlineKeyboardButton(f"⬅️ Drives {_plays_q_label579(_back_q579)}", callback_data=_plays_cb576(eid, lg, "all", -1, origin, 0,0,_back_q579))])
         else:
@@ -24482,7 +24484,7 @@ def _selftest_v577():
     assert "❌ Q3 PITT • FG daneben • 69 Yds" in _labels577 and "🏈 Q3 JMU • TD • 75 Yds" in _labels577 and "🏈 Q3 PITT • TD • 65 Yds" in _labels577, _labels577
     assert not any("Punt" in _x577 for _x577 in _labels577), _labels577  # Punt Q2 gefiltert!
     _txt577c, _kb577c = _plays_render576("pitt577", "NCAAF", _ev577, _sum577, "all", 4, "g", 0, 3)
-    assert "❌ PITT-Drive • FG daneben\n15 Plays • 69 Yds • 5:36" in _txt577c, _txt577c
+    assert "❌ PITT-Drive • FG daneben\n69 Yds • 5:36" in _txt577c, _txt577c
     assert "❌ FG daneben • 24 Yds • A.Chadha" in _txt577c  # V583 eine Zeile! and "⏸️ Timeout PITT" in _txt577c, _txt577c  # V581 Plays A
     assert _txt577c.count("6:34") == 0 and _txt577c.count("1:06") == 0 and _txt577c.count("0:58") == 0, _txt577c  # V583: Uhr raus!
     assert any(b.text=="⬅️ Drives Q3" for r in _kb577c.inline_keyboard for b in r)
@@ -24537,7 +24539,7 @@ def _selftest_v578():
 
 def _selftest_v579_plays_quarter_final():
     import inspect as _insp579
-    assert BOT_VERSION=="V583"
+    assert BOT_VERSION=="V584"
     # Punkte: 3 Zeilen, Stand Zeile1, XP an Spieler-Zeile (Q1 aus v576-Fixture-Logik mini)
     _ev={"id":"x","status":{"period":2,"type":{"state":"in"}},"competitions":[{"competitors":[
         {"homeAway":"away","score":"7","team":{"id":"1","abbreviation":"JMU","displayName":"James Madison Dukes","shortDisplayName":"Dukes"}},
@@ -24575,7 +24577,7 @@ def _selftest_v579_plays_quarter_final():
 def _selftest_v580():
     # V580: Punkte A mit Saschas Screenshot-Texten + Highlights-Matching ESPN vor anderem Kanal!
     import inspect as _insp580
-    assert BOT_VERSION == "V583"
+    assert BOT_VERSION == "V584"
     _ev580 = {"id": "jmu580", "status": {"period": 4, "type": {"state": "post"}}, "competitions": [{"competitors": [
         {"homeAway": "away", "score": "31", "team": {"id": "256", "abbreviation": "JMU", "displayName": "James Madison Dukes", "shortDisplayName": "James Madison", "location": "James Madison", "name": "Dukes"}},
         {"homeAway": "home", "score": "17", "team": {"id": "221", "abbreviation": "PITT", "displayName": "Pittsburgh Panthers", "shortDisplayName": "Pitt", "location": "Pittsburgh", "name": "Panthers"}}]}]}
@@ -24612,7 +24614,7 @@ def _selftest_v580():
 
 def _selftest_v581():
     # V581 Plays A hybrid: Final chronologisch, Live neueste oben, Receiver volle Namen!
-    assert BOT_VERSION == "V583"
+    assert BOT_VERSION == "V584"
     assert _play_lines572("#7 J.Evans pass complete to Jeremiah Harrison for 18 yards for a 1st down") == "▶️ Pass complete • +18 Yds\n👤 J.Evans → J.Harrison • ✅ 1st Down"
     assert _play_lines572("JC Evans pass complete to Corey Scott for 50 yards") == "▶️ Pass complete • +50 Yds\n👤 JC Evans → C.Scott"
     assert _play_lines572("#7 J.Evans pass complete to #3 J. Harrison for 18 yards") == "▶️ Pass complete • +18 Yds\n👤 J.Evans → J.Harrison"
@@ -24647,7 +24649,7 @@ def _selftest_v581():
 
 def _selftest_v582():
     # V582 Plays A aufgeteilt: 6 pro Seite, Bereich im Kopf!
-    assert BOT_VERSION == "V583"
+    assert BOT_VERSION == "V584"
     _ev582 = {"id": "x582", "status": {"period": 4, "type": {"state": "post"}}, "competitions": [{"competitors": [
         {"homeAway": "away", "score": "7", "team": {"id": "1", "abbreviation": "JMU", "displayName": "James Madison Dukes", "shortDisplayName": "Dukes"}},
         {"homeAway": "home", "score": "0", "team": {"id": "2", "abbreviation": "PITT", "displayName": "Pittsburgh Panthers", "shortDisplayName": "Panthers"}}]}]}
@@ -24662,24 +24664,24 @@ def _selftest_v582():
     assert "Seite 1/3" in _t0 and "von 13" not in _t0 and "7:25" not in _t0 and _t0.count("▶️ Run") == 6, _t0  # V583
     assert "1. 1st & 10 • JMU 40\n▶️ Run +1 • S.Cromwell" in _t0 and "▶️ Run +6 •" in _t0 and "▶️ Run +7" not in _t0, _t0  # V583
     _b0 = [b.text for r in _k0.inline_keyboard for b in r]
-    assert "➡️ Spätere Plays" in _b0 and "⬅️ Frühere Plays" not in _b0, _b0
+    assert "Spätere ➡️" in _b0 and "⬅️ Frühere" not in _b0, _b0
     _t1, _k1 = _plays_render576("x582", "NCAAF", _ev582, _sum582, "all", 0, "f", 1, 1)
     assert "Seite 2/3" in _t1 and "7. 1st & 10" in _t1 and _t1.count("▶️ Run") == 6 and "▶️ Run +12 •" in _t1 and "▶️ Run +13" not in _t1, _t1  # V583
     _b1 = [b.text for r in _k1.inline_keyboard for b in r]
-    assert "➡️ Spätere Plays" in _b1 and "⬅️ Frühere Plays" in _b1, _b1
+    assert "Spätere ➡️" in _b1 and "⬅️ Frühere" in _b1, _b1
     _t2, _k2 = _plays_render576("x582", "NCAAF", _ev582, _sum582, "all", 0, "f", 2, 1)
     assert "Seite 3/3" in _t2 and "13. 1st & 10" in _t2 and _t2.count("▶️ Run") == 1 and "▶️ Run +13 •" in _t2, _t2  # V583
     _b2 = [b.text for r in _k2.inline_keyboard for b in r]
-    assert "⬅️ Frühere Plays" in _b2 and "➡️ Spätere Plays" not in _b2, _b2
+    assert "⬅️ Frühere" in _b2 and "Spätere ➡️" not in _b2, _b2
     _ev582live = dict(_ev582); _ev582live["status"] = {"period": 1, "type": {"state": "in"}}
     _t3, _k3 = _plays_render576("x582", "NCAAF", _ev582live, _sum582, "all", 0, "l", 0, 1)
     assert _t3.count("▶️ Run") == 6 and _t3.index("13. 1st") < _t3.index("8. 1st") and _t3.index("▶️ Run +13") < _t3.index("▶️ Run +8"), _t3  # V583 Live 13. oben!
-    assert "➡️ Ältere Plays" in [b.text for r in _k3.inline_keyboard for b in r]
+    assert "Ältere ➡️" in [b.text for r in _k3.inline_keyboard for b in r]
     return True
 
 def _selftest_v583():
     # V583 Verlauf A: nummeriert, 2 Zeilen, Uhr raus, Seite statt von 15!
-    assert BOT_VERSION == "V583"
+    assert BOT_VERSION == "V584"
     assert _plays_body583(_plays_body581(_play_lines572("#7 J.Evans pass complete to Jeremiah Harrison for 18 yards for a 1st down"))) == "▶️ Pass +18 ✅\n👤 J.Evans → J.Harrison"  # langer Pfeil bleibt Zeile!
     _ev583 = {"id": "x583", "status": {"period": 4, "type": {"state": "post"}}, "competitions": [{"competitors": [
         {"homeAway": "away", "score": "31", "team": {"id": "1", "abbreviation": "JMU", "displayName": "James Madison Dukes", "shortDisplayName": "Dukes"}},
@@ -24696,7 +24698,7 @@ def _selftest_v583():
                "end": {"period": {"number": 1}, "clock": {"displayValue": "1:15"}}, "plays": _plays583}]},
                "scoringPlays": [], "videos": []}
     _t583, _ = _plays_render576("x583", "NCAAF", _ev583, _sum583, "all", 0, "f", 0, 1)
-    assert "🏈 JMU-Drive • TD\n13 Plays • 67 Yds • 6:10\nSeite 1/3" in _t583, _t583
+    assert "🏈 JMU-Drive • TD\n67 Yds • 6:10 • Seite 1/3" in _t583, _t583
     assert "von 15" not in _t583 and "7:25" not in _t583, _t583
     assert "1. 1st & 10 • JMU 33\n▶️ Pass +10 ✅ • J.Evans" in _t583, _t583
     assert "2. 1st & 10 • JMU 43\n▶️ Run 0 • S.Cromwell" in _t583, _t583
@@ -24708,7 +24710,40 @@ def _selftest_v583():
     assert "Seite 1/3" in _t583l and _t583l.index("\n15. 1st") < _t583l.index("\n10. 1st"), _t583l  # Live neueste Nummer oben!
     return True
 
-_SELFTEST_EXTRA526 = [("v526_etappe1", _selftest_v526), ("v527_etappe2", _selftest_v527), ("v528_start_leise", _selftest_v528), ("v529_etappe3", _selftest_v529), ("v530_etappe4", _selftest_v530), ("v531_live_notif_final", _selftest_v531), ("v532_etappe5", _selftest_v532), ("v533_spiel_detail", _selftest_v533), ("v534_rangliste_woche_kurz", _selftest_v534), ("v535_spiel_detail_umbruch", _selftest_v535), ("v536_widget", _selftest_v536), ("v537_widget_label", _selftest_v537), ("v538_widget_clock", _selftest_v538), ("v547_qb_wechsel", _selftest_v547), ("v548_myweek_durch", _selftest_v548), ("v549_myweek_aktionen", _selftest_v549), ("v550_start_kurz", _selftest_v550), ("v551_start_kurz_persoenlich", _selftest_v551), ("v552_start_sortiert", _selftest_v552), ("v553_name_nachricht_schliessen", _selftest_v553), ("v554_test_join", _selftest_v554), ("v555_spoiler_gameday", _selftest_v555), ("v556_playoff_bild", _selftest_v556), ("v557_pirates", _selftest_v557), ("v558_kurz_b_sender", _selftest_v558), ("v559_kurz_a2", _selftest_v559), ("v560_alle_drei", _selftest_v560), ("v562_feiertags_gruss", _selftest_v562), ("v563_playoff_rechner", _selftest_v563), ("v566_gameday_tipp_button", _selftest_v566), ("v567_gameday_ausbau", _selftest_v567), ("v568_gameday_ein_spiel", _selftest_v568), ("v569_live_knopf_position", _selftest_v569), ("v570_gameday_b_drives", _selftest_v570), ("v571_penalty_a", _selftest_v571), ("v572_play_a_penalty", _selftest_v572), ("v573_kickoff_reste", _selftest_v573), ("v574_turnover_a", _selftest_v574), ("v575_pause_a", _selftest_v575), ("v576_plays_b", _selftest_v576), ("v577_plays_aufgeraeumt", _selftest_v577), ("v578_play_arten", _selftest_v578), ("v579_plays_quarter_final", _selftest_v579_plays_quarter_final), ("v580_punkte_a_highlights", _selftest_v580), ("v581_plays_a", _selftest_v581), ("v582_plays_6er", _selftest_v582), ("v583_verlauf_a", _selftest_v583)]  # V526: Neue Etappen-Tests hier anhaengen!
+
+def _selftest_v584():
+    # V584 Kopf A: keine Play-Zahl, Seite in Kopfzeile, Buttons kurz!
+    assert BOT_VERSION == "V584"
+    _ev584 = {"id": "x584", "status": {"period": 4, "type": {"state": "post"}}, "competitions": [{"competitors": [
+        {"homeAway": "away", "score": "7", "team": {"id": "1", "abbreviation": "JMU", "displayName": "James Madison Dukes", "shortDisplayName": "Dukes"}},
+        {"homeAway": "home", "score": "0", "team": {"id": "2", "abbreviation": "PITT", "displayName": "Pittsburgh Panthers", "shortDisplayName": "Panthers"}}]}]}
+    _plays584 = [{"id": f"p{i}584", "text": f"#22 S.Cromwell rush up the middle for {i} yards", "statYardage": i,
+                  "period": {"number": 1}, "clock": {"displayValue": "7:25"},
+                  "start": {"down": 1, "distance": 10, "possessionText": "JMU40"}} for i in range(1, 16)]
+    _sum584 = {"drives": {"previous": [{"id": "d584", "team": {"id": "1", "abbreviation": "JMU"}, "result": "TD",
+               "yards": 67, "offensivePlays": 13, "timeElapsed": {"displayValue": "6:10"},
+               "end": {"period": {"number": 1}, "clock": {"displayValue": "1:15"}}, "plays": _plays584}]},
+               "scoringPlays": [], "videos": []}
+    _t584, _k584 = _plays_render576("x584", "NCAAF", _ev584, _sum584, "all", 0, "f", 0, 1)
+    assert "🏈 JMU-Drive • TD\n67 Yds • 6:10 • Seite 1/3" in _t584 and "13 Plays" not in _t584, _t584
+    _b584 = [b.text for r in _k584.inline_keyboard for b in r]
+    assert "Spätere ➡️" in _b584 and not any("Plays" in _x584 and ("Frühere" in _x584 or "Spätere" in _x584) for _x584 in _b584), _b584
+    _t584b, _k584b = _plays_render576("x584", "NCAAF", _ev584, _sum584, "all", 0, "f", 1, 1)
+    _b584b = [b.text for r in _k584b.inline_keyboard for b in r]
+    assert "67 Yds • 6:10 • Seite 2/3" in _t584b and "⬅️ Frühere" in _b584b and "Spätere ➡️" in _b584b, (_t584b, _b584b)
+    _ev584live = dict(_ev584); _ev584live["status"] = {"period": 1, "type": {"state": "in"}}
+    _t584l, _k584l = _plays_render576("x584", "NCAAF", _ev584live, _sum584, "all", 0, "l", 1, 1)
+    _b584l = [b.text for r in _k584l.inline_keyboard for b in r]
+    assert "⬅️ Neuere" in _b584l and "Ältere ➡️" in _b584l, _b584l
+    _sum584s = {"drives": {"previous": [{"id": "d584s", "team": {"id": "1", "abbreviation": "JMU"}, "result": "TD",
+               "yards": 20, "offensivePlays": 3, "timeElapsed": {"displayValue": "1:00"},
+               "end": {"period": {"number": 1}, "clock": {"displayValue": "1:15"}}, "plays": _plays584[:3]}]},
+               "scoringPlays": [], "videos": []}
+    _t584s, _ = _plays_render576("x584", "NCAAF", _ev584, _sum584s, "all", 0, "f", 0, 1)
+    assert "🏈 JMU-Drive • TD\n20 Yds • 1:00\n" in _t584s and "3 Plays" not in _t584s and "Seite" not in _t584s, _t584s
+    return True
+
+_SELFTEST_EXTRA526 = [("v526_etappe1", _selftest_v526), ("v527_etappe2", _selftest_v527), ("v528_start_leise", _selftest_v528), ("v529_etappe3", _selftest_v529), ("v530_etappe4", _selftest_v530), ("v531_live_notif_final", _selftest_v531), ("v532_etappe5", _selftest_v532), ("v533_spiel_detail", _selftest_v533), ("v534_rangliste_woche_kurz", _selftest_v534), ("v535_spiel_detail_umbruch", _selftest_v535), ("v536_widget", _selftest_v536), ("v537_widget_label", _selftest_v537), ("v538_widget_clock", _selftest_v538), ("v547_qb_wechsel", _selftest_v547), ("v548_myweek_durch", _selftest_v548), ("v549_myweek_aktionen", _selftest_v549), ("v550_start_kurz", _selftest_v550), ("v551_start_kurz_persoenlich", _selftest_v551), ("v552_start_sortiert", _selftest_v552), ("v553_name_nachricht_schliessen", _selftest_v553), ("v554_test_join", _selftest_v554), ("v555_spoiler_gameday", _selftest_v555), ("v556_playoff_bild", _selftest_v556), ("v557_pirates", _selftest_v557), ("v558_kurz_b_sender", _selftest_v558), ("v559_kurz_a2", _selftest_v559), ("v560_alle_drei", _selftest_v560), ("v562_feiertags_gruss", _selftest_v562), ("v563_playoff_rechner", _selftest_v563), ("v566_gameday_tipp_button", _selftest_v566), ("v567_gameday_ausbau", _selftest_v567), ("v568_gameday_ein_spiel", _selftest_v568), ("v569_live_knopf_position", _selftest_v569), ("v570_gameday_b_drives", _selftest_v570), ("v571_penalty_a", _selftest_v571), ("v572_play_a_penalty", _selftest_v572), ("v573_kickoff_reste", _selftest_v573), ("v574_turnover_a", _selftest_v574), ("v575_pause_a", _selftest_v575), ("v576_plays_b", _selftest_v576), ("v577_plays_aufgeraeumt", _selftest_v577), ("v578_play_arten", _selftest_v578), ("v579_plays_quarter_final", _selftest_v579_plays_quarter_final), ("v580_punkte_a_highlights", _selftest_v580), ("v581_plays_a", _selftest_v581), ("v582_plays_6er", _selftest_v582), ("v583_verlauf_a", _selftest_v583), ("v584_kopf_a", _selftest_v584)]  # V526: Neue Etappen-Tests hier anhaengen!
 def _startup_should_notify528(last_version, current_version, fails):
     # V528: Nur melden bei neuer Version oder Selbsttest-Fehler! Gleicher Neustart = still!
     return bool(fails) or str(last_version or "") != str(current_version or "")
