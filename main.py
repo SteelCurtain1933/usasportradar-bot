@@ -1,4 +1,5 @@
-# USA Sport Radar - V579
+# USA Sport Radar - V580
+# - V580: Punkte A (Stand nur Zahlen, Pass-Pfeil, XP ✅, Drive ohne Wort) + Highlights direkt: ESPN Full Highlights zuerst, anderer offizieller Kanal als Notfall, Suche nur wenn gar nix (yt580 Log, Kanal-Index im Hintergrund)!
 # - V579: Punkte/Alle pro Quarter, Clips 5/Seite Dauer vorne, Plays in Final+Endstand, Sofascore-Highlights direkt (sofa579 Log) mit YouTube-Fallback!
 # - Änderung 102: GAMEDAY OHNE PLAYS + PLAY-ARTEN GEFEILT (Sascha-Go)! Plays-Knopf nur noch auf Live-Seite, nicht mehr in GAMEDAY! Pfeil nur Ball A->B: Pass incomplete mit Ziel QB -> Receiver, ohne Ziel kompakt eine Zeile, INT QB -> Verteidiger, Sack mit Verteidiger wenn ESPN ihn nennt, Fumble Verloren/Recovered, Kickoff/Punt mit Rollen Kickoff: Kicker / Return: Returner, Fair Catch/Touchback klar, FG/XP/Run/Kneel kompakt, TD Pass/Run/Return, Safety/2-Pt/Spike/Blocked/Injury/Review erkannt! Selftest v578_play_arten, v566/v569/v572/v573/v574/v576 angepasst! Betroffene Funktionen: GAMEDAY, Live-Spielstand, Plays, Play-Ergebnis
 # - Änderung 101: PLAYS AUFGERÄUMT (Sascha-Go)! Kopf kurz JMU 28 : 17 PITT + 🔴 Ende Q3 • Plays! Alle: Uhr nur bei Wechsel (ESPN wiederholt sie sonst), Spieler + 1st Down in Ergebniszeile, FG daneben erkannt, aktueller Drive 2 Zeilen, nur letzte 3 Drives + 📂 Alle Drives (n)! Punkte: 🏈 JMU TD statt Touchdown JMU, kurze Spieler, FG/Pass-Rohtext weg, Zeit = Drive-Ende statt ESPN-Scoring-Uhr! Clips: kurze Buttons 🏈 JC Evans • 1-Yd TD • 0:29, INT/FG-Icons, Dauer sichtbar! Drive-Buttons mit Q + Icon + Yds! Selftest v577_plays_aufgeraeumt, v576 angepasst! Betroffene Funktionen: Plays, Play-Ergebnis
@@ -262,7 +263,7 @@ for _n in ["apscheduler", "apscheduler.executors.default", "apscheduler.schedule
 # TOKEN: Auf Render kommt der Token aus der geheimen Variable BOT_TOKEN (auf der Render-Website eintragen).
 # In dieser Datei steht KEIN echter Token - so ist sie sicher fuer GitHub.
 TOKEN = os.getenv("BOT_TOKEN", "").strip()  # V476: Kein Platzhalter mehr - fehlt der Token, sagt der Env-Check das klar!
-BOT_VERSION = "V579"
+BOT_VERSION = "V580"
 # STILLE-FEHLER-SPEICHER! Statt except: pass -> Fehler landen hier (max 30, Ring)! Owner sieht sie per /fehler!
 _SILENT_ERRORS = []  # [(zeit, wo, fehler)]
 _SILENT_INFOS = []  # V408: Infos (keine Fehler!) - getrennt von _SILENT_ERRORS!
@@ -9870,47 +9871,248 @@ async def heute_morgen(update: Update, ctx: ContextTypes.DEFAULT_TYPE, morgen=Fa
 # Kein API-Key noetig! Nur YouTube-Such-Links - gehen immer, gehen nie kaputt!
 # User entscheidet selbst, ob er Highlights / Pressekonferenz sehen will!
 
-def _sofa_highlight579(away, home, date_str, lg):
-    # V579: Sofascore Spiel per Datum+Teams suchen, echtes Highlight direkt! Log sofa579:
+# ===== V580: Highlights direkt (ESPN zuerst, anderer offizieller Kanal, Suche nur Notfall) =====
+_YT580_CHANNELS = {
+    "NFL": {"espn": [("espnnfl", "NFL on ESPN"), ("espn", "ESPN")], "other": [("nfl", "NFL")]},
+    "NCAAF": {"espn": [("espncfb", "ESPN College Football"), ("espn", "ESPN")],
+              "other": [("sunbeltsports", "Sun Belt Sports"), ("accdigitalnetwork", "ACC Digital Network"),
+                        ("bigtennetwork", "Big Ten Network"), ("big12conference", "Big 12 Conference"),
+                        ("secnetwork", "SEC Network"), ("pac12", "Pac-12"), ("americanconf", "American Conference"),
+                        ("getsomemaction", "MACtion"), ("mountainwest", "Mountain West"),
+                        ("conferenceusa", "Conference USA"), ("ncaachampionships", "NCAA Championships")]},
+    "NHL": {"espn": [("espn", "ESPN")], "other": [("nhl", "NHL")]},
+    "NBA": {"espn": [("nbaonespn", "NBA on ESPN"), ("espn", "ESPN")], "other": [("nba", "NBA")]},
+    "MLB": {"espn": [("espn", "ESPN")], "other": [("mlb", "MLB")]},
+}
+_YT580_KNOWN_IDS = {"espn": "UCiWLfSweyRNmLpgEHekhoAg", "espnnfl": "UCiio0ydw439X13KyZgMIcHw"}
+_YT580_INDEX = {"ts": 0, "videos": {}, "channels": {}, "refreshed": {}}
+_YT580_GAME_CACHE = {}
+_YT580_LOCK = threading.RLock()
+def _yt580_norm(s):
+    import unicodedata as _ud580
+    _s580 = _ud580.normalize("NFKD", str(s or "")).encode("ascii", "ignore").decode().lower()
+    return re.sub(r"\s+", " ", re.sub(r"[^a-z0-9]+", " ", _s580)).strip()
+def _yt580_team_variants(team):
+    _out580 = []
+    def _add580(weight, val):
+        _v580 = _yt580_norm(val)
+        if _v580 and len(_v580) >= 3 and all(_v580 != x[1] for x in _out580): _out580.append((weight, _v580))
+    if isinstance(team, dict):
+        _add580(30, team.get("displayName"))
+        if team.get("location") and team.get("name"): _add580(28, f"{team.get('location')} {team.get('name')}")
+        _add580(25, team.get("location")); _add580(20, team.get("shortDisplayName"))
+        _add580(10, team.get("name")); _add580(6, team.get("abbreviation"))
+    else: _add580(30, team)
+    return _out580
+def _yt580_game_ts(date_str):
     try:
-        import re as _re579, datetime as _dt579
-        def _norm579(s): return _re579.sub(r"[^a-z0-9]","",str(s or "").lower())
-        _a579,_h579=_norm579(away),_norm579(home)
-        _base579=None
-        for _fmt579 in ("%Y-%m-%dT%H:%MZ","%Y-%m-%dT%H:%M:%SZ","%Y-%m-%d"):
-            try: _base579=_dt579.datetime.strptime(str(date_str or "")[:len(_dt579.datetime.now().strftime(_fmt579))],_fmt579).date(); break
-            except Exception: pass
-        if not _base579 or not _a579 or not _h579:
-            logger.info(f"sofa579: kein Datum/Teams date={date_str} {away}@{home}"); return ""
-        _sports579=["american-football"] if lg in ("NFL","NCAAF") else ["ice-hockey"] if lg=="NHL" else ["basketball"] if lg=="NBA" else ["baseball"]
-        for _off579 in (0,-1,1):
-            _day579=(_base579+_dt579.timedelta(days=_off579)).isoformat()
-            for _sp579 in _sports579:
-                _r579=_http_get(f"https://www.sofascore.com/api/v1/sport/{_sp579}/scheduled-events/{_day579}",timeout=8,quiet=True)
-                _d579=_http_json(_r579) or {}
-                for _ev579 in (_d579.get("events") or []):
-                    _ha579=_norm579(((_ev579.get("homeTeam") or {}).get("name"))); _aa579=_norm579(((_ev579.get("awayTeam") or {}).get("name")))
-                    _match579=(_a579 in _aa579 or _aa579 in _a579) and (_h579 in _ha579 or _ha579 in _h579)
-                    if not _match579: continue
-                    _id579=_ev579.get("id")
-                    _hr579=_http_get(f"https://www.sofascore.com/api/v1/event/{_id579}/highlights",timeout=8,quiet=True)
-                    _hd579=_http_json(_hr579) or {}
-                    for _hl579 in (_hd579.get("highlights") or []):
-                        _cc579=str(_hl579.get("countryAlpha2") or _hl579.get("country") or "").upper()
-                        if _cc579 and _cc579 not in ("DE","DEU","GERMANY"): continue
-                        _url579=str(_hl579.get("url") or _hl579.get("sourceUrl") or _hl579.get("link") or "")
-                        if _url579.startswith("http"):
-                            logger.info(f"sofa579: OK id={_id579} day={_day579} url={_url579[:80]}"); return _url579
-                    logger.info(f"sofa579: Spiel id={_id579} aber kein DE-Highlight"); return ""
-        logger.info(f"sofa579: kein Spiel gefunden {_base579} {away}@{home}")
-    except Exception as _e579:
-        try: logger.info(f"sofa579: Fehler {_e579}")
-        except Exception: pass
+        _d580 = datetime.fromisoformat(str(date_str or "").replace("Z", "+00:00"))
+        if _d580.tzinfo is None: _d580 = _d580.replace(tzinfo=timezone.utc)
+        return _d580.timestamp()
+    except Exception: return 0
+def _yt580_duration_sec(txt):
+    try:
+        _p580 = [int(x) for x in str(txt or "").split(":")]
+        if len(_p580) == 2: return _p580[0] * 60 + _p580[1]
+        if len(_p580) == 3: return _p580[0] * 3600 + _p580[1] * 60 + _p580[2]
+    except Exception: pass
+    return 0
+def _yt580_score_video(video, away_vars, home_vars, game_ts):
+    _title580 = _yt580_norm((video or {}).get("title")); _pad580 = f" {_title580} "
+    if not _title580: return -1
+    if any(k in _title580 for k in ("press conference", "postgame", "interview", "live stream", "top plays", "best plays", "micd up", "mic'd up")): return -1
+    _hl580 = 0
+    if "full game highlights" in _title580: _hl580 = 60
+    elif "full highlights" in _title580: _hl580 = 55
+    elif "highlights" in _title580 or "highlight" in _title580: _hl580 = 35
+    elif "condensed game" in _title580: _hl580 = 25
+    elif "game recap" in _title580 or "recap" in _title580: _hl580 = 12
+    else: return -1
+    _dur580 = _yt580_duration_sec((video or {}).get("duration"))
+    if _dur580 and (_dur580 < 150 or _dur580 > 2700): return -1  # Clip oder Full Replay, keine Full Highlights!
+    def _best580(vars580):
+        return max([w for w, v in vars580 if f" {v} " in _pad580] or [0])
+    _a580, _h580 = _best580(away_vars), _best580(home_vars)
+    if not _a580 or not _h580 or _a580 + _h580 < 16: return -1  # Beide Teams muessen im Titel sein!
+    _score580 = _a580 + _h580 + _hl580
+    if 240 <= _dur580 <= 2100: _score580 += 10
+    _pub580 = float((video or {}).get("published_ts") or 0)
+    if game_ts and _pub580:
+        _delta580 = (_pub580 - game_ts) / 86400
+        if _delta580 < -1 or _delta580 > 45: return -1
+        _score580 += max(0, 20 - abs(_delta580 - 1))
+    return _score580
+def _yt580_pick(cands, away_vars, home_vars, game_ts, group):
+    _handles580 = {h.lower() for h, _ in group}; _names580 = {_yt580_norm(n) for _, n in group}
+    _best580, _best_score580 = None, -1
+    for _v580 in cands or []:
+        if str(_v580.get("handle") or "").lower().lstrip("@") not in _handles580 and _yt580_norm(_v580.get("channel")) not in _names580: continue
+        _sc580 = _yt580_score_video(_v580, away_vars, home_vars, game_ts)
+        if _sc580 > _best_score580: _best580, _best_score580 = _v580, _sc580
+    return _best580
+def _yt580_parse_rss(text, handle):
+    import html as _html580
+    _out580 = []
+    for _e580 in re.findall(r"<entry>(.*?)</entry>", str(text or ""), re.S):
+        _id580 = re.search(r"<yt:videoId>([\w-]{11})</yt:videoId>", _e580)
+        _t580 = re.search(r"<title>(.*?)</title>", _e580, re.S)
+        if not _id580 or not _t580: continue
+        _pub580 = re.search(r"<published>(.*?)</published>", _e580)
+        _auth580 = re.search(r"<author>\s*<name>(.*?)</name>", _e580, re.S)
+        _out580.append({"video_id": _id580.group(1), "title": _html580.unescape(_t580.group(1)).strip(),
+                        "handle": handle, "channel": _html580.unescape(_auth580.group(1)).strip() if _auth580 else "",
+                        "published_ts": _yt580_game_ts(_pub580.group(1) if _pub580 else ""), "duration": "",
+                        "url": f"https://www.youtube.com/watch?v={_id580.group(1)}"})
+    return _out580
+def _yt580_rel_ts(txt):
+    import time as _time580
+    _m580 = re.search(r"([0-9]+)\s*(minute|hour|day|week|month|year|minut|stunde|tag|woche|monat|jahr)", str(txt or "").lower())
+    if not _m580: return 0
+    _mult580 = {"minute": 60, "minut": 60, "hour": 3600, "stunde": 3600, "day": 86400, "tag": 86400,
+                "week": 604800, "woche": 604800, "month": 2592000, "monat": 2592000, "year": 31536000, "jahr": 31536000}
+    return _time580.time() - int(_m580.group(1)) * _mult580.get(_m580.group(2), 86400)
+def _yt580_parse_search(html_text):
+    _out580 = []; _seen580 = set()
+    def _unesc580(x):
+        try: return json.loads('"' + x + '"')
+        except Exception: return x
+    for _m580 in re.finditer(r'"videoId":"([\w-]{11})"', str(html_text or "")):
+        _id580 = _m580.group(1)
+        if _id580 in _seen580: continue
+        _win580 = str(html_text)[_m580.start():_m580.start() + 7000]
+        _t580 = re.search(r'"title":\{"runs":\[\{"text":"((?:\\.|[^"\\])*)"', _win580)
+        if not _t580: continue
+        _seen580.add(_id580)
+        _own580 = re.search(r'"(?:ownerText|longBylineText)":\{"runs":\[\{"text":"((?:\\.|[^"\\])*)"', _win580)
+        _handle580 = re.search(r'"canonicalBaseUrl":"/@([^"]+)"', _win580)
+        _len580 = re.search(r'"lengthText":\{.*?"simpleText":"([0-9:]+)"', _win580, re.S)
+        _pub580 = re.search(r'"publishedTimeText":\{"simpleText":"([^"]+)"', _win580)
+        _out580.append({"video_id": _id580, "title": _unesc580(_t580.group(1)),
+                        "handle": (_handle580.group(1).lower() if _handle580 else ""),
+                        "channel": _unesc580(_own580.group(1)) if _own580 else "",
+                        "published_ts": _yt580_rel_ts(_pub580.group(1) if _pub580 else ""),
+                        "duration": _len580.group(1) if _len580 else "",
+                        "url": f"https://www.youtube.com/watch?v={_id580}"})
+    return _out580
+def _yt580_load_index():
+    if _YT580_INDEX["videos"] or _YT580_INDEX["channels"]: return
+    try:
+        _d580 = _redis_get("yt580_index")
+        if isinstance(_d580, dict):
+            _YT580_INDEX["videos"] = _d580.get("videos") or {}
+            _YT580_INDEX["channels"] = _d580.get("channels") or {}
+            _YT580_INDEX["refreshed"] = _d580.get("refreshed") or {}
+    except Exception: pass
+def _yt580_resolve_channel(handle):
+    _h580 = str(handle or "").lower().lstrip("@")
+    if _h580 in _YT580_KNOWN_IDS: return _YT580_KNOWN_IDS[_h580]
+    if _YT580_INDEX["channels"].get(_h580): return _YT580_INDEX["channels"][_h580]
+    try:
+        _r580 = _http_get(f"https://www.youtube.com/@{_h580}", timeout=8, retries=0, quiet=True, headers={"Accept-Language": "en-US"})
+        _txt580 = getattr(_r580, "text", "") or ""
+        _m580 = re.search(r'itemprop="channelId"\s+content="(UC[\w-]{22})"', _txt580) or re.search(r'"externalId":"(UC[\w-]{22})"', _txt580)
+        if not _m580:
+            for _idm580 in re.finditer(r"(UC[\w-]{22})", _txt580):
+                if f"/@{_h580}" in _txt580[max(0, _idm580.start() - 400):_idm580.start() + 400]: _m580 = _idm580; break
+        if _m580:
+            _YT580_INDEX["channels"][_h580] = _m580.group(1); return _m580.group(1)
+        logger.info(f"yt580: Kanal-ID fehlt @{_h580}")
+    except Exception as _e580: logger.info(f"yt580: Kanal-Fehler @{_h580} {_e580}")
     return ""
+def _yt580_refresh(handles=None, max_age=540):
+    import time as _time580
+    if not _YT580_LOCK.acquire(timeout=25): return 0
+    try:
+        _yt580_load_index()
+        if handles is None:
+            handles = sorted({h for _cfg580 in _YT580_CHANNELS.values() for _g580 in _cfg580.values() for h, _ in _g580})
+        _now580 = _time580.time(); _done580 = 0
+        for _h580 in handles:
+            _h580 = str(_h580).lower()
+            if _now580 - float(_YT580_INDEX["refreshed"].get(_h580) or 0) < max_age: continue
+            _cid580 = _yt580_resolve_channel(_h580)
+            if not _cid580: continue
+            _r580 = _http_get(f"https://www.youtube.com/feeds/videos.xml?channel_id={_cid580}", timeout=8, retries=0, quiet=True, headers={"Accept-Language": "en-US"})
+            _vids580 = _yt580_parse_rss(getattr(_r580, "text", "") or "", _h580)
+            for _v580 in _vids580: _YT580_INDEX["videos"][_v580["video_id"]] = _v580
+            if _vids580: _done580 += 1
+            _YT580_INDEX["refreshed"][_h580] = _now580
+        _cut580 = _now580 - 180 * 86400
+        _YT580_INDEX["videos"] = {k: v for k, v in _YT580_INDEX["videos"].items() if not v.get("published_ts") or float(v.get("published_ts") or 0) >= _cut580}
+        if len(_YT580_INDEX["videos"]) > 2500:
+            _keep580 = sorted(_YT580_INDEX["videos"].values(), key=lambda v: float(v.get("published_ts") or 0), reverse=True)[:2500]
+            _YT580_INDEX["videos"] = {v["video_id"]: v for v in _keep580}
+        _YT580_INDEX["ts"] = _now580
+        try: _redis_set("yt580_index", {"videos": _YT580_INDEX["videos"], "channels": _YT580_INDEX["channels"], "refreshed": _YT580_INDEX["refreshed"]})
+        except Exception: pass
+        logger.info(f"yt580: Index Videos={len(_YT580_INDEX['videos'])} Kanaele={_done580}")
+        return _done580
+    except Exception as _e580:
+        logger.info(f"yt580: Index-Fehler {_e580}"); return 0
+    finally: _YT580_LOCK.release()
+async def _yt580_job(context):
+    # V580: Kanal-Index im Hintergrund pflegen, damit Direktlinks auch spaeter da sind!
+    try: await asyncio.to_thread(_yt580_refresh)
+    except Exception as _e580: logger.info(f"yt580: Job-Fehler {_e580}")
+def _yt580_search(query):
+    from urllib.parse import quote_plus as _qp580
+    try:
+        _r580 = _http_get(f"https://www.youtube.com/results?search_query={_qp580(query)}&hl=en&gl=US", timeout=10, retries=0, quiet=True, headers={"Accept-Language": "en-US"})
+        _txt580 = getattr(_r580, "text", "") or ""
+        _out580 = _yt580_parse_search(_txt580)
+        logger.info(f"yt580: Suche Treffer={len(_out580)} q={query[:70]}")
+        return _out580
+    except Exception as _e580:
+        logger.info(f"yt580: Suche-Fehler {_e580}"); return []
+def _yt580_result(video, source):
+    _dur580 = str((video or {}).get("duration") or "")
+    _label580 = "🎥 Full Highlights" if source.startswith("espn") else "🎥 Highlights"
+    if _dur580: _label580 += f" • {_dur580}"
+    return {"url": video.get("url") or f"https://www.youtube.com/watch?v={video.get('video_id')}", "label": _label580, "source": source}
+def _yt580_find(eid, lg, away_team, home_team, date_str):
+    # Reihenfolge Sascha: 1 ESPN Full Highlights, 2 anderer offizieller Kanal, 3 Suche (macht Aufrufer)!
+    import time as _time580
+    _key580 = f"{lg}:{eid}"; _now580 = _time580.time()
+    _cached580 = _YT580_GAME_CACHE.get(_key580)
+    if _cached580 and _now580 - _cached580[0] < (86400 if _cached580[1] else 1800): return _cached580[1]
+    try:
+        _redis580 = _redis_get(f"yt580_game:{_key580}")
+        if isinstance(_redis580, dict) and _redis580.get("url"):
+            _YT580_GAME_CACHE[_key580] = (_now580, _redis580); return _redis580
+    except Exception: pass
+    _cfg580 = _YT580_CHANNELS.get(lg) or {"espn": [("espn", "ESPN")], "other": []}
+    _away_vars580, _home_vars580 = _yt580_team_variants(away_team), _yt580_team_variants(home_team)
+    _game_ts580 = _yt580_game_ts(date_str)
+    _away_name580 = away_team.get("displayName") if isinstance(away_team, dict) else str(away_team or "")
+    _home_name580 = home_team.get("displayName") if isinstance(home_team, dict) else str(home_team or "")
+    def _finish580(video, source):
+        _res580 = _yt580_result(video, source)
+        _YT580_GAME_CACHE[_key580] = (_now580, _res580)
+        try: _redis_set(f"yt580_game:{_key580}", _res580)
+        except Exception: pass
+        logger.info(f"yt580: OK {source} {lg} {eid} {video.get('title', '')[:80]}")
+        return _res580
+    try:
+        _yt580_refresh([h for h, _ in _cfg580["espn"]], max_age=900)
+        _v580 = _yt580_pick(list(_YT580_INDEX["videos"].values()), _away_vars580, _home_vars580, _game_ts580, _cfg580["espn"])
+        if _v580: return _finish580(_v580, "espn-index")
+        _v580 = _yt580_pick(_yt580_search(f"{_away_name580} vs {_home_name580} Full Game Highlights ESPN"), _away_vars580, _home_vars580, _game_ts580, _cfg580["espn"])
+        if _v580: return _finish580(_v580, "espn-search")
+        if _cfg580["other"]:
+            _yt580_refresh([h for h, _ in _cfg580["other"]], max_age=1800)
+            _v580 = _yt580_pick(list(_YT580_INDEX["videos"].values()), _away_vars580, _home_vars580, _game_ts580, _cfg580["other"])
+            if _v580: return _finish580(_v580, "other-index")
+            _v580 = _yt580_pick(_yt580_search(f"{_away_name580} vs {_home_name580} Highlights"), _away_vars580, _home_vars580, _game_ts580, _cfg580["other"])
+            if _v580: return _finish580(_v580, "other-search")
+    except Exception as _e580: logger.info(f"yt580: Fehler {lg} {eid} {_e580}")
+    logger.info(f"yt580: kein Direktlink {lg} {eid} {_away_name580}@{_home_name580}")
+    _YT580_GAME_CACHE[_key580] = (_now580, {})
+    return {}
 def _yt_buttons_for_game(eid, lg, final_text=""):
     try:
         from urllib.parse import quote_plus
         away_full, home_full, _date579 = "", "", ""
+        _teams580 = []
         # 1) Volle Teamnamen aus ESPN Summary (besser fuer YouTube-Suche als Kurzname!)
         try:
             _key = LEAGUES[lg]["espn"]
@@ -9922,13 +10124,15 @@ def _yt_buttons_for_game(eid, lg, final_text=""):
             if _comps:
                 _date579 = _comps[0].get("date") or _hdr.get("date") or ""  # V579
                 _competitors = _comps[0].get("competitors", []) or []
-                _names = []
+                _pairs580 = []
                 for _c in _competitors:
                     _tm = _c.get("team", {}) or {}
                     _nm = _tm.get("displayName","") or _tm.get("shortDisplayName","") or ""
-                    if _nm: _names.append(_nm)
-                if len(_names) >= 2:
-                    away_full, home_full = _names[0], _names[1]
+                    if _nm: _pairs580.append((0 if _c.get("homeAway") == "away" else 1 if _c.get("homeAway") == "home" else len(_pairs580), _tm, _nm))
+                _pairs580.sort(key=lambda x: x[0])
+                if len(_pairs580) >= 2:
+                    _teams580 = [_pairs580[0][1], _pairs580[1][1]]
+                    away_full, home_full = _pairs580[0][2], _pairs580[1][2]
         except Exception: pass
         # 2) Fallback: Namen aus Final-Stats-Text parsen ("Steelers 18 @ Bengals 38" -> "Steelers" / "Bengals")
         if not away_full and final_text:
@@ -9947,14 +10151,14 @@ def _yt_buttons_for_game(eid, lg, final_text=""):
                         home_full = _strip_score(_right)
             except Exception: pass
         if away_full and home_full:
-            _q_high = f"{away_full} at {home_full} Highlights"
+            _q_high = f"{away_full} vs {home_full} Full Game Highlights"  # V580
             _q_press = f"{away_full} {home_full} Pressekonferenz"
         else:
             _q_high = f"{lg} Highlights"
             _q_press = f"{lg} Pressekonferenz"
-        _sofa579 = _sofa_highlight579(away_full, home_full, _date579, lg) if (away_full and home_full) else ""
-        _hl_url = _sofa579 or f"https://www.youtube.com/results?search_query={quote_plus(_q_high)}"  # V579 Fallback Suche!
-        _hl_label579 = "🎥 Highlights ansehen" if _sofa579 else "🎥 Highlights auf YouTube"
+        _yt580 = _yt580_find(eid, lg, _teams580[0] if _teams580 else away_full, _teams580[1] if len(_teams580) > 1 else home_full, _date579) if (away_full and home_full) else {}
+        _hl_url = _yt580.get("url") or f"https://www.youtube.com/results?search_query={quote_plus(_q_high)}"  # V580 Suche nur Notfall!
+        _hl_label579 = _yt580.get("label") or "🎥 Highlights auf YouTube"
         _pr_url = f"https://www.youtube.com/results?search_query={quote_plus(_q_press)}"
         return [
             [InlineKeyboardButton(_hl_label579, url=_hl_url)],
@@ -10946,13 +11150,13 @@ def _plays_scoring576(summary, ev, drives, teams, by_id):
                 if _p576.get("awayScore") is not None: _e576["awayScore"] = _p576.get("awayScore")
                 if _p576.get("homeScore") is not None: _e576["homeScore"] = _p576.get("homeScore")
                 _km576 = _re576.search(r"([A-Z]\.[A-Za-z'\-]+)", _txt576)
-                _e576["note"] = "🎯 XP " + ("❌" if ("no good" in _low576 or "missed" in _low576) else "✅") + (f" {_km576.group(1)}" if _km576 else "")
+                _e576["note"] = "XP " + ("❌" if ("no good" in _low576 or "missed" in _low576) else "✅")  # V580 Punkte A
             continue
         if ("two point" in _low576 or "2-point" in _low576 or "two-point" in _low576) and _entries576 and _entries576[-1]["kind"] in ("Touchdown", "TD") and _entries576[-1]["team"] == _team576:
             _e576 = _entries576[-1]
             if _p576.get("awayScore") is not None: _e576["awayScore"] = _p576.get("awayScore")
             if _p576.get("homeScore") is not None: _e576["homeScore"] = _p576.get("homeScore")
-            _e576["note"] = "🔥 2-Pt " + ("❌" if ("fail" in _low576 or "no good" in _low576) else "✅")
+            _e576["note"] = "2-Pt " + ("❌" if ("fail" in _low576 or "no good" in _low576) else "✅")  # V580
             continue
         if "safety" in _low576: _em576, _kind576 = "🛡️", "Safety"
         elif "field goal" in _low576 or _re576.search(r"\bFG\b", _txt576): _em576, _kind576 = "🎯", "FG"  # V577
@@ -10970,9 +11174,16 @@ def _plays_scoring576(summary, ev, drives, teams, by_id):
         _fg576 = _re576.search(r"(" + _name_pat577 + r")\s+([0-9]+)\s*(?:yd|yds|yard|yards)\s+(?:FG|field goal)\b", _txt576, _re576.I)
         _pass576 = _re576.search(r"(" + _name_pat577 + r")\s+pass(?:\s+complete)?\s+to\s+(?:#[0-9]+\s+)?(" + _name_pat577 + r").*?\bfor\s+([0-9]+)\s*(?:yds|yards|yd)\b", _txt576, _re576.I)
         _run576 = _re576.search(r"(" + _name_pat577 + r")\s+([0-9]+)\s*(?:yd|yard)\s+(?:run|rush)\b", _txt576, _re576.I) or _re576.search(r"(?:#[0-9]+\s+)?(" + _name_pat577 + r")\s+(?:rush|run|scramble).*?\bfor\s+([0-9]+)\s*(?:yds|yards|yd)\b", _txt576, _re576.I)
+        _pass_from580 = _re576.search(r"(" + _name_pat577 + r")\s+([0-9]+)\s*(?:yd|yds|yard|yards)\s+pass\s+from\s+(" + _name_pat577 + r")", _txt576, _re576.I)  # V580: Corey Scott 50 Yd pass from JC Evans
+        _ret580 = _re576.search(r"(" + _name_pat577 + r")\s+([0-9]+)\s*(?:yd|yds|yard|yards)\s+(?:punt\s+|kickoff\s+|kick\s+|interception\s+|fumble\s+)?return\b", _txt576, _re576.I)
+        _note580 = ""
+        _kick580 = _re576.search(r"\(([^)]*?)\s+kick(\s+failed|\s+no good)?\)", _txt576, _re576.I)
+        if _kick580 and _kind576 in ("TD", "Pick Six", "Fumble Return TD", "Return TD"): _note580 = "XP ❌" if _kick580.group(2) else "XP ✅"  # V580: (Morgan Suarez Kick) -> XP ✅
         if _fg576: _detail576 = f"{_plays_short_name577(_fg576.group(1))} • {_fg576.group(2)} Yds"
+        elif _pass_from580: _detail576 = f"{_plays_short_name577(_pass_from580.group(3))} → {_plays_short_name577(_pass_from580.group(1))} • {_pass_from580.group(2)} Yds"
         elif _pass576: _detail576 = f"{_plays_short_name577(_pass576.group(1))} → {_plays_short_name577(_pass576.group(2))} • {_pass576.group(3)} Yds"
         elif _run576: _detail576 = f"{_plays_short_name577(_run576.group(1))} • {_run576.group(2)}-Yd Run"
+        elif _ret580: _detail576 = f"{_plays_short_name577(_ret580.group(1))} • {_ret580.group(2)}-Yd Return"
         elif _names576: _detail576 = _plays_short_name577(_names576[0])
         elif _txt576:
             _clean576 = _re576.sub(r"#[0-9]+\s+", "", _txt576).strip()
@@ -10984,10 +11195,10 @@ def _plays_scoring576(summary, ev, drives, teams, by_id):
             _per576 = int(_drive576.get("end_period") or _per576 or 0); _clock576 = str(_drive576.get("end_clock") or _clock576)
         _dstats576 = ""
         if _drive576 and _kind576 in ("Touchdown", "Field Goal", "TD", "FG"):
-            _dstats576 = f"Drive: {_drive576.get('n', 0)} Plays • {_drive576.get('yards', 0)} Yds" + (f" • {_drive576.get('time')}" if _drive576.get("time") else "")
+            _dstats576 = f"{_drive576.get('n', 0)} Plays • {_drive576.get('yards', 0)} Yds" + (f" • {_drive576.get('time')}" if _drive576.get("time") else "")  # V580 ohne Drive:
         _entries576.append({"emoji": _em576, "kind": _kind576, "team": _team576, "period": _per576, "clock": _clock576,
                             "detail": _detail576, "awayScore": _p576.get("awayScore"), "homeScore": _p576.get("homeScore"),
-                            "note": "", "dstats": _dstats576, "away": _away576, "home": _home576})
+                            "note": _note580, "dstats": _dstats576, "away": _away576, "home": _home576})
     return _entries576
 def _plays_clips576(summary):
     # V576: ESPN-Key-Plays = Videos! Headline + Link (web bevorzugt), ohne Link = kein Clip!
@@ -11071,10 +11282,14 @@ def _plays_render576(eid, lg, ev, summary, tab="points", arg=-1, origin="g", pag
             _lines576.append(f"🎯 Punkte • {_plays_q_label579(_sel579)}")
             for _e576 in reversed([e for e in _entries576 if e["period"] == _sel579]):
                 _when576 = f" • {_e576['clock']}" if _e576["clock"] else ""
-                _sc579 = f" • 📊 {_e576['away']} {_e576['awayScore']}:{_e576['homeScore']} {_e576['home']}" if _e576["awayScore"] is not None and _e576["homeScore"] is not None else ""
-                _lines576.append(f"{_e576['emoji']} {_e576['team']} {_e576['kind']}{_when576}{_sc579}")  # V579 Zeile1 inkl Stand!
-                _l2 = " • ".join(x for x in [f"👤 {_e576['detail']}" if _e576["detail"] else "", _e576["note"]] if x)
-                if _l2: _lines576.append(_l2)  # V579: XP/2-Pt an Spieler-Zeile!
+                _lines576.append(f"{_e576['emoji']} {_e576['team']} {_e576['kind']}{_when576}")  # V580 Punkte A Zeile1 kurz!
+                _det580 = str(_e576["detail"] or ""); _meta580 = []
+                if " → " in _det580 and " • " in _det580 and _det580.rsplit(" • ", 1)[-1].endswith("Yds"):
+                    _det580, _yds580 = _det580.rsplit(" • ", 1); _meta580.append(_yds580)
+                if _e576["note"]: _meta580.append(_e576["note"])
+                if _e576["awayScore"] is not None and _e576["homeScore"] is not None: _meta580.append(f"📊 {_e576['awayScore']}:{_e576['homeScore']}")  # V580 Stand nur Zahlen!
+                if _det580: _lines576.append(f"👤 {_det580}")
+                if _meta580: _lines576.append(" • ".join(_meta580))
                 if _e576["dstats"]: _lines576.append(_e576["dstats"])
                 _lines576.append("")
             if _pers579: _content_rows576.append(_plays_q_row579(eid,lg,"points",origin,_pers579,_sel579))
@@ -24126,7 +24341,7 @@ def _selftest_v576():
             {"headline": "Ohne Link", "links": {}}]}
     _txt576, _kb576 = _plays_render576("pitt", "NCAAF", _ev576, _sum576, "points", -1, "g", 0)
     assert "JMU 21 : 17 PITT" in _txt576 and "8:18 Q3" in _txt576, _txt576  # V577: Kuerzel-Kopf!
-    assert "Punkte • Q2" in _txt576 and "Q1" not in _txt576.split("Punkte • Q2")[1] and "JC Evans → J.Scott • 50 Yds" in _txt576 and "JMU 21:10 PITT" in _txt576, _txt576  # V579
+    assert "Punkte • Q2" in _txt576 and "Q1" not in _txt576.split("Punkte • Q2")[1] and "👤 JC Evans → J.Scott\n50 Yds • 📊 21:10" in _txt576 and "JMU 21:10 PITT" not in _txt576, _txt576  # V580 Punkte A
     assert "JC Evans" in _txt576 and "Extra Point" not in _txt576, _txt576  # V579
     assert "🎥 Clips" in [b.text for r in _kb576.inline_keyboard for b in r]
     _txt576b, _kb576b = _plays_render576("pitt", "NCAAF", _ev576, _sum576, "all", -1, "g", 0)
@@ -24156,7 +24371,7 @@ def _selftest_v576():
         globals()["get_start_style550"] = _orig_style576; globals()["get_start_kurz_cfg551"] = _orig_cfg576
     _sum576f = dict(_sum576); _sum576f["scoringPlays"] = []
     _txt576f, _kb576f = _plays_render576("pitt", "NCAAF", _ev576, _sum576f, "points", -1, "g", 0, 1)
-    assert "🎯 XP ✅" in _txt576f and "JMU 7:0 PITT" in _txt576f, _txt576f  # V579 Q1  # V577
+    assert "XP ✅ • 📊 7:0" in _txt576f and "JMU 7:0 PITT" not in _txt576f, _txt576f  # V580 Punkte A
     assert "plays:" in _insp576.getsource(on_cb_inner) and "_scoreboard_one_stop" in _insp576.getsource(plays_cmd)
     return True
 def _selftest_v577():
@@ -24208,8 +24423,8 @@ def _selftest_v577():
             {"headline": "JC Evans throws 65-yard TD pass to Jeremiah Harrison", "duration": 35, "links": {"web": {"href": "https://www.espn.com/video/clip/_/id/10"}}}]}
     _txt577, _kb577 = _plays_render576("pitt577", "NCAAF", _ev577, _sum577, "points", -1, "g", 0)
     assert _txt577.startswith("🏈 JMU 28 : 17 PITT\n🔴 Ende Q3 • Plays"), _txt577
-    assert "🏈 JMU TD • 6:34" in _txt577 and "JC Evans → J.Harrison • 65 Yds" in _txt577, _txt577
-    assert "🏈 PITT TD • 8:18" in _txt577 and "B.Jackson → C.Lee • 13 Yds" in _txt577, _txt577
+    assert "🏈 JMU TD • 6:34" in _txt577 and "👤 JC Evans → J.Harrison\n65 Yds" in _txt577, _txt577  # V580
+    assert "🏈 PITT TD • 8:18" in _txt577 and "👤 B.Jackson → C.Lee\n13 Yds" in _txt577, _txt577  # V580
     assert "PITT FG" not in _txt577 and "pass to" not in _txt577, _txt577  # V579 nur Q3
     _txt577q2,_ = _plays_render576("pitt577","NCAAF",_ev577,_sum577,"points",-1,"g",0,2); assert "🎯 PITT FG • 5:56" in _txt577q2 and "A.Chadha • 45 Yds" in _txt577q2, _txt577q2
     _txt577b, _kb577b = _plays_render576("pitt577", "NCAAF", _ev577, _sum577, "all", -1, "g", 0)
@@ -24273,7 +24488,7 @@ def _selftest_v578():
 
 def _selftest_v579_plays_quarter_final():
     import inspect as _insp579
-    assert BOT_VERSION=="V579"
+    assert BOT_VERSION=="V580"
     # Punkte: 3 Zeilen, Stand Zeile1, XP an Spieler-Zeile (Q1 aus v576-Fixture-Logik mini)
     _ev={"id":"x","status":{"period":2,"type":{"state":"in"}},"competitions":[{"competitors":[
         {"homeAway":"away","score":"7","team":{"id":"1","abbreviation":"JMU","displayName":"James Madison Dukes","shortDisplayName":"Dukes"}},
@@ -24284,7 +24499,7 @@ def _selftest_v579_plays_quarter_final():
         "current":{"id":"d2","team":{"id":"2","abbreviation":"PITT"},"plays":[{"id":"p3","text":"#12 B.Jackson rush up the middle for 4 yards","period":{"number":2},"clock":{"displayValue":"9:00"}}]}},
         "scoringPlays":[],"videos":[{"headline":f"JC Evans tosses {i+1}-yard TD","duration":29,"links":{"web":{"href":f"https://www.espn.com/video/clip/_/id/{i}"}}} for i in range(7)]}
     _txt,_kb=_plays_render576("x","NCAAF",_ev,_sum,"points",-1,"f",0,0)
-    assert "Punkte • Q1" in _txt and "📊 JMU 7:0 PITT" in _txt.splitlines()[4], _txt
+    assert "Punkte • Q1" in _txt and "XP ✅ • 📊 7:0" in _txt and "JMU 7:0 PITT" not in _txt, _txt  # V580
     assert "XP ✅" in _txt and _txt.count("📊")==1, _txt
     _cbs=[b.callback_data for r in _kb.inline_keyboard for b in r]
     assert any(c and c.endswith(":1:1") for c in _cbs), _cbs  # Aktualisieren force+q1
@@ -24304,11 +24519,49 @@ def _selftest_v579_plays_quarter_final():
         assert _final_plays_row579("x","NCAAF",123)==[]
     finally:
         globals()["get_start_style550"]=_o1; globals()["get_start_kurz_cfg551"]=_o2
-    _src=_insp579.getsource(_yt_buttons_for_game)+_insp579.getsource(_sofa_highlight579)
-    assert "sofa579:" in _src and "Highlights ansehen" in _src
+    _src=_insp579.getsource(_yt_buttons_for_game)+_insp579.getsource(_yt580_find)
+    assert "yt580:" in _src and "Full Highlights" in _insp579.getsource(_yt580_result)  # V580
     return True
 
-_SELFTEST_EXTRA526 = [("v526_etappe1", _selftest_v526), ("v527_etappe2", _selftest_v527), ("v528_start_leise", _selftest_v528), ("v529_etappe3", _selftest_v529), ("v530_etappe4", _selftest_v530), ("v531_live_notif_final", _selftest_v531), ("v532_etappe5", _selftest_v532), ("v533_spiel_detail", _selftest_v533), ("v534_rangliste_woche_kurz", _selftest_v534), ("v535_spiel_detail_umbruch", _selftest_v535), ("v536_widget", _selftest_v536), ("v537_widget_label", _selftest_v537), ("v538_widget_clock", _selftest_v538), ("v547_qb_wechsel", _selftest_v547), ("v548_myweek_durch", _selftest_v548), ("v549_myweek_aktionen", _selftest_v549), ("v550_start_kurz", _selftest_v550), ("v551_start_kurz_persoenlich", _selftest_v551), ("v552_start_sortiert", _selftest_v552), ("v553_name_nachricht_schliessen", _selftest_v553), ("v554_test_join", _selftest_v554), ("v555_spoiler_gameday", _selftest_v555), ("v556_playoff_bild", _selftest_v556), ("v557_pirates", _selftest_v557), ("v558_kurz_b_sender", _selftest_v558), ("v559_kurz_a2", _selftest_v559), ("v560_alle_drei", _selftest_v560), ("v562_feiertags_gruss", _selftest_v562), ("v563_playoff_rechner", _selftest_v563), ("v566_gameday_tipp_button", _selftest_v566), ("v567_gameday_ausbau", _selftest_v567), ("v568_gameday_ein_spiel", _selftest_v568), ("v569_live_knopf_position", _selftest_v569), ("v570_gameday_b_drives", _selftest_v570), ("v571_penalty_a", _selftest_v571), ("v572_play_a_penalty", _selftest_v572), ("v573_kickoff_reste", _selftest_v573), ("v574_turnover_a", _selftest_v574), ("v575_pause_a", _selftest_v575), ("v576_plays_b", _selftest_v576), ("v577_plays_aufgeraeumt", _selftest_v577), ("v578_play_arten", _selftest_v578), ("v579_plays_quarter_final", _selftest_v579_plays_quarter_final)]  # V526: Neue Etappen-Tests hier anhaengen!
+def _selftest_v580():
+    # V580: Punkte A mit Saschas Screenshot-Texten + Highlights-Matching ESPN vor anderem Kanal!
+    import inspect as _insp580
+    assert BOT_VERSION == "V580"
+    _ev580 = {"id": "jmu580", "status": {"period": 4, "type": {"state": "post"}}, "competitions": [{"competitors": [
+        {"homeAway": "away", "score": "31", "team": {"id": "256", "abbreviation": "JMU", "displayName": "James Madison Dukes", "shortDisplayName": "James Madison", "location": "James Madison", "name": "Dukes"}},
+        {"homeAway": "home", "score": "17", "team": {"id": "221", "abbreviation": "PITT", "displayName": "Pittsburgh Panthers", "shortDisplayName": "Pitt", "location": "Pittsburgh", "name": "Panthers"}}]}]}
+    _sum580 = {"drives": {"previous": [{"id": "d580", "team": {"id": "256", "abbreviation": "JMU"}, "result": "TD", "yards": 75, "offensivePlays": 3,
+        "timeElapsed": {"displayValue": "1:24"}, "end": {"period": {"number": 2}, "clock": {"displayValue": "4:32"}},
+        "plays": [{"id": "p580", "text": "Corey Scott 50 Yd pass from JC Evans (Morgan Suarez Kick)", "scoringPlay": True, "awayScore": 21, "homeScore": 10, "period": {"number": 2}, "clock": {"displayValue": "4:32"}}]}]},
+        "scoringPlays": [
+            {"id": "p580a", "text": "Beau Jackson 2 Yd Run (A. Chadha Kick)", "type": {"text": "Rushing Touchdown"}, "team": {"id": "256"}, "awayScore": 7, "homeScore": 7, "period": {"number": 2}, "clock": {"displayValue": "12:00"}},
+            {"id": "p580b", "text": "A. Chadha 45 Yd Field Goal", "type": {"text": "Field Goal"}, "team": {"id": "221"}, "awayScore": 14, "homeScore": 10, "period": {"number": 2}, "clock": {"displayValue": "8:00"}},
+            {"id": "p580", "text": "Corey Scott 50 Yd pass from JC Evans (Morgan Suarez Kick)", "type": {"text": "Passing Touchdown"}, "team": {"id": "256"}, "awayScore": 21, "homeScore": 10, "period": {"number": 2}, "clock": {"displayValue": "4:32"}}], "videos": []}
+    _txt580, _kb580 = _plays_render576("jmu580", "NCAAF", _ev580, _sum580, "points", -1, "f", 0, 2)
+    assert "🏈 JMU TD • 4:32\n👤 JC Evans → C.Scott\n50 Yds • XP ✅ • 📊 21:10\n3 Plays • 75 Yds • 1:24" in _txt580, _txt580
+    assert "🎯 PITT FG • 8:00\n👤 A.Chadha • 45 Yds\n📊 14:10" in _txt580, _txt580
+    assert "🏈 JMU TD • 12:00\n👤 B.Jackson • 2-Yd Run\nXP ✅ • 📊 7:7" in _txt580, _txt580
+    assert "Drive:" not in _txt580 and "JMU 21:10 PITT" not in _txt580 and "Corey Scott 50 Yd pass" not in _txt580, _txt580
+    # Highlights: ESPN-Titel gewinnt, Sun Belt nur Notfall, fremder Kanal nie!
+    _away580 = _ev580["competitions"][0]["competitors"][0]["team"]; _home580 = _ev580["competitions"][0]["competitors"][1]["team"]
+    _av580, _hv580 = _yt580_team_variants(_away580), _yt580_team_variants(_home580)
+    _game580 = _yt580_game_ts("2026-12-26T17:00Z")
+    _espn580 = {"video_id": "espn580aaaa", "title": "James Madison Dukes vs. Pittsburgh Panthers Full Game Highlights", "handle": "espncfb", "channel": "ESPN College Football", "duration": "21:49", "published_ts": _game580 + 8 * 3600, "url": "https://www.youtube.com/watch?v=espn580aaaa"}
+    _sun580 = dict(_espn580, video_id="sun580aaaaa", handle="sunbeltsports", channel="Sun Belt Sports", duration="8:53", url="https://www.youtube.com/watch?v=sun580aaaaa")
+    _fake580 = dict(_espn580, video_id="fake580aaaa", handle="randomfan", channel="Random Fan")
+    assert _yt580_pick([_sun580, _fake580, _espn580], _av580, _hv580, _game580, _YT580_CHANNELS["NCAAF"]["espn"]) is _espn580
+    assert _yt580_pick([_fake580, _sun580], _av580, _hv580, _game580, _YT580_CHANNELS["NCAAF"]["other"]) is _sun580
+    assert _yt580_pick([_fake580], _av580, _hv580, _game580, _YT580_CHANNELS["NCAAF"]["espn"] + _YT580_CHANNELS["NCAAF"]["other"]) is None
+    assert _yt580_result(_espn580, "espn-search")["label"] == "🎥 Full Highlights • 21:49"
+    _rss580 = _yt580_parse_rss("<feed><entry><yt:videoId>espn580aaaa</yt:videoId><title>James Madison Dukes vs. Pittsburgh Panthers Full Game Highlights</title><published>2026-12-27T01:00:00+00:00</published><author><name>ESPN College Football</name></author></entry></feed>", "espncfb")
+    assert _rss580 and _rss580[0]["video_id"] == "espn580aaaa" and _rss580[0]["channel"] == "ESPN College Football"
+    _html580 = '{"videoRenderer":{"videoId":"espn580aaaa","title":{"runs":[{"text":"James Madison Dukes vs. Pittsburgh Panthers Full Game Highlights"}]},"longBylineText":{"runs":[{"text":"ESPN College Football","navigationEndpoint":{"browseEndpoint":{"canonicalBaseUrl":"/@espncfb"}}}]},"publishedTimeText":{"simpleText":"8 hours ago"},"lengthText":{"simpleText":"21:49"}}}'
+    _found580 = _yt580_parse_search(_html580)
+    assert _found580 and _found580[0]["handle"] == "espncfb" and _found580[0]["duration"] == "21:49", _found580
+    assert "_yt580_job" in _insp580.getsource(main) and "yt580:" in _insp580.getsource(_yt580_find)
+    return True
+
+_SELFTEST_EXTRA526 = [("v526_etappe1", _selftest_v526), ("v527_etappe2", _selftest_v527), ("v528_start_leise", _selftest_v528), ("v529_etappe3", _selftest_v529), ("v530_etappe4", _selftest_v530), ("v531_live_notif_final", _selftest_v531), ("v532_etappe5", _selftest_v532), ("v533_spiel_detail", _selftest_v533), ("v534_rangliste_woche_kurz", _selftest_v534), ("v535_spiel_detail_umbruch", _selftest_v535), ("v536_widget", _selftest_v536), ("v537_widget_label", _selftest_v537), ("v538_widget_clock", _selftest_v538), ("v547_qb_wechsel", _selftest_v547), ("v548_myweek_durch", _selftest_v548), ("v549_myweek_aktionen", _selftest_v549), ("v550_start_kurz", _selftest_v550), ("v551_start_kurz_persoenlich", _selftest_v551), ("v552_start_sortiert", _selftest_v552), ("v553_name_nachricht_schliessen", _selftest_v553), ("v554_test_join", _selftest_v554), ("v555_spoiler_gameday", _selftest_v555), ("v556_playoff_bild", _selftest_v556), ("v557_pirates", _selftest_v557), ("v558_kurz_b_sender", _selftest_v558), ("v559_kurz_a2", _selftest_v559), ("v560_alle_drei", _selftest_v560), ("v562_feiertags_gruss", _selftest_v562), ("v563_playoff_rechner", _selftest_v563), ("v566_gameday_tipp_button", _selftest_v566), ("v567_gameday_ausbau", _selftest_v567), ("v568_gameday_ein_spiel", _selftest_v568), ("v569_live_knopf_position", _selftest_v569), ("v570_gameday_b_drives", _selftest_v570), ("v571_penalty_a", _selftest_v571), ("v572_play_a_penalty", _selftest_v572), ("v573_kickoff_reste", _selftest_v573), ("v574_turnover_a", _selftest_v574), ("v575_pause_a", _selftest_v575), ("v576_plays_b", _selftest_v576), ("v577_plays_aufgeraeumt", _selftest_v577), ("v578_play_arten", _selftest_v578), ("v579_plays_quarter_final", _selftest_v579_plays_quarter_final), ("v580_punkte_a_highlights", _selftest_v580)]  # V526: Neue Etappen-Tests hier anhaengen!
 def _startup_should_notify528(last_version, current_version, fails):
     # V528: Nur melden bei neuer Version oder Selbsttest-Fehler! Gleicher Neustart = still!
     return bool(fails) or str(last_version or "") != str(current_version or "")
@@ -24395,7 +24648,8 @@ def main():
             _jq.run_repeating(dnd_summary_job, interval=300, first=60)  # V203: Auto-Zusammenfassung wenn DND endet!
             _jq.run_repeating(morning_briefing_job, interval=900, first=30)  # V456: Guten-Morgen-Briefing - checkt alle 15 Min, ob 08:00-09:00 Uhr ist!
             _jq.run_repeating(weekly_preview_job, interval=900, first=40)  # V466: Wochen-Vorschau - checkt alle 15 Min, ob Sonntag 20:00 Uhr ist!
-            _jq.run_repeating(fav_changes_job, interval=900, first=120)  # Handoff Punkt 2: Favoriten-Aenderungen - alle 15 Min, erster Lauf seedet nur!
+            _jq.run_repeating(fav_changes_job, interval=900, first=120)
+            _jq.run_repeating(_yt580_job, interval=600, first=45)  # V580: YouTube-Kanal-Index!  # Handoff Punkt 2: Favoriten-Aenderungen - alle 15 Min, erster Lauf seedet nur!
         else:
             print("JobQueue: kein APScheduler - Reminder aus, Bot laeuft trotzdem.")
     except Exception as e:
