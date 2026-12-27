@@ -1,4 +1,5 @@
-# USA Sport Radar - V585
+# USA Sport Radar - V586
+# - V586: Clips B (Buttons sind die Liste: Q + Nachname + Play + Dauer, oben nur Kopf, kein Textblock/Nummer suchen)!
 # - V585: Clips A wie ESPN (Liste nach Quarter, Team + voller Name + Play + Dauer + Stand wenn sicher gematcht, Buttons nur Nummer, Final Q1-Q4, Live neueste oben)!
 # - V584: Plays Kopf A (Play-Zahl raus, 67 Yds • 6:10 • Seite 1/3 in einer Zeile, Buttons Frühere/Spätere bzw. Neuere/Ältere kurz)!
 # - V583: Plays Verlauf A (nummeriert, 2 Zeilen, Spieler in Ergebniszeile, Uhr raus, Seite 1/3 statt Plays 1-6 von 15)!
@@ -268,7 +269,7 @@ for _n in ["apscheduler", "apscheduler.executors.default", "apscheduler.schedule
 # TOKEN: Auf Render kommt der Token aus der geheimen Variable BOT_TOKEN (auf der Render-Website eintragen).
 # In dieser Datei steht KEIN echter Token - so ist sie sicher fuer GitHub.
 TOKEN = os.getenv("BOT_TOKEN", "").strip()  # V476: Kein Platzhalter mehr - fehlt der Token, sagt der Env-Check das klar!
-BOT_VERSION = "V585"
+BOT_VERSION = "V586"
 # STILLE-FEHLER-SPEICHER! Statt except: pass -> Fehler landen hier (max 30, Ring)! Owner sieht sie per /fehler!
 _SILENT_ERRORS = []  # [(zeit, wo, fehler)]
 _SILENT_INFOS = []  # V408: Infos (keine Fehler!) - getrennt von _SILENT_ERRORS!
@@ -11170,33 +11171,37 @@ def _plays_clip_match585(clips, drives, scoring):
                     break
         _out585.append(_info585)
     return _out585
-def _plays_clip_lines585(info, num):
-    # V585: 1. JMU • JC Evans / 1-Yd TD • 0:23 • 📊 7:0! Ohne Match nur Clip-Titel!
-    _duration585 = str(info.get("duration") or "")
-    if not info.get("matched"):
-        _lines585 = []; _cur585 = f"{num}."
-        for _w585 in str(info.get("headline") or "").split():
-            if len(_cur585) + 1 + len(_w585) <= 28: _cur585 += f" {_w585}"
-            else: _lines585.append(_cur585); _cur585 = _w585
-        if _cur585: _lines585.append(_cur585)
-        if _duration585:
-            if _lines585 and len(_lines585[-1]) + 3 + len(_duration585) <= 28: _lines585[-1] += f" • {_duration585}"
-            else: _lines585.append(f"🎥 {_duration585}")
-        return _lines585
-    _team585 = str(info.get("team") or ""); _name585 = str(info.get("name") or ""); _detail585 = str(info.get("detail") or "")
-    _head585 = f"{num}. " + (f"{_team585} • " if _team585 else "") + (_name585 or _detail585 or str(info.get("headline") or ""))
-    _lines585 = []; _cur585 = ""
-    for _w585 in _head585.split():
-        if not _cur585 or len(_cur585) + 1 + len(_w585) <= 30: _cur585 = f"{_cur585} {_w585}".strip()
-        else: _lines585.append(_cur585); _cur585 = _w585
-    if _cur585: _lines585.append(_cur585)
-    if info.get("receiver_line"): _lines585.append(str(info.get("receiver_line")))
-    _meta585 = []
-    if _detail585 and _name585: _meta585.append(_detail585)
-    if _duration585: _meta585.append(_duration585)
-    if info.get("score"): _meta585.append(f"📊 {info.get('score')}")
-    if _meta585: _lines585.append(" • ".join(_meta585))
-    return _lines585
+def _plays_clip_button586(info):
+    # V586 Clips B: Button ist die Liste! Q + Nachname + Play + Dauer, kein Textblock!
+    import re as _re586
+    _duration586 = str(info.get("duration") or "")
+    _headline586 = str(info.get("headline") or "")
+    if "full highlights" in _headline586.lower():
+        return "▶️ Full Highlights" + (f" • {_duration586}" if _duration586 else "")
+    _who586 = _plays_surname585(str(info.get("name") or ""))
+    _receiver_line586 = str(info.get("receiver_line") or "")
+    if _who586 and _receiver_line586.startswith("→ "):
+        _who586 = f"{_who586}→{_plays_surname585(_receiver_line586[2:].strip())}"
+    elif _who586 and _receiver_line586.startswith("← "):
+        _who586 = f"{_plays_surname585(_receiver_line586[2:].strip())}→{_who586}"
+    _detail586 = _re586.sub(r"([0-9]+)-Yd\b", r"\1", str(info.get("detail") or ""))
+    _detail586 = _detail586.replace("Sack • -", "Sack -").replace(" Yds", "").strip()
+    _parts586 = []
+    _per586 = int(info.get("period") or 0)
+    if 1 <= _per586 <= 4: _parts586.append(f"Q{_per586}")
+    elif _per586 > 4: _parts586.append("OT")
+    if _who586: _parts586.append(_who586)
+    if _detail586: _parts586.append(_detail586)
+    if _parts586:
+        _label586 = "▶️ " + " ".join(_parts586)
+        if _duration586 and len(_label586) + 3 + len(_duration586) <= 38: _label586 += f" • {_duration586}"
+        return _label586[:38].rstrip()
+    _label586 = "▶️"
+    for _w586 in _headline586.split():
+        if len(_label586) + 1 + len(_w586) > 36: break
+        _label586 += f" {_w586}"
+    if _duration586 and len(_label586) + 3 + len(_duration586) <= 38: _label586 += f" • {_duration586}"
+    return _label586
 def _plays_pos576(state, team, other):
     try:
         _pos576 = _alias572(str((state or {}).get("possessionText") or (state or {}).get("yardLineText") or "").strip())
@@ -11526,7 +11531,7 @@ def _plays_render576(eid, lg, ev, summary, tab="points", arg=-1, origin="g", pag
                 _lines576.append("")
             if _pers579: _content_rows576.append(_plays_q_row579(eid,lg,"points",origin,_pers579,_sel579))
     elif tab == "clips":
-        # V585 Clips A: Liste nach Quarter wie ESPN, Buttons nur Nummer! Final Q1-Q4, Live neueste oben!
+        # V586 Clips B: Buttons sind die Liste! Final Q1-Q4, Live neueste oben, oben nur Kopf!
         _chrono585 = (_state576 == "post")
         _infos585 = _plays_clip_match585(_clips576, _drives576, _plays_scoring576(summary, ev, _drives576, _teams576, _by_id576))
         _eff585 = []; _last_eff585 = 0
@@ -11548,18 +11553,9 @@ def _plays_render576(eid, lg, ev, summary, tab="points", arg=-1, origin="g", pag
         if not _chrono585: _ordered585 = list(reversed(_ordered585))  # Live: Nummer bleibt Verlauf, neueste oben!
         _pages579 = max(1,(len(_ordered585)+4)//5); page=max(0,min(page,_pages579-1))  # V579: 5 pro Seite!
         _chunk585 = _ordered585[page*5:(page+1)*5]
-        _lines576.append("🎥 Clips" + (f" • Seite {page+1}/{_pages579}" if _pages579 > 1 else ""))
-        _lines576.append("Tippe Nummer an!")
-        _lines576.append("")
-        _last_per585 = None
-        for _pos585, (_num585, _info585) in enumerate(_chunk585):
-            if _pos585: _lines576.append("")
-            _per585 = int(_info585.get("period") or 0)
-            if _per585 != _last_per585:
-                _lines576.append(f"Q{_per585}" if 1 <= _per585 <= 4 else "OT" if _per585 > 4 else "🎥 Video")
-                _last_per585 = _per585
-            _lines576.extend(_plays_clip_lines585(_info585, _num585))
-        if _chunk585: _content_rows576.append([InlineKeyboardButton(f"▶️ {_num585}", url=_info585["url"]) for _num585, _info585 in _chunk585])
+        _lines576.append("🎥 Clips" + (f" {page+1}/{_pages579}" if _pages579 > 1 else ""))  # V586 B: oben nur Kopf!
+        for _num585, _info585 in _chunk585:
+            _content_rows576.append([InlineKeyboardButton(_plays_clip_button586(_info585), url=_info585["url"])])
         _nav579=[]
         if page>0: _nav579.append(InlineKeyboardButton("⬅️ Frühere" if _chrono585 else "⬅️ Neuere", callback_data=_plays_cb576(eid,lg,"clips",-1,origin,page-1,0,q)))
         if page+1<_pages579: _nav579.append(InlineKeyboardButton("Spätere ➡️" if _chrono585 else "Ältere ➡️", callback_data=_plays_cb576(eid,lg,"clips",-1,origin,page+1,0,q)))
@@ -24620,7 +24616,7 @@ def _selftest_v576():
     _txt576d, _kb576d = _plays_render576("pitt", "NCAAF", _ev576, _sum576, "clips", -1, "l", 0)
     _urls576 = [b.url for r in _kb576d.inline_keyboard for b in r if getattr(b, "url", None)]
     assert _urls576 == ["https://www.espn.com/video/clip/_/id/2", "https://www.espn.com/video/clip/_/id/1"], _urls576  # V585 Live neueste oben!
-    assert [b.text for r in _kb576d.inline_keyboard for b in r][3] == "▶️ 2" and "2. JMU • JC Evans" in _txt576d and "1. JMU • Nakian Jackson\nINT • 0:32" in _txt576d, _txt576d  # V585 Clips A!
+    assert [b.text for r in _kb576d.inline_keyboard for b in r if getattr(b, "url", None)] == ["▶️ Q2 Evans→Scott 50 TD", "▶️ Q2 Jackson INT • 0:32"] and "Tippe Nummer" not in _txt576d and "Nakian Jackson" not in _txt576d, _txt576d  # V586 Clips B!
     _sum576e = dict(_sum576); _sum576e["videos"] = []
     _txt576e, _kb576e = _plays_render576("pitt", "NCAAF", _ev576, _sum576e, "clips", -1, "g", 0)
     assert "Clips" not in [b.text for r in _kb576e.inline_keyboard for b in r] and "TD" in _txt576e  # V577
@@ -24706,9 +24702,9 @@ def _selftest_v577():
     assert any(b.text=="⬅️ Drives Q3" for r in _kb577c.inline_keyboard for b in r)
     _txt577d, _kb577d = _plays_render576("pitt577", "NCAAF", _ev577, _sum577, "clips", -1, "g", 0)
     _clips577 = [b.text for r in _kb577d.inline_keyboard for b in r if getattr(b, "url", None)]
-    assert _clips577 == ["▶️ 10", "▶️ 9", "▶️ 8", "▶️ 7", "▶️ 6"], _clips577  # V585 Live neueste oben, Buttons nur Nummer!
-    assert "10. JMU • JC Evans\n→ Jeremiah Harrison\n65-Yd TD • 0:35 • 📊 28:17" in _txt577d, _txt577d
-    assert "9. PITT • Beau Jackson\n→ C.Lee\n13-Yd TD • 0:27 • 📊 21:17" in _txt577d and "🎥 Video" in _txt577d, _txt577d  # V585 ohne Match nur Titel!
+    assert _clips577 == ["▶️ Q3 Evans→Harrison 65 TD • 0:35", "▶️ Q3 Jackson→Lee 13 TD • 0:27", "▶️ Forney INT • 0:30",
+                         "▶️ Jackson INT • 0:32", "▶️ Evans 50 TD • 0:26"], _clips577  # V586 B: Live neueste oben, ohne Match kein Quarter geraten!
+    assert "Tippe Nummer" not in _txt577d and "Jeremiah Harrison" not in _txt577d, _txt577d  # V586 kein Textblock!
     assert all(len(_x577) <= 38 for _x577 in _clips577), _clips577
     return True
 
@@ -24756,7 +24752,7 @@ def _selftest_v578():
 
 def _selftest_v579_plays_quarter_final():
     import inspect as _insp579
-    assert BOT_VERSION=="V585"
+    assert BOT_VERSION=="V586"
     # Punkte: 3 Zeilen, Stand Zeile1, XP an Spieler-Zeile (Q1 aus v576-Fixture-Logik mini)
     _ev={"id":"x","status":{"period":2,"type":{"state":"in"}},"competitions":[{"competitors":[
         {"homeAway":"away","score":"7","team":{"id":"1","abbreviation":"JMU","displayName":"James Madison Dukes","shortDisplayName":"Dukes"}},
@@ -24794,7 +24790,7 @@ def _selftest_v579_plays_quarter_final():
 def _selftest_v580():
     # V580: Punkte A mit Saschas Screenshot-Texten + Highlights-Matching ESPN vor anderem Kanal!
     import inspect as _insp580
-    assert BOT_VERSION == "V585"
+    assert BOT_VERSION == "V586"
     _ev580 = {"id": "jmu580", "status": {"period": 4, "type": {"state": "post"}}, "competitions": [{"competitors": [
         {"homeAway": "away", "score": "31", "team": {"id": "256", "abbreviation": "JMU", "displayName": "James Madison Dukes", "shortDisplayName": "James Madison", "location": "James Madison", "name": "Dukes"}},
         {"homeAway": "home", "score": "17", "team": {"id": "221", "abbreviation": "PITT", "displayName": "Pittsburgh Panthers", "shortDisplayName": "Pitt", "location": "Pittsburgh", "name": "Panthers"}}]}]}
@@ -24831,7 +24827,7 @@ def _selftest_v580():
 
 def _selftest_v581():
     # V581 Plays A hybrid: Final chronologisch, Live neueste oben, Receiver volle Namen!
-    assert BOT_VERSION == "V585"
+    assert BOT_VERSION == "V586"
     assert _play_lines572("#7 J.Evans pass complete to Jeremiah Harrison for 18 yards for a 1st down") == "▶️ Pass complete • +18 Yds\n👤 J.Evans → J.Harrison • ✅ 1st Down"
     assert _play_lines572("JC Evans pass complete to Corey Scott for 50 yards") == "▶️ Pass complete • +50 Yds\n👤 JC Evans → C.Scott"
     assert _play_lines572("#7 J.Evans pass complete to #3 J. Harrison for 18 yards") == "▶️ Pass complete • +18 Yds\n👤 J.Evans → J.Harrison"
@@ -24866,7 +24862,7 @@ def _selftest_v581():
 
 def _selftest_v582():
     # V582 Plays A aufgeteilt: 6 pro Seite, Bereich im Kopf!
-    assert BOT_VERSION == "V585"
+    assert BOT_VERSION == "V586"
     _ev582 = {"id": "x582", "status": {"period": 4, "type": {"state": "post"}}, "competitions": [{"competitors": [
         {"homeAway": "away", "score": "7", "team": {"id": "1", "abbreviation": "JMU", "displayName": "James Madison Dukes", "shortDisplayName": "Dukes"}},
         {"homeAway": "home", "score": "0", "team": {"id": "2", "abbreviation": "PITT", "displayName": "Pittsburgh Panthers", "shortDisplayName": "Panthers"}}]}]}
@@ -24898,7 +24894,7 @@ def _selftest_v582():
 
 def _selftest_v583():
     # V583 Verlauf A: nummeriert, 2 Zeilen, Uhr raus, Seite statt von 15!
-    assert BOT_VERSION == "V585"
+    assert BOT_VERSION == "V586"
     assert _plays_body583(_plays_body581(_play_lines572("#7 J.Evans pass complete to Jeremiah Harrison for 18 yards for a 1st down"))) == "▶️ Pass +18 ✅\n👤 J.Evans → J.Harrison"  # langer Pfeil bleibt Zeile!
     _ev583 = {"id": "x583", "status": {"period": 4, "type": {"state": "post"}}, "competitions": [{"competitors": [
         {"homeAway": "away", "score": "31", "team": {"id": "1", "abbreviation": "JMU", "displayName": "James Madison Dukes", "shortDisplayName": "Dukes"}},
@@ -24930,7 +24926,7 @@ def _selftest_v583():
 
 def _selftest_v584():
     # V584 Kopf A: keine Play-Zahl, Seite in Kopfzeile, Buttons kurz!
-    assert BOT_VERSION == "V585"
+    assert BOT_VERSION == "V586"
     _ev584 = {"id": "x584", "status": {"period": 4, "type": {"state": "post"}}, "competitions": [{"competitors": [
         {"homeAway": "away", "score": "7", "team": {"id": "1", "abbreviation": "JMU", "displayName": "James Madison Dukes", "shortDisplayName": "Dukes"}},
         {"homeAway": "home", "score": "0", "team": {"id": "2", "abbreviation": "PITT", "displayName": "Pittsburgh Panthers", "shortDisplayName": "Panthers"}}]}]}
@@ -24963,11 +24959,11 @@ def _selftest_v584():
 
 def _selftest_v585():
     # V585 Clips A: Saschas JMU-PITT-Fall, Final Q1-Q4 + Live neueste oben!
-    assert BOT_VERSION == "V585"
+    assert BOT_VERSION == "V586"
     _ev585 = {"id": "x585", "status": {"period": 4, "type": {"state": "post"}}, "competitions": [{"competitors": [
         {"homeAway": "away", "score": "31", "team": {"id": "256", "abbreviation": "JMU", "displayName": "James Madison Dukes", "shortDisplayName": "Dukes"}},
         {"homeAway": "home", "score": "17", "team": {"id": "221", "abbreviation": "PITT", "displayName": "Pittsburgh Panthers", "shortDisplayName": "Panthers"}}]}]}
-    _videos585 = [("James Madison Dukes vs. Pittsburgh Panthers", 77), ("JC Evans finds the end zone for 1-yard TD", 23),
+    _videos585 = [("James Madison Dukes vs. Pittsburgh Panthers: Full Highlights", 77), ("JC Evans finds the end zone for 1-yard TD", 23),
                   ("Beau Jackson scores 2-yard rushing TD", 27), ("Shawn Lee Jr. snags an interception for Pitt", 14),
                   ("JC Evans throws 17-yard TD pass to Noah Grevious", 29), ("Antonio Chadha makes 45-yard field goal", 11),
                   ("JC Evans tosses 50-yard touchdown", 29), ("Nakian Jackson picks off Pittsburgh Panthers", 12),
@@ -24991,34 +24987,45 @@ def _selftest_v585():
             {"id": "s8", "text": "Morgan Suarez 43 Yd Field Goal", "type": {"text": "Field Goal"}, "team": {"id": "256"}, "awayScore": 31, "homeScore": 17, "period": {"number": 4}, "clock": {"displayValue": "2:00"}}],
         "videos": [{"headline": _h585, "duration": _d585, "links": {"web": {"href": f"https://www.espn.com/video/clip/_/id/{_i585}"}}} for _i585, (_h585, _d585) in enumerate(_videos585, 1)]}
     _t585, _k585 = _plays_render576("x585", "NCAAF", _ev585, _sum585, "clips", -1, "f", 0)
-    assert "🎥 Clips • Seite 1/3\nTippe Nummer an!" in _t585, _t585
-    assert "🎥 Video\n1. James Madison Dukes vs.\nPittsburgh Panthers • 1:17" in _t585 and "1. JMU" not in _t585, _t585  # ohne Match nur Titel!
-    assert "Q1\n2. JMU • JC Evans\n1-Yd TD • 0:23 • 📊 7:0" in _t585, _t585
-    assert "3. PITT • Shawn Lee Jr.\nINT • 0:14" in _t585, _t585
-    assert "Q2\n4. PITT • Beau Jackson\n2-Yd Rush TD • 0:27 • 📊 7:7" in _t585, _t585
-    assert "5. JMU • JC Evans\n→ Noah Grevious\n17-Yd TD • 0:29 • 📊 14:7" in _t585, _t585
-    assert [b.text for r in _k585.inline_keyboard for b in r if getattr(b, "url", None)] == ["▶️ 1", "▶️ 2", "▶️ 3", "▶️ 4", "▶️ 5"]
+    assert "🎥 Clips 1/3" in _t585 and "Tippe Nummer" not in _t585 and "James Madison Dukes" not in _t585 and "JC Evans" not in _t585, _t585  # V586 B kein Textblock!
+    assert [b.text for r in _k585.inline_keyboard for b in r if getattr(b, "url", None)] == [
+        "▶️ Full Highlights • 1:17", "▶️ Q1 Evans 1 TD • 0:23", "▶️ Q1 Lee INT • 0:14",
+        "▶️ Q2 Jackson 2 Rush TD • 0:27", "▶️ Q2 Evans→Grevious 17 TD • 0:29"]
     _b585 = [b.text for r in _k585.inline_keyboard for b in r]
     assert "Spätere ➡️" in _b585 and "⬅️ Frühere" not in _b585, _b585
     _t585b, _k585b = _plays_render576("x585", "NCAAF", _ev585, _sum585, "clips", -1, "f", 1)
-    assert "Q2\n6. PITT • Antonio Chadha\n45-Yd FG • 0:11 • 📊 14:10" in _t585b, _t585b
-    assert "7. JMU • JC Evans\n→ Corey Scott\n50-Yd TD • 0:29 • 📊 21:10" in _t585b, _t585b
-    assert "8. JMU • Nakian Jackson\nINT • 0:12" in _t585b and "9. PITT • Tony Forney\nINT • 0:27" in _t585b, _t585b
-    assert "Q3\n10. PITT • Beau Jackson\n→ C.Lee\n13-Yd TD • 0:33 • 📊 21:17" in _t585b, _t585b
+    assert "🎥 Clips 2/3" in _t585b, _t585b
+    assert [b.text for r in _k585b.inline_keyboard for b in r if getattr(b, "url", None)] == [
+        "▶️ Q2 Chadha 45 FG • 0:11", "▶️ Q2 Evans→Scott 50 TD • 0:29", "▶️ Q2 Jackson INT • 0:12",
+        "▶️ Q2 Forney INT • 0:27", "▶️ Q3 Jackson→Lee 13 TD • 0:33"]
     _b585b = [b.text for r in _k585b.inline_keyboard for b in r]
     assert "⬅️ Frühere" in _b585b and "Spätere ➡️" in _b585b, _b585b
     _t585c, _k585c = _plays_render576("x585", "NCAAF", _ev585, _sum585, "clips", -1, "f", 2)
-    assert "Q3\n11. JMU • JC Evans\n→ Jeremiah Harrison\n65-Yd TD • 0:37 • 📊 28:17" in _t585c, _t585c
-    assert "Q4\n12. JMU • Morgan Suarez\n43-Yd FG • 0:07 • 📊 31:17" in _t585c, _t585c
-    assert [b.text for r in _k585c.inline_keyboard for b in r if getattr(b, "url", None)] == ["▶️ 11", "▶️ 12"]
+    assert "🎥 Clips 3/3" in _t585c, _t585c
+    assert [b.text for r in _k585c.inline_keyboard for b in r if getattr(b, "url", None)] == [
+        "▶️ Q3 Evans→Harrison 65 TD • 0:37", "▶️ Q4 Suarez 43 FG • 0:07"]
     _ev585live = dict(_ev585); _ev585live["status"] = {"period": 4, "type": {"state": "in"}}
     _t585l, _k585l = _plays_render576("x585", "NCAAF", _ev585live, _sum585, "clips", -1, "l", 0)
-    assert "Q4\n12. JMU • Morgan Suarez" in _t585l and _t585l.index("12. JMU") < _t585l.index("11. JMU") < _t585l.index("10. PITT"), _t585l  # Live neueste oben!
-    assert [b.text for r in _k585l.inline_keyboard for b in r if getattr(b, "url", None)] == ["▶️ 12", "▶️ 11", "▶️ 10", "▶️ 9", "▶️ 8"]
+    assert "🎥 Clips 1/3" in _t585l, _t585l  # Live neueste oben!
+    assert [b.text for r in _k585l.inline_keyboard for b in r if getattr(b, "url", None)] == [
+        "▶️ Q4 Suarez 43 FG • 0:07", "▶️ Q3 Evans→Harrison 65 TD • 0:37", "▶️ Q3 Jackson→Lee 13 TD • 0:33",
+        "▶️ Q2 Forney INT • 0:27", "▶️ Q2 Jackson INT • 0:12"]
     assert "Ältere ➡️" in [b.text for r in _k585l.inline_keyboard for b in r]
     return True
 
-_SELFTEST_EXTRA526 = [("v526_etappe1", _selftest_v526), ("v527_etappe2", _selftest_v527), ("v528_start_leise", _selftest_v528), ("v529_etappe3", _selftest_v529), ("v530_etappe4", _selftest_v530), ("v531_live_notif_final", _selftest_v531), ("v532_etappe5", _selftest_v532), ("v533_spiel_detail", _selftest_v533), ("v534_rangliste_woche_kurz", _selftest_v534), ("v535_spiel_detail_umbruch", _selftest_v535), ("v536_widget", _selftest_v536), ("v537_widget_label", _selftest_v537), ("v538_widget_clock", _selftest_v538), ("v547_qb_wechsel", _selftest_v547), ("v548_myweek_durch", _selftest_v548), ("v549_myweek_aktionen", _selftest_v549), ("v550_start_kurz", _selftest_v550), ("v551_start_kurz_persoenlich", _selftest_v551), ("v552_start_sortiert", _selftest_v552), ("v553_name_nachricht_schliessen", _selftest_v553), ("v554_test_join", _selftest_v554), ("v555_spoiler_gameday", _selftest_v555), ("v556_playoff_bild", _selftest_v556), ("v557_pirates", _selftest_v557), ("v558_kurz_b_sender", _selftest_v558), ("v559_kurz_a2", _selftest_v559), ("v560_alle_drei", _selftest_v560), ("v562_feiertags_gruss", _selftest_v562), ("v563_playoff_rechner", _selftest_v563), ("v566_gameday_tipp_button", _selftest_v566), ("v567_gameday_ausbau", _selftest_v567), ("v568_gameday_ein_spiel", _selftest_v568), ("v569_live_knopf_position", _selftest_v569), ("v570_gameday_b_drives", _selftest_v570), ("v571_penalty_a", _selftest_v571), ("v572_play_a_penalty", _selftest_v572), ("v573_kickoff_reste", _selftest_v573), ("v574_turnover_a", _selftest_v574), ("v575_pause_a", _selftest_v575), ("v576_plays_b", _selftest_v576), ("v577_plays_aufgeraeumt", _selftest_v577), ("v578_play_arten", _selftest_v578), ("v579_plays_quarter_final", _selftest_v579_plays_quarter_final), ("v580_punkte_a_highlights", _selftest_v580), ("v581_plays_a", _selftest_v581), ("v582_plays_6er", _selftest_v582), ("v583_verlauf_a", _selftest_v583), ("v584_kopf_a", _selftest_v584), ("v585_clips_a", _selftest_v585)]  # V526: Neue Etappen-Tests hier anhaengen!
+
+def _selftest_v586():
+    # V586 Clips B: Button-Label kurz, Receiver-Pfeil, Highlights, Sack!
+    assert BOT_VERSION == "V586"
+    assert _plays_clip_button586({"headline": "James Madison Dukes vs. Pittsburgh Panthers: Full Highlights", "duration": "1:17"}) == "▶️ Full Highlights • 1:17"
+    assert _plays_clip_button586({"headline": "x", "name": "JC Evans", "receiver_line": "→ Corey Scott", "detail": "50-Yd TD", "period": 2, "duration": "0:29"}) == "▶️ Q2 Evans→Scott 50 TD • 0:29"
+    assert _plays_clip_button586({"headline": "x", "name": "Corey Scott", "receiver_line": "← JC Evans", "detail": "50-Yd TD", "period": 2, "duration": "0:29"}) == "▶️ Q2 Evans→Scott 50 TD • 0:29"
+    assert _plays_clip_button586({"headline": "x", "name": "John Smith", "detail": "Sack • -7 Yds", "period": 3, "duration": "0:20"}) == "▶️ Q3 Smith Sack -7 • 0:20"
+    assert _plays_clip_button586({"headline": "Tony Forney hauls in the interception", "name": "Tony Forney", "detail": "INT", "period": 0, "duration": "0:27"}) == "▶️ Forney INT • 0:27"
+    assert len(_plays_clip_button586({"headline": "x", "name": "Christopher Longname", "receiver_line": "→ Alexander Longname", "detail": "65-Yd TD", "period": 4, "duration": "0:37"})) <= 38
+    return True
+
+_SELFTEST_EXTRA526 = [("v526_etappe1", _selftest_v526), ("v527_etappe2", _selftest_v527), ("v528_start_leise", _selftest_v528), ("v529_etappe3", _selftest_v529), ("v530_etappe4", _selftest_v530), ("v531_live_notif_final", _selftest_v531), ("v532_etappe5", _selftest_v532), ("v533_spiel_detail", _selftest_v533), ("v534_rangliste_woche_kurz", _selftest_v534), ("v535_spiel_detail_umbruch", _selftest_v535), ("v536_widget", _selftest_v536), ("v537_widget_label", _selftest_v537), ("v538_widget_clock", _selftest_v538), ("v547_qb_wechsel", _selftest_v547), ("v548_myweek_durch", _selftest_v548), ("v549_myweek_aktionen", _selftest_v549), ("v550_start_kurz", _selftest_v550), ("v551_start_kurz_persoenlich", _selftest_v551), ("v552_start_sortiert", _selftest_v552), ("v553_name_nachricht_schliessen", _selftest_v553), ("v554_test_join", _selftest_v554), ("v555_spoiler_gameday", _selftest_v555), ("v556_playoff_bild", _selftest_v556), ("v557_pirates", _selftest_v557), ("v558_kurz_b_sender", _selftest_v558), ("v559_kurz_a2", _selftest_v559), ("v560_alle_drei", _selftest_v560), ("v562_feiertags_gruss", _selftest_v562), ("v563_playoff_rechner", _selftest_v563), ("v566_gameday_tipp_button", _selftest_v566), ("v567_gameday_ausbau", _selftest_v567), ("v568_gameday_ein_spiel", _selftest_v568), ("v569_live_knopf_position", _selftest_v569), ("v570_gameday_b_drives", _selftest_v570), ("v571_penalty_a", _selftest_v571), ("v572_play_a_penalty", _selftest_v572), ("v573_kickoff_reste", _selftest_v573), ("v574_turnover_a", _selftest_v574), ("v575_pause_a", _selftest_v575), ("v576_plays_b", _selftest_v576), ("v577_plays_aufgeraeumt", _selftest_v577), ("v578_play_arten", _selftest_v578), ("v579_plays_quarter_final", _selftest_v579_plays_quarter_final), ("v580_punkte_a_highlights", _selftest_v580), ("v581_plays_a", _selftest_v581), ("v582_plays_6er", _selftest_v582), ("v583_verlauf_a", _selftest_v583), ("v584_kopf_a", _selftest_v584), ("v585_clips_a", _selftest_v585), ("v586_clips_b", _selftest_v586)]  # V526: Neue Etappen-Tests hier anhaengen!
 def _startup_should_notify528(last_version, current_version, fails):
     # V528: Nur melden bei neuer Version oder Selbsttest-Fehler! Gleicher Neustart = still!
     return bool(fails) or str(last_version or "") != str(current_version or "")
