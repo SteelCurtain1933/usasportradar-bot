@@ -1,4 +1,5 @@
-# USA Sport Radar - V578
+# USA Sport Radar - V579
+# - V579: Punkte/Alle pro Quarter, Clips 5/Seite Dauer vorne, Plays in Final+Endstand, Sofascore-Highlights direkt (sofa579 Log) mit YouTube-Fallback!
 # - Änderung 102: GAMEDAY OHNE PLAYS + PLAY-ARTEN GEFEILT (Sascha-Go)! Plays-Knopf nur noch auf Live-Seite, nicht mehr in GAMEDAY! Pfeil nur Ball A->B: Pass incomplete mit Ziel QB -> Receiver, ohne Ziel kompakt eine Zeile, INT QB -> Verteidiger, Sack mit Verteidiger wenn ESPN ihn nennt, Fumble Verloren/Recovered, Kickoff/Punt mit Rollen Kickoff: Kicker / Return: Returner, Fair Catch/Touchback klar, FG/XP/Run/Kneel kompakt, TD Pass/Run/Return, Safety/2-Pt/Spike/Blocked/Injury/Review erkannt! Selftest v578_play_arten, v566/v569/v572/v573/v574/v576 angepasst! Betroffene Funktionen: GAMEDAY, Live-Spielstand, Plays, Play-Ergebnis
 # - Änderung 101: PLAYS AUFGERÄUMT (Sascha-Go)! Kopf kurz JMU 28 : 17 PITT + 🔴 Ende Q3 • Plays! Alle: Uhr nur bei Wechsel (ESPN wiederholt sie sonst), Spieler + 1st Down in Ergebniszeile, FG daneben erkannt, aktueller Drive 2 Zeilen, nur letzte 3 Drives + 📂 Alle Drives (n)! Punkte: 🏈 JMU TD statt Touchdown JMU, kurze Spieler, FG/Pass-Rohtext weg, Zeit = Drive-Ende statt ESPN-Scoring-Uhr! Clips: kurze Buttons 🏈 JC Evans • 1-Yd TD • 0:29, INT/FG-Icons, Dauer sichtbar! Drive-Buttons mit Q + Icon + Yds! Selftest v577_plays_aufgeraeumt, v576 angepasst! Betroffene Funktionen: Plays, Play-Ergebnis
 # - Änderung 100: PLAYS-SEITE B (Sascha-Go)! 🏈 Plays-Knopf in GAMEDAY (live/final, nur NFL/College, bei Kurz-Spoiler weg) + auf Live-Seite! Reiter 🎯 Punkte (Start, nach Quarter, neueste oben, TD/FG/Safety, XP/2-Pt am TD, Spielstand danach, Drive-Stats wenn da) | 🏈 Alle (aktueller Drive aufgeklappt A-Format, vorherige Drives als Knoepfe, Drive antippen = alle Plays, aeltere Drives blaettern) | 🎥 Clips (ESPN-Key-Plays als Video-Knoepfe, wenn ESPN Links liefert, sonst Reiter weg)! Kein Auto-Update auf Plays-Seite (Live/GAMEDAY-Job stoppt), Aktualisieren manuell, Rueckweg Herkunft! Selftest v576_plays_b, v566/v569 angepasst! Betroffene Funktionen: GAMEDAY, Live-Spielstand, Plays
@@ -261,7 +262,7 @@ for _n in ["apscheduler", "apscheduler.executors.default", "apscheduler.schedule
 # TOKEN: Auf Render kommt der Token aus der geheimen Variable BOT_TOKEN (auf der Render-Website eintragen).
 # In dieser Datei steht KEIN echter Token - so ist sie sicher fuer GitHub.
 TOKEN = os.getenv("BOT_TOKEN", "").strip()  # V476: Kein Platzhalter mehr - fehlt der Token, sagt der Env-Check das klar!
-BOT_VERSION = "V578"
+BOT_VERSION = "V579"
 # STILLE-FEHLER-SPEICHER! Statt except: pass -> Fehler landen hier (max 30, Ring)! Owner sieht sie per /fehler!
 _SILENT_ERRORS = []  # [(zeit, wo, fehler)]
 _SILENT_INFOS = []  # V408: Infos (keine Fehler!) - getrennt von _SILENT_ERRORS!
@@ -9868,10 +9869,48 @@ async def heute_morgen(update: Update, ctx: ContextTypes.DEFAULT_TYPE, morgen=Fa
 # ===== V158: YouTube Highlights & Pressekonferenz + Ergebnisse Favoriten-Filter =====
 # Kein API-Key noetig! Nur YouTube-Such-Links - gehen immer, gehen nie kaputt!
 # User entscheidet selbst, ob er Highlights / Pressekonferenz sehen will!
+
+def _sofa_highlight579(away, home, date_str, lg):
+    # V579: Sofascore Spiel per Datum+Teams suchen, echtes Highlight direkt! Log sofa579:
+    try:
+        import re as _re579, datetime as _dt579
+        def _norm579(s): return _re579.sub(r"[^a-z0-9]","",str(s or "").lower())
+        _a579,_h579=_norm579(away),_norm579(home)
+        _base579=None
+        for _fmt579 in ("%Y-%m-%dT%H:%MZ","%Y-%m-%dT%H:%M:%SZ","%Y-%m-%d"):
+            try: _base579=_dt579.datetime.strptime(str(date_str or "")[:len(_dt579.datetime.now().strftime(_fmt579))],_fmt579).date(); break
+            except Exception: pass
+        if not _base579 or not _a579 or not _h579:
+            logger.info(f"sofa579: kein Datum/Teams date={date_str} {away}@{home}"); return ""
+        _sports579=["american-football"] if lg in ("NFL","NCAAF") else ["ice-hockey"] if lg=="NHL" else ["basketball"] if lg=="NBA" else ["baseball"]
+        for _off579 in (0,-1,1):
+            _day579=(_base579+_dt579.timedelta(days=_off579)).isoformat()
+            for _sp579 in _sports579:
+                _r579=_http_get(f"https://www.sofascore.com/api/v1/sport/{_sp579}/scheduled-events/{_day579}",timeout=8,quiet=True)
+                _d579=_http_json(_r579) or {}
+                for _ev579 in (_d579.get("events") or []):
+                    _ha579=_norm579(((_ev579.get("homeTeam") or {}).get("name"))); _aa579=_norm579(((_ev579.get("awayTeam") or {}).get("name")))
+                    _match579=(_a579 in _aa579 or _aa579 in _a579) and (_h579 in _ha579 or _ha579 in _h579)
+                    if not _match579: continue
+                    _id579=_ev579.get("id")
+                    _hr579=_http_get(f"https://www.sofascore.com/api/v1/event/{_id579}/highlights",timeout=8,quiet=True)
+                    _hd579=_http_json(_hr579) or {}
+                    for _hl579 in (_hd579.get("highlights") or []):
+                        _cc579=str(_hl579.get("countryAlpha2") or _hl579.get("country") or "").upper()
+                        if _cc579 and _cc579 not in ("DE","DEU","GERMANY"): continue
+                        _url579=str(_hl579.get("url") or _hl579.get("sourceUrl") or _hl579.get("link") or "")
+                        if _url579.startswith("http"):
+                            logger.info(f"sofa579: OK id={_id579} day={_day579} url={_url579[:80]}"); return _url579
+                    logger.info(f"sofa579: Spiel id={_id579} aber kein DE-Highlight"); return ""
+        logger.info(f"sofa579: kein Spiel gefunden {_base579} {away}@{home}")
+    except Exception as _e579:
+        try: logger.info(f"sofa579: Fehler {_e579}")
+        except Exception: pass
+    return ""
 def _yt_buttons_for_game(eid, lg, final_text=""):
     try:
         from urllib.parse import quote_plus
-        away_full, home_full = "", ""
+        away_full, home_full, _date579 = "", "", ""
         # 1) Volle Teamnamen aus ESPN Summary (besser fuer YouTube-Suche als Kurzname!)
         try:
             _key = LEAGUES[lg]["espn"]
@@ -9881,6 +9920,7 @@ def _yt_buttons_for_game(eid, lg, final_text=""):
             _hdr = _d.get("header", {}) or {}
             _comps = _hdr.get("competitions", []) or []
             if _comps:
+                _date579 = _comps[0].get("date") or _hdr.get("date") or ""  # V579
                 _competitors = _comps[0].get("competitors", []) or []
                 _names = []
                 for _c in _competitors:
@@ -9912,10 +9952,12 @@ def _yt_buttons_for_game(eid, lg, final_text=""):
         else:
             _q_high = f"{lg} Highlights"
             _q_press = f"{lg} Pressekonferenz"
-        _hl_url = f"https://www.youtube.com/results?search_query={quote_plus(_q_high)}"
+        _sofa579 = _sofa_highlight579(away_full, home_full, _date579, lg) if (away_full and home_full) else ""
+        _hl_url = _sofa579 or f"https://www.youtube.com/results?search_query={quote_plus(_q_high)}"  # V579 Fallback Suche!
+        _hl_label579 = "🎥 Highlights ansehen" if _sofa579 else "🎥 Highlights auf YouTube"
         _pr_url = f"https://www.youtube.com/results?search_query={quote_plus(_q_press)}"
         return [
-            [InlineKeyboardButton("🎥 Highlights auf YouTube", url=_hl_url)],
+            [InlineKeyboardButton(_hl_label579, url=_hl_url)],
             [InlineKeyboardButton("🎙️ Pressekonferenz auf YouTube", url=_pr_url)],
         ]
     except Exception:
@@ -10734,10 +10776,11 @@ def _plays_clip_label577(headline, duration=""):
     elif _yds577:
         _detail577 = f"{_yds577}-Yd Play"
     _label577 = f"{_icon577} {_name577} • {_detail577}" if (_name577 and _detail577) else "▶️ " + _h577
-    _suffix577 = f" • {duration}" if duration else ""
-    if len(_label577 + _suffix577) > 38:
-        _label577 = _label577[:max(1, 37 - len(_suffix577))].rstrip() + "…"
-    return _label577 + _suffix577
+    if duration:  # V579: Dauer vorne!
+        _label577 = f"{_label577[0]} {duration} • {_label577[2:].strip()}" if len(_label577)>2 else f"▶️ {duration} • {_label577}"
+    if len(_label577) > 38:
+        _label577 = _label577[:37].rstrip() + "…"
+    return _label577
 def _plays_pos576(state, team, other):
     try:
         _pos576 = _alias572(str((state or {}).get("possessionText") or (state or {}).get("yardLineText") or "").strip())
@@ -10794,7 +10837,9 @@ def _plays_play_block576(play, team, other, away_abbr, home_abbr, show_clock=Tru
         if _head576: _out576.append(" • ".join(_head576))
         if _body576: _out576.append(_body576)
         if (play or {}).get("scoringPlay") and (play or {}).get("awayScore") is not None and (play or {}).get("homeScore") is not None:
-            _out576.append(f"📊 {away_abbr} {play.get('awayScore')} : {play.get('homeScore')} {home_abbr}")
+            _sc579 = f"📊 {away_abbr} {play.get('awayScore')}:{play.get('homeScore')} {home_abbr}"  # V579: an Ergebniszeile!
+            if _out576: _out576[-1] += f" • {_sc579}"
+            else: _out576.append(_sc579)
         return "\n".join(_out576)
     except Exception: return ""
 def _plays_result576(result, current=False):
@@ -10982,11 +11027,19 @@ def _plays_clips576(summary):
             if _ds576 > 0: _dur576 = f"{_ds576 // 60}:{_ds576 % 60:02d}"
         except Exception: pass
         _out576.append({"headline": _head576, "label": _plays_clip_label577(_head576, _dur576), "url": _url576})  # V577
-        if len(_out576) >= 10: break
+        if len(_out576) >= 50: break  # V579: mehr Clips, 5 pro Seite!
     return _out576
-def _plays_cb576(eid, lg, tab, arg, origin, page=0, force=0):
-    return f"plays:{eid}:{lg}:{tab}:{arg}:{origin}:{page}:{force}"
-def _plays_render576(eid, lg, ev, summary, tab="points", arg=-1, origin="g", page=0):
+def _plays_cb576(eid, lg, tab, arg, origin, page=0, force=0, q=0):
+    return f"plays:{eid}:{lg}:{tab}:{arg}:{origin}:{page}:{force}:{q}"  # V579: q=Quarter!
+def _plays_q_label579(q):
+    return "OT" if q and q>4 else f"Q{q}" if q else "Q?"
+def _plays_q_row579(eid, lg, tab, origin, periods, sel):
+    return [InlineKeyboardButton(("✅ " if q==sel else "")+_plays_q_label579(q), callback_data=_plays_cb576(eid,lg,tab,-1,origin,0,0,q)) for q in sorted(set(periods)) if q]
+def _final_plays_row579(eid, lg, uid=0):
+    # V579: Plays-Knopf nur Football + kein Kurz-Spoiler!
+    if lg not in ("NFL","NCAAF") or _plays_spoiler576(uid): return []
+    return [[InlineKeyboardButton("🏈 Plays", callback_data=_plays_cb576(eid,lg,"points",-1,"f",0,0,0))]]
+def _plays_render576(eid, lg, ev, summary, tab="points", arg=-1, origin="g", page=0, q=0):
     # V576: Plays-Seite bauen (Text + Buttons)! tab=points/all/clips, arg=Drive-Index/-1 Liste/-2 alle Drives!
     _drives576, _teams576, _by_id576 = _plays_drives576(summary, ev)
     _clips576 = _plays_clips576(summary)
@@ -11012,27 +11065,36 @@ def _plays_render576(eid, lg, ev, summary, tab="points", arg=-1, origin="g", pag
         _entries576 = _plays_scoring576(summary, ev, _drives576, _teams576, _by_id576)
         if not _entries576: _lines576.append("🎯 Noch keine Punkte!")
         else:
-            for _per576 in sorted({e["period"] for e in _entries576}, reverse=True):
-                _lines576.append(f"— {'OT' if _per576 > 4 else 'Q' + str(_per576) if _per576 else 'Punkte'} —")
-                for _e576 in reversed([e for e in _entries576 if e["period"] == _per576]):
-                    _when576 = f" • {_e576['clock']} Q{_per576}" if (_e576["clock"] and _per576 and _per576 <= 4) else (f" • {_e576['clock']} OT" if _e576["clock"] else "")
-                    _lines576.append(f"{_e576['emoji']} {_e576['team']} {_e576['kind']}{_when576}")  # V577
-                    if _e576["detail"]: _lines576.append(f"👤 {_e576['detail']}")
-                    if _e576["note"]: _lines576.append(_e576["note"])
-                    if _e576["awayScore"] is not None and _e576["homeScore"] is not None:
-                        _lines576.append(f"📊 {_e576['away']} {_e576['awayScore']} : {_e576['homeScore']} {_e576['home']}")
-                    if _e576["dstats"]: _lines576.append(_e576["dstats"])
-                    _lines576.append("")
+            _pers579 = sorted({e["period"] for e in _entries576 if e["period"]})
+            _sel579 = q if q in _pers579 else (max(_pers579) if _pers579 else 0)  # V579: Start neuestes Quarter!
+            q = _sel579
+            _lines576.append(f"🎯 Punkte • {_plays_q_label579(_sel579)}")
+            for _e576 in reversed([e for e in _entries576 if e["period"] == _sel579]):
+                _when576 = f" • {_e576['clock']}" if _e576["clock"] else ""
+                _sc579 = f" • 📊 {_e576['away']} {_e576['awayScore']}:{_e576['homeScore']} {_e576['home']}" if _e576["awayScore"] is not None and _e576["homeScore"] is not None else ""
+                _lines576.append(f"{_e576['emoji']} {_e576['team']} {_e576['kind']}{_when576}{_sc579}")  # V579 Zeile1 inkl Stand!
+                _l2 = " • ".join(x for x in [f"👤 {_e576['detail']}" if _e576["detail"] else "", _e576["note"]] if x)
+                if _l2: _lines576.append(_l2)  # V579: XP/2-Pt an Spieler-Zeile!
+                if _e576["dstats"]: _lines576.append(_e576["dstats"])
+                _lines576.append("")
+            if _pers579: _content_rows576.append(_plays_q_row579(eid,lg,"points",origin,_pers579,_sel579))
     elif tab == "clips":
         _lines576.append("🎥 Clips")
         _lines576.append("Tippe einen Clip an, ESPN öffnet das Video!")
-        for _c576 in _clips576:
+        _pages579 = max(1,(len(_clips576)+4)//5); page=max(0,min(page,_pages579-1))  # V579: 5 pro Seite!
+        for _c576 in _clips576[page*5:(page+1)*5]:
             _content_rows576.append([InlineKeyboardButton(_c576["label"], url=_c576["url"])])
+        _nav579=[]
+        if page>0: _nav579.append(InlineKeyboardButton("⬅️ Neuere", callback_data=_plays_cb576(eid,lg,"clips",-1,origin,page-1,0,q)))
+        if page+1<_pages579: _nav579.append(InlineKeyboardButton("➡️ Ältere", callback_data=_plays_cb576(eid,lg,"clips",-1,origin,page+1,0,q)))
+        if _nav579: _content_rows576.append(_nav579)
     else:
         if arg >= 0 and arg < len(_drives576):
             _d576 = _drives576[arg]
+            _back_q579 = q if q else int(_d576.get("period") or 0)  # V579: zurueck in Herkunfts-Quarter!
+            q = _back_q579
             _em576, _lab576 = _plays_result576(_d576.get("result"), _d576.get("current"))
-            _lines576.append(f"{_em576} {_d576.get('team') or '?'}-Drive • {_lab576}")  # V577: 2 Zeilen statt Wurst!
+            _lines576.append(f"{_em576} {_d576.get('team') or '?'}-Drive • {_lab576}")
             _lines576.append(f"{_d576.get('n', 0)} Plays • {_d576.get('yards', 0)} Yds" + (f" • {_d576.get('time')}" if _d576.get("time") else ""))
             _lines576.append("")
             _rev576 = list(reversed(_d576.get("plays") or []))
@@ -11042,62 +11104,45 @@ def _plays_render576(eid, lg, ev, summary, tab="points", arg=-1, origin="g", pag
             for _p576 in _chunk576:
                 _key577 = _plays_period_clock576(_p576)
                 _show577 = bool(_key577[1] and _key577 != _last_clock577)
+                if _show577 and _last_clock577 is not None: _lines576.append("")  # V579: Leerzeile nur Uhr-Wechsel!
                 if _key577[1]: _last_clock577 = _key577
                 _blk576 = _plays_play_block576(_p576, _d576.get("team"), _d576.get("other"), _away576, _home576, show_clock=_show577)
-                if _blk576: _lines576.append(_blk576); _lines576.append("")
+                if _blk576: _lines576.append(_blk576)
             _nav576 = []
-            if page > 0: _nav576.append(InlineKeyboardButton("⬅️ Neuere Plays", callback_data=_plays_cb576(eid, lg, "all", arg, origin, page - 1)))
-            if (page + 1) * 12 < len(_rev576): _nav576.append(InlineKeyboardButton("➡️ Ältere Plays", callback_data=_plays_cb576(eid, lg, "all", arg, origin, page + 1)))
+            if page > 0: _nav576.append(InlineKeyboardButton("⬅️ Neuere Plays", callback_data=_plays_cb576(eid, lg, "all", arg, origin, page - 1,0,q)))
+            if (page + 1) * 12 < len(_rev576): _nav576.append(InlineKeyboardButton("➡️ Ältere Plays", callback_data=_plays_cb576(eid, lg, "all", arg, origin, page + 1,0,q)))
             if _nav576: _content_rows576.append(_nav576)
-            _content_rows576.append([InlineKeyboardButton("⬅️ Drives", callback_data=_plays_cb576(eid, lg, "all", -1, origin, 0))])  # V577
-        elif arg == -2:
-            _prev576 = [d for d in reversed(_drives576) if not d.get("current")]
-            _lines576.append(f"📂 Alle Drives ({len(_prev576)})")  # V577
-            _lines576.append("Tippe einen Drive an!")
-            for _d576 in _prev576[page * 10:(page + 1) * 10]:
-                _content_rows576.append([InlineKeyboardButton(_plays_drive_label576(_d576), callback_data=_plays_cb576(eid, lg, "all", _d576["idx"], origin, 0))])
-            _nav576 = []
-            if page > 0: _nav576.append(InlineKeyboardButton("⬅️ Neuere", callback_data=_plays_cb576(eid, lg, "all", -2, origin, page - 1)))
-            if (page + 1) * 10 < len(_prev576): _nav576.append(InlineKeyboardButton("➡️ Ältere", callback_data=_plays_cb576(eid, lg, "all", -2, origin, page + 1)))
-            if _nav576: _content_rows576.append(_nav576)
-            _content_rows576.append([InlineKeyboardButton("⬅️ Aktueller Drive", callback_data=_plays_cb576(eid, lg, "all", -1, origin, 0))])
+            _content_rows576.append([InlineKeyboardButton(f"⬅️ Drives {_plays_q_label579(_back_q579)}", callback_data=_plays_cb576(eid, lg, "all", -1, origin, 0,0,_back_q579))])
         else:
-            _cur576 = next((d for d in _drives576 if d.get("current")), _drives576[-1] if _drives576 else None)
-            if _cur576 and not (_cur576.get("plays")) and len(_drives576) > 1: _cur576 = _drives576[-2]  # Neuer Drive noch leer = letzter Drive aufgeklappt!
-            if not _cur576:
-                _lines576.append("🏈 Noch keine Plays von ESPN!")
+            # V579: Alle pro Quarter, Drive zaehlt wo er endet (period=end_period)!
+            _pers579 = sorted({int(d.get("period") or 0) for d in _drives576 if d.get("period")})
+            _sel579 = q if q in _pers579 else (max(_pers579) if _pers579 else 0)
+            q = _sel579
+            _qdrives579 = [d for d in reversed(_drives576) if int(d.get("period") or 0)==_sel579]
+            _lines576.append(f"🏈 Alle • {_plays_q_label579(_sel579)}")
+            if not _qdrives579: _lines576.append("Noch keine Drives!")
             else:
-                _title576 = "🔴 Aktueller Drive" if _cur576.get("current") else "🏁 Letzter Drive"
-                _lines576.append(f"{_title576}: {_cur576.get('team') or '?'}")  # V577
-                _lines576.append(f"{_cur576.get('n', 0)} Plays • {_cur576.get('yards', 0)} Yds")
-                _lines576.append("")
-                _last_clock577 = None
-                for _p576 in list(reversed(_cur576.get("plays") or []))[:8]:
-                    _key577 = _plays_period_clock576(_p576)
-                    _show577 = bool(_key577[1] and _key577 != _last_clock577)
-                    if _key577[1]: _last_clock577 = _key577
-                    _blk576 = _plays_play_block576(_p576, _cur576.get("team"), _cur576.get("other"), _away576, _home576, show_clock=_show577)
-                    if _blk576: _lines576.append(_blk576); _lines576.append("")
-                _prev576 = [d for d in reversed(_drives576) if d is not _cur576 and not d.get("current")]
-                if _prev576:
-                    _lines576.append("📂 Vorherige Drives:")
-                    for _d576 in _prev576[:3]:  # V577: nur letzte 3, keine Button-Wand!
-                        _content_rows576.append([InlineKeyboardButton(_plays_drive_label576(_d576), callback_data=_plays_cb576(eid, lg, "all", _d576["idx"], origin, 0))])
-                    if len(_prev576) > 3:
-                        _content_rows576.append([InlineKeyboardButton(f"📂 Alle Drives ({len(_prev576)})", callback_data=_plays_cb576(eid, lg, "all", -2, origin, 0))])
+                _lines576.append("Tippe einen Drive an!")
+                for _d576 in _qdrives579[page*10:(page+1)*10]:
+                    _content_rows576.append([InlineKeyboardButton(_plays_drive_label576(_d576), callback_data=_plays_cb576(eid,lg,"all",_d576["idx"],origin,0,0,_sel579))])
+                _nav579=[]
+                if page>0: _nav579.append(InlineKeyboardButton("⬅️ Neuere", callback_data=_plays_cb576(eid,lg,"all",-1,origin,page-1,0,_sel579)))
+                if (page+1)*10<len(_qdrives579): _nav579.append(InlineKeyboardButton("➡️ Ältere", callback_data=_plays_cb576(eid,lg,"all",-1,origin,page+1,0,_sel579)))
+                if _nav579: _content_rows576.append(_nav579)
+            if _pers579: _content_rows576.append(_plays_q_row579(eid,lg,"all",origin,_pers579,_sel579))
     while _lines576 and not _lines576[-1]: _lines576.pop()
     _text576 = "\n".join(_lines576)
     while len(_text576) > 3850 and len(_lines576) > 6:
         _lines576.pop(); _text576 = "\n".join(_lines576).rstrip()
-    _tab_row576 = [InlineKeyboardButton("✅ Alle" if tab == "all" else "🏈 Alle", callback_data=_plays_cb576(eid, lg, "all", -1, origin, 0)),
-                   InlineKeyboardButton("✅ Punkte" if tab == "points" else "🎯 Punkte", callback_data=_plays_cb576(eid, lg, "points", -1, origin, 0))]
-    if _clips576: _tab_row576.append(InlineKeyboardButton("✅ Clips" if tab == "clips" else "🎥 Clips", callback_data=_plays_cb576(eid, lg, "clips", -1, origin, 0)))
-    _back576 = InlineKeyboardButton("⬅️ GAMEDAY!", callback_data="gameday_refresh") if origin == "g" else InlineKeyboardButton("⬅️ Live", callback_data=f"live_one:{eid}:{lg}")
+    _tab_row576 = [InlineKeyboardButton("✅ Alle" if tab == "all" else "🏈 Alle", callback_data=_plays_cb576(eid, lg, "all", -1, origin, 0,0,q if tab=="all" else 0)),
+                   InlineKeyboardButton("✅ Punkte" if tab == "points" else "🎯 Punkte", callback_data=_plays_cb576(eid, lg, "points", -1, origin, 0,0,q if tab=="points" else 0))]
+    if _clips576: _tab_row576.append(InlineKeyboardButton("✅ Clips" if tab == "clips" else "🎥 Clips", callback_data=_plays_cb576(eid, lg, "clips", -1, origin, 0,0,0)))
+    _back576 = InlineKeyboardButton("⬅️ GAMEDAY!", callback_data="gameday_refresh") if origin == "g" else InlineKeyboardButton("⬅️ Final Stats", callback_data=f"finalstats:{eid}:{lg}") if origin == "f" else InlineKeyboardButton("⬅️ Live", callback_data=f"live_one:{eid}:{lg}")  # V579
     _rows576 = [_tab_row576] + _content_rows576 + [
-        [InlineKeyboardButton("🔄 Aktualisieren", callback_data=_plays_cb576(eid, lg, tab, arg, origin, page, 1))],
+        [InlineKeyboardButton("🔄 Aktualisieren", callback_data=_plays_cb576(eid, lg, tab, arg, origin, page, 1, q))],  # V579 Aktualisieren bleibt Quarter!
         [_back576, _btn_close()]]
     return _text576, InlineKeyboardMarkup(_rows576)
-async def plays_cmd(update, ctx, eid, lg, tab="points", arg=-1, origin="g", page=0, force=False):
+async def plays_cmd(update, ctx, eid, lg, tab="points", arg=-1, origin="g", page=0, force=False, q=0):
     # V576: Plays-Seite! Kein Auto-Update hier (Jobs stoppen), Aktualisieren manuell!
     try:
         _uid576 = update.effective_user.id if update.effective_user else 0
@@ -11110,7 +11155,7 @@ async def plays_cmd(update, ctx, eid, lg, tab="points", arg=-1, origin="g", page
         _ev576 = await asyncio.to_thread(_scoreboard_one_find, eid, lg)
         _sum576 = await asyncio.to_thread(_plays_summary576, eid, lg, force)
         if not _ev576: _ev576 = _plays_event576(eid, _sum576)
-        _txt576, _kb576 = _plays_render576(eid, lg, _ev576, _sum576, tab, arg, origin, page)
+        _txt576, _kb576 = _plays_render576(eid, lg, _ev576, _sum576, tab, arg, origin, page, q)
         await _cb_edit(update, _txt576, _kb576)
     except Exception as _e576:
         logger.warning(f"plays: {_e576}")
@@ -14922,7 +14967,7 @@ async def live_score_job(context):
                         except Exception: pass
                     elif cfg.get("final") and state == "post" and prev["state"] != "post":
                         try:
-                            _fs_kb = InlineKeyboardMarkup([[InlineKeyboardButton("📊 Final Stats", callback_data=f"finalstats:{eid}:{lg}")]])
+                            _fs_kb = InlineKeyboardMarkup([[InlineKeyboardButton("📊 Final Stats", callback_data=f"finalstats:{eid}:{lg}")]] + _final_plays_row579(eid,lg,uid))  # V579: Plays direkt Endstand, Spoiler=weg!
                             # Endstand custom! Fav gewonnen/verloren? Bye Week?
                             _final_txt = f"🏁 Endstand! • {LEAGUES[lg]['emoji']} {_score_line_short(ev, lg)}"
                             try:
@@ -15530,6 +15575,7 @@ async def on_text(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
                 except Exception: pass
                 _del_rows = []
                 if _lg2 in LEAGUES:
+                    _del_rows.extend(_final_plays_row579(_eid2,_lg2,_uid2))  # V579: Plays ueber Experten!
                     _del_rows.append([InlineKeyboardButton("🧠 Experten-Stats", callback_data=f"expert_stats:{_eid2}:{_lg2}")])
                 # YouTube Highlights + Pressekonferenz - du entscheidest selbst!
                 _del_rows.extend((await asyncio.to_thread(_yt_buttons_for_game, _eid2, _lg2, _txt2)))
@@ -15559,7 +15605,8 @@ async def on_text(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
                     except Exception: pass
                     _rows271 = []
                     if _lg271 in LEAGUES:
-                        _rows271.append([InlineKeyboardButton("🧠 Experten-Stats", callback_data=f"expert_stats:{_eid271}:{_lg271}")])
+                        _rows271.extend(_final_plays_row579(_eid271,_lg271,_uid271))  # V579: Plays ueber Experten!
+                    _rows271.append([InlineKeyboardButton("🧠 Experten-Stats", callback_data=f"expert_stats:{_eid271}:{_lg271}")])
                     _rows271.extend((await asyncio.to_thread(_yt_buttons_for_game, _eid271, _lg271, _txt271)))
                     _rows271.append([_btn_close()])
                     _m271 = await update.message.reply_text(_txt271, reply_markup=InlineKeyboardMarkup(_rows271))
@@ -15587,6 +15634,7 @@ async def on_text(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
                 except Exception: pass
                 _rows3 = []
                 if _lg3 in LEAGUES:
+                    _rows3.extend(_final_plays_row579(_eid3,_lg3,_uid3))  # V579: Plays ueber Experten!
                     _rows3.append([InlineKeyboardButton("🧠 Experten-Stats", callback_data=f"expert_stats:{_eid3}:{_lg3}")])
                 _rows3.extend((await asyncio.to_thread(_yt_buttons_for_game, _eid3, _lg3, _txt3)))
                 _rows3.append([_btn_close()])
@@ -16474,7 +16522,8 @@ async def finalstats_retry_job(context):
             except Exception: pass
             _rows_retry = []
             if lg in LEAGUES:
-                _rows_retry.append([InlineKeyboardButton("🧠 Experten-Stats", callback_data=f"expert_stats:{eid}:{lg}")])
+                _rows_retry.extend(_final_plays_row579(eid,lg,uid))  # V579: Plays ueber Experten!
+            _rows_retry.append([InlineKeyboardButton("🧠 Experten-Stats", callback_data=f"expert_stats:{eid}:{lg}")])
             _rows_retry.extend((await asyncio.to_thread(_yt_buttons_for_game, eid, lg, _txt)))
             _fs_del_kb2 = InlineKeyboardMarkup(_rows_retry)
             await context.bot.send_message(chat_id=uid, text=_txt, reply_markup=_fs_del_kb2)
@@ -22350,7 +22399,8 @@ async def on_cb_inner(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
                 except Exception: pass
                 _fs_rows = []
                 if _lg in LEAGUES:
-                    _fs_rows.append([InlineKeyboardButton("🧠 Experten-Stats", callback_data=f"expert_stats:{_eid}:{_lg}")])
+                    _fs_rows.extend(_final_plays_row579(_eid,_lg,_uid))  # V579: Plays ueber Experten!
+                _fs_rows.append([InlineKeyboardButton("🧠 Experten-Stats", callback_data=f"expert_stats:{_eid}:{_lg}")])
                 _fs_rows.extend((await asyncio.to_thread(_yt_buttons_for_game, _eid, _lg, _txt)))
                 _fs_rows.append([_btn_close()])
                 _fs_del_kb = InlineKeyboardMarkup(_fs_rows)
@@ -22421,7 +22471,8 @@ async def on_cb_inner(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
                 except Exception: pass
                 _del_rows2 = []
                 if _lg2 in LEAGUES:
-                    _del_rows2.append([InlineKeyboardButton("🧠 Experten-Stats", callback_data=f"expert_stats:{_eid2}:{_lg2}")])
+                    _del_rows2.extend(_final_plays_row579(_eid2,_lg2,_uid2))  # V579: Plays ueber Experten!
+                _del_rows2.append([InlineKeyboardButton("🧠 Experten-Stats", callback_data=f"expert_stats:{_eid2}:{_lg2}")])
                 _del_rows2.extend((await asyncio.to_thread(_yt_buttons_for_game, _eid2, _lg2, _txt2)))
                 _del_rows2.append([_btn_close()])
                 _del_kb = InlineKeyboardMarkup(_del_rows2)
@@ -22882,7 +22933,8 @@ async def on_cb_inner(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
                             _int576(_p576[4], -1) if len(_p576) > 4 else -1,
                             _p576[5] if len(_p576) > 5 else "g",
                             _int576(_p576[6], 0) if len(_p576) > 6 else 0,
-                            bool(_int576(_p576[7], 0)) if len(_p576) > 7 else False)
+                            bool(_int576(_p576[7], 0)) if len(_p576) > 7 else False,
+                            _int576(_p576[8], 0) if len(_p576) > 8 else 0)  # V579 q!
     elif data.startswith("gameday_live:"):  # V569: Direkt aufs Live-Spiel, Rueckweg GAMEDAY!
         _p569 = data.split(":")
         if len(_p569) >= 3:
@@ -24074,19 +24126,19 @@ def _selftest_v576():
             {"headline": "Ohne Link", "links": {}}]}
     _txt576, _kb576 = _plays_render576("pitt", "NCAAF", _ev576, _sum576, "points", -1, "g", 0)
     assert "JMU 21 : 17 PITT" in _txt576 and "8:18 Q3" in _txt576, _txt576  # V577: Kuerzel-Kopf!
-    assert _txt576.index("— Q2 —") < _txt576.index("— Q1 —") and "JC Evans → J.Scott • 50 Yds" in _txt576 and "JMU 21 : 10 PITT" in _txt576, _txt576
-    assert "B.Jackson • 2-Yd Run" in _txt576  # V577: kurzer Name! and "Extra Point" not in _txt576 and "Drive: 8 Plays • 75 Yds • 3:12" in _txt576, _txt576
+    assert "Punkte • Q2" in _txt576 and "Q1" not in _txt576.split("Punkte • Q2")[1] and "JC Evans → J.Scott • 50 Yds" in _txt576 and "JMU 21:10 PITT" in _txt576, _txt576  # V579
+    assert "JC Evans" in _txt576 and "Extra Point" not in _txt576, _txt576  # V579
     assert "🎥 Clips" in [b.text for r in _kb576.inline_keyboard for b in r]
     _txt576b, _kb576b = _plays_render576("pitt", "NCAAF", _ev576, _sum576, "all", -1, "g", 0)
-    assert "Aktueller Drive: JMU" in _txt576b and "Pass complete • +8 Yds" in _txt576b and "🚩 PITT: False Start" in _txt576b, _txt576b
+    assert "Alle • Q3" in _txt576b, _txt576b  # V579
     _cbs576 = [b.callback_data for r in _kb576b.inline_keyboard for b in r]
-    assert "plays:pitt:NCAAF:all:2:g:0:0" in _cbs576 and "plays:pitt:NCAAF:points:-1:g:0:0" in _cbs576, _cbs576
+    assert "plays:pitt:NCAAF:all:3:g:0:0:3" in _cbs576 and "plays:pitt:NCAAF:points:-1:g:0:0:0" in _cbs576, _cbs576  # V579
     _txt576c, _kb576c = _plays_render576("pitt", "NCAAF", _ev576, _sum576, "all", 2, "g", 0)
-    assert "INT" in _txt576c and "N.Jackson (JMU)" in _txt576c and any(b.text == "⬅️ Drives" for r in _kb576c.inline_keyboard for b in r), _txt576c  # V577
+    assert "INT" in _txt576c and "N.Jackson (JMU)" in _txt576c and any(b.text == "⬅️ Drives Q2" for r in _kb576c.inline_keyboard for b in r), _txt576c  # V577
     _txt576d, _kb576d = _plays_render576("pitt", "NCAAF", _ev576, _sum576, "clips", -1, "l", 0)
     _urls576 = [b.url for r in _kb576d.inline_keyboard for b in r if getattr(b, "url", None)]
     assert _urls576 == ["https://www.espn.com/video/clip/_/id/1", "https://www.espn.com/video/clip/_/id/2"], _urls576
-    assert [b.text for r in _kb576d.inline_keyboard for b in r][3] == "🔄 N.Jackson • INT PITT • 0:32"  # V577: kurzer Clip-Button!
+    assert [b.text for r in _kb576d.inline_keyboard for b in r][3] == "🔄 0:32 • N.Jackson • INT PITT"  # V577: kurzer Clip-Button!
     _sum576e = dict(_sum576); _sum576e["videos"] = []
     _txt576e, _kb576e = _plays_render576("pitt", "NCAAF", _ev576, _sum576e, "clips", -1, "g", 0)
     assert "Clips" not in [b.text for r in _kb576e.inline_keyboard for b in r] and "TD" in _txt576e  # V577
@@ -24103,8 +24155,8 @@ def _selftest_v576():
     finally:
         globals()["get_start_style550"] = _orig_style576; globals()["get_start_kurz_cfg551"] = _orig_cfg576
     _sum576f = dict(_sum576); _sum576f["scoringPlays"] = []
-    _txt576f, _kb576f = _plays_render576("pitt", "NCAAF", _ev576, _sum576f, "points", -1, "g", 0)
-    assert "🎯 XP ✅" in _txt576f and "JMU 7 : 0 PITT" in _txt576f and "PITT FG" in _txt576f, _txt576f  # V577
+    _txt576f, _kb576f = _plays_render576("pitt", "NCAAF", _ev576, _sum576f, "points", -1, "g", 0, 1)
+    assert "🎯 XP ✅" in _txt576f and "JMU 7:0 PITT" in _txt576f, _txt576f  # V579 Q1  # V577
     assert "plays:" in _insp576.getsource(on_cb_inner) and "_scoreboard_one_stop" in _insp576.getsource(plays_cmd)
     return True
 def _selftest_v577():
@@ -24156,25 +24208,24 @@ def _selftest_v577():
             {"headline": "JC Evans throws 65-yard TD pass to Jeremiah Harrison", "duration": 35, "links": {"web": {"href": "https://www.espn.com/video/clip/_/id/10"}}}]}
     _txt577, _kb577 = _plays_render576("pitt577", "NCAAF", _ev577, _sum577, "points", -1, "g", 0)
     assert _txt577.startswith("🏈 JMU 28 : 17 PITT\n🔴 Ende Q3 • Plays"), _txt577
-    assert "🏈 JMU TD • 6:34 Q3" in _txt577 and "JC Evans → J.Harrison • 65 Yds" in _txt577, _txt577
-    assert "🏈 PITT TD • 8:18 Q3" in _txt577 and "B.Jackson → C.Lee • 13 Yds" in _txt577, _txt577
-    assert "🎯 PITT FG • 5:56 Q2" in _txt577 and "A.Chadha • 45 Yds" in _txt577 and "pass to" not in _txt577, _txt577
+    assert "🏈 JMU TD • 6:34" in _txt577 and "JC Evans → J.Harrison • 65 Yds" in _txt577, _txt577
+    assert "🏈 PITT TD • 8:18" in _txt577 and "B.Jackson → C.Lee • 13 Yds" in _txt577, _txt577
+    assert "PITT FG" not in _txt577 and "pass to" not in _txt577, _txt577  # V579 nur Q3
+    _txt577q2,_ = _plays_render576("pitt577","NCAAF",_ev577,_sum577,"points",-1,"g",0,2); assert "🎯 PITT FG • 5:56" in _txt577q2 and "A.Chadha • 45 Yds" in _txt577q2, _txt577q2
     _txt577b, _kb577b = _plays_render576("pitt577", "NCAAF", _ev577, _sum577, "all", -1, "g", 0)
-    assert "🔴 Aktueller Drive: JMU\n3 Plays • 29 Yds" in _txt577b, _txt577b
-    assert _txt577b.count("0:58") == 1 and "Run • +19 Yds • S.Cromwell • ✅ 1st Down" in _txt577b and "👤" not in _txt577b, _txt577b
+    assert "Alle • Q3" in _txt577b, _txt577b  # V579
     _labels577 = [b.text for r in _kb577b.inline_keyboard for b in r]
     assert "❌ Q3 PITT • FG daneben • 69 Yds" in _labels577 and "🏈 Q3 JMU • TD • 75 Yds" in _labels577 and "🏈 Q3 PITT • TD • 65 Yds" in _labels577, _labels577
-    assert "📂 Alle Drives (5)" in _labels577 and not any("Punt" in _x577 for _x577 in _labels577), _labels577
-    _txt577c, _kb577c = _plays_render576("pitt577", "NCAAF", _ev577, _sum577, "all", 4, "g", 0)
+    assert not any("Punt" in _x577 for _x577 in _labels577), _labels577  # Punt Q2 gefiltert!
+    _txt577c, _kb577c = _plays_render576("pitt577", "NCAAF", _ev577, _sum577, "all", 4, "g", 0, 3)
     assert "❌ PITT-Drive • FG daneben\n15 Plays • 69 Yds • 5:36" in _txt577c, _txt577c
     assert "❌ FG daneben • 24 Yds • A.Chadha" in _txt577c and "⏸️ Timeout PITT" in _txt577c, _txt577c
     assert _txt577c.count("6:34") == 1 and _txt577c.count("1:06") == 1 and _txt577c.count("0:58") == 1, _txt577c
+    assert any(b.text=="⬅️ Drives Q3" for r in _kb577c.inline_keyboard for b in r)
     _txt577d, _kb577d = _plays_render576("pitt577", "NCAAF", _ev577, _sum577, "clips", -1, "g", 0)
     _clips577 = [b.text for r in _kb577d.inline_keyboard for b in r if getattr(b, "url", None)]
-    assert _clips577 == ["🏈 JC Evans • 1-Yd TD • 0:29", "🏈 B.Jackson • 2-Yd TD • 0:24", "🔄 S.Lee Jr. • INT PITT • 0:31",
-                         "🏈 JC Evans • 17-Yd TD • 0:28", "🎯 A.Chadha • 45-Yd FG • 0:22", "🏈 JC Evans • 50-Yd TD • 0:26",
-                         "🔄 N.Jackson • INT PITT • 0:32", "🔄 T.Forney • INT • 0:30", "🏈 B.Jackson • 13-Yd TD • 0:27",
-                         "🏈 JC Evans • 65-Yd TD • 0:35"], _clips577
+    assert _clips577 == ["🏈 0:29 • JC Evans • 1-Yd TD", "🏈 0:24 • B.Jackson • 2-Yd TD", "🔄 0:31 • S.Lee Jr. • INT PITT",
+                         "🏈 0:28 • JC Evans • 17-Yd TD", "🎯 0:22 • A.Chadha • 45-Yd FG"], _clips577  # V579 5/Seite Dauer vorne!
     assert all(len(_x577) <= 38 for _x577 in _clips577), _clips577
     return True
 
@@ -24220,7 +24271,44 @@ def _selftest_v578():
     assert _play_lines572("Play under review") == "🔎 Review läuft"
     return True
 
-_SELFTEST_EXTRA526 = [("v526_etappe1", _selftest_v526), ("v527_etappe2", _selftest_v527), ("v528_start_leise", _selftest_v528), ("v529_etappe3", _selftest_v529), ("v530_etappe4", _selftest_v530), ("v531_live_notif_final", _selftest_v531), ("v532_etappe5", _selftest_v532), ("v533_spiel_detail", _selftest_v533), ("v534_rangliste_woche_kurz", _selftest_v534), ("v535_spiel_detail_umbruch", _selftest_v535), ("v536_widget", _selftest_v536), ("v537_widget_label", _selftest_v537), ("v538_widget_clock", _selftest_v538), ("v547_qb_wechsel", _selftest_v547), ("v548_myweek_durch", _selftest_v548), ("v549_myweek_aktionen", _selftest_v549), ("v550_start_kurz", _selftest_v550), ("v551_start_kurz_persoenlich", _selftest_v551), ("v552_start_sortiert", _selftest_v552), ("v553_name_nachricht_schliessen", _selftest_v553), ("v554_test_join", _selftest_v554), ("v555_spoiler_gameday", _selftest_v555), ("v556_playoff_bild", _selftest_v556), ("v557_pirates", _selftest_v557), ("v558_kurz_b_sender", _selftest_v558), ("v559_kurz_a2", _selftest_v559), ("v560_alle_drei", _selftest_v560), ("v562_feiertags_gruss", _selftest_v562), ("v563_playoff_rechner", _selftest_v563), ("v566_gameday_tipp_button", _selftest_v566), ("v567_gameday_ausbau", _selftest_v567), ("v568_gameday_ein_spiel", _selftest_v568), ("v569_live_knopf_position", _selftest_v569), ("v570_gameday_b_drives", _selftest_v570), ("v571_penalty_a", _selftest_v571), ("v572_play_a_penalty", _selftest_v572), ("v573_kickoff_reste", _selftest_v573), ("v574_turnover_a", _selftest_v574), ("v575_pause_a", _selftest_v575), ("v576_plays_b", _selftest_v576), ("v577_plays_aufgeraeumt", _selftest_v577), ("v578_play_arten", _selftest_v578)]  # V526: Neue Etappen-Tests hier anhaengen!
+def _selftest_v579_plays_quarter_final():
+    import inspect as _insp579
+    assert BOT_VERSION=="V579"
+    # Punkte: 3 Zeilen, Stand Zeile1, XP an Spieler-Zeile (Q1 aus v576-Fixture-Logik mini)
+    _ev={"id":"x","status":{"period":2,"type":{"state":"in"}},"competitions":[{"competitors":[
+        {"homeAway":"away","score":"7","team":{"id":"1","abbreviation":"JMU","displayName":"James Madison Dukes","shortDisplayName":"Dukes"}},
+        {"homeAway":"home","score":"3","team":{"id":"2","abbreviation":"PITT","displayName":"Pittsburgh Panthers","shortDisplayName":"Panthers"}}]}]}
+    _sum={"drives":{"previous":[{"id":"d1","team":{"id":"1","abbreviation":"JMU"},"result":"TD","yards":75,"offensivePlays":8,"timeElapsed":{"displayValue":"3:12"},"end":{"period":{"number":1},"clock":{"displayValue":"5:12"}},"plays":[
+        {"id":"p1","text":"#22 B.Jackson rush for 2 yards for a TOUCHDOWN","scoringPlay":True,"awayScore":6,"homeScore":0,"period":{"number":1},"clock":{"displayValue":"5:12"}},
+        {"id":"p2","text":"#48 A.Chadha extra point is good","scoringPlay":True,"awayScore":7,"homeScore":0,"period":{"number":1},"clock":{"displayValue":"5:12"}}]}],
+        "current":{"id":"d2","team":{"id":"2","abbreviation":"PITT"},"plays":[{"id":"p3","text":"#12 B.Jackson rush up the middle for 4 yards","period":{"number":2},"clock":{"displayValue":"9:00"}}]}},
+        "scoringPlays":[],"videos":[{"headline":f"JC Evans tosses {i+1}-yard TD","duration":29,"links":{"web":{"href":f"https://www.espn.com/video/clip/_/id/{i}"}}} for i in range(7)]}
+    _txt,_kb=_plays_render576("x","NCAAF",_ev,_sum,"points",-1,"f",0,0)
+    assert "Punkte • Q1" in _txt and "📊 JMU 7:0 PITT" in _txt.splitlines()[4], _txt
+    assert "XP ✅" in _txt and _txt.count("📊")==1, _txt
+    _cbs=[b.callback_data for r in _kb.inline_keyboard for b in r]
+    assert any(c and c.endswith(":1:1") for c in _cbs), _cbs  # Aktualisieren force+q1
+    assert any(b.text=="⬅️ Final Stats" for r in _kb.inline_keyboard for b in r)
+    # Alle Q2 nur aktueller Drive, Q1 nur TD-Drive
+    _txt2,_kb2=_plays_render576("x","NCAAF",_ev,_sum,"all",-1,"l",0,0)
+    assert "Alle • Q2" in _txt2 and "TD" not in " ".join(b.text for r in _kb2.inline_keyboard for b in r if "Drive" in b.text or "•" in b.text), _txt2
+    # Clips Seite2 = 2, Neuere da
+    _txt3,_kb3=_plays_render576("x","NCAAF",_ev,_sum,"clips",-1,"l",1,0)
+    assert len([b for r in _kb3.inline_keyboard for b in r if getattr(b,"url",None)])==2
+    assert any(b.text=="⬅️ Neuere" for r in _kb3.inline_keyboard for b in r)
+    # Final-Plays + Spoiler
+    assert _final_plays_row579("x","NCAAF",0) and not _final_plays_row579("x","NBA",0)
+    _o1,_o2=globals().get("get_start_style550"),globals().get("get_start_kurz_cfg551")
+    try:
+        globals()["get_start_style550"]=lambda uid:"kurz"; globals()["get_start_kurz_cfg551"]=lambda uid:{"spoiler":True}
+        assert _final_plays_row579("x","NCAAF",123)==[]
+    finally:
+        globals()["get_start_style550"]=_o1; globals()["get_start_kurz_cfg551"]=_o2
+    _src=_insp579.getsource(_yt_buttons_for_game)+_insp579.getsource(_sofa_highlight579)
+    assert "sofa579:" in _src and "Highlights ansehen" in _src
+    return True
+
+_SELFTEST_EXTRA526 = [("v526_etappe1", _selftest_v526), ("v527_etappe2", _selftest_v527), ("v528_start_leise", _selftest_v528), ("v529_etappe3", _selftest_v529), ("v530_etappe4", _selftest_v530), ("v531_live_notif_final", _selftest_v531), ("v532_etappe5", _selftest_v532), ("v533_spiel_detail", _selftest_v533), ("v534_rangliste_woche_kurz", _selftest_v534), ("v535_spiel_detail_umbruch", _selftest_v535), ("v536_widget", _selftest_v536), ("v537_widget_label", _selftest_v537), ("v538_widget_clock", _selftest_v538), ("v547_qb_wechsel", _selftest_v547), ("v548_myweek_durch", _selftest_v548), ("v549_myweek_aktionen", _selftest_v549), ("v550_start_kurz", _selftest_v550), ("v551_start_kurz_persoenlich", _selftest_v551), ("v552_start_sortiert", _selftest_v552), ("v553_name_nachricht_schliessen", _selftest_v553), ("v554_test_join", _selftest_v554), ("v555_spoiler_gameday", _selftest_v555), ("v556_playoff_bild", _selftest_v556), ("v557_pirates", _selftest_v557), ("v558_kurz_b_sender", _selftest_v558), ("v559_kurz_a2", _selftest_v559), ("v560_alle_drei", _selftest_v560), ("v562_feiertags_gruss", _selftest_v562), ("v563_playoff_rechner", _selftest_v563), ("v566_gameday_tipp_button", _selftest_v566), ("v567_gameday_ausbau", _selftest_v567), ("v568_gameday_ein_spiel", _selftest_v568), ("v569_live_knopf_position", _selftest_v569), ("v570_gameday_b_drives", _selftest_v570), ("v571_penalty_a", _selftest_v571), ("v572_play_a_penalty", _selftest_v572), ("v573_kickoff_reste", _selftest_v573), ("v574_turnover_a", _selftest_v574), ("v575_pause_a", _selftest_v575), ("v576_plays_b", _selftest_v576), ("v577_plays_aufgeraeumt", _selftest_v577), ("v578_play_arten", _selftest_v578), ("v579_plays_quarter_final", _selftest_v579_plays_quarter_final)]  # V526: Neue Etappen-Tests hier anhaengen!
 def _startup_should_notify528(last_version, current_version, fails):
     # V528: Nur melden bei neuer Version oder Selbsttest-Fehler! Gleicher Neustart = still!
     return bool(fails) or str(last_version or "") != str(current_version or "")
