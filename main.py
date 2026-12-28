@@ -1,4 +1,5 @@
-# USA Sport Radar - V606
+# USA Sport Radar - V607
+# - V607: Alle-Ligen-Screenshot-Runde (Sascha 28.12. 23:33)! Passt: NCAAF komplett, ⭐ Meine ueberall! Abgeschnitten: NHL Metropolitan⭐ -> Metro, MLB National League⭐ -> National (American League -> American), MiLB fast alles -> Eastern NE/SW, Intl East/West, PCL East/West, Southern/Texas North/South, NFL ⭐AFC North ohne Leerzeichen nach Stern! ❌ Schliessen in schmalen ECHL/AHL-Fenstern eng -> ❌Schliessen ohne Leerzeichen ueberall!
 # - V606: Tabellen-Buttons kurz (Sascha-Screenshots 28.12. 23:26)! ⭐ Meine Teams wurde in schmalen Liga-Fenstern abgeschnitten -> in Ligen jetzt ⭐ Meine, ⭐ Alle Favoriten -> ⭐ Alle, Andere Division/Conference -> Divisionen/Conferences! NCAAF-Meine-Teams-Ueberschriften endlich kurz (SEC/ACC/Big Ten/American statt Southeastern/Atlantic Coast Conference) + (Gesamt-Record) statt (Alle = Gesamt-Record)!
 # - V605: Meine Teams pro Liga filtern (Sascha 28.12. 23:19)! In NFL/NHL/MLB/NCAAF/MiLB/AHL/ECHL/NBA zeigt ⭐ Meine Teams jetzt nur Favoriten dieser Liga; nur ⭐ Favoriten ganz am Anfang (Liga-Auswahl/Tabellen-Hub) zeigt alle Teams aus allen Ligen! Gefilterte Ansicht: Kopf nennt die Liga, ⭐ Alle Favoriten springt zur Gesamtansicht, Zurueck geht in die Liga zurueck!
 # - V604: NCAAF-Tabellen + Buttons endlich sauber (Sascha 28.12. 23:10)! NCAAF oeffnet nicht mehr automatisch nur AP Top 25, sondern Auswahl: AP Top 25 oder Conference (SEC/Big Ten/ACC/... mit ⭐ bei Favorit)! Tabellen mit mehr als 10 Teams blaettern jetzt wie Spielplan (10 pro Seite, Vorherige/Naechste, echte Platznummern als Buttons) statt 15-25 Zahlen-Buttons auf einmal; Stern bei 11 wird nicht mehr abgeschnitten! Zurueck aus Team-Fenster landet auf derselben Tabellen-Seite!
@@ -289,7 +290,7 @@ for _n in ["apscheduler", "apscheduler.executors.default", "apscheduler.schedule
 # TOKEN: Auf Render kommt der Token aus der geheimen Variable BOT_TOKEN (auf der Render-Website eintragen).
 # In dieser Datei steht KEIN echter Token - so ist sie sicher fuer GitHub.
 TOKEN = os.getenv("BOT_TOKEN", "").strip()  # V476: Kein Platzhalter mehr - fehlt der Token, sagt der Env-Check das klar!
-BOT_VERSION = "V606"
+BOT_VERSION = "V607"
 # STILLE-FEHLER-SPEICHER! Statt except: pass -> Fehler landen hier (max 30, Ring)! Owner sieht sie per /fehler!
 _SILENT_ERRORS = []  # [(zeit, wo, fehler)]
 _SILENT_INFOS = []  # V408: Infos (keine Fehler!) - getrennt von _SILENT_ERRORS!
@@ -605,7 +606,7 @@ def save_favs(d):
 def _btn_back(cb="back"):
     return InlineKeyboardButton("⬅️ Zurück", callback_data=cb)
 def _btn_close():
-    return InlineKeyboardButton("❌ Schließen", callback_data="close")  # V526 Etappe 1: ueberall kurz wie gepaart (Fenster schließen war zu lang)! Rotes X bleibt (V454 Dark Mode)!
+    return InlineKeyboardButton("❌Schließen", callback_data="close")  # V526 Etappe 1: ueberall kurz wie gepaart (Fenster schließen war zu lang)! Rotes X bleibt (V454 Dark Mode)!
 def _btn_help():
     return InlineKeyboardButton("❓ Hilfe", callback_data="help")  # V361: War Selbst-Aufruf!
 # V526 Etappe 1: Selftest-Helfer! Layout-Tests pruefen ab jetzt WAS da ist (Callback/Textteil) und ob Buttons nebeneinander stehen, NICHT mehr exakte Reihe/Position/Beschriftung! So wird der Selftest nicht rot, nur weil bei einer Agenda-Etappe was umzieht oder kuerzer heisst!
@@ -4054,7 +4055,7 @@ def _selftest_v452():
     _out452 = _with_close(_kb452)
     _rows452 = _out452.inline_keyboard
     assert len(_rows452) == 2, f"V452: sollte 2 Reihen bleiben, sind {len(_rows452)}"
-    assert [b.text for b in _rows452[-1]] == ["⬅️ Zurück", "❌ Schließen"], f"V452: letzte Reihe: {[b.text for b in _rows452[-1]]}"
+    assert [b.text for b in _rows452[-1]] == ["⬅️ Zurück", "❌Schließen"], f"V452: letzte Reihe: {[b.text for b in _rows452[-1]]}"
     # Ohne Zurueck: Schliessen wie bisher eigene Reihe!
     _kb452b = _M452([[_B452("📰 News", callback_data="news")]])
     _out452b = _with_close(_kb452b)
@@ -5303,7 +5304,7 @@ async def dev_cmd(update, ctx):
         [InlineKeyboardButton("📰 News & Breaking", callback_data="dev_cat:news")],
         [InlineKeyboardButton("🧠 Bot-Flows", callback_data="dev_cat:flows")],
         [InlineKeyboardButton("⚙️ System", callback_data="dev_cat:system")],
-        [InlineKeyboardButton("❌ Schließen", callback_data="close")],
+        [InlineKeyboardButton("❌Schließen", callback_data="close")],
     ])
     try: await update.message.reply_text("🧪 Developer-Engine - Hey Boss! 😁\n\nWas willst du heute testen?\nIch führ dich durch!\n\nWähl eine Kategorie 👇", reply_markup=_kb)
     except Exception: pass
@@ -5316,7 +5317,7 @@ async def dev_step_cmd(update, ctx, cat, idx):
     if not _is_dev(_uid): return
     _steps = DEV_STEPS.get(cat) or []
     if idx >= len(_steps):
-        _kb = InlineKeyboardMarkup([[InlineKeyboardButton("🧹 Alle Simulationen löschen", callback_data="dev_clear")], [InlineKeyboardButton("🧪 Zurück zur Engine", callback_data="dev")], [InlineKeyboardButton("❌ Schließen", callback_data="close")]])
+        _kb = InlineKeyboardMarkup([[InlineKeyboardButton("🧹 Alle Simulationen löschen", callback_data="dev_clear")], [InlineKeyboardButton("🧪 Zurück zur Engine", callback_data="dev")], [InlineKeyboardButton("❌Schließen", callback_data="close")]])
         _txt = "🎉 Alles durchgetestet, Boss!\n\nAlle Schritte in dieser Kategorie fertig!"
         try:
             q = update.callback_query
@@ -8254,6 +8255,22 @@ def _div_has_fav602(league, rows, favs):
     except Exception:
         pass
     return False
+def _div_btn_label607(league, k):
+    # V607: Division-Button-Text kurz, Telegram schneidet sonst ab (Screenshots alle Ligen)!
+    kk = str(k or "").strip()
+    _exact607 = {"Metropolitan": "Metro", "American League": "American", "National League": "National",
+        "Eastern League Northeast": "Eastern NE", "Eastern League Southwest": "Eastern SW", "Eastern League Southeast": "Eastern SE", "Eastern League Northwest": "Eastern NW",
+        "International League East": "Intl East", "International League West": "Intl West",
+        "Pacific Coast League East": "PCL East", "Pacific Coast League West": "PCL West",
+        "Southern League North": "Southern North", "Southern League South": "Southern South",
+        "Texas League North": "Texas North", "Texas League South": "Texas South"}
+    if kk in _exact607: return _exact607[kk]
+    kk = kk.replace("American Football Conference", "AFC").replace("National Football Conference", "NFC")
+    kk = kk.replace("American Football", "AFC").replace("National Football", "NFC")
+    kk = kk.replace("Eastern Conference", "East").replace("Western Conference", "West")
+    if league == "MiLB":
+        kk = kk.replace(" League ", " ").replace("Northeast", "NE").replace("Southwest", "SW").replace("Southeast", "SE").replace("Northwest", "NW")
+    return kk.strip()
 async def tables_league_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE, league: str):
     target = update.message or update.callback_query.message
     _load = None
@@ -8290,20 +8307,13 @@ async def tables_league_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE, leag
     _favs602 = favs_for(update.effective_user.id) if update.effective_user else []  # V602: Stern-Divisionen!
     if league in ("NBA","NHL") and not _has_conf_keys:
         _confs602 = standings_conferences(league, divs)
-        rows.append([InlineKeyboardButton(("⭐ " if _div_has_fav602(league, _confs602.get("Eastern", []), _favs602) else "") + "Eastern", callback_data=f"tables_conf:{league}:Eastern"),
-                     InlineKeyboardButton(("⭐ " if _div_has_fav602(league, _confs602.get("Western", []), _favs602) else "") + "Western", callback_data=f"tables_conf:{league}:Western")])  # V532: kurz!
+        rows.append([InlineKeyboardButton(("⭐" if _div_has_fav602(league, _confs602.get("Eastern", []), _favs602) else "") + "Eastern", callback_data=f"tables_conf:{league}:Eastern"),
+                     InlineKeyboardButton(("⭐" if _div_has_fav602(league, _confs602.get("Western", []), _favs602) else "") + "Western", callback_data=f"tables_conf:{league}:Western")])  # V532: kurz! V607: Stern ohne Leerzeichen!
     keys = sorted(divs.keys())
-    def _short_div(k):
-        # "American Football Conference" -> "AFC", "National Football Conference" -> "NFC"
-        # "AFC East" bleibt, "American Football Conference East" -> "AFC East"
-        kk = k.replace("American Football Conference", "AFC").replace("National Football Conference", "NFC")
-        kk = kk.replace("American Football", "AFC").replace("National Football", "NFC")
-        kk = kk.replace("Eastern Conference", "East").replace("Western Conference", "West")
-        return kk.strip()
     for i in range(0, len(keys), 2):
         row=[]
         for k in keys[i:i+2]:
-            row.append(InlineKeyboardButton(("⭐ " if _div_has_fav602(league, divs.get(k, []), _favs602) else "") + _short_div(k), callback_data=f"tables_div:{league}:{k}"))  # V602: Stern = Favorit drin!
+            row.append(InlineKeyboardButton(("⭐" if _div_has_fav602(league, divs.get(k, []), _favs602) else "") + _div_btn_label607(league, k), callback_data=f"tables_div:{league}:{k}"))  # V602: Stern = Favorit drin! V607: Label kurz + Stern ohne Leerzeichen!
         rows.append(row)
     rows.append([InlineKeyboardButton("⭐ Meine", callback_data=f"tables_mine:{league}"), _btn_help()])
     rows.append([_btn_back("tables_all")])
@@ -14028,7 +14038,7 @@ def _with_close(kb):
         rows = [list(r) for r in kb.inline_keyboard]
         if any(getattr(b, "callback_data", None) == "close" for r in rows for b in r): return kb
         if rows and len(rows[-1]) == 1 and ("Zurück" in (getattr(rows[-1][0], "text", "") or "") or (getattr(rows[-1][0], "text", "") or "").startswith("⬅️") or getattr(rows[-1][0], "callback_data", None) == "back"):  # V529: auch kurze News/Liga-News!
-            rows[-1] = rows[-1] + [InlineKeyboardButton("❌ Schließen", callback_data="close")]
+            rows[-1] = rows[-1] + [InlineKeyboardButton("❌Schließen", callback_data="close")]
         else:
             rows.append([_btn_close()])
         return InlineKeyboardMarkup(rows)
@@ -24055,7 +24065,7 @@ async def on_cb_inner(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     elif data in ("dev", "dev_home"):
         _uid296 = update.effective_user.id if update.effective_user else 0
         if _is_dev(_uid296):
-            try: await q.edit_message_text("🧪 Developer-Engine - Hey Boss! 😁\n\nWas willst du heute testen? Ich führ dich durch!\n\nWähl eine Kategorie 👇", reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton("🏈 Live & Endstand", callback_data="dev_cat:live")],[InlineKeyboardButton("📣 Benachrichtigungen", callback_data="dev_cat:notify")],[InlineKeyboardButton("📰 News & Breaking", callback_data="dev_cat:news")],[InlineKeyboardButton("🧠 Bot-Flows", callback_data="dev_cat:flows")],[InlineKeyboardButton("⚙️ System", callback_data="dev_cat:system")],[InlineKeyboardButton("🧹 Alle Simulationen löschen", callback_data="dev_clear")],[InlineKeyboardButton("❌ Schließen", callback_data="close")]]))
+            try: await q.edit_message_text("🧪 Developer-Engine - Hey Boss! 😁\n\nWas willst du heute testen? Ich führ dich durch!\n\nWähl eine Kategorie 👇", reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton("🏈 Live & Endstand", callback_data="dev_cat:live")],[InlineKeyboardButton("📣 Benachrichtigungen", callback_data="dev_cat:notify")],[InlineKeyboardButton("📰 News & Breaking", callback_data="dev_cat:news")],[InlineKeyboardButton("🧠 Bot-Flows", callback_data="dev_cat:flows")],[InlineKeyboardButton("⚙️ System", callback_data="dev_cat:system")],[InlineKeyboardButton("🧹 Alle Simulationen löschen", callback_data="dev_clear")],[InlineKeyboardButton("❌Schließen", callback_data="close")]]))
             except Exception: pass
     elif data == "dev_noop":
         try: await q.answer("🧪 Nur Simulation - passiert nix!")
@@ -24072,7 +24082,7 @@ async def on_cb_inner(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
             ctx.user_data["dev_sim_ids"] = []
             try: await q.answer(f"🧹 {_n297} Simulationen gelöscht!")
             except Exception: pass
-            try: await q.edit_message_text(f"🧹 Fertig! {_n297} Simulationen gelöscht!\n\nChat ist wieder sauber! 😁", reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton("🧪 Zurück zur Engine", callback_data="dev")],[InlineKeyboardButton("❌ Schließen", callback_data="close")]]))
+            try: await q.edit_message_text(f"🧹 Fertig! {_n297} Simulationen gelöscht!\n\nChat ist wieder sauber! 😁", reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton("🧪 Zurück zur Engine", callback_data="dev")],[InlineKeyboardButton("❌Schließen", callback_data="close")]]))
             except Exception: pass
     elif data.startswith("dev_cat:"): await dev_cat_cmd(update, ctx, data.split(":",1)[1])
     elif data.startswith("dev_step:"):
@@ -25827,7 +25837,7 @@ def _selftest_v578():
 
 def _selftest_v579_plays_quarter_final():
     import inspect as _insp579
-    assert BOT_VERSION == "V606"  # V595 mitgezogen
+    assert BOT_VERSION == "V607"  # V595 mitgezogen
     # Punkte: 3 Zeilen, Stand Zeile1, XP an Spieler-Zeile (Q1 aus v576-Fixture-Logik mini)
     _ev={"id":"x","status":{"period":2,"type":{"state":"in"}},"competitions":[{"competitors":[
         {"homeAway":"away","score":"7","team":{"id":"1","abbreviation":"JMU","displayName":"James Madison Dukes","shortDisplayName":"Dukes"}},
@@ -25865,7 +25875,7 @@ def _selftest_v579_plays_quarter_final():
 def _selftest_v580():
     # V580: Punkte A mit Saschas Screenshot-Texten + Highlights-Matching ESPN vor anderem Kanal!
     import inspect as _insp580
-    assert BOT_VERSION == "V606"  # V595 mitgezogen
+    assert BOT_VERSION == "V607"  # V595 mitgezogen
     _ev580 = {"id": "jmu580", "status": {"period": 4, "type": {"state": "post"}}, "competitions": [{"competitors": [
         {"homeAway": "away", "score": "31", "team": {"id": "256", "abbreviation": "JMU", "displayName": "James Madison Dukes", "shortDisplayName": "James Madison", "location": "James Madison", "name": "Dukes"}},
         {"homeAway": "home", "score": "17", "team": {"id": "221", "abbreviation": "PITT", "displayName": "Pittsburgh Panthers", "shortDisplayName": "Pitt", "location": "Pittsburgh", "name": "Panthers"}}]}]}
@@ -25902,7 +25912,7 @@ def _selftest_v580():
 
 def _selftest_v581():
     # V581 Plays A hybrid: Final chronologisch, Live neueste oben, Receiver volle Namen!
-    assert BOT_VERSION == "V606"  # V595 mitgezogen
+    assert BOT_VERSION == "V607"  # V595 mitgezogen
     assert _play_lines572("#7 J.Evans pass complete to Jeremiah Harrison for 18 yards for a 1st down") == "▶️ Pass complete • +18 Yds\n👤 J.Evans → J.Harrison • ✅ 1st Down"
     assert _play_lines572("JC Evans pass complete to Corey Scott for 50 yards") == "▶️ Pass complete • +50 Yds\n👤 JC Evans → C.Scott"
     assert _play_lines572("#7 J.Evans pass complete to #3 J. Harrison for 18 yards") == "▶️ Pass complete • +18 Yds\n👤 J.Evans → J.Harrison"
@@ -25937,7 +25947,7 @@ def _selftest_v581():
 
 def _selftest_v582():
     # V582 Plays A aufgeteilt: 6 pro Seite, Bereich im Kopf!
-    assert BOT_VERSION == "V606"  # V595 mitgezogen
+    assert BOT_VERSION == "V607"  # V595 mitgezogen
     _ev582 = {"id": "x582", "status": {"period": 4, "type": {"state": "post"}}, "competitions": [{"competitors": [
         {"homeAway": "away", "score": "7", "team": {"id": "1", "abbreviation": "JMU", "displayName": "James Madison Dukes", "shortDisplayName": "Dukes"}},
         {"homeAway": "home", "score": "0", "team": {"id": "2", "abbreviation": "PITT", "displayName": "Pittsburgh Panthers", "shortDisplayName": "Panthers"}}]}]}
@@ -25969,7 +25979,7 @@ def _selftest_v582():
 
 def _selftest_v583():
     # V583 Verlauf A: nummeriert, 2 Zeilen, Uhr raus, Seite statt von 15!
-    assert BOT_VERSION == "V606"  # V595 mitgezogen
+    assert BOT_VERSION == "V607"  # V595 mitgezogen
     assert _plays_body583(_plays_body581(_play_lines572("#7 J.Evans pass complete to Jeremiah Harrison for 18 yards for a 1st down"))) == "▶️ Pass +18 ✅\n👤 J.Evans → J.Harrison"  # langer Pfeil bleibt Zeile!
     _ev583 = {"id": "x583", "status": {"period": 4, "type": {"state": "post"}}, "competitions": [{"competitors": [
         {"homeAway": "away", "score": "31", "team": {"id": "1", "abbreviation": "JMU", "displayName": "James Madison Dukes", "shortDisplayName": "Dukes"}},
@@ -26001,7 +26011,7 @@ def _selftest_v583():
 
 def _selftest_v584():
     # V584 Kopf A: keine Play-Zahl, Seite in Kopfzeile, Buttons kurz!
-    assert BOT_VERSION == "V606"  # V595 mitgezogen
+    assert BOT_VERSION == "V607"  # V595 mitgezogen
     _ev584 = {"id": "x584", "status": {"period": 4, "type": {"state": "post"}}, "competitions": [{"competitors": [
         {"homeAway": "away", "score": "7", "team": {"id": "1", "abbreviation": "JMU", "displayName": "James Madison Dukes", "shortDisplayName": "Dukes"}},
         {"homeAway": "home", "score": "0", "team": {"id": "2", "abbreviation": "PITT", "displayName": "Pittsburgh Panthers", "shortDisplayName": "Panthers"}}]}]}
@@ -26034,7 +26044,7 @@ def _selftest_v584():
 
 def _selftest_v585():
     # V585 Clips A: Saschas JMU-PITT-Fall, Final Q1-Q4 + Live neueste oben!
-    assert BOT_VERSION == "V606"  # V595 mitgezogen
+    assert BOT_VERSION == "V607"  # V595 mitgezogen
     _ev585 = {"id": "x585", "status": {"period": 4, "type": {"state": "post"}}, "competitions": [{"competitors": [
         {"homeAway": "away", "score": "31", "team": {"id": "256", "abbreviation": "JMU", "displayName": "James Madison Dukes", "shortDisplayName": "Dukes"}},
         {"homeAway": "home", "score": "17", "team": {"id": "221", "abbreviation": "PITT", "displayName": "Pittsburgh Panthers", "shortDisplayName": "Panthers"}}]}]}
@@ -26091,7 +26101,7 @@ def _selftest_v585():
 
 def _selftest_v586():
     # V586 Clips B: Button-Label kurz, Receiver-Pfeil, Highlights, Sack!
-    assert BOT_VERSION == "V606"  # V595 mitgezogen
+    assert BOT_VERSION == "V607"  # V595 mitgezogen
     assert _plays_clip_button586({"headline": "James Madison Dukes vs. Pittsburgh Panthers: Full Highlights", "duration": "1:17"}) == "▶️ Full Highlights • 1:17"
     assert _plays_clip_button586({"headline": "x", "name": "JC Evans", "receiver_line": "→ Corey Scott", "detail": "50-Yd TD", "period": 2, "duration": "0:29"}) == "▶️ Q2 Evans→Scott 50-Yd TD • 0:29"
     assert _plays_clip_button586({"headline": "x", "name": "Corey Scott", "receiver_line": "← JC Evans", "detail": "50-Yd TD", "period": 2, "duration": "0:29"}) == "▶️ Q2 Evans→Scott 50-Yd TD • 0:29"
@@ -26103,7 +26113,7 @@ def _selftest_v586():
 
 def _selftest_v587():
     # V587: Final in 30 Sek. 1A + Big Plays 2A!
-    assert BOT_VERSION == "V606"  # V595 mitgezogen
+    assert BOT_VERSION == "V607"  # V595 mitgezogen
     _ev587 = {"id": "x587", "status": {"period": 4, "type": {"state": "post"}}, "competitions": [{"competitors": [
         {"homeAway": "away", "score": "31", "team": {"id": "256", "abbreviation": "JMU", "displayName": "James Madison Dukes", "shortDisplayName": "Dukes"}},
         {"homeAway": "home", "score": "17", "team": {"id": "221", "abbreviation": "PITT", "displayName": "Pittsburgh Panthers", "shortDisplayName": "Panthers"}}]}]}
@@ -26167,7 +26177,7 @@ def _selftest_v587():
 
 def _selftest_v588():
     # V588: Feldleiste A + 20-Sek-Einzel-Live mit Schutz + 65-Yd TD klar!
-    assert BOT_VERSION == "V606"  # V595 mitgezogen
+    assert BOT_VERSION == "V607"  # V595 mitgezogen
     _ev588 = {"id": "x588", "status": {"displayClock": "10:24", "period": 1, "type": {"state": "in", "detail": ""}},
         "competitions": [{"competitors": [
             {"homeAway": "away", "score": "0", "team": {"id": "5", "abbreviation": "CLE", "displayName": "Cleveland Browns", "shortDisplayName": "Browns"}},
@@ -26239,7 +26249,7 @@ def _selftest_v588():
 
 def _selftest_v589():
     # V589/V593: PIT/PITT getrennt, Endzonen schwarz!
-    assert BOT_VERSION == "V606"  # V595 mitgezogen
+    assert BOT_VERSION == "V607"  # V595 mitgezogen
     _ev589 = {"competitions": [{"competitors": [
         {"homeAway": "away", "team": {"abbreviation": "CAR"}},
         {"homeAway": "home", "team": {"abbreviation": "PIT"}}]}]}
@@ -26254,7 +26264,7 @@ def _selftest_v589():
 
 def _selftest_v590():
     # V590/V593: schwarze Endzonen + roter Marker, Ball/First-Down gewinnt!
-    assert BOT_VERSION == "V606"  # V595 mitgezogen
+    assert BOT_VERSION == "V607"  # V595 mitgezogen
     _ev590 = {"competitions": [{"competitors": [
         {"homeAway": "away", "team": {"abbreviation": "CAR"}},
         {"homeAway": "home", "team": {"abbreviation": "PIT"}}]}]}
@@ -26268,7 +26278,7 @@ def _selftest_v590():
 
 def _selftest_v592():
     # V592/V593: Marker rot, Endzonen schwarz statt Teamfarben!
-    assert BOT_VERSION == "V606"  # V595 mitgezogen
+    assert BOT_VERSION == "V607"  # V595 mitgezogen
     _ev592 = {"competitions": [{"competitors": [
         {"homeAway": "away", "team": {"abbreviation": "SF"}},
         {"homeAway": "home", "team": {"abbreviation": "KC"}}]}]}
@@ -26282,7 +26292,7 @@ def _selftest_v592():
 
 def _selftest_v593():
     # V593: Endzonen schwarz, Red Zone rot, keine Teamfarben!
-    assert BOT_VERSION == "V606"  # V595 mitgezogen
+    assert BOT_VERSION == "V607"  # V595 mitgezogen
     _ev593 = {"competitions": [{"competitors": [
         {"homeAway": "away", "team": {"abbreviation": "SF"}},
         {"homeAway": "home", "team": {"abbreviation": "KC"}}]}]}
@@ -26295,7 +26305,7 @@ def _selftest_v593():
 
 def _selftest_v594():
     # V594: Meldungen C - Turnover/Big-Schalter + Preset Nur Wichtiges!
-    assert BOT_VERSION == "V606"  # V595 mitgezogen
+    assert BOT_VERSION == "V607"  # V595 mitgezogen
     assert _big_preset594("NFL") == {"score": True, "final": True, "big": True, "period": False, "crunch": False, "start": False, "breaking": False}
     assert _big_preset594("NBA")["big"] is False and _big_preset594("NBA")["score"] is True
     _kb594 = _next_live_kb532({"big": True}, "NFL", "594", expanded=True)
@@ -26337,7 +26347,7 @@ def _selftest_v594():
 
 def _selftest_v595():
     # V595: Minor Leagues - Adapter MiLB (MLB Stats) + AHL/ECHL (HockeyTech) mit Fake-Daten, kein Netz!
-    assert BOT_VERSION == "V606"
+    assert BOT_VERSION == "V607"
     assert set(_MINOR595) == {"MiLB", "AHL", "ECHL"}
     assert "Wilkes-Barre/Scranton Penguins" in TEAMS["AHL"] and "Wheeling Nailers" in TEAMS["ECHL"] and "Altoona Curve" in TEAMS["MiLB"]
     assert _espn_team_news("AHL", "Wilkes-Barre/Scranton Penguins") == [] and _espn_news_uncached521("MiLB") == []
@@ -26417,6 +26427,9 @@ def _selftest_v595():
         assert "tables_mine:NCAAF" in _insp600.getsource(tables_top25_cmd) and 'callback_data="tables_mine"' in _insp600.getsource(tables_all_cmd), "V605: NCAAF gefiltert, Anfang alle!"
         assert "⭐ Meine Teams" not in _insp600.getsource(tables_league_cmd) and "⭐ Meine Teams" not in _insp600.getsource(tables_div_cmd) and "⭐ Meine Teams" not in _insp600.getsource(tables_top25_cmd), "V606: Liga-Button kurz Meine!"
         assert '"⭐ Alle"' in _insp600.getsource(tables_mine_cmd) and "_ncaaf_conf_short604(div)" in _insp600.getsource(tables_mine_cmd), "V606: Alle kurz + NCAAF-Ueberschrift kurz!"
+        assert _div_btn_label607("NHL", "Metropolitan") == "Metro" and _div_btn_label607("MLB", "National League") == "National" and _div_btn_label607("MLB", "American League") == "American", "V607: Metro/National/American!"
+        assert _div_btn_label607("MiLB", "Eastern League Southwest") == "Eastern SW" and _div_btn_label607("MiLB", "International League West") == "Intl West" and _div_btn_label607("MiLB", "Pacific Coast League East") == "PCL East" and _div_btn_label607("MiLB", "Texas League North") == "Texas North", "V607: MiLB-Buttons kurz!"
+        assert _div_btn_label607("NFL", "AFC North") == "AFC North" and _btn_close().text == "❌Schließen", "V607: AFC North + Schliessen ohne Leerzeichen!"
         assert _ncaaf_conf_short604("American Conference") == "American" and _ncaaf_conf_short604("Big Ten Conference") == "Big Ten"
         globals()["_http_get"] = _fake_ht595
         # V596: Datum ohne ISO nur ueber date_played+schedule_time+timezone (Chicago = UTC-6)!
