@@ -1,4 +1,5 @@
-# USA Sport Radar - V605
+# USA Sport Radar - V606
+# - V606: Tabellen-Buttons kurz (Sascha-Screenshots 28.12. 23:26)! ⭐ Meine Teams wurde in schmalen Liga-Fenstern abgeschnitten -> in Ligen jetzt ⭐ Meine, ⭐ Alle Favoriten -> ⭐ Alle, Andere Division/Conference -> Divisionen/Conferences! NCAAF-Meine-Teams-Ueberschriften endlich kurz (SEC/ACC/Big Ten/American statt Southeastern/Atlantic Coast Conference) + (Gesamt-Record) statt (Alle = Gesamt-Record)!
 # - V605: Meine Teams pro Liga filtern (Sascha 28.12. 23:19)! In NFL/NHL/MLB/NCAAF/MiLB/AHL/ECHL/NBA zeigt ⭐ Meine Teams jetzt nur Favoriten dieser Liga; nur ⭐ Favoriten ganz am Anfang (Liga-Auswahl/Tabellen-Hub) zeigt alle Teams aus allen Ligen! Gefilterte Ansicht: Kopf nennt die Liga, ⭐ Alle Favoriten springt zur Gesamtansicht, Zurueck geht in die Liga zurueck!
 # - V604: NCAAF-Tabellen + Buttons endlich sauber (Sascha 28.12. 23:10)! NCAAF oeffnet nicht mehr automatisch nur AP Top 25, sondern Auswahl: AP Top 25 oder Conference (SEC/Big Ten/ACC/... mit ⭐ bei Favorit)! Tabellen mit mehr als 10 Teams blaettern jetzt wie Spielplan (10 pro Seite, Vorherige/Naechste, echte Platznummern als Buttons) statt 15-25 Zahlen-Buttons auf einmal; Stern bei 11 wird nicht mehr abgeschnitten! Zurueck aus Team-Fenster landet auf derselben Tabellen-Seite!
 # - V603: Zahlen-Buttons kompakt + Favoriten-Stern (Sascha 28.12. 23:05, NCAAF AP Top 25)! 25 Riesen-Buttons in 5 Reihen waren Mist: ab 11 Teams jetzt ausgewogene Reihen (25 = 7-7-7-4, 15 = 8-7)! Favoriten-Zahl kriegt ⭐ dahinter (z.B. 5 ⭐ Texas, 11 ⭐ Iowa), in Division-, Conference- und Top-25-Tabelle gleich wie Stern im Text!
@@ -288,7 +289,7 @@ for _n in ["apscheduler", "apscheduler.executors.default", "apscheduler.schedule
 # TOKEN: Auf Render kommt der Token aus der geheimen Variable BOT_TOKEN (auf der Render-Website eintragen).
 # In dieser Datei steht KEIN echter Token - so ist sie sicher fuer GitHub.
 TOKEN = os.getenv("BOT_TOKEN", "").strip()  # V476: Kein Platzhalter mehr - fehlt der Token, sagt der Env-Check das klar!
-BOT_VERSION = "V605"
+BOT_VERSION = "V606"
 # STILLE-FEHLER-SPEICHER! Statt except: pass -> Fehler landen hier (max 30, Ring)! Owner sieht sie per /fehler!
 _SILENT_ERRORS = []  # [(zeit, wo, fehler)]
 _SILENT_INFOS = []  # V408: Infos (keine Fehler!) - getrennt von _SILENT_ERRORS!
@@ -8272,7 +8273,7 @@ async def tables_league_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE, leag
         _conf_keys604 = sorted([k for k, v in divs.items() if v], key=_ncaaf_conf_key604)
         if len(_conf_keys604) >= 4:
             _favs604 = favs_for(update.effective_user.id) if update.effective_user else []
-            _rows604 = [[InlineKeyboardButton("🏆 AP Top 25", callback_data="tables_top25:0"), InlineKeyboardButton("⭐ Meine Teams", callback_data="tables_mine:NCAAF")]]
+            _rows604 = [[InlineKeyboardButton("🏆 AP Top 25", callback_data="tables_top25:0"), InlineKeyboardButton("⭐ Meine", callback_data="tables_mine:NCAAF")]]
             for _i604 in range(0, len(_conf_keys604), 2):
                 _row604 = []
                 for _k604 in _conf_keys604[_i604:_i604+2]:
@@ -8304,7 +8305,7 @@ async def tables_league_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE, leag
         for k in keys[i:i+2]:
             row.append(InlineKeyboardButton(("⭐ " if _div_has_fav602(league, divs.get(k, []), _favs602) else "") + _short_div(k), callback_data=f"tables_div:{league}:{k}"))  # V602: Stern = Favorit drin!
         rows.append(row)
-    rows.append([InlineKeyboardButton("⭐ Meine Teams", callback_data=f"tables_mine:{league}"), _btn_help()])
+    rows.append([InlineKeyboardButton("⭐ Meine", callback_data=f"tables_mine:{league}"), _btn_help()])
     rows.append([_btn_back("tables_all")])
     kb = InlineKeyboardMarkup(rows)
     await _cb_edit(update, f"📊 {LEAGUES[league]['emoji']} {league} Tabelle\n\nWelche Division?", kb)  # V532: selbes Fenster, Text kurz!
@@ -8355,7 +8356,7 @@ async def tables_div_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE, league:
     except Exception: pass
     _kb_rows = _pick_rows(len(_shown604), stars={_i603 for _i603, _r603 in enumerate(rows, 1) if any(_fn603 in _r603[0].lower() or _r603[0].lower() in _fn603 for _fn603 in fav_names)}, start=_start604+1)
     if _pages604 > 1: _kb_rows.append(_table_page_row604(f"tables_divp:{league}:{(_page604 - 1) % _pages604}:{div}", f"tables_divp:{league}:{(_page604 + 1) % _pages604}:{div}"))
-    _kb_rows.append([InlineKeyboardButton("📊 Andere Conference" if league=="NCAAF" else "📊 Andere Division", callback_data=f"tables_league:{league}"), InlineKeyboardButton("⭐ Meine Teams", callback_data=f"tables_mine:{league}")])  # V532: Fusszeile zu zweit!
+    _kb_rows.append([InlineKeyboardButton("📊 Conferences" if league=="NCAAF" else "📊 Divisionen", callback_data=f"tables_league:{league}"), InlineKeyboardButton("⭐ Meine", callback_data=f"tables_mine:{league}")])  # V532: Fusszeile zu zweit!
     if league=="NHL":
         _kb_rows.append([InlineKeyboardButton("❓ W-L-OTL?", callback_data="nhl_help"), _btn_help()])
     else:
@@ -8406,7 +8407,7 @@ async def tables_conf_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE, league
     except Exception: pass
     _kb_rows2 = _pick_rows(len(_shown604), stars={_i603 for _i603, _r603 in enumerate(rows, 1) if any(_fn603 in _r603[0].lower() or _r603[0].lower() in _fn603 for _fn603 in fav_names)}, start=_start604+1)
     if _pages604 > 1: _kb_rows2.append(_table_page_row604(f"tables_confp:{league}:{(_page604 - 1) % _pages604}:{conf}", f"tables_confp:{league}:{(_page604 + 1) % _pages604}:{conf}"))
-    _kb_rows2.append([InlineKeyboardButton("📊 Andere Division", callback_data=f"tables_league:{league}"), InlineKeyboardButton("⭐ Meine Teams", callback_data=f"tables_mine:{league}")])  # V532: zu zweit!
+    _kb_rows2.append([InlineKeyboardButton("📊 Divisionen", callback_data=f"tables_league:{league}"), InlineKeyboardButton("⭐ Meine", callback_data=f"tables_mine:{league}")])  # V532: zu zweit!
     if league=="NHL":
         _kb_rows2.append([InlineKeyboardButton("❓ W-L-OTL?", callback_data="nhl_help"), _btn_help()])
         _kb_rows2.append([_btn_back(f"tables_league:{league}")])
@@ -8451,7 +8452,7 @@ async def tables_top25_cmd(update, ctx, league: str, divs, page: int = 0):
     except Exception: pass
     _kb604 = _pick_rows(len(_shown604), stars={_i603 for _i603, _r603 in enumerate(top, 1) if _r603[0].strip().lower() and any(_fn603 and (_fn603 in _r603[0].strip().lower() or _r603[0].strip().lower() in _fn603) for _fn603 in fav_names)}, start=_start604+1)
     if _pages604 > 1: _kb604.append(_table_page_row604(f"tables_top25:{(_page604 - 1) % _pages604}", f"tables_top25:{(_page604 + 1) % _pages604}"))
-    _kb604.append([InlineKeyboardButton("⭐ Meine Teams", callback_data="tables_mine:NCAAF"), _btn_help()])
+    _kb604.append([InlineKeyboardButton("⭐ Meine", callback_data="tables_mine:NCAAF"), _btn_help()])
     _kb604.append([_btn_back("tables_league:NCAAF")])  # V604: Zurueck zur NCAAF-Auswahl, nicht irgendwohin!
     kb = InlineKeyboardMarkup(_kb604)
     _m201 = await _cb_edit(update, "\n".join(lines), kb)
@@ -8478,7 +8479,7 @@ async def tables_mine_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE, league
     favs = _tables_mine_favs605(favs_for(user.id) if user else [], league)
     if not favs:
         if league:
-            await target.reply_text(f"Du hast in der {league} noch keine Favoriten. ⭐ Alle Favoriten zeigt deine Teams aus allen Ligen!", reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton("⭐ Alle Favoriten", callback_data="tables_mine"), _btn_help()], [_btn_back(f"tables_league:{league}"), _btn_close()]])); return
+            await target.reply_text(f"Du hast in der {league} noch keine Favoriten. ⭐ Alle zeigt deine Teams aus allen Ligen!", reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton("⭐ Alle", callback_data="tables_mine"), _btn_help()], [_btn_back(f"tables_league:{league}"), _btn_close()]])); return
         await target.reply_text("Du hast noch keine Favoriten. Füge erst ein Team hinzu, dann zeige ich dir hier deine Tabellen!", reply_markup=small_kb()); return
     _load2=None
     try: _load2 = await target.reply_text("📊 Ich hole deine Tabellen... einen Moment ⏳")
@@ -8501,8 +8502,8 @@ async def tables_mine_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE, league
             if found: break
         if not found: continue
         div, rows = found
-        div_s = div.replace("American Football Conference", "AFC").replace("National Football Conference", "NFC").replace("American Football", "AFC").replace("National Football", "NFC").strip()
-        # NCAAF Meine Favoriten = Gesamt-Record für dein Team! Rest = Conference-Record!
+        div_s = _ncaaf_conf_short604(div) if lg=="NCAAF" else div.replace("American Football Conference", "AFC").replace("National Football Conference", "NFC").replace("American Football", "AFC").replace("National Football", "NFC").strip()
+        # NCAAF Meine Favoriten = Gesamt-Record für dein Team! Rest = Conference-Record! V606: Ueberschrift kurz (SEC/ACC)!
         _overall_note=""
         if lg=="NCAAF":
             _ov=(await asyncio.to_thread(_ncaaf_team_overall, name))
@@ -8513,7 +8514,7 @@ async def tables_mine_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE, league
                         _new_rows.append((_r[0],_r[1],_r[2],_ov[0],_ov[1],_r[5],_r[6]))
                     else: _new_rows.append(_r)
                 rows=_new_rows
-                _overall_note=" (Alle = Gesamt-Record)"
+                _overall_note=" (Gesamt-Record)"
         # Reihen in "Meine Teams" richtig SORTIEREN! Vorher: ESPN-Reihenfolge (MLB: Brewers 103-59 ganz unten!)!
         # Sort: NHL nach Punkten (aus Streak "W2 \u2022 32 PTS"), Rest nach Siegquote, dann Wins!
         try:
@@ -8542,7 +8543,7 @@ async def tables_mine_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE, league
         lines.append("Keine Tabellen für deine Favoriten gefunden.")
     if league:
         kb = InlineKeyboardMarkup([
-            [InlineKeyboardButton("⭐ Alle Favoriten", callback_data="tables_mine"), _btn_help()],
+            [InlineKeyboardButton("⭐ Alle", callback_data="tables_mine"), _btn_help()],
             [_btn_back(f"tables_league:{league}"), _btn_close()],
         ])  # V605: Gefiltert -> Gesamtansicht anbieten, Zurueck in die Liga!
     else:
@@ -25826,7 +25827,7 @@ def _selftest_v578():
 
 def _selftest_v579_plays_quarter_final():
     import inspect as _insp579
-    assert BOT_VERSION == "V605"  # V595 mitgezogen
+    assert BOT_VERSION == "V606"  # V595 mitgezogen
     # Punkte: 3 Zeilen, Stand Zeile1, XP an Spieler-Zeile (Q1 aus v576-Fixture-Logik mini)
     _ev={"id":"x","status":{"period":2,"type":{"state":"in"}},"competitions":[{"competitors":[
         {"homeAway":"away","score":"7","team":{"id":"1","abbreviation":"JMU","displayName":"James Madison Dukes","shortDisplayName":"Dukes"}},
@@ -25864,7 +25865,7 @@ def _selftest_v579_plays_quarter_final():
 def _selftest_v580():
     # V580: Punkte A mit Saschas Screenshot-Texten + Highlights-Matching ESPN vor anderem Kanal!
     import inspect as _insp580
-    assert BOT_VERSION == "V605"  # V595 mitgezogen
+    assert BOT_VERSION == "V606"  # V595 mitgezogen
     _ev580 = {"id": "jmu580", "status": {"period": 4, "type": {"state": "post"}}, "competitions": [{"competitors": [
         {"homeAway": "away", "score": "31", "team": {"id": "256", "abbreviation": "JMU", "displayName": "James Madison Dukes", "shortDisplayName": "James Madison", "location": "James Madison", "name": "Dukes"}},
         {"homeAway": "home", "score": "17", "team": {"id": "221", "abbreviation": "PITT", "displayName": "Pittsburgh Panthers", "shortDisplayName": "Pitt", "location": "Pittsburgh", "name": "Panthers"}}]}]}
@@ -25901,7 +25902,7 @@ def _selftest_v580():
 
 def _selftest_v581():
     # V581 Plays A hybrid: Final chronologisch, Live neueste oben, Receiver volle Namen!
-    assert BOT_VERSION == "V605"  # V595 mitgezogen
+    assert BOT_VERSION == "V606"  # V595 mitgezogen
     assert _play_lines572("#7 J.Evans pass complete to Jeremiah Harrison for 18 yards for a 1st down") == "▶️ Pass complete • +18 Yds\n👤 J.Evans → J.Harrison • ✅ 1st Down"
     assert _play_lines572("JC Evans pass complete to Corey Scott for 50 yards") == "▶️ Pass complete • +50 Yds\n👤 JC Evans → C.Scott"
     assert _play_lines572("#7 J.Evans pass complete to #3 J. Harrison for 18 yards") == "▶️ Pass complete • +18 Yds\n👤 J.Evans → J.Harrison"
@@ -25936,7 +25937,7 @@ def _selftest_v581():
 
 def _selftest_v582():
     # V582 Plays A aufgeteilt: 6 pro Seite, Bereich im Kopf!
-    assert BOT_VERSION == "V605"  # V595 mitgezogen
+    assert BOT_VERSION == "V606"  # V595 mitgezogen
     _ev582 = {"id": "x582", "status": {"period": 4, "type": {"state": "post"}}, "competitions": [{"competitors": [
         {"homeAway": "away", "score": "7", "team": {"id": "1", "abbreviation": "JMU", "displayName": "James Madison Dukes", "shortDisplayName": "Dukes"}},
         {"homeAway": "home", "score": "0", "team": {"id": "2", "abbreviation": "PITT", "displayName": "Pittsburgh Panthers", "shortDisplayName": "Panthers"}}]}]}
@@ -25968,7 +25969,7 @@ def _selftest_v582():
 
 def _selftest_v583():
     # V583 Verlauf A: nummeriert, 2 Zeilen, Uhr raus, Seite statt von 15!
-    assert BOT_VERSION == "V605"  # V595 mitgezogen
+    assert BOT_VERSION == "V606"  # V595 mitgezogen
     assert _plays_body583(_plays_body581(_play_lines572("#7 J.Evans pass complete to Jeremiah Harrison for 18 yards for a 1st down"))) == "▶️ Pass +18 ✅\n👤 J.Evans → J.Harrison"  # langer Pfeil bleibt Zeile!
     _ev583 = {"id": "x583", "status": {"period": 4, "type": {"state": "post"}}, "competitions": [{"competitors": [
         {"homeAway": "away", "score": "31", "team": {"id": "1", "abbreviation": "JMU", "displayName": "James Madison Dukes", "shortDisplayName": "Dukes"}},
@@ -26000,7 +26001,7 @@ def _selftest_v583():
 
 def _selftest_v584():
     # V584 Kopf A: keine Play-Zahl, Seite in Kopfzeile, Buttons kurz!
-    assert BOT_VERSION == "V605"  # V595 mitgezogen
+    assert BOT_VERSION == "V606"  # V595 mitgezogen
     _ev584 = {"id": "x584", "status": {"period": 4, "type": {"state": "post"}}, "competitions": [{"competitors": [
         {"homeAway": "away", "score": "7", "team": {"id": "1", "abbreviation": "JMU", "displayName": "James Madison Dukes", "shortDisplayName": "Dukes"}},
         {"homeAway": "home", "score": "0", "team": {"id": "2", "abbreviation": "PITT", "displayName": "Pittsburgh Panthers", "shortDisplayName": "Panthers"}}]}]}
@@ -26033,7 +26034,7 @@ def _selftest_v584():
 
 def _selftest_v585():
     # V585 Clips A: Saschas JMU-PITT-Fall, Final Q1-Q4 + Live neueste oben!
-    assert BOT_VERSION == "V605"  # V595 mitgezogen
+    assert BOT_VERSION == "V606"  # V595 mitgezogen
     _ev585 = {"id": "x585", "status": {"period": 4, "type": {"state": "post"}}, "competitions": [{"competitors": [
         {"homeAway": "away", "score": "31", "team": {"id": "256", "abbreviation": "JMU", "displayName": "James Madison Dukes", "shortDisplayName": "Dukes"}},
         {"homeAway": "home", "score": "17", "team": {"id": "221", "abbreviation": "PITT", "displayName": "Pittsburgh Panthers", "shortDisplayName": "Panthers"}}]}]}
@@ -26090,7 +26091,7 @@ def _selftest_v585():
 
 def _selftest_v586():
     # V586 Clips B: Button-Label kurz, Receiver-Pfeil, Highlights, Sack!
-    assert BOT_VERSION == "V605"  # V595 mitgezogen
+    assert BOT_VERSION == "V606"  # V595 mitgezogen
     assert _plays_clip_button586({"headline": "James Madison Dukes vs. Pittsburgh Panthers: Full Highlights", "duration": "1:17"}) == "▶️ Full Highlights • 1:17"
     assert _plays_clip_button586({"headline": "x", "name": "JC Evans", "receiver_line": "→ Corey Scott", "detail": "50-Yd TD", "period": 2, "duration": "0:29"}) == "▶️ Q2 Evans→Scott 50-Yd TD • 0:29"
     assert _plays_clip_button586({"headline": "x", "name": "Corey Scott", "receiver_line": "← JC Evans", "detail": "50-Yd TD", "period": 2, "duration": "0:29"}) == "▶️ Q2 Evans→Scott 50-Yd TD • 0:29"
@@ -26102,7 +26103,7 @@ def _selftest_v586():
 
 def _selftest_v587():
     # V587: Final in 30 Sek. 1A + Big Plays 2A!
-    assert BOT_VERSION == "V605"  # V595 mitgezogen
+    assert BOT_VERSION == "V606"  # V595 mitgezogen
     _ev587 = {"id": "x587", "status": {"period": 4, "type": {"state": "post"}}, "competitions": [{"competitors": [
         {"homeAway": "away", "score": "31", "team": {"id": "256", "abbreviation": "JMU", "displayName": "James Madison Dukes", "shortDisplayName": "Dukes"}},
         {"homeAway": "home", "score": "17", "team": {"id": "221", "abbreviation": "PITT", "displayName": "Pittsburgh Panthers", "shortDisplayName": "Panthers"}}]}]}
@@ -26166,7 +26167,7 @@ def _selftest_v587():
 
 def _selftest_v588():
     # V588: Feldleiste A + 20-Sek-Einzel-Live mit Schutz + 65-Yd TD klar!
-    assert BOT_VERSION == "V605"  # V595 mitgezogen
+    assert BOT_VERSION == "V606"  # V595 mitgezogen
     _ev588 = {"id": "x588", "status": {"displayClock": "10:24", "period": 1, "type": {"state": "in", "detail": ""}},
         "competitions": [{"competitors": [
             {"homeAway": "away", "score": "0", "team": {"id": "5", "abbreviation": "CLE", "displayName": "Cleveland Browns", "shortDisplayName": "Browns"}},
@@ -26238,7 +26239,7 @@ def _selftest_v588():
 
 def _selftest_v589():
     # V589/V593: PIT/PITT getrennt, Endzonen schwarz!
-    assert BOT_VERSION == "V605"  # V595 mitgezogen
+    assert BOT_VERSION == "V606"  # V595 mitgezogen
     _ev589 = {"competitions": [{"competitors": [
         {"homeAway": "away", "team": {"abbreviation": "CAR"}},
         {"homeAway": "home", "team": {"abbreviation": "PIT"}}]}]}
@@ -26253,7 +26254,7 @@ def _selftest_v589():
 
 def _selftest_v590():
     # V590/V593: schwarze Endzonen + roter Marker, Ball/First-Down gewinnt!
-    assert BOT_VERSION == "V605"  # V595 mitgezogen
+    assert BOT_VERSION == "V606"  # V595 mitgezogen
     _ev590 = {"competitions": [{"competitors": [
         {"homeAway": "away", "team": {"abbreviation": "CAR"}},
         {"homeAway": "home", "team": {"abbreviation": "PIT"}}]}]}
@@ -26267,7 +26268,7 @@ def _selftest_v590():
 
 def _selftest_v592():
     # V592/V593: Marker rot, Endzonen schwarz statt Teamfarben!
-    assert BOT_VERSION == "V605"  # V595 mitgezogen
+    assert BOT_VERSION == "V606"  # V595 mitgezogen
     _ev592 = {"competitions": [{"competitors": [
         {"homeAway": "away", "team": {"abbreviation": "SF"}},
         {"homeAway": "home", "team": {"abbreviation": "KC"}}]}]}
@@ -26281,7 +26282,7 @@ def _selftest_v592():
 
 def _selftest_v593():
     # V593: Endzonen schwarz, Red Zone rot, keine Teamfarben!
-    assert BOT_VERSION == "V605"  # V595 mitgezogen
+    assert BOT_VERSION == "V606"  # V595 mitgezogen
     _ev593 = {"competitions": [{"competitors": [
         {"homeAway": "away", "team": {"abbreviation": "SF"}},
         {"homeAway": "home", "team": {"abbreviation": "KC"}}]}]}
@@ -26294,7 +26295,7 @@ def _selftest_v593():
 
 def _selftest_v594():
     # V594: Meldungen C - Turnover/Big-Schalter + Preset Nur Wichtiges!
-    assert BOT_VERSION == "V605"  # V595 mitgezogen
+    assert BOT_VERSION == "V606"  # V595 mitgezogen
     assert _big_preset594("NFL") == {"score": True, "final": True, "big": True, "period": False, "crunch": False, "start": False, "breaking": False}
     assert _big_preset594("NBA")["big"] is False and _big_preset594("NBA")["score"] is True
     _kb594 = _next_live_kb532({"big": True}, "NFL", "594", expanded=True)
@@ -26336,7 +26337,7 @@ def _selftest_v594():
 
 def _selftest_v595():
     # V595: Minor Leagues - Adapter MiLB (MLB Stats) + AHL/ECHL (HockeyTech) mit Fake-Daten, kein Netz!
-    assert BOT_VERSION == "V605"
+    assert BOT_VERSION == "V606"
     assert set(_MINOR595) == {"MiLB", "AHL", "ECHL"}
     assert "Wilkes-Barre/Scranton Penguins" in TEAMS["AHL"] and "Wheeling Nailers" in TEAMS["ECHL"] and "Altoona Curve" in TEAMS["MiLB"]
     assert _espn_team_news("AHL", "Wilkes-Barre/Scranton Penguins") == [] and _espn_news_uncached521("MiLB") == []
@@ -26414,6 +26415,9 @@ def _selftest_v595():
         assert _tables_mine_favs605(_favs605, None) == _favs605, "V605: Anfang = alle Favoriten!"
         assert "tables_mine:{league}" in _insp600.getsource(tables_league_cmd) and "tables_mine:{league}" in _insp600.getsource(tables_div_cmd) and "tables_mine:{league}" in _insp600.getsource(tables_conf_cmd), "V605: Liga-Buttons gefiltert!"
         assert "tables_mine:NCAAF" in _insp600.getsource(tables_top25_cmd) and 'callback_data="tables_mine"' in _insp600.getsource(tables_all_cmd), "V605: NCAAF gefiltert, Anfang alle!"
+        assert "⭐ Meine Teams" not in _insp600.getsource(tables_league_cmd) and "⭐ Meine Teams" not in _insp600.getsource(tables_div_cmd) and "⭐ Meine Teams" not in _insp600.getsource(tables_top25_cmd), "V606: Liga-Button kurz Meine!"
+        assert '"⭐ Alle"' in _insp600.getsource(tables_mine_cmd) and "_ncaaf_conf_short604(div)" in _insp600.getsource(tables_mine_cmd), "V606: Alle kurz + NCAAF-Ueberschrift kurz!"
+        assert _ncaaf_conf_short604("American Conference") == "American" and _ncaaf_conf_short604("Big Ten Conference") == "Big Ten"
         globals()["_http_get"] = _fake_ht595
         # V596: Datum ohne ISO nur ueber date_played+schedule_time+timezone (Chicago = UTC-6)!
         _dt596 = _ht_dt595({"date_played": "2026-12-28", "date": "Dec. 28", "schedule_time": "19:00:00", "timezone": "America/Chicago"})
