@@ -1,4 +1,5 @@
-# USA Sport Radar - V598
+# USA Sport Radar - V599
+# - V599: Fix Selbsttest V598! asyncio.run() geht nicht in laufender Event-Loop (Bot-Start) -> Test-Coroutinen jetzt in eigenem Thread! Funktion Meldungen behalten unveraendert!
 # - V598: Eigener Schalter "Meldungen behalten" in Einstellungen (Sascha-Idee statt an Auto-zu koppeln)! AN = Live-Meldungen NICHT rollend loeschen (Start/Tore/Drittel/Endstand bleiben alle) + Reminder bleibt + keine Loesch-Frage nach Final! AUS = wie bisher (nur neueste Live-Meldung, Reminder raeumt sich weg)! Default AUS! Grund: AHL-Testnacht, Auto-zu AUS stoppte rollendes Loeschen nicht, Verlauf waere morgens weg gewesen! Plus Tabelle Hockey immer W-L-OTL (18-12-0 statt 18-12)!
 # - V597: AHL/ECHL-Tabelle zaehlte LETZTE Saison mit (Sascha-Screenshot: Bruins 70-29-4=103 Spiele Ende Dez, Islanders alte + Hammers neue Saison gemischt)! _ht_pick_seasons nahm Seasons bis 370 Tage vor Range-Start + _ht_events filterte nicht aufs Datum -> Tabelle/Streak/Spiel-Info-Bilanz falsch, Morgen/Ergebnisse waren ok (filtern selbst)! Jetzt nur ueberlappende Seasons + Datumsfilter im Adapter! Plus Spiel-Info: Puck Drop (AHL/ECHL/NHL) / First Pitch / Tip-Off statt Kickoff fuer alle!
 # - V596: HockeyTech-Fix AHL/ECHL (Sascha-Screenshots: Morgen leer, /fehler leer)! Echte Schedule-Felder statt erfundener: game_date_iso8601/date_played/schedule_time/timezone + home_goal_count/visiting_goal_count + status/period_trans/overtime/shootout! Vorher suchte der Parser game_date (Feed liefert date nur als "Dec. 28") -> jedes Spiel fiel still raus, Tabelle/Ergebnisse/Next Games leer! Selbsttest-Fake auf echtes Feed-Format gezogen + Diagnose-Info in /fehler wenn HockeyTech leer/Access-denied liefert!
@@ -281,7 +282,7 @@ for _n in ["apscheduler", "apscheduler.executors.default", "apscheduler.schedule
 # TOKEN: Auf Render kommt der Token aus der geheimen Variable BOT_TOKEN (auf der Render-Website eintragen).
 # In dieser Datei steht KEIN echter Token - so ist sie sicher fuer GitHub.
 TOKEN = os.getenv("BOT_TOKEN", "").strip()  # V476: Kein Platzhalter mehr - fehlt der Token, sagt der Env-Check das klar!
-BOT_VERSION = "V598"
+BOT_VERSION = "V599"
 # STILLE-FEHLER-SPEICHER! Statt except: pass -> Fehler landen hier (max 30, Ring)! Owner sieht sie per /fehler!
 _SILENT_ERRORS = []  # [(zeit, wo, fehler)]
 _SILENT_INFOS = []  # V408: Infos (keine Fehler!) - getrennt von _SILENT_ERRORS!
@@ -25607,7 +25608,7 @@ def _selftest_v578():
 
 def _selftest_v579_plays_quarter_final():
     import inspect as _insp579
-    assert BOT_VERSION == "V598"  # V595 mitgezogen
+    assert BOT_VERSION == "V599"  # V595 mitgezogen
     # Punkte: 3 Zeilen, Stand Zeile1, XP an Spieler-Zeile (Q1 aus v576-Fixture-Logik mini)
     _ev={"id":"x","status":{"period":2,"type":{"state":"in"}},"competitions":[{"competitors":[
         {"homeAway":"away","score":"7","team":{"id":"1","abbreviation":"JMU","displayName":"James Madison Dukes","shortDisplayName":"Dukes"}},
@@ -25645,7 +25646,7 @@ def _selftest_v579_plays_quarter_final():
 def _selftest_v580():
     # V580: Punkte A mit Saschas Screenshot-Texten + Highlights-Matching ESPN vor anderem Kanal!
     import inspect as _insp580
-    assert BOT_VERSION == "V598"  # V595 mitgezogen
+    assert BOT_VERSION == "V599"  # V595 mitgezogen
     _ev580 = {"id": "jmu580", "status": {"period": 4, "type": {"state": "post"}}, "competitions": [{"competitors": [
         {"homeAway": "away", "score": "31", "team": {"id": "256", "abbreviation": "JMU", "displayName": "James Madison Dukes", "shortDisplayName": "James Madison", "location": "James Madison", "name": "Dukes"}},
         {"homeAway": "home", "score": "17", "team": {"id": "221", "abbreviation": "PITT", "displayName": "Pittsburgh Panthers", "shortDisplayName": "Pitt", "location": "Pittsburgh", "name": "Panthers"}}]}]}
@@ -25682,7 +25683,7 @@ def _selftest_v580():
 
 def _selftest_v581():
     # V581 Plays A hybrid: Final chronologisch, Live neueste oben, Receiver volle Namen!
-    assert BOT_VERSION == "V598"  # V595 mitgezogen
+    assert BOT_VERSION == "V599"  # V595 mitgezogen
     assert _play_lines572("#7 J.Evans pass complete to Jeremiah Harrison for 18 yards for a 1st down") == "▶️ Pass complete • +18 Yds\n👤 J.Evans → J.Harrison • ✅ 1st Down"
     assert _play_lines572("JC Evans pass complete to Corey Scott for 50 yards") == "▶️ Pass complete • +50 Yds\n👤 JC Evans → C.Scott"
     assert _play_lines572("#7 J.Evans pass complete to #3 J. Harrison for 18 yards") == "▶️ Pass complete • +18 Yds\n👤 J.Evans → J.Harrison"
@@ -25717,7 +25718,7 @@ def _selftest_v581():
 
 def _selftest_v582():
     # V582 Plays A aufgeteilt: 6 pro Seite, Bereich im Kopf!
-    assert BOT_VERSION == "V598"  # V595 mitgezogen
+    assert BOT_VERSION == "V599"  # V595 mitgezogen
     _ev582 = {"id": "x582", "status": {"period": 4, "type": {"state": "post"}}, "competitions": [{"competitors": [
         {"homeAway": "away", "score": "7", "team": {"id": "1", "abbreviation": "JMU", "displayName": "James Madison Dukes", "shortDisplayName": "Dukes"}},
         {"homeAway": "home", "score": "0", "team": {"id": "2", "abbreviation": "PITT", "displayName": "Pittsburgh Panthers", "shortDisplayName": "Panthers"}}]}]}
@@ -25749,7 +25750,7 @@ def _selftest_v582():
 
 def _selftest_v583():
     # V583 Verlauf A: nummeriert, 2 Zeilen, Uhr raus, Seite statt von 15!
-    assert BOT_VERSION == "V598"  # V595 mitgezogen
+    assert BOT_VERSION == "V599"  # V595 mitgezogen
     assert _plays_body583(_plays_body581(_play_lines572("#7 J.Evans pass complete to Jeremiah Harrison for 18 yards for a 1st down"))) == "▶️ Pass +18 ✅\n👤 J.Evans → J.Harrison"  # langer Pfeil bleibt Zeile!
     _ev583 = {"id": "x583", "status": {"period": 4, "type": {"state": "post"}}, "competitions": [{"competitors": [
         {"homeAway": "away", "score": "31", "team": {"id": "1", "abbreviation": "JMU", "displayName": "James Madison Dukes", "shortDisplayName": "Dukes"}},
@@ -25781,7 +25782,7 @@ def _selftest_v583():
 
 def _selftest_v584():
     # V584 Kopf A: keine Play-Zahl, Seite in Kopfzeile, Buttons kurz!
-    assert BOT_VERSION == "V598"  # V595 mitgezogen
+    assert BOT_VERSION == "V599"  # V595 mitgezogen
     _ev584 = {"id": "x584", "status": {"period": 4, "type": {"state": "post"}}, "competitions": [{"competitors": [
         {"homeAway": "away", "score": "7", "team": {"id": "1", "abbreviation": "JMU", "displayName": "James Madison Dukes", "shortDisplayName": "Dukes"}},
         {"homeAway": "home", "score": "0", "team": {"id": "2", "abbreviation": "PITT", "displayName": "Pittsburgh Panthers", "shortDisplayName": "Panthers"}}]}]}
@@ -25814,7 +25815,7 @@ def _selftest_v584():
 
 def _selftest_v585():
     # V585 Clips A: Saschas JMU-PITT-Fall, Final Q1-Q4 + Live neueste oben!
-    assert BOT_VERSION == "V598"  # V595 mitgezogen
+    assert BOT_VERSION == "V599"  # V595 mitgezogen
     _ev585 = {"id": "x585", "status": {"period": 4, "type": {"state": "post"}}, "competitions": [{"competitors": [
         {"homeAway": "away", "score": "31", "team": {"id": "256", "abbreviation": "JMU", "displayName": "James Madison Dukes", "shortDisplayName": "Dukes"}},
         {"homeAway": "home", "score": "17", "team": {"id": "221", "abbreviation": "PITT", "displayName": "Pittsburgh Panthers", "shortDisplayName": "Panthers"}}]}]}
@@ -25871,7 +25872,7 @@ def _selftest_v585():
 
 def _selftest_v586():
     # V586 Clips B: Button-Label kurz, Receiver-Pfeil, Highlights, Sack!
-    assert BOT_VERSION == "V598"  # V595 mitgezogen
+    assert BOT_VERSION == "V599"  # V595 mitgezogen
     assert _plays_clip_button586({"headline": "James Madison Dukes vs. Pittsburgh Panthers: Full Highlights", "duration": "1:17"}) == "▶️ Full Highlights • 1:17"
     assert _plays_clip_button586({"headline": "x", "name": "JC Evans", "receiver_line": "→ Corey Scott", "detail": "50-Yd TD", "period": 2, "duration": "0:29"}) == "▶️ Q2 Evans→Scott 50-Yd TD • 0:29"
     assert _plays_clip_button586({"headline": "x", "name": "Corey Scott", "receiver_line": "← JC Evans", "detail": "50-Yd TD", "period": 2, "duration": "0:29"}) == "▶️ Q2 Evans→Scott 50-Yd TD • 0:29"
@@ -25883,7 +25884,7 @@ def _selftest_v586():
 
 def _selftest_v587():
     # V587: Final in 30 Sek. 1A + Big Plays 2A!
-    assert BOT_VERSION == "V598"  # V595 mitgezogen
+    assert BOT_VERSION == "V599"  # V595 mitgezogen
     _ev587 = {"id": "x587", "status": {"period": 4, "type": {"state": "post"}}, "competitions": [{"competitors": [
         {"homeAway": "away", "score": "31", "team": {"id": "256", "abbreviation": "JMU", "displayName": "James Madison Dukes", "shortDisplayName": "Dukes"}},
         {"homeAway": "home", "score": "17", "team": {"id": "221", "abbreviation": "PITT", "displayName": "Pittsburgh Panthers", "shortDisplayName": "Panthers"}}]}]}
@@ -25947,7 +25948,7 @@ def _selftest_v587():
 
 def _selftest_v588():
     # V588: Feldleiste A + 20-Sek-Einzel-Live mit Schutz + 65-Yd TD klar!
-    assert BOT_VERSION == "V598"  # V595 mitgezogen
+    assert BOT_VERSION == "V599"  # V595 mitgezogen
     _ev588 = {"id": "x588", "status": {"displayClock": "10:24", "period": 1, "type": {"state": "in", "detail": ""}},
         "competitions": [{"competitors": [
             {"homeAway": "away", "score": "0", "team": {"id": "5", "abbreviation": "CLE", "displayName": "Cleveland Browns", "shortDisplayName": "Browns"}},
@@ -26019,7 +26020,7 @@ def _selftest_v588():
 
 def _selftest_v589():
     # V589/V593: PIT/PITT getrennt, Endzonen schwarz!
-    assert BOT_VERSION == "V598"  # V595 mitgezogen
+    assert BOT_VERSION == "V599"  # V595 mitgezogen
     _ev589 = {"competitions": [{"competitors": [
         {"homeAway": "away", "team": {"abbreviation": "CAR"}},
         {"homeAway": "home", "team": {"abbreviation": "PIT"}}]}]}
@@ -26034,7 +26035,7 @@ def _selftest_v589():
 
 def _selftest_v590():
     # V590/V593: schwarze Endzonen + roter Marker, Ball/First-Down gewinnt!
-    assert BOT_VERSION == "V598"  # V595 mitgezogen
+    assert BOT_VERSION == "V599"  # V595 mitgezogen
     _ev590 = {"competitions": [{"competitors": [
         {"homeAway": "away", "team": {"abbreviation": "CAR"}},
         {"homeAway": "home", "team": {"abbreviation": "PIT"}}]}]}
@@ -26048,7 +26049,7 @@ def _selftest_v590():
 
 def _selftest_v592():
     # V592/V593: Marker rot, Endzonen schwarz statt Teamfarben!
-    assert BOT_VERSION == "V598"  # V595 mitgezogen
+    assert BOT_VERSION == "V599"  # V595 mitgezogen
     _ev592 = {"competitions": [{"competitors": [
         {"homeAway": "away", "team": {"abbreviation": "SF"}},
         {"homeAway": "home", "team": {"abbreviation": "KC"}}]}]}
@@ -26062,7 +26063,7 @@ def _selftest_v592():
 
 def _selftest_v593():
     # V593: Endzonen schwarz, Red Zone rot, keine Teamfarben!
-    assert BOT_VERSION == "V598"  # V595 mitgezogen
+    assert BOT_VERSION == "V599"  # V595 mitgezogen
     _ev593 = {"competitions": [{"competitors": [
         {"homeAway": "away", "team": {"abbreviation": "SF"}},
         {"homeAway": "home", "team": {"abbreviation": "KC"}}]}]}
@@ -26075,7 +26076,7 @@ def _selftest_v593():
 
 def _selftest_v594():
     # V594: Meldungen C - Turnover/Big-Schalter + Preset Nur Wichtiges!
-    assert BOT_VERSION == "V598"  # V595 mitgezogen
+    assert BOT_VERSION == "V599"  # V595 mitgezogen
     assert _big_preset594("NFL") == {"score": True, "final": True, "big": True, "period": False, "crunch": False, "start": False, "breaking": False}
     assert _big_preset594("NBA")["big"] is False and _big_preset594("NBA")["score"] is True
     _kb594 = _next_live_kb532({"big": True}, "NFL", "594", expanded=True)
@@ -26117,7 +26118,7 @@ def _selftest_v594():
 
 def _selftest_v595():
     # V595: Minor Leagues - Adapter MiLB (MLB Stats) + AHL/ECHL (HockeyTech) mit Fake-Daten, kein Netz!
-    assert BOT_VERSION == "V598"
+    assert BOT_VERSION == "V599"
     assert set(_MINOR595) == {"MiLB", "AHL", "ECHL"}
     assert "Wilkes-Barre/Scranton Penguins" in TEAMS["AHL"] and "Wheeling Nailers" in TEAMS["ECHL"] and "Altoona Curve" in TEAMS["MiLB"]
     assert _espn_team_news("AHL", "Wilkes-Barre/Scranton Penguins") == [] and _espn_news_uncached521("MiLB") == []
@@ -26177,12 +26178,20 @@ def _selftest_v595():
                 def __init__(self): self.bot = _Bot598()
                 class job: data = {"chat_id": 598, "mid": 777}
             _ctx598 = _Ctx598(); _LIVE_MSG_IDS[(598, "g598")] = [111, 222]
-            asyncio.run(_live_delete_prev(_ctx598, 598, "g598"))
-            asyncio.run(_reminder_cleanup_job(_ctx598))
+            def _run599(_coro):  # V599: Selbsttest laeuft in Bot-Loop -> Coroutine in eigenem Thread!
+                import threading as _th599
+                _err599 = []
+                def _t599():
+                    try: asyncio.run(_coro)
+                    except Exception as _e599: _err599.append(_e599)
+                _th = _th599.Thread(target=_t599); _th.start(); _th.join()
+                if _err599: raise _err599[0]
+            _run599(_live_delete_prev(_ctx598, 598, "g598"))
+            _run599(_reminder_cleanup_job(_ctx598))
             assert _ctx598.bot.deleted == [], _ctx598.bot.deleted  # AN: nix weg!
             set_keep_msgs598(598, False)
-            asyncio.run(_live_delete_prev(_ctx598, 598, "g598"))
-            asyncio.run(_reminder_cleanup_job(_ctx598))
+            _run599(_live_delete_prev(_ctx598, 598, "g598"))
+            _run599(_reminder_cleanup_job(_ctx598))
             assert _ctx598.bot.deleted == [111, 222, 777], _ctx598.bot.deleted  # AUS: rollend + Reminder weg wie bisher!
         finally:
             globals()["load_settings"], globals()["save_settings"] = _old_load598, _old_save598
