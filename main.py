@@ -1,4 +1,5 @@
-# USA Sport Radar - V595
+# USA Sport Radar - V596
+# - V596: HockeyTech-Fix AHL/ECHL (Sascha-Screenshots: Morgen leer, /fehler leer)! Echte Schedule-Felder statt erfundener: game_date_iso8601/date_played/schedule_time/timezone + home_goal_count/visiting_goal_count + status/period_trans/overtime/shootout! Vorher suchte der Parser game_date (Feed liefert date nur als "Dec. 28") -> jedes Spiel fiel still raus, Tabelle/Ergebnisse/Next Games leer! Selbsttest-Fake auf echtes Feed-Format gezogen + Diagnose-Info in /fehler wenn HockeyTech leer/Access-denied liefert!
 # - V595: NEUE LIGEN MiLB (AAA+AA, MLB Stats API) + AHL + ECHL (HockeyTech)! Adapter baut ESPN-foermige Events -> Next Games/Ergebnisse/Live/Reminder/Favoriten/Tabellen/Spielplan/News laufen mit! Baby Pens (Wilkes-Barre/Scranton), Wheeling Nailers, Altoona Curve, Indy Indians als Favoriten moeglich! Verletzungen/Nerd/Clips bleiben grosse Ligen!
 # - V594: Meldungen C (Sascha): neuer Schalter Turnover/Big Play (nur Football, INT/Fumble/Downs/20+/Sack/Block/Safety, alte Plays beim Anschalten kein Spam, TD/Crunch-INT kein Doppel-Ping) + Preset Nur Wichtiges (Score + Turnover/Big + Endstand an, Start/Quarter/Crunch/Breaking aus, Reminder bleibt) an Favorit + Einzel-Spiel + Next Games!
 # - V593: Feldleiste ohne Teamfarben, Endzonen schwarz + Red-Zone-Marker wieder rot (klar getrennt, keine Farb-Kollisionen)!
@@ -278,7 +279,7 @@ for _n in ["apscheduler", "apscheduler.executors.default", "apscheduler.schedule
 # TOKEN: Auf Render kommt der Token aus der geheimen Variable BOT_TOKEN (auf der Render-Website eintragen).
 # In dieser Datei steht KEIN echter Token - so ist sie sicher fuer GitHub.
 TOKEN = os.getenv("BOT_TOKEN", "").strip()  # V476: Kein Platzhalter mehr - fehlt der Token, sagt der Env-Check das klar!
-BOT_VERSION = "V595"
+BOT_VERSION = "V596"
 # STILLE-FEHLER-SPEICHER! Statt except: pass -> Fehler landen hier (max 30, Ring)! Owner sieht sie per /fehler!
 _SILENT_ERRORS = []  # [(zeit, wo, fehler)]
 _SILENT_INFOS = []  # V408: Infos (keine Fehler!) - getrennt von _SILENT_ERRORS!
@@ -1197,8 +1198,17 @@ def _ht_get595(league, feed, view, extra=None):
             _txt = (_r.text or "").strip()
             _m = re.match(r"^[A-Za-z_$][\w$.]*\((.*)\)\s*;?$", _txt, re.S)
             if _m: _txt = _m.group(1)
-            _d = json.loads(_txt)
-            if isinstance(_d, dict) and _d: return _d
+            try:
+                _d = json.loads(_txt)
+            except Exception:
+                _log_info(f"hockeytech:{league}:{view}", f"Kein JSON (Key {_key[:4]}...): {_txt[:160]}")  # V596: z.B. "Feed type access denied." - vorher still verschluckt!
+                continue
+            if isinstance(_d, dict) and _d:
+                if "SiteKit" not in _d and any(k in _d for k in ("error", "message", "code")):
+                    _log_info(f"hockeytech:{league}:{view}", f"Feed-Fehler (Key {_key[:4]}...): {str(_d)[:200]}")  # V596: naechsten Key probieren statt Fehler als Daten zu nehmen!
+                    continue
+                return _d
+            _log_info(f"hockeytech:{league}:{view}", f"Leere Antwort (Key {_key[:4]}...): {_txt[:160]}")
         except Exception:
             continue
     return {}
@@ -1238,6 +1248,8 @@ def _ht_seasons595(league):
                 _out.append({"id": _sid, "name": _name, "start": str(_r.get("start_date") or "")[:10], "end": str(_r.get("end_date") or "")[:10], "career": str(_r.get("career", "1")), "type": _type})
             except Exception:
                 continue
+        if not _out:
+            _log_info(f"hockeytech:{league}:seasons", f"0 Seasons geparst, Antwort-Keys: {list((_d.get('SiteKit') or _d).keys())[:8] if isinstance(_d, dict) else type(_d).__name__}")  # V596: Diagnose statt still leer!
         return _out
     return _minor_cache595(("ht-seasons", league), 21600, _fetch595) or []
 def _ht_pick_seasons595(league, a, b):
@@ -1252,9 +1264,22 @@ def _ht_pick_seasons595(league, a, b):
     _rel.sort(key=lambda x: x.get("start", ""), reverse=True)
     return _rel[:3] if _rel else _seasons[-1:]
 def _ht_dt595(row):
+    # V596: Echte HockeyTech-Felder! game_date_iso8601 hat echten Offset, date_played=YYYY-MM-DD lokal, schedule_time=HH:MM:SS, timezone=Venue-Zone!
+    # Vorher: game_date gesucht (gibt es nicht), date ist nur "Dec. 28" -> Parse fail -> JEDES Spiel still rausgefallen!
     try:
-        _date_s = str(row.get("game_date") or row.get("date") or "")[:10]
-        _time_s = str(row.get("game_time") or row.get("time") or "19:00").strip()
+        _iso = str(row.get("game_date_iso8601") or "").strip()
+        if _iso:
+            try:
+                _dt = datetime.fromisoformat(_iso.replace("Z", "+00:00"))
+                if _dt.tzinfo is not None: return _dt.astimezone(timezone.utc)
+            except Exception:
+                pass
+        _date_s = ""
+        for _cand in (row.get("date_played"), row.get("game_date"), row.get("date")):
+            _c = str(_cand or "").strip()[:10]
+            if re.match(r"^\d{4}-\d{2}-\d{2}$", _c): _date_s = _c; break
+        if not _date_s: return None
+        _time_s = str(row.get("schedule_time") or row.get("game_time") or row.get("time") or "19:00").strip()
         _dt = None
         for _fmt in ("%Y-%m-%d %H:%M:%S", "%Y-%m-%d %H:%M", "%Y-%m-%d %I:%M %p", "%Y-%m-%d %I:%M%p"):
             try:
@@ -1264,7 +1289,7 @@ def _ht_dt595(row):
         if _dt is None: _dt = datetime.strptime(_date_s, "%Y-%m-%d").replace(hour=19)
         try:
             from zoneinfo import ZoneInfo as _ZI595
-            return _dt.replace(tzinfo=_ZI595("America/New_York")).astimezone(timezone.utc)
+            return _dt.replace(tzinfo=_ZI595(str(row.get("timezone") or "America/New_York"))).astimezone(timezone.utc)
         except Exception:
             return (_dt + timedelta(hours=5)).replace(tzinfo=timezone.utc)
     except Exception:
@@ -1273,8 +1298,13 @@ def _ht_events595(league, a, b):
     def _fetch595():
         _out = []
         for _season in _ht_pick_seasons595(league, a, b):
-            _d = _ht_get595(league, "modulekit", "schedule", {"season_id": _season["id"], "team_id": ""})
+            _d = _ht_get595(league, "modulekit", "schedule", {"season_id": _season["id"]})  # V596: kein leeres team_id mehr!
             _rows = _ht_rows595(_d, "Schedule", "schedule", "Games", "games")
+            if not _rows:
+                _d = _ht_get595(league, "modulekit", "schedule", {"season_id": _season["id"], "team_id": "-1"})
+                _rows = _ht_rows595(_d, "Schedule", "schedule", "Games", "games")
+            if not _rows:
+                _log_info(f"hockeytech:{league}:schedule", f"0 Spiele fuer Season {_season['id']} ({_season.get('name','')}), Antwort-Keys: {list((_d.get('SiteKit') or _d).keys())[:8] if isinstance(_d, dict) else type(_d).__name__}")
             for _g in _rows:
                 if not isinstance(_g, dict): continue
                 try:
@@ -1283,24 +1313,31 @@ def _ht_events595(league, a, b):
                     if not _an or not _hn: continue
                     _dt = _ht_dt595(_g)
                     if not _dt: continue
-                    _status = str(_g.get("game_status") or _g.get("status") or "").strip()
+                    _status = str(_g.get("game_status") or "").strip()  # V596: Label ("Final OT"/"7:00 pm EST"), status ist nur Zahlencode!
+                    _status_code = str(_g.get("status") or "").strip()  # 1=nicht gestartet, 2=laeuft, 3=unofficial final, 4=final
                     _clock_raw = str(_g.get("game_clock") or _g.get("clock") or "").strip()
-                    _period_raw = str(_g.get("period") or "").strip()
-                    _final = str(_g.get("final", "")).strip() in ("1", "true", "True") or _status.lower().startswith("final")
-                    _started = str(_g.get("started", "")).strip() in ("1", "true", "True")
+                    _period_raw = str(_g.get("period_trans") or _g.get("period") or "").strip()
+                    _final = str(_g.get("final", "")).strip() in ("1", "true", "True") or _status_code in ("3", "4") or _status.lower().startswith("final")
+                    _started = str(_g.get("started", "")).strip() in ("1", "true", "True") or _status_code == "2"
                     def _int595(_v):
                         try: return int(str(_v).strip())
                         except Exception: return None
-                    _a_score = _int595(_g.get("visiting_team_goal_count", _g.get("visitor_team_goal_count", _g.get("away_team_goal_count"))))
-                    _h_score = _int595(_g.get("home_team_goal_count"))
+                    _a_score = _int595(_g.get("visiting_goal_count", _g.get("visiting_team_goal_count", _g.get("visitor_goal_count", _g.get("away_goal_count")))))  # V596: echte Feldnamen ohne _team_!
+                    _h_score = _int595(_g.get("home_goal_count", _g.get("home_team_goal_count")))
                     _period = 0
                     _pl = _period_raw.lower()
-                    if _pl in ("1", "2", "3"): _period = int(_pl)
-                    elif "ot" in _pl or "overtime" in _pl: _period = 4
+                    if _pl in ("1", "2", "3", "4", "5"): _period = int(_pl)
                     elif "so" in _pl or "shootout" in _pl: _period = 5
+                    elif "ot" in _pl or "overtime" in _pl: _period = 4
+                    if str(_g.get("shootout", "0")).strip() not in ("", "0"): _period = max(_period, 5)  # V596: Shootout-Flag!
+                    elif str(_g.get("overtime", "0")).strip() == "1": _period = max(_period, 4)
                     _clock = ""
-                    _m = re.search(r"(\d{1,2}:\d{2})", _clock_raw)
-                    if _m: _clock = _m.group(1)
+                    _cm = re.match(r"^\d{1,2}:(\d{2}:\d{2})$", _clock_raw)  # V596: game_clock ist HH:MM:SS, Restzeit ist MM:SS!
+                    if _cm: _clock = _cm.group(1)
+                    else:
+                        _m = re.search(r"(\d{1,2}:\d{2})", _clock_raw)
+                        if _m: _clock = _m.group(1)
+                    if _clock in ("00:00", "0:00") and not _started: _clock = ""
                     _now = datetime.now(timezone.utc)
                     if _final:
                         _state = "post"
@@ -1312,7 +1349,7 @@ def _ht_events595(league, a, b):
                         if _period == 0: _period = 1
                     else:
                         _state = "pre"
-                    _detail = _status
+                    _detail = _status if _status.lower() in ("postponed", "cancelled", "canceled") else ""  # V596: pre-Label ist nur die Startzeit ("7:00 pm EST")!
                     if _state == "post":
                         _detail = "Final/SO" if _period == 5 else "Final/OT" if _period == 4 else "Final"
                     elif _state == "in" and _clock and _period:
@@ -1321,7 +1358,7 @@ def _ht_events595(league, a, b):
                     _out.append(_minor_event595(f"{league.lower()}-{_g.get('game_id') or _g.get('id')}", _dt, _an, _hn,
                         _a_score if _state != "pre" else None, _h_score if _state != "pre" else None,
                         _state, period=_period, clock=_clock, detail=_detail,
-                        venue=str(_g.get("venue_name") or _g.get("venue") or ""), season_name=_season.get("type", "Regular Season"),
+                        venue=str(_g.get("venue_name") or _g.get("venue") or ""), city=str(_g.get("venue_location") or ""), season_name=_season.get("type", "Regular Season"),
                         a_id=str(_g.get("visiting_team") or _g.get("visitor_team") or ""), h_id=str(_g.get("home_team") or ""),
                         a_abbr=str(_g.get("visiting_team_code") or _g.get("visitor_team_code") or ""), h_abbr=str(_g.get("home_team_code") or "")))
                 except Exception:
@@ -25547,7 +25584,7 @@ def _selftest_v578():
 
 def _selftest_v579_plays_quarter_final():
     import inspect as _insp579
-    assert BOT_VERSION == "V595"  # V595 mitgezogen
+    assert BOT_VERSION == "V596"  # V595 mitgezogen
     # Punkte: 3 Zeilen, Stand Zeile1, XP an Spieler-Zeile (Q1 aus v576-Fixture-Logik mini)
     _ev={"id":"x","status":{"period":2,"type":{"state":"in"}},"competitions":[{"competitors":[
         {"homeAway":"away","score":"7","team":{"id":"1","abbreviation":"JMU","displayName":"James Madison Dukes","shortDisplayName":"Dukes"}},
@@ -25585,7 +25622,7 @@ def _selftest_v579_plays_quarter_final():
 def _selftest_v580():
     # V580: Punkte A mit Saschas Screenshot-Texten + Highlights-Matching ESPN vor anderem Kanal!
     import inspect as _insp580
-    assert BOT_VERSION == "V595"  # V595 mitgezogen
+    assert BOT_VERSION == "V596"  # V595 mitgezogen
     _ev580 = {"id": "jmu580", "status": {"period": 4, "type": {"state": "post"}}, "competitions": [{"competitors": [
         {"homeAway": "away", "score": "31", "team": {"id": "256", "abbreviation": "JMU", "displayName": "James Madison Dukes", "shortDisplayName": "James Madison", "location": "James Madison", "name": "Dukes"}},
         {"homeAway": "home", "score": "17", "team": {"id": "221", "abbreviation": "PITT", "displayName": "Pittsburgh Panthers", "shortDisplayName": "Pitt", "location": "Pittsburgh", "name": "Panthers"}}]}]}
@@ -25622,7 +25659,7 @@ def _selftest_v580():
 
 def _selftest_v581():
     # V581 Plays A hybrid: Final chronologisch, Live neueste oben, Receiver volle Namen!
-    assert BOT_VERSION == "V595"  # V595 mitgezogen
+    assert BOT_VERSION == "V596"  # V595 mitgezogen
     assert _play_lines572("#7 J.Evans pass complete to Jeremiah Harrison for 18 yards for a 1st down") == "▶️ Pass complete • +18 Yds\n👤 J.Evans → J.Harrison • ✅ 1st Down"
     assert _play_lines572("JC Evans pass complete to Corey Scott for 50 yards") == "▶️ Pass complete • +50 Yds\n👤 JC Evans → C.Scott"
     assert _play_lines572("#7 J.Evans pass complete to #3 J. Harrison for 18 yards") == "▶️ Pass complete • +18 Yds\n👤 J.Evans → J.Harrison"
@@ -25657,7 +25694,7 @@ def _selftest_v581():
 
 def _selftest_v582():
     # V582 Plays A aufgeteilt: 6 pro Seite, Bereich im Kopf!
-    assert BOT_VERSION == "V595"  # V595 mitgezogen
+    assert BOT_VERSION == "V596"  # V595 mitgezogen
     _ev582 = {"id": "x582", "status": {"period": 4, "type": {"state": "post"}}, "competitions": [{"competitors": [
         {"homeAway": "away", "score": "7", "team": {"id": "1", "abbreviation": "JMU", "displayName": "James Madison Dukes", "shortDisplayName": "Dukes"}},
         {"homeAway": "home", "score": "0", "team": {"id": "2", "abbreviation": "PITT", "displayName": "Pittsburgh Panthers", "shortDisplayName": "Panthers"}}]}]}
@@ -25689,7 +25726,7 @@ def _selftest_v582():
 
 def _selftest_v583():
     # V583 Verlauf A: nummeriert, 2 Zeilen, Uhr raus, Seite statt von 15!
-    assert BOT_VERSION == "V595"  # V595 mitgezogen
+    assert BOT_VERSION == "V596"  # V595 mitgezogen
     assert _plays_body583(_plays_body581(_play_lines572("#7 J.Evans pass complete to Jeremiah Harrison for 18 yards for a 1st down"))) == "▶️ Pass +18 ✅\n👤 J.Evans → J.Harrison"  # langer Pfeil bleibt Zeile!
     _ev583 = {"id": "x583", "status": {"period": 4, "type": {"state": "post"}}, "competitions": [{"competitors": [
         {"homeAway": "away", "score": "31", "team": {"id": "1", "abbreviation": "JMU", "displayName": "James Madison Dukes", "shortDisplayName": "Dukes"}},
@@ -25721,7 +25758,7 @@ def _selftest_v583():
 
 def _selftest_v584():
     # V584 Kopf A: keine Play-Zahl, Seite in Kopfzeile, Buttons kurz!
-    assert BOT_VERSION == "V595"  # V595 mitgezogen
+    assert BOT_VERSION == "V596"  # V595 mitgezogen
     _ev584 = {"id": "x584", "status": {"period": 4, "type": {"state": "post"}}, "competitions": [{"competitors": [
         {"homeAway": "away", "score": "7", "team": {"id": "1", "abbreviation": "JMU", "displayName": "James Madison Dukes", "shortDisplayName": "Dukes"}},
         {"homeAway": "home", "score": "0", "team": {"id": "2", "abbreviation": "PITT", "displayName": "Pittsburgh Panthers", "shortDisplayName": "Panthers"}}]}]}
@@ -25754,7 +25791,7 @@ def _selftest_v584():
 
 def _selftest_v585():
     # V585 Clips A: Saschas JMU-PITT-Fall, Final Q1-Q4 + Live neueste oben!
-    assert BOT_VERSION == "V595"  # V595 mitgezogen
+    assert BOT_VERSION == "V596"  # V595 mitgezogen
     _ev585 = {"id": "x585", "status": {"period": 4, "type": {"state": "post"}}, "competitions": [{"competitors": [
         {"homeAway": "away", "score": "31", "team": {"id": "256", "abbreviation": "JMU", "displayName": "James Madison Dukes", "shortDisplayName": "Dukes"}},
         {"homeAway": "home", "score": "17", "team": {"id": "221", "abbreviation": "PITT", "displayName": "Pittsburgh Panthers", "shortDisplayName": "Panthers"}}]}]}
@@ -25811,7 +25848,7 @@ def _selftest_v585():
 
 def _selftest_v586():
     # V586 Clips B: Button-Label kurz, Receiver-Pfeil, Highlights, Sack!
-    assert BOT_VERSION == "V595"  # V595 mitgezogen
+    assert BOT_VERSION == "V596"  # V595 mitgezogen
     assert _plays_clip_button586({"headline": "James Madison Dukes vs. Pittsburgh Panthers: Full Highlights", "duration": "1:17"}) == "▶️ Full Highlights • 1:17"
     assert _plays_clip_button586({"headline": "x", "name": "JC Evans", "receiver_line": "→ Corey Scott", "detail": "50-Yd TD", "period": 2, "duration": "0:29"}) == "▶️ Q2 Evans→Scott 50-Yd TD • 0:29"
     assert _plays_clip_button586({"headline": "x", "name": "Corey Scott", "receiver_line": "← JC Evans", "detail": "50-Yd TD", "period": 2, "duration": "0:29"}) == "▶️ Q2 Evans→Scott 50-Yd TD • 0:29"
@@ -25823,7 +25860,7 @@ def _selftest_v586():
 
 def _selftest_v587():
     # V587: Final in 30 Sek. 1A + Big Plays 2A!
-    assert BOT_VERSION == "V595"  # V595 mitgezogen
+    assert BOT_VERSION == "V596"  # V595 mitgezogen
     _ev587 = {"id": "x587", "status": {"period": 4, "type": {"state": "post"}}, "competitions": [{"competitors": [
         {"homeAway": "away", "score": "31", "team": {"id": "256", "abbreviation": "JMU", "displayName": "James Madison Dukes", "shortDisplayName": "Dukes"}},
         {"homeAway": "home", "score": "17", "team": {"id": "221", "abbreviation": "PITT", "displayName": "Pittsburgh Panthers", "shortDisplayName": "Panthers"}}]}]}
@@ -25887,7 +25924,7 @@ def _selftest_v587():
 
 def _selftest_v588():
     # V588: Feldleiste A + 20-Sek-Einzel-Live mit Schutz + 65-Yd TD klar!
-    assert BOT_VERSION == "V595"  # V595 mitgezogen
+    assert BOT_VERSION == "V596"  # V595 mitgezogen
     _ev588 = {"id": "x588", "status": {"displayClock": "10:24", "period": 1, "type": {"state": "in", "detail": ""}},
         "competitions": [{"competitors": [
             {"homeAway": "away", "score": "0", "team": {"id": "5", "abbreviation": "CLE", "displayName": "Cleveland Browns", "shortDisplayName": "Browns"}},
@@ -25959,7 +25996,7 @@ def _selftest_v588():
 
 def _selftest_v589():
     # V589/V593: PIT/PITT getrennt, Endzonen schwarz!
-    assert BOT_VERSION == "V595"  # V595 mitgezogen
+    assert BOT_VERSION == "V596"  # V595 mitgezogen
     _ev589 = {"competitions": [{"competitors": [
         {"homeAway": "away", "team": {"abbreviation": "CAR"}},
         {"homeAway": "home", "team": {"abbreviation": "PIT"}}]}]}
@@ -25974,7 +26011,7 @@ def _selftest_v589():
 
 def _selftest_v590():
     # V590/V593: schwarze Endzonen + roter Marker, Ball/First-Down gewinnt!
-    assert BOT_VERSION == "V595"  # V595 mitgezogen
+    assert BOT_VERSION == "V596"  # V595 mitgezogen
     _ev590 = {"competitions": [{"competitors": [
         {"homeAway": "away", "team": {"abbreviation": "CAR"}},
         {"homeAway": "home", "team": {"abbreviation": "PIT"}}]}]}
@@ -25988,7 +26025,7 @@ def _selftest_v590():
 
 def _selftest_v592():
     # V592/V593: Marker rot, Endzonen schwarz statt Teamfarben!
-    assert BOT_VERSION == "V595"  # V595 mitgezogen
+    assert BOT_VERSION == "V596"  # V595 mitgezogen
     _ev592 = {"competitions": [{"competitors": [
         {"homeAway": "away", "team": {"abbreviation": "SF"}},
         {"homeAway": "home", "team": {"abbreviation": "KC"}}]}]}
@@ -26002,7 +26039,7 @@ def _selftest_v592():
 
 def _selftest_v593():
     # V593: Endzonen schwarz, Red Zone rot, keine Teamfarben!
-    assert BOT_VERSION == "V595"  # V595 mitgezogen
+    assert BOT_VERSION == "V596"  # V595 mitgezogen
     _ev593 = {"competitions": [{"competitors": [
         {"homeAway": "away", "team": {"abbreviation": "SF"}},
         {"homeAway": "home", "team": {"abbreviation": "KC"}}]}]}
@@ -26015,7 +26052,7 @@ def _selftest_v593():
 
 def _selftest_v594():
     # V594: Meldungen C - Turnover/Big-Schalter + Preset Nur Wichtiges!
-    assert BOT_VERSION == "V595"  # V595 mitgezogen
+    assert BOT_VERSION == "V596"  # V595 mitgezogen
     assert _big_preset594("NFL") == {"score": True, "final": True, "big": True, "period": False, "crunch": False, "start": False, "breaking": False}
     assert _big_preset594("NBA")["big"] is False and _big_preset594("NBA")["score"] is True
     _kb594 = _next_live_kb532({"big": True}, "NFL", "594", expanded=True)
@@ -26057,7 +26094,7 @@ def _selftest_v594():
 
 def _selftest_v595():
     # V595: Minor Leagues - Adapter MiLB (MLB Stats) + AHL/ECHL (HockeyTech) mit Fake-Daten, kein Netz!
-    assert BOT_VERSION == "V595"
+    assert BOT_VERSION == "V596"
     assert set(_MINOR595) == {"MiLB", "AHL", "ECHL"}
     assert "Wilkes-Barre/Scranton Penguins" in TEAMS["AHL"] and "Wheeling Nailers" in TEAMS["ECHL"] and "Altoona Curve" in TEAMS["MiLB"]
     assert _espn_team_news("AHL", "Wilkes-Barre/Scranton Penguins") == [] and _espn_news_uncached521("MiLB") == []
@@ -26085,7 +26122,7 @@ def _selftest_v595():
             _view = (params or {}).get("view")
             if _view == "seasons":
                 return _R595('cb({"SiteKit":{"Seasons":[{"season_id":"88","season_name":"2026-27 Regular Season","start_date":"2026-10-01","end_date":"2027-04-20","career":"1"}]}})')
-            return _R595('cb({"SiteKit":{"Schedule":[{"game_id":"5952","game_date":"2026-12-27","game_time":"19:05","visiting_team_name":"Hershey Bears","home_team_name":"Wilkes-Barre/Scranton Penguins","visiting_team_goal_count":"2","home_team_goal_count":"3","final":"1","period":"OT","game_status":"Final/OT","venue_name":"Mohegan Arena"}]}})')
+            return _R595('cb({"SiteKit":{"Schedule":[{"id":"5952","game_id":"5952","date_played":"2026-12-27","date":"Dec. 27","schedule_time":"19:05:00","game_date_iso8601":"2026-12-27T19:05:00-05:00","timezone":"America/New_York","visiting_team":"10","visiting_team_name":"Hershey Bears","visiting_team_code":"HER","visiting_goal_count":"2","home_team":"11","home_team_name":"Wilkes-Barre/Scranton Penguins","home_team_code":"WBS","home_goal_count":"3","started":"1","final":"1","status":"4","period":"4","period_trans":"OT","overtime":"1","shootout":"0","game_clock":"00:00:00","game_status":"Final OT","venue_name":"Mohegan Arena","venue_location":"Wilkes-Barre, PA"}]}})')  # V596: ECHTES Feed-Format! Vorher erfundene Felder (game_date/*_team_goal_count) = Test gruen, Bot leer!
         globals()["_http_get"] = _fake_ht595
         _evs595b = espn_scoreboard("AHL", dates="20261228", limit=100)
         assert len(_evs595b) == 1 and _evs595b[0]["id"] == "ahl-5952", _evs595b
@@ -26095,6 +26132,9 @@ def _selftest_v595():
         _atl595 = {x[0]: x for x in _divs595.get("Atlantic", [])}
         assert _atl595["Wilkes-Barre/Scranton Penguins"][3] == 1 and "2 PTS" in _atl595["Wilkes-Barre/Scranton Penguins"][6], _divs595
         assert _atl595["Hershey Bears"][5] == 1 and "1 PTS" in _atl595["Hershey Bears"][6], _divs595
+        # V596: Datum ohne ISO nur ueber date_played+schedule_time+timezone (Chicago = UTC-6)!
+        _dt596 = _ht_dt595({"date_played": "2026-12-28", "date": "Dec. 28", "schedule_time": "19:00:00", "timezone": "America/Chicago"})
+        assert _dt596 is not None and _dt596.strftime("%Y-%m-%dT%H:%MZ") == "2026-12-29T01:00Z", _dt596
     finally:
         globals()["_http_get"], globals()["_http_json"] = _old_get, _old_json
         _MINOR_CACHE595.clear(); _SCORE_CACHE.clear()
