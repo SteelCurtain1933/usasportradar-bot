@@ -1,4 +1,5 @@
-# USA Sport Radar - V599
+# USA Sport Radar - V600
+# - V600: Sammel-Fix Testrunde (Sascha 28.12. abends): MiLB-Tabelle leer -> Standings-Typen regularSeason/secondHalf/firstHalf/ohne durchprobieren (Split-Season!) + Diagnose in /fehler! Minor-Spielplan fehlte komplett (ESPN-Team-ID gesucht) -> eigener Spielplan MiLB (Team-Schedule MLB Stats) + AHL/ECHL (HockeyTech ganze Saison) inkl. Blaettern + Saison-Wechsel! Iowa Heartlanders pausieren 2026-27 (ECHL nur 30 Teams) -> aus Teamliste/Division raus statt "fehlend"! Tabellen-Zurueck schloss Fenster wie Schliessen -> jetzt Liga-Auswahl (Andere Division bleibt Divisionen)!
 # - V599: Fix Selbsttest V598! asyncio.run() geht nicht in laufender Event-Loop (Bot-Start) -> Test-Coroutinen jetzt in eigenem Thread! Funktion Meldungen behalten unveraendert!
 # - V598: Eigener Schalter "Meldungen behalten" in Einstellungen (Sascha-Idee statt an Auto-zu koppeln)! AN = Live-Meldungen NICHT rollend loeschen (Start/Tore/Drittel/Endstand bleiben alle) + Reminder bleibt + keine Loesch-Frage nach Final! AUS = wie bisher (nur neueste Live-Meldung, Reminder raeumt sich weg)! Default AUS! Grund: AHL-Testnacht, Auto-zu AUS stoppte rollendes Loeschen nicht, Verlauf waere morgens weg gewesen! Plus Tabelle Hockey immer W-L-OTL (18-12-0 statt 18-12)!
 # - V597: AHL/ECHL-Tabelle zaehlte LETZTE Saison mit (Sascha-Screenshot: Bruins 70-29-4=103 Spiele Ende Dez, Islanders alte + Hammers neue Saison gemischt)! _ht_pick_seasons nahm Seasons bis 370 Tage vor Range-Start + _ht_events filterte nicht aufs Datum -> Tabelle/Streak/Spiel-Info-Bilanz falsch, Morgen/Ergebnisse waren ok (filtern selbst)! Jetzt nur ueberlappende Seasons + Datumsfilter im Adapter! Plus Spiel-Info: Puck Drop (AHL/ECHL/NHL) / First Pitch / Tip-Off statt Kickoff fuer alle!
@@ -282,7 +283,7 @@ for _n in ["apscheduler", "apscheduler.executors.default", "apscheduler.schedule
 # TOKEN: Auf Render kommt der Token aus der geheimen Variable BOT_TOKEN (auf der Render-Website eintragen).
 # In dieser Datei steht KEIN echter Token - so ist sie sicher fuer GitHub.
 TOKEN = os.getenv("BOT_TOKEN", "").strip()  # V476: Kein Platzhalter mehr - fehlt der Token, sagt der Env-Check das klar!
-BOT_VERSION = "V599"
+BOT_VERSION = "V600"
 # STILLE-FEHLER-SPEICHER! Statt except: pass -> Fehler landen hier (max 30, Ring)! Owner sieht sie per /fehler!
 _SILENT_ERRORS = []  # [(zeit, wo, fehler)]
 _SILENT_INFOS = []  # V408: Infos (keine Fehler!) - getrennt von _SILENT_ERRORS!
@@ -381,7 +382,7 @@ TEAMS = {
   "NCAAF": ["Air Force Falcons","Akron Zips","Alabama Crimson Tide","Appalachian State Mountaineers","Arizona Wildcats","Arizona State Sun Devils","Arkansas Razorbacks","Arkansas State Red Wolves","Army Black Knights","Auburn Tigers","Ball State Cardinals","Baylor Bears","Boise State Broncos","Boston College Eagles","Bowling Green Falcons","Buffalo Bulls","BYU Cougars","California Bears","Central Michigan Chippewas","Charlotte 49ers","Cincinnati Bearcats","Clemson Tigers","Coastal Carolina Chanticleers","Colorado Buffaloes","Colorado State Rams","Delaware Blue Hens","Duke Blue Devils","East Carolina Pirates","Eastern Michigan Eagles","FIU Panthers","Florida Gators","Florida Atlantic Owls","Florida State Seminoles","Fresno State Bulldogs","Georgia Bulldogs","Georgia Southern Eagles","Georgia State Panthers","Georgia Tech Yellow Jackets","Hawaii Rainbow Warriors","Houston Cougars","Illinois Fighting Illini","Indiana Hoosiers","Iowa Hawkeyes","Iowa State Cyclones","Jacksonville State Gamecocks","James Madison Dukes","Kansas Jayhawks","Kansas State Wildcats","Kennesaw State Owls","Kent State Golden Flashes","Kentucky Wildcats","Liberty Flames","Louisiana Ragin' Cajuns","Louisiana Tech Bulldogs","Louisville Cardinals","LSU Tigers","Marshall Thundering Herd","Maryland Terrapins","Massachusetts Minutemen","Memphis Tigers","Miami Hurricanes","Miami (OH) RedHawks","Michigan Wolverines","Michigan State Spartans","Middle Tennessee Blue Raiders","Minnesota Golden Gophers","Mississippi State Bulldogs","Missouri Tigers","Missouri State Bears","Navy Midshipmen","NC State Wolfpack","Nebraska Cornhuskers","Nevada Wolf Pack","New Mexico Lobos","New Mexico State Aggies","North Carolina Tar Heels","North Dakota State Bison","North Texas Mean Green","Northern Illinois Huskies","Northwestern Wildcats","Notre Dame Fighting Irish","Ohio Bobcats","Ohio State Buckeyes","Oklahoma Sooners","Oklahoma State Cowboys","Old Dominion Monarchs","Ole Miss Rebels","Oregon Ducks","Oregon State Beavers","Penn State Nittany Lions","Pittsburgh Panthers","Purdue Boilermakers","Rice Owls","Rutgers Scarlet Knights","Sacramento State Hornets","Sam Houston Bearkats","San Diego State Aztecs","San Jose State Spartans","SMU Mustangs","South Alabama Jaguars","South Carolina Gamecocks","South Florida Bulls","Southern Miss Golden Eagles","Stanford Cardinal","Syracuse Orange","TCU Horned Frogs","Temple Owls","Tennessee Volunteers","Texas A&M Aggies","Texas Longhorns","Texas State Bobcats","Texas Tech Red Raiders","Toledo Rockets","Troy Trojans","Tulane Green Wave","Tulsa Golden Hurricane","UAB Blazers","UCF Knights","UCLA Bruins","UConn Huskies","UL Monroe Warhawks","UNLV Rebels","USC Trojans","Utah State Aggies","Utah Utes","UTEP Miners","UTSA Roadrunners","Vanderbilt Commodores","Virginia Cavaliers","Virginia Tech Hokies","Wake Forest Demon Deacons","Washington Huskies","Washington State Cougars","West Virginia Mountaineers","Western Kentucky Hilltoppers","Western Michigan Broncos","Wisconsin Badgers","Wyoming Cowboys"],
  "MiLB": ["Akron RubberDucks","Albuquerque Isotopes","Altoona Curve","Amarillo Sod Poodles","Arkansas Travelers","Biloxi Shuckers","Binghamton Rumble Ponies","Birmingham Barons","Buffalo Bisons","Charlotte Knights","Chattanooga Lookouts","Chesapeake Baysox","Columbus Clingstones","Columbus Clippers","Corpus Christi Hooks","Durham Bulls","El Paso Chihuahuas","Erie SeaWolves","Frisco RoughRiders","Gwinnett Stripers","Harrisburg Senators","Hartford Yard Goats","Indianapolis Indians","Iowa Cubs","Jacksonville Jumbo Shrimp","Knoxville Smokies","Las Vegas Aviators","Lehigh Valley IronPigs","Louisville Bats","Memphis Redbirds","Midland RockHounds","Montgomery Biscuits","Nashville Sounds","New Hampshire Fisher Cats","Norfolk Tides","Northwest Arkansas Naturals","Oklahoma City Comets","Omaha Storm Chasers","Pensacola Blue Wahoos","Portland Sea Dogs","Reading Fightin Phils","Reno Aces","Richmond Flying Squirrels","Rochester Red Wings","Rocket City Trash Pandas","Round Rock Express","Sacramento River Cats","Saint Paul Saints","Salt Lake Bees","San Antonio Missions","Scranton/Wilkes-Barre RailRiders","Somerset Patriots","Springfield Cardinals","Sugar Land Space Cowboys","Syracuse Mets","Tacoma Rainiers","Toledo Mud Hens","Tulsa Drillers","Wichita Wind Surge","Worcester Red Sox"],
  "AHL": ["Abbotsford Canucks","Bakersfield Condors","Belleville Senators","Bridgeport Islanders","Calgary Wranglers","Charlotte Checkers","Chicago Wolves","Cleveland Monsters","Coachella Valley Firebirds","Colorado Eagles","Grand Rapids Griffins","Hartford Wolf Pack","Henderson Silver Knights","Hershey Bears","Iowa Wild","Laval Rocket","Lehigh Valley Phantoms","Manitoba Moose","Milwaukee Admirals","Ontario Reign","Providence Bruins","Rochester Americans","Rockford IceHogs","San Diego Gulls","San Jose Barracuda","Springfield Thunderbirds","Syracuse Crunch","Texas Stars","Toronto Marlies","Tucson Roadrunners","Utica Comets","Wilkes-Barre/Scranton Penguins"],
- "ECHL": ["Adirondack Thunder","Allen Americans","Atlanta Gladiators","Bloomington Bison","Cincinnati Cyclones","Florida Everblades","Fort Wayne Komets","Greensboro Gargoyles","Greenville Swamp Rabbits","Idaho Steelheads","Indy Fuel","Iowa Heartlanders","Jacksonville Icemen","Kalamazoo Wings","Kansas City Mavericks","Maine Mariners","New Mexico Goatheads","Norfolk Admirals","Orlando Solar Bears","Rapid City Rush","Reading Royals","Savannah Ghost Pirates","South Carolina Stingrays","Tahoe Knight Monsters","Toledo Walleye","Trenton Ironhawks","Trois-Rivières Lions","Tulsa Oilers","Wheeling Nailers","Wichita Thunder","Worcester Railers"],
+ "ECHL": ["Adirondack Thunder","Allen Americans","Atlanta Gladiators","Bloomington Bison","Cincinnati Cyclones","Florida Everblades","Fort Wayne Komets","Greensboro Gargoyles","Greenville Swamp Rabbits","Idaho Steelheads","Indy Fuel","Jacksonville Icemen","Kalamazoo Wings","Kansas City Mavericks","Maine Mariners","New Mexico Goatheads","Norfolk Admirals","Orlando Solar Bears","Rapid City Rush","Reading Royals","Savannah Ghost Pirates","South Carolina Stingrays","Tahoe Knight Monsters","Toledo Walleye","Trenton Ironhawks","Trois-Rivières Lions","Tulsa Oilers","Wheeling Nailers","Wichita Thunder","Worcester Railers"],
 }
 # Automatisch: Spitzname -> alle Teams mit diesem Spitznamen (z.B. Panthers -> 3 Teams)
 def _build_nickname_map():
@@ -1397,34 +1398,47 @@ _HT_DIV595 = {
          "Pacific": ["Abbotsford Canucks", "Bakersfield Condors", "Calgary Wranglers", "Coachella Valley Firebirds", "Colorado Eagles", "Henderson Silver Knights", "Ontario Reign", "San Diego Gulls", "San Jose Barracuda", "Tucson Roadrunners"]},
  "ECHL": {"North": ["Adirondack Thunder", "Greensboro Gargoyles", "Maine Mariners", "Norfolk Admirals", "Reading Royals", "Trenton Ironhawks", "Trois-Rivières Lions", "Wheeling Nailers", "Worcester Railers"],
           "South": ["Atlanta Gladiators", "Florida Everblades", "Greenville Swamp Rabbits", "Jacksonville Icemen", "Orlando Solar Bears", "Savannah Ghost Pirates", "South Carolina Stingrays"],
-          "Central": ["Bloomington Bison", "Cincinnati Cyclones", "Fort Wayne Komets", "Indy Fuel", "Iowa Heartlanders", "Kalamazoo Wings", "Toledo Walleye"],
+          "Central": ["Bloomington Bison", "Cincinnati Cyclones", "Fort Wayne Komets", "Indy Fuel",  "Kalamazoo Wings", "Toledo Walleye"],
           "Mountain": ["Allen Americans", "Idaho Steelheads", "Kansas City Mavericks", "New Mexico Goatheads", "Rapid City Rush", "Tahoe Knight Monsters", "Tulsa Oilers", "Wichita Thunder"]},
 }
 def _minor_standings595(league):
-    if league == "MiLB":
+    if league == "MiLB":  # V600: Split-Season! regularSeason kann leer sein -> Typen durchprobieren!
         _divs = {}
         _today = datetime.now(BERLIN).date()
         for _year in (_today.year, _today.year - 1):
             for _lid in (117, 112, 113, 111, 109):
-                try:
-                    _r = _http_get("https://statsapi.mlb.com/api/v1/standings", params={"leagueId": _lid, "season": _year, "standingsTypes": "regularSeason"}, timeout=10, retries=1)
-                    _d = _http_json(_r) or {}
-                    for _rec in _d.get("records", []) or []:
-                        _div = str(((_rec.get("division", {}) or {}).get("name", "") or "")).strip()
-                        _league_name = str(((_rec.get("league", {}) or {}).get("name", "") or "")).strip()
-                        _key = _div or _league_name
-                        if not _key: continue
-                        if _league_name and _league_name not in _key: _key = f"{_league_name} {_key}"
-                        _rows = []
-                        for _tr in _rec.get("teamRecords", []) or []:
-                            _name = str(((_tr.get("team", {}) or {}).get("name", "") or "")).strip()
-                            if not _name: continue
-                            _streak = str(((_tr.get("streak", {}) or {}).get("streakCode", "") or ""))
-                            _rows.append((_name, _minor_short595(_name), _minor_abbr595(_name), int(_tr.get("wins") or 0), int(_tr.get("losses") or 0), 0, _streak))
-                        if _rows: _divs[_key] = _rows
-                except Exception:
-                    continue
-            if _divs: break
+                _best600 = None; _best_score600 = -1
+                for _stype600 in ("regularSeason", "secondHalf", "firstHalf", None):
+                    try:
+                        _params600 = {"leagueId": _lid, "season": _year}
+                        if _stype600: _params600["standingsTypes"] = _stype600
+                        _r = _http_get("https://statsapi.mlb.com/api/v1/standings", params=_params600, timeout=10, retries=1)
+                        _d = _http_json(_r) or {}
+                        _local600 = {}; _score600 = 0
+                        for _rec in _d.get("records", []) or []:
+                            _div = str(((_rec.get("division", {}) or {}).get("name", "") or "")).strip()
+                            _league_name = str(((_rec.get("league", {}) or {}).get("name", "") or "")).strip()
+                            _key = _div or _league_name
+                            if not _key: continue
+                            if _league_name and _league_name not in _key: _key = f"{_league_name} {_key}"
+                            _rows = []
+                            for _tr in _rec.get("teamRecords", []) or []:
+                                _name = str(((_tr.get("team", {}) or {}).get("name", "") or "")).strip()
+                                if not _name: continue
+                                _streak = str(((_tr.get("streak", {}) or {}).get("streakCode", "") or ""))
+                                _w600 = int(_tr.get("wins") or 0); _l600 = int(_tr.get("losses") or 0)
+                                _score600 += _w600 + _l600
+                                _rows.append((_name, _minor_short595(_name), _minor_abbr595(_name), _w600, _l600, 0, _streak))
+                            if _rows: _local600[_key] = sorted(_rows, key=lambda x: (x[3], -x[4]), reverse=True)
+                        if _local600 and _score600 > _best_score600:
+                            _best600 = _local600; _best_score600 = _score600
+                        if _score600 > 0: break  # Echte Bilanz gefunden, kein weiterer Typ noetig!
+                    except Exception:
+                        continue
+                if _best600: _divs.update(_best600)
+            if any((x[3] + x[4]) > 0 for _rows600 in _divs.values() for x in _rows600): break
+        if not _divs:
+            _log_info("milb:standings", "0 Divisionen fuer alle Liga-IDs/Typen - API leer?")  # V600: Diagnose in /fehler statt still leer!
         return _divs
     _today = datetime.now(BERLIN).date()
     _seasons = [x for x in _ht_seasons595(league) if x.get("career") == "1" and x.get("type") == "Regular Season" and (x.get("start") or "9999") <= _today.isoformat()]
@@ -1477,6 +1491,84 @@ def _minor_standings595(league):
     for _div in _divs:
         _divs[_div].sort(key=lambda x: (int(str(x[6]).split("•")[-1].replace("PTS", "").strip() or 0), x[3]), reverse=True)
     return _divs
+
+def _minor_sched_entries600(evs, team_full):
+    # V600: Minor-Events -> Spielplan-Format (wie _sched_fetch267)!
+    _out = []
+    for _ev in evs or []:
+        try:
+            _comps = ((_ev.get("competitions", [{}]) or [{}])[0].get("competitors", []) or [])
+            _my = None; _opp = None
+            for _c in _comps:
+                _tm = _c.get("team", {}) or {}
+                _entry = {"name": _tm.get("displayName", "") or "", "abbr": _tm.get("abbreviation", "") or "", "ha": _c.get("homeAway", "") or "", "score": _c.get("score")}
+                if _entry["name"].lower() == str(team_full).lower(): _my = _entry
+                else: _opp = _entry
+            if not _my or not _opp: continue
+            _st = (((_ev.get("status", {}) or {}).get("type", {}) or {}).get("state", "") or "")
+            _season600 = str((((_ev.get("season", {}) or {}).get("type", {}) or {}).get("name", "") or "")).lower()
+            _pre = any(_k in _season600 for _k in ("preseason", "spring", "exhibition"))
+            _wl = ""
+            if _st == "post" and _my.get("score") not in (None, "") and _opp.get("score") not in (None, ""):
+                _ms = int(str(_my["score"])); _os = int(str(_opp["score"]))
+                _wl = "W" if _ms > _os else ("L" if _ms < _os else "T")
+            _out.append({"iso": _ev.get("date", "") or "", "state": _st, "pre": _pre, "opp": _opp["name"], "abbr": _opp.get("abbr") or _opp["name"], "home": (_my["ha"] == "home"), "my": _my.get("score"), "os": _opp.get("score"), "wl": _wl, "eid": str(_ev.get("id", "") or "")})
+        except Exception:
+            continue
+    return sorted(_out, key=lambda e: e.get("iso", ""))
+def _milb_team_events600(team_full, year):
+    # V600: Team-ID ueber Teams-Endpunkt, dann nur dessen Schedule (statt aller AAA/AA-Spiele)!
+    _tid600 = None; _sport600 = None
+    for _sid600 in (11, 12):
+        try:
+            _r = _http_get("https://statsapi.mlb.com/api/v1/teams", params={"sportId": _sid600, "season": year}, timeout=10, retries=1)
+            for _tm in ((_http_json(_r) or {}).get("teams", []) or []):
+                if str(_tm.get("name", "") or "").strip().lower() == str(team_full).lower():
+                    _tid600 = _tm.get("id"); _sport600 = ((_tm.get("sport", {}) or {}).get("id") or _sid600); break
+        except Exception:
+            continue
+        if _tid600: break
+    if not _tid600:
+        _log_info("milb:schedule", f"Team-ID nicht gefunden: {team_full} ({year})")
+        return []
+    _out = []
+    try:
+        _r = _http_get("https://statsapi.mlb.com/api/v1/schedule", params={"teamId": _tid600, "sportId": _sport600, "season": year, "startDate": f"{year}-03-01", "endDate": f"{year}-10-15", "hydrate": "team,venue,linescore"}, timeout=12, retries=1)
+        for _day in ((_http_json(_r) or {}).get("dates", []) or []):
+            for _g in _day.get("games", []) or []:
+                try:
+                    _dt = datetime.fromisoformat(str(_g.get("gameDate", "")).replace("Z", "+00:00"))
+                    if _dt.tzinfo is None: _dt = _dt.replace(tzinfo=timezone.utc)
+                    _st600 = _g.get("status", {}) or {}
+                    _abstract = str(_st600.get("abstractGameState", "") or ""); _coded = str(_st600.get("codedGameState", "") or "")
+                    _state = "post" if (_abstract == "Final" or _coded in ("F", "O")) else "in" if (_abstract == "Live" or _coded in ("I", "M", "N")) else "pre"
+                    _away = ((_g.get("teams", {}) or {}).get("away", {}) or {}); _home = ((_g.get("teams", {}) or {}).get("home", {}) or {})
+                    _an = ((_away.get("team", {}) or {}).get("name", "") or "").strip(); _hn = ((_home.get("team", {}) or {}).get("name", "") or "").strip()
+                    if not _an or not _hn: continue
+                    _season_name = {"R": "Regular Season", "P": "Postseason", "F": "Postseason", "D": "Postseason", "L": "Postseason", "W": "Postseason", "S": "Preseason"}.get(str(_g.get("gameType", "R") or "R"), "Regular Season")
+                    _venue = _g.get("venue", {}) or {}
+                    _out.append(_minor_event595(f"milb-{_g.get('gamePk')}", _dt, _an, _hn, _away.get("score") if _state != "pre" else None, _home.get("score") if _state != "pre" else None, _state, detail=str(_st600.get("detailedState", "") or ""), venue=str(_venue.get("name", "") or ""), season_name=_season_name, a_id=(_away.get("team", {}) or {}).get("id", ""), h_id=(_home.get("team", {}) or {}).get("id", ""), a_abbr=str((_away.get("team", {}) or {}).get("abbreviation", "") or ""), h_abbr=str((_home.get("team", {}) or {}).get("abbreviation", "") or "")))
+                except Exception:
+                    continue
+    except Exception as _e600:
+        _log_silent("milb:schedule", _e600)
+    return sorted(_out, key=lambda e: e.get("date", ""))
+def _minor_sched600(league, team_full, season=None):
+    # V600: Spielplan Minor Leagues! Rueckgabe (Eintraege, Saison-Label)!
+    _today = datetime.now(BERLIN).date()
+    if league == "MiLB":
+        if season: _years600 = [int(season)]
+        elif _today.month >= 10: _years600 = [_today.year + 1, _today.year]  # Dez: naechste Saison wenn schon terminiert, sonst letzte!
+        elif _today.month <= 2: _years600 = [_today.year, _today.year - 1]
+        else: _years600 = [_today.year]
+        for _year600 in _years600:
+            _entries600 = _minor_sched_entries600(_milb_team_events600(team_full, _year600), team_full)
+            if _entries600 and (season or any(_e.get("state") != "post" for _e in _entries600) or _year600 == _years600[-1]):
+                return _entries600, _year600
+        return [], _years600[0]
+    _start_year600 = int(season) if season else (_today.year if _today.month >= 7 else _today.year - 1)
+    _a600 = datetime(_start_year600, 9, 1).date(); _b600 = datetime(_start_year600 + 1, 6, 30).date()
+    return _minor_sched_entries600(_ht_events595(league, _a600, _b600), team_full), _start_year600
 
 def espn_scoreboard(league, days=7, dates=None, limit=100, verify=True, max_age=30):  # V588: max_age fuer Einzel-Live!
     import time as _time2
@@ -8127,7 +8219,7 @@ async def tables_league_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE, leag
     if not divs:
         try: logger.warning(f"tables_league {league}: keine Daten {_STANDINGS_DEBUG}")
         except Exception: pass
-        await _cb_edit(update, f"📊 {league} Tabelle\n\nGerade keine Tabelle gefunden. Versuch es später nochmal!", InlineKeyboardMarkup([[InlineKeyboardButton("📊 Andere Liga", callback_data="tables_all"), _btn_help()], [_btn_back()]])); return  # V532: kein Debug im Fenster!
+        await _cb_edit(update, f"📊 {league} Tabelle\n\nGerade keine Tabelle gefunden. Versuch es später nochmal!", InlineKeyboardMarkup([[InlineKeyboardButton("📊 Andere Liga", callback_data="tables_all"), _btn_help()], [_btn_back("tables_all")]])); return  # V532: kein Debug im Fenster!
     ctx.user_data["tables_divs_"+league]=divs
     # NCAAF: nur Top 25, keine Division-Auswahl
     if league=="NCAAF":
@@ -8154,7 +8246,7 @@ async def tables_league_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE, leag
             row.append(InlineKeyboardButton(f"{_short_div(k)}", callback_data=f"tables_div:{league}:{k}"))
         rows.append(row)
     rows.append([InlineKeyboardButton("⭐ Meine Teams", callback_data="tables_mine"), _btn_help()])
-    rows.append([_btn_back()])
+    rows.append([_btn_back("tables_all")])
     kb = InlineKeyboardMarkup(rows)
     await _cb_edit(update, f"📊 {LEAGUES[league]['emoji']} {league} Tabelle\n\nWelche Division?", kb)  # V532: selbes Fenster, Text kurz!
 async def tables_div_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE, league: str, div: str):
@@ -8200,10 +8292,10 @@ async def tables_div_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE, league:
     if league=="NHL":
         _kb_rows.append([InlineKeyboardButton("❓ W-L-OTL?", callback_data="nhl_help"), _btn_help()])
     else:
-        _kb_rows.append([_btn_help(), _btn_back()])
+        _kb_rows.append([_btn_help(), _btn_back("tables_all")])
         kb = InlineKeyboardMarkup(_kb_rows)
         _m201 = await _cb_edit(update, "\n".join(lines), kb); return
-    _kb_rows.append([_btn_back()])
+    _kb_rows.append([_btn_back("tables_all")])
     kb = InlineKeyboardMarkup(_kb_rows)
     _m201 = await _cb_edit(update, "\n".join(lines), kb)
 async def tables_conf_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE, league: str, conf: str):
@@ -8245,9 +8337,9 @@ async def tables_conf_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE, league
     _kb_rows2 = _pick_rows(len(rows)) + [[InlineKeyboardButton("📊 Andere Division", callback_data=f"tables_league:{league}"), InlineKeyboardButton("⭐ Meine Teams", callback_data="tables_mine")]]  # V532: zu zweit!
     if league=="NHL":
         _kb_rows2.append([InlineKeyboardButton("❓ W-L-OTL?", callback_data="nhl_help"), _btn_help()])
-        _kb_rows2.append([_btn_back()])
+        _kb_rows2.append([_btn_back("tables_all")])
     else:
-        _kb_rows2.append([_btn_help(), _btn_back()])
+        _kb_rows2.append([_btn_help(), _btn_back("tables_all")])
     kb = InlineKeyboardMarkup(_kb_rows2)
     _m201 = await _cb_edit(update, "\n".join(lines), kb)
 async def tables_top25_cmd(update, ctx, league: str, divs):
@@ -8514,11 +8606,11 @@ def _sched_render267(sched):
     _rows = _pick_rows(len(_chunk))  # V489: Zahlen-Buttons!
     if sched.get("other_season"):
         _rows.append([InlineKeyboardButton(f"⏪ Saison {sched.get('other_season')}", callback_data="sched_season"), _btn_help()])  # V532: Saison|Hilfe!
+        _rows.append([InlineKeyboardButton("⬅️ Vorherige", callback_data="sched_prev"), InlineKeyboardButton("Nächste ➡️", callback_data="sched_next")])  # V600: Blaettern immer, auch ohne andere Saison!
+        _rows.append([_btn_back()])
     else:
+        _rows.append([InlineKeyboardButton("⬅️ Vorherige", callback_data="sched_prev"), InlineKeyboardButton("Nächste ➡️", callback_data="sched_next")])
         _rows.append([_btn_help(), _btn_back()])
-        return "\n".join(lines), InlineKeyboardMarkup(_rows)
-    _rows.append([InlineKeyboardButton("⬅️ Vorherige", callback_data="sched_prev"), InlineKeyboardButton("Nächste ➡️", callback_data="sched_next")])
-    _rows.append([_btn_back()])
     return "\n".join(lines), InlineKeyboardMarkup(_rows)
 
 async def sched_open_cmd(update, ctx, league, team_full):
@@ -8529,10 +8621,14 @@ async def sched_open_cmd(update, ctx, league, team_full):
         _load = None
         try: _load = await _loading_start(target, "⏳ Ich hole den Spielplan... einen Moment")
         except Exception: pass
-        _tid = (await asyncio.to_thread(_espn_team_id_for, league, team_full))
+        _evs = []; _season385 = None; _other385 = None; _tid = None
+        if league in _MINOR595:  # V600: Minor-Spielplan eigener Adapter statt ESPN-Team-ID (gab es nicht -> immer leer)!
+            _evs, _season385 = (await asyncio.to_thread(_minor_sched600, league, team_full))
+            _other385 = (_season385 - 1) if _season385 else None
+        else:
+            _tid = (await asyncio.to_thread(_espn_team_id_for, league, team_full))
         # V385: Saison-Entscheidung! Laufende Saison zeigen, sonst naechste (Offseason: Pirates -> 2027)!
         # Andere Saison (letzte / gerade zu Ende) bleibt per ⏪-Button erreichbar!
-        _evs = []; _season385 = None; _other385 = None
         if _tid:
             _sy385 = _season_year(league)
             _evs = (await asyncio.to_thread(_sched_fetch267, league, _tid, _sy385))
@@ -8655,9 +8751,13 @@ async def sched_season_cmd(update, ctx):
         _sched = ctx.user_data.get("sched") or {}
         _other = _sched.get("other_season")
         if not _other: return
-        _tid = _sched.get("tid") or (await asyncio.to_thread(_espn_team_id_for, _sched.get("league"), _sched.get("team")))
-        if not _tid: return
-        _evs = (await asyncio.to_thread(_sched_fetch267, _sched.get("league"), _tid, _other))
+        _tid = _sched.get("tid")
+        if _sched.get("league") in _MINOR595:  # V600: Saison-Wechsel auch Minor!
+            _evs, _season600 = (await asyncio.to_thread(_minor_sched600, _sched.get("league"), _sched.get("team"), _other))
+        else:
+            _tid = _tid or (await asyncio.to_thread(_espn_team_id_for, _sched.get("league"), _sched.get("team")))
+            if not _tid: return
+            _evs = (await asyncio.to_thread(_sched_fetch267, _sched.get("league"), _tid, _other))
         if not _evs:
             try: await update.callback_query.answer(f"Keine Daten für {_other} gefunden!")
             except Exception: pass
@@ -25608,7 +25708,7 @@ def _selftest_v578():
 
 def _selftest_v579_plays_quarter_final():
     import inspect as _insp579
-    assert BOT_VERSION == "V599"  # V595 mitgezogen
+    assert BOT_VERSION == "V600"  # V595 mitgezogen
     # Punkte: 3 Zeilen, Stand Zeile1, XP an Spieler-Zeile (Q1 aus v576-Fixture-Logik mini)
     _ev={"id":"x","status":{"period":2,"type":{"state":"in"}},"competitions":[{"competitors":[
         {"homeAway":"away","score":"7","team":{"id":"1","abbreviation":"JMU","displayName":"James Madison Dukes","shortDisplayName":"Dukes"}},
@@ -25646,7 +25746,7 @@ def _selftest_v579_plays_quarter_final():
 def _selftest_v580():
     # V580: Punkte A mit Saschas Screenshot-Texten + Highlights-Matching ESPN vor anderem Kanal!
     import inspect as _insp580
-    assert BOT_VERSION == "V599"  # V595 mitgezogen
+    assert BOT_VERSION == "V600"  # V595 mitgezogen
     _ev580 = {"id": "jmu580", "status": {"period": 4, "type": {"state": "post"}}, "competitions": [{"competitors": [
         {"homeAway": "away", "score": "31", "team": {"id": "256", "abbreviation": "JMU", "displayName": "James Madison Dukes", "shortDisplayName": "James Madison", "location": "James Madison", "name": "Dukes"}},
         {"homeAway": "home", "score": "17", "team": {"id": "221", "abbreviation": "PITT", "displayName": "Pittsburgh Panthers", "shortDisplayName": "Pitt", "location": "Pittsburgh", "name": "Panthers"}}]}]}
@@ -25683,7 +25783,7 @@ def _selftest_v580():
 
 def _selftest_v581():
     # V581 Plays A hybrid: Final chronologisch, Live neueste oben, Receiver volle Namen!
-    assert BOT_VERSION == "V599"  # V595 mitgezogen
+    assert BOT_VERSION == "V600"  # V595 mitgezogen
     assert _play_lines572("#7 J.Evans pass complete to Jeremiah Harrison for 18 yards for a 1st down") == "▶️ Pass complete • +18 Yds\n👤 J.Evans → J.Harrison • ✅ 1st Down"
     assert _play_lines572("JC Evans pass complete to Corey Scott for 50 yards") == "▶️ Pass complete • +50 Yds\n👤 JC Evans → C.Scott"
     assert _play_lines572("#7 J.Evans pass complete to #3 J. Harrison for 18 yards") == "▶️ Pass complete • +18 Yds\n👤 J.Evans → J.Harrison"
@@ -25718,7 +25818,7 @@ def _selftest_v581():
 
 def _selftest_v582():
     # V582 Plays A aufgeteilt: 6 pro Seite, Bereich im Kopf!
-    assert BOT_VERSION == "V599"  # V595 mitgezogen
+    assert BOT_VERSION == "V600"  # V595 mitgezogen
     _ev582 = {"id": "x582", "status": {"period": 4, "type": {"state": "post"}}, "competitions": [{"competitors": [
         {"homeAway": "away", "score": "7", "team": {"id": "1", "abbreviation": "JMU", "displayName": "James Madison Dukes", "shortDisplayName": "Dukes"}},
         {"homeAway": "home", "score": "0", "team": {"id": "2", "abbreviation": "PITT", "displayName": "Pittsburgh Panthers", "shortDisplayName": "Panthers"}}]}]}
@@ -25750,7 +25850,7 @@ def _selftest_v582():
 
 def _selftest_v583():
     # V583 Verlauf A: nummeriert, 2 Zeilen, Uhr raus, Seite statt von 15!
-    assert BOT_VERSION == "V599"  # V595 mitgezogen
+    assert BOT_VERSION == "V600"  # V595 mitgezogen
     assert _plays_body583(_plays_body581(_play_lines572("#7 J.Evans pass complete to Jeremiah Harrison for 18 yards for a 1st down"))) == "▶️ Pass +18 ✅\n👤 J.Evans → J.Harrison"  # langer Pfeil bleibt Zeile!
     _ev583 = {"id": "x583", "status": {"period": 4, "type": {"state": "post"}}, "competitions": [{"competitors": [
         {"homeAway": "away", "score": "31", "team": {"id": "1", "abbreviation": "JMU", "displayName": "James Madison Dukes", "shortDisplayName": "Dukes"}},
@@ -25782,7 +25882,7 @@ def _selftest_v583():
 
 def _selftest_v584():
     # V584 Kopf A: keine Play-Zahl, Seite in Kopfzeile, Buttons kurz!
-    assert BOT_VERSION == "V599"  # V595 mitgezogen
+    assert BOT_VERSION == "V600"  # V595 mitgezogen
     _ev584 = {"id": "x584", "status": {"period": 4, "type": {"state": "post"}}, "competitions": [{"competitors": [
         {"homeAway": "away", "score": "7", "team": {"id": "1", "abbreviation": "JMU", "displayName": "James Madison Dukes", "shortDisplayName": "Dukes"}},
         {"homeAway": "home", "score": "0", "team": {"id": "2", "abbreviation": "PITT", "displayName": "Pittsburgh Panthers", "shortDisplayName": "Panthers"}}]}]}
@@ -25815,7 +25915,7 @@ def _selftest_v584():
 
 def _selftest_v585():
     # V585 Clips A: Saschas JMU-PITT-Fall, Final Q1-Q4 + Live neueste oben!
-    assert BOT_VERSION == "V599"  # V595 mitgezogen
+    assert BOT_VERSION == "V600"  # V595 mitgezogen
     _ev585 = {"id": "x585", "status": {"period": 4, "type": {"state": "post"}}, "competitions": [{"competitors": [
         {"homeAway": "away", "score": "31", "team": {"id": "256", "abbreviation": "JMU", "displayName": "James Madison Dukes", "shortDisplayName": "Dukes"}},
         {"homeAway": "home", "score": "17", "team": {"id": "221", "abbreviation": "PITT", "displayName": "Pittsburgh Panthers", "shortDisplayName": "Panthers"}}]}]}
@@ -25872,7 +25972,7 @@ def _selftest_v585():
 
 def _selftest_v586():
     # V586 Clips B: Button-Label kurz, Receiver-Pfeil, Highlights, Sack!
-    assert BOT_VERSION == "V599"  # V595 mitgezogen
+    assert BOT_VERSION == "V600"  # V595 mitgezogen
     assert _plays_clip_button586({"headline": "James Madison Dukes vs. Pittsburgh Panthers: Full Highlights", "duration": "1:17"}) == "▶️ Full Highlights • 1:17"
     assert _plays_clip_button586({"headline": "x", "name": "JC Evans", "receiver_line": "→ Corey Scott", "detail": "50-Yd TD", "period": 2, "duration": "0:29"}) == "▶️ Q2 Evans→Scott 50-Yd TD • 0:29"
     assert _plays_clip_button586({"headline": "x", "name": "Corey Scott", "receiver_line": "← JC Evans", "detail": "50-Yd TD", "period": 2, "duration": "0:29"}) == "▶️ Q2 Evans→Scott 50-Yd TD • 0:29"
@@ -25884,7 +25984,7 @@ def _selftest_v586():
 
 def _selftest_v587():
     # V587: Final in 30 Sek. 1A + Big Plays 2A!
-    assert BOT_VERSION == "V599"  # V595 mitgezogen
+    assert BOT_VERSION == "V600"  # V595 mitgezogen
     _ev587 = {"id": "x587", "status": {"period": 4, "type": {"state": "post"}}, "competitions": [{"competitors": [
         {"homeAway": "away", "score": "31", "team": {"id": "256", "abbreviation": "JMU", "displayName": "James Madison Dukes", "shortDisplayName": "Dukes"}},
         {"homeAway": "home", "score": "17", "team": {"id": "221", "abbreviation": "PITT", "displayName": "Pittsburgh Panthers", "shortDisplayName": "Panthers"}}]}]}
@@ -25948,7 +26048,7 @@ def _selftest_v587():
 
 def _selftest_v588():
     # V588: Feldleiste A + 20-Sek-Einzel-Live mit Schutz + 65-Yd TD klar!
-    assert BOT_VERSION == "V599"  # V595 mitgezogen
+    assert BOT_VERSION == "V600"  # V595 mitgezogen
     _ev588 = {"id": "x588", "status": {"displayClock": "10:24", "period": 1, "type": {"state": "in", "detail": ""}},
         "competitions": [{"competitors": [
             {"homeAway": "away", "score": "0", "team": {"id": "5", "abbreviation": "CLE", "displayName": "Cleveland Browns", "shortDisplayName": "Browns"}},
@@ -26020,7 +26120,7 @@ def _selftest_v588():
 
 def _selftest_v589():
     # V589/V593: PIT/PITT getrennt, Endzonen schwarz!
-    assert BOT_VERSION == "V599"  # V595 mitgezogen
+    assert BOT_VERSION == "V600"  # V595 mitgezogen
     _ev589 = {"competitions": [{"competitors": [
         {"homeAway": "away", "team": {"abbreviation": "CAR"}},
         {"homeAway": "home", "team": {"abbreviation": "PIT"}}]}]}
@@ -26035,7 +26135,7 @@ def _selftest_v589():
 
 def _selftest_v590():
     # V590/V593: schwarze Endzonen + roter Marker, Ball/First-Down gewinnt!
-    assert BOT_VERSION == "V599"  # V595 mitgezogen
+    assert BOT_VERSION == "V600"  # V595 mitgezogen
     _ev590 = {"competitions": [{"competitors": [
         {"homeAway": "away", "team": {"abbreviation": "CAR"}},
         {"homeAway": "home", "team": {"abbreviation": "PIT"}}]}]}
@@ -26049,7 +26149,7 @@ def _selftest_v590():
 
 def _selftest_v592():
     # V592/V593: Marker rot, Endzonen schwarz statt Teamfarben!
-    assert BOT_VERSION == "V599"  # V595 mitgezogen
+    assert BOT_VERSION == "V600"  # V595 mitgezogen
     _ev592 = {"competitions": [{"competitors": [
         {"homeAway": "away", "team": {"abbreviation": "SF"}},
         {"homeAway": "home", "team": {"abbreviation": "KC"}}]}]}
@@ -26063,7 +26163,7 @@ def _selftest_v592():
 
 def _selftest_v593():
     # V593: Endzonen schwarz, Red Zone rot, keine Teamfarben!
-    assert BOT_VERSION == "V599"  # V595 mitgezogen
+    assert BOT_VERSION == "V600"  # V595 mitgezogen
     _ev593 = {"competitions": [{"competitors": [
         {"homeAway": "away", "team": {"abbreviation": "SF"}},
         {"homeAway": "home", "team": {"abbreviation": "KC"}}]}]}
@@ -26076,7 +26176,7 @@ def _selftest_v593():
 
 def _selftest_v594():
     # V594: Meldungen C - Turnover/Big-Schalter + Preset Nur Wichtiges!
-    assert BOT_VERSION == "V599"  # V595 mitgezogen
+    assert BOT_VERSION == "V600"  # V595 mitgezogen
     assert _big_preset594("NFL") == {"score": True, "final": True, "big": True, "period": False, "crunch": False, "start": False, "breaking": False}
     assert _big_preset594("NBA")["big"] is False and _big_preset594("NBA")["score"] is True
     _kb594 = _next_live_kb532({"big": True}, "NFL", "594", expanded=True)
@@ -26118,7 +26218,7 @@ def _selftest_v594():
 
 def _selftest_v595():
     # V595: Minor Leagues - Adapter MiLB (MLB Stats) + AHL/ECHL (HockeyTech) mit Fake-Daten, kein Netz!
-    assert BOT_VERSION == "V599"
+    assert BOT_VERSION == "V600"
     assert set(_MINOR595) == {"MiLB", "AHL", "ECHL"}
     assert "Wilkes-Barre/Scranton Penguins" in TEAMS["AHL"] and "Wheeling Nailers" in TEAMS["ECHL"] and "Altoona Curve" in TEAMS["MiLB"]
     assert _espn_team_news("AHL", "Wilkes-Barre/Scranton Penguins") == [] and _espn_news_uncached521("MiLB") == []
@@ -26156,6 +26256,29 @@ def _selftest_v595():
         _atl595 = {x[0]: x for x in _divs595.get("Atlantic", [])}
         assert _atl595["Wilkes-Barre/Scranton Penguins"][3] == 1 and "2 PTS" in _atl595["Wilkes-Barre/Scranton Penguins"][6], _divs595
         assert _atl595["Hershey Bears"][5] == 1 and "1 PTS" in _atl595["Hershey Bears"][6], _divs595
+        # V600: Heartlanders pausieren 2026-27 -> raus aus Liste/Division, ECHL = 30 Teams!
+        assert "Iowa Heartlanders" not in TEAMS["ECHL"] and "Iowa Heartlanders" not in _HT_DIV595["ECHL"]["Central"]
+        # V600: Minor-Spielplan AHL aus HockeyTech-Events!
+        _MINOR_CACHE595.clear()
+        _sched600, _season600 = _minor_sched600("AHL", "Wilkes-Barre/Scranton Penguins", 2026)
+        assert _season600 == 2026 and len(_sched600) == 1 and _sched600[0]["wl"] == "W" and _sched600[0]["opp"] == "Hershey Bears", _sched600
+        # V600: MiLB-Tabelle nur secondHalf liefert Daten (Split-Season) -> muss gefunden werden!
+        _seen_types600 = []
+        def _fake_stand_get600(url, params=None, **k):
+            _seen_types600.append((params or {}).get("standingsTypes"))
+            return _R595("{}")
+        def _fake_stand_json600(_r):
+            if _seen_types600 and _seen_types600[-1] == "secondHalf":
+                return {"records": [{"division": {"name": "Eastern League Northeast"}, "league": {"name": "Eastern League"}, "teamRecords": [{"team": {"name": "Altoona Curve"}, "wins": 40, "losses": 30, "streak": {"streakCode": "W2"}}, {"team": {"name": "Erie SeaWolves"}, "wins": 38, "losses": 32, "streak": {"streakCode": "L1"}}]}]}
+            return {"records": []}
+        globals()["_http_get"] = _fake_stand_get600; globals()["_http_json"] = _fake_stand_json600
+        _milb_divs600 = _minor_standings595("MiLB")
+        _milb_rows600 = [x for _rows600 in _milb_divs600.values() for x in _rows600]
+        assert any(x[0] == "Altoona Curve" and x[3] == 40 and x[4] == 30 for x in _milb_rows600), _milb_divs600
+        # V600: Tabellen-Zurueck = Liga-Auswahl statt Fenster zu!
+        import inspect as _insp600
+        assert '_btn_back("tables_all")' in _insp600.getsource(tables_div_cmd) and "_btn_back()" not in _insp600.getsource(tables_div_cmd)
+        globals()["_http_get"] = _fake_ht595
         # V596: Datum ohne ISO nur ueber date_played+schedule_time+timezone (Chicago = UTC-6)!
         _dt596 = _ht_dt595({"date_played": "2026-12-28", "date": "Dec. 28", "schedule_time": "19:00:00", "timezone": "America/Chicago"})
         assert _dt596 is not None and _dt596.strftime("%Y-%m-%dT%H:%MZ") == "2026-12-29T01:00Z", _dt596
