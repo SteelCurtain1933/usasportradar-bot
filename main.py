@@ -1,4 +1,5 @@
-# USA Sport Radar - V616
+# USA Sport Radar - V617
+# - V617: MERKLISTE RAUS, MEINE SPIELE REIN (Sascha: aneinander vorbeigeredet)! 🔔 Meine Spiele = NUR Einzel-Spiele mit Meldung/Reminder an (kein Lesezeichen ohne Meldungen mehr), unter Live + Meldungen + Top-10-leer, laeuft/kommt/fertig mit Liga-Zeile, Zahl = Meldungen direkt bearbeiten, letzte Meldung aus = Spiel raus aus Liste, fertig nach 24 Std raus! Merk-Knoepfe am Spiel/Top-10/Live-Panel entfernt, alte Merkliste-Buttons oeffnen die neue Liste! PLUS nur fuer Sascha: 🧪 Sende-Log (Meldungen + /sendelog): was der Bot wann geschickt hat, was wegen Stumm/DND nicht rausging, Telegram-Fehler, Sende-Dauer + Job-Start-bis-gesendet-Spanne, Reminder Soll- vs Ist-Zeit! Andere User sehen das Log nicht, geloggt wird nur Saschas Chat! Selftest v617_meine_spiele_sendelog!
 # - V616: MERKLISTE IN V615 EINGEBAUT (Sascha: Datei wieder main.py)! 🔖 Merkliste statt Meine Live-Spiele, jetzt MIT Minor Leagues: Liga-Zeile 🥅 AHL / 🧊 ECHL / 🧢 MiLB, fertige Spiele richtig unter 🏁 Fertig, 🔄 Neu laden statt abgeschnittenem Aktualisieren! Knopf in Spiel-Infos (Meldungen|Merkliste), im Live-Meldungs-Panel und im Top-10-Detail, ✅ Auf Merkliste = drauf/runter ohne Meldungen zu aendern, Meldung oder ⭐ Nur Wichtiges an = automatisch drauf, Liste unter Live + Meldungen + Top-10-leer, alte Meine-Live-Spiele wandern einmalig rueber, fertig fliegt nach 24 Std raus, Spielplan-Spiele in Zukunft bleiben mit Datum! Selftest v616_merkliste, v529/v533 angepasst!
 # - V615: Tor wieder zu spaet (Sascha 29.12. 03:59 Sofascore 1:7 Uhr 07:19 P3, Bot-Tor erst 04:02 Uhr 05:59)! Settings waren ok (Check: kein Blocker), also Feed/Abruf: AHL/ECHL holten alle 15 Sek. den KOMPLETTEN Saison-Spielplan und bei Timeout kam still der alte Cache-Stand zurueck! Jetzt: 1) HockeyTech-Scorebar (nur letzte/naechste Spiele, klein+frisch, 10 Sek. Cache) als Overlay ueber Score/Uhr/Status der Schedule-Events, faellt sie aus bleibt alles wie V614! 2) Singleflight: parallele Abrufe desselben Boards warten auf EINEN Fetch statt HockeyTech gleichzeitig zu fluten (Live-Job + Meldungs-Check + Browsen)! 3) /fehler zeigt jetzt langsame (>6s) und fehlgeschlagene HockeyTech-Abrufe mit Dauer, damit wir Feed-langsam von Abruf-langsam unterscheiden koennen! 4) Meldungs-Check Alles-an-Knopf war bei ESPN-Ligen verkehrt rum (Penguins @ Hurricanes statt Hurricanes @ Penguins, competitors-Reihenfolge statt homeAway)! Betroffene Funktionen: AHL/ECHL Live, Meldungs-Check, /fehler
 # - V614: Testnacht-Paket (Sascha 29.12. 03:28-03:39, Checkers OT-Tor 03:28, Endstand erst 03:37, Admirals 0:6 hing hinterher)! 1) OT-Tor = sofort Final, auch wenn HockeyTech final-Flag/status erst Minuten spaeter setzt (period4 + Score ungleich = Sudden Death vorbei, P3 00:00 + ungleich = vorbei, SO nur mit Flag/Playoff)! Score-Wechsel beim Uebergang live->post kommt jetzt auch als Tor, wenn Endstand-Schalter aus ist (sonst schluckte post das Siegtor)! 2) Schneller: Live-Job 60->30 Sek., Live-Board-Cache 30->12 Sek., Minor-Cache 45->15 Sek., HockeyTech/MiLB-Timeout 12+Retry -> 8 ohne Retry + funktionierender HockeyTech-Key wird gemerkt statt jedes Mal toten Key zuerst zu probieren, alle relevanten Liga-Boards parallel vorladen statt nacheinander (haengende AHL blockiert ECHL/NHL nicht mehr), Scorer-Edit 30->12 Sek.! 3) Meldungs-Check NUR Owner (Button in Meldungen nur fuer Sascha + /meldungscheck): pro Spiel heute/morgen Favorit/Einzel, alle Schalter effektiv zusammengefuehrt, Blocker (Master/DND/Stumm/kein Schalter), Alles-an-Knopf pro Spiel + Testnacht an/aus mit Snapshot (Master/DND/Behalten/Auto-zu/Einzel-Spiele/Stumm werden exakt zurueckgestellt)! Andere User sehen nix davon!
@@ -299,7 +300,7 @@ for _n in ["apscheduler", "apscheduler.executors.default", "apscheduler.schedule
 # TOKEN: Auf Render kommt der Token aus der geheimen Variable BOT_TOKEN (auf der Render-Website eintragen).
 # In dieser Datei steht KEIN echter Token - so ist sie sicher fuer GitHub.
 TOKEN = os.getenv("BOT_TOKEN", "").strip()  # V476: Kein Platzhalter mehr - fehlt der Token, sagt der Env-Check das klar!
-BOT_VERSION = "V616"
+BOT_VERSION = "V617"
 # STILLE-FEHLER-SPEICHER! Statt except: pass -> Fehler landen hier (max 30, Ring)! Owner sieht sie per /fehler!
 _SILENT_ERRORS = []  # [(zeit, wo, fehler)]
 _SILENT_INFOS = []  # V408: Infos (keine Fehler!) - getrennt von _SILENT_ERRORS!
@@ -317,6 +318,72 @@ def _log_silent(where, e):
         _SILENT_ERRORS.append((_dtm362.datetime.now(BERLIN).strftime("%d.%m. %H:%M"), str(where)[:40], f"{type(e).__name__}: {str(e)[:800]}"))
         del _SILENT_ERRORS[:-30]
     except Exception: pass
+# V617: SENDE-LOG nur fuer Sascha! Was ging wann raus, was nicht (Stumm/DND/Fehler), wie lange hat es gedauert?
+# Geloggt wird NUR Saschas eigener Chat (OWNER_CHAT_ID), andere User tauchen hier nie auf!
+_SENDELOG617 = []
+_SENDELOG_LOADED617 = False
+_LIVE_JOB_START617 = 0.0
+def _sendelog_load617():
+    global _SENDELOG_LOADED617
+    if _SENDELOG_LOADED617: return
+    _SENDELOG_LOADED617 = True
+    try:
+        _v617 = _redis_get("sendelog617")
+        if isinstance(_v617, list):
+            _SENDELOG617[:] = [x for x in _v617 if isinstance(x, dict)][-60:]
+    except Exception: pass
+def _sendelog_add617(uid, status, lg, eid, text, detail=""):
+    # status: ✅ geschickt / ⏭️ nicht geschickt / ❌ Fehler! Zeit mit Sekunden, damit man die Spanne sieht!
+    try:
+        _owner617 = str(OWNER_CHAT_ID or "").strip()
+        if not _owner617 or str(uid or "") != _owner617: return
+        _sendelog_load617()
+        _SENDELOG617.append({
+            "ts": datetime.now(BERLIN).strftime("%d.%m. %H:%M:%S"),
+            "status": str(status or ""), "lg": str(lg or ""), "eid": str(eid or ""),
+            "text": " ".join(str(text or "").split())[:150],
+            "detail": str(detail or "")[:140],
+        })
+        del _SENDELOG617[:-60]
+        try: _redis_set("sendelog617", list(_SENDELOG617))
+        except Exception: pass
+    except Exception: pass
+def _sendelog_clear617():
+    _sendelog_load617()
+    _n617 = len(_SENDELOG617)
+    del _SENDELOG617[:]
+    try: _redis_set("sendelog617", [])
+    except Exception: pass
+    return _n617
+def _sendelog_build617():
+    _sendelog_load617()
+    _lines617 = ["🧪 Sende-Log (nur du)\n",
+                 "Zeit = wann der Bot es geschickt (oder eben nicht geschickt) hat. Spanne = Live-Job-Start bis gesendet. Wie lange ESPN/HockeyTech vorher gebraucht haben, sieht der Bot nicht.\n"]
+    if not _SENDELOG617:
+        _lines617.append("Noch nix geloggt. Ab jetzt landet hier jede Live-Meldung + jeder Reminder an dich, auch Stumm/DND/Fehler.")
+    for _e617 in reversed(_SENDELOG617[-15:]):
+        _kopf617 = f"{_e617.get('status','')} {_e617.get('ts','')}"
+        if _e617.get("lg"): _kopf617 += f" • {_e617['lg']}"
+        if _e617.get("detail"): _kopf617 += f" • {_e617['detail']}"
+        _lines617.append(_kopf617)
+        if _e617.get("text"): _lines617.append(f"   {_e617['text']}")
+    _kb617 = InlineKeyboardMarkup([
+        [InlineKeyboardButton("🔄 Neu laden", callback_data="sendelog"), InlineKeyboardButton("🗑 Log leeren", callback_data="sendelog_clear")],
+        [InlineKeyboardButton("⬅️ Meldungen", callback_data="notif"), _btn_close()],
+    ])
+    return "\n".join(_lines617), _kb617
+async def sendelog_cmd(update, ctx):
+    # V617: NUR Owner! Andere sehen weder Button noch Befehl!
+    _uid617 = update.effective_user.id if update.effective_user else 0
+    if not _is_dev(_uid617):
+        if update.message: await _owner_gate(update)
+        return
+    _txt617, _kb617 = _sendelog_build617()
+    if update.callback_query:
+        await _cb_edit(update, _txt617, _kb617)
+    elif update.message:
+        await update.message.reply_text(_txt617, reply_markup=_kb617)
+
 def _env_problems(token=None, upstash_url=None, upstash_token=None):
     # V476: Env-Check ohne Netz testbar! Probleme = Bot kann nicht sinnvoll starten!
     _tok = TOKEN if token is None else token
@@ -888,12 +955,15 @@ def clear_pending(uid):
 async def _live_send_dnd(context, uid, eid, lg, name, text):
     # Stumm fuer dieses Spiel? -> NIX schicken!
     try:
-        if is_game_muted(uid, eid): return None
+        if is_game_muted(uid, eid):
+            _sendelog_add617(uid, "⏭️", lg, eid, text, "nicht geschickt: Spiel stumm")  # V617
+            return None
     except Exception: pass
     # DND an? -> NIX schicken, nur auf den Zettel schreiben! Sonst normal schicken!
     try:
         if dnd_active(uid):
             add_pending(uid, eid, lg, name)
+            _sendelog_add617(uid, "⏭️", lg, eid, text, "nicht geschickt: DND, auf Zettel")  # V617
             return None
     except Exception: pass
     return await _live_send(context, uid, eid, text, lg=lg)
@@ -6649,7 +6719,7 @@ async def top10_league_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE, leagu
         lines=[f"🏆 Top 10 {title} • {today.strftime('%d.%m.')}–{_cutoff488.strftime('%d.%m.')}\n💡 Nummer antippen = Details • ⭐ Favorit • 🔴 live\n"]
         if not top:
             lines.append("Keine Spiele in den nächsten 7 Tagen gefunden.")
-            _live_kb = InlineKeyboardMarkup([[InlineKeyboardButton("🔖 Merkliste", callback_data="merkliste:top10"), InlineKeyboardButton("🏆 Andere Liga", callback_data="top10")],[_btn_help(), _btn_back()]])  # V616: Merkliste statt Meine Live-Spiele!
+            _live_kb = InlineKeyboardMarkup([[InlineKeyboardButton("🔔 Meine Spiele", callback_data="meine_spiele:top10"), InlineKeyboardButton("🏆 Andere Liga", callback_data="top10")],[_btn_help(), _btn_back()]])  # V616: Merkliste statt Meine Live-Spiele!
             await _cb_edit(update, "\n".join(lines), _live_kb)
             return
         _fav_map493 = _fav_map_for(update.effective_user.id if update.effective_user else 0)
@@ -6837,15 +6907,10 @@ def _top10_game_rows(lst, current_idx, page=None, fav_map=None):
         ])
     return _rows493
 def _top10_detail_kb(lst, current_idx, page=None, fav_map=None, uid=0):
-    # V616: Merkliste|Hilfe + Top 10|Zurueck|Schliessen (kompakt, Schliessen fehlte im Detail)!
-    _lg579, _eid579 = "", ""
-    try:
-        _cur579 = (lst or [])[int(current_idx) - 1]
-        _lg579 = _cur579[1]; _eid579 = str((_cur579[2] or {}).get("id", ""))
-    except Exception: pass
+    # V617: Top 10|Hilfe + Zurueck|Schliessen (Merk-Knopf raus, Meldungen stellt man in Spiel-Infos ein)!
     return InlineKeyboardMarkup(_top10_game_rows(lst, current_idx, page=page, fav_map=fav_map) + [
-        [_merkliste_button(uid, _lg579, _eid579, f"top10_{current_idx}"), _btn_help()],
-        [InlineKeyboardButton("🏆 Top 10", callback_data="top10"), _btn_back(), _btn_close()],
+        [InlineKeyboardButton("🏆 Top 10", callback_data="top10"), _btn_help()],
+        [_btn_back(), _btn_close()],
     ])
 async def _top10_page_cmd(update, ctx, current_idx, page):
     # V493: Pfeile tauschen nur die Buttons in derselben Nachricht - kein neues Detail, kein Chat-Spam!
@@ -6996,7 +7061,7 @@ async def top10_detail_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE, idx: 
         lines.append(_fazit_line)
     # V493/V494: Nur 4 Spiele + Pfeile, Stern direkt vor dem Favoriten-Team!
     kb = _top10_detail_kb(lst, idx, fav_map=_fav_map494, uid=update.effective_user.id if update.effective_user else 0)
-    lines.append("\n💡 Anderes Spiel = Begründung, ◀️ ▶️ = blättern, 🔖 = merken.")  # V616: Merkliste dabei!
+    lines.append("\n💡 Anderes Spiel = Begründung, ◀️ ▶️ = blättern.")
     _m201 = await _send_tracked(update, target, lines, kb)
 # --- Tabellen / Standings via ESPN ---
 STANDINGS_URL = {
@@ -7556,11 +7621,11 @@ def _kickoff_line533(_dt_de533, _dt_us533, _abbr533, _today533=None, league=None
         return f"⏰ {_word597} {_de_prefix533}{_dt_de533.strftime('%H:%M')} DE ({_dt_us533.strftime('%H:%M')} {_abbr533})"
     return f"⏰ {_word597} {_de_day533} {_dt_de533.strftime('%H:%M')} DE ({_us_day533} {_dt_us533.strftime('%H:%M')} {_abbr533})"
 def _next_live_kb532(cfg, league, eid, expanded=False, uid=0, return_origin=""):
-    # V616: Meldungen|Merkliste, Hilfe|Rueckweg|Schliessen! Von Merkliste gekommen = Rueckweg dahin!
+    # V617: Meldungen|Hilfe, Rueckweg|Schliessen! Von Meine Spiele gekommen = Rueckweg dahin!
     _suf579 = f":{return_origin}" if return_origin else ""
-    _back579 = InlineKeyboardButton("⬅️ Merkliste", callback_data=f"merkliste:{return_origin}") if return_origin else _btn_back()
+    _back579 = InlineKeyboardButton("⬅️ Meine Spiele", callback_data=f"meine_spiele:{return_origin}") if return_origin else _btn_back()
     if not expanded:
-        return InlineKeyboardMarkup([[InlineKeyboardButton("🔔 Meldungen", callback_data=f"next_live_expand:{league}:{eid}{_suf579}"), _merkliste_button(uid, league, eid, "info", return_origin)], [_btn_help(), _back579, _btn_close()]])
+        return InlineKeyboardMarkup([[InlineKeyboardButton("🔔 Meldungen", callback_data=f"next_live_expand:{league}:{eid}{_suf579}"), _btn_help()], [_back579, _btn_close()]])
     def _b532(_kind532, _lbl532):
         return InlineKeyboardButton(f"{'✅' if cfg.get(_kind532) else '❌'} {_lbl532}", callback_data=f"next_live_toggle:{league}:{eid}:{_kind532}{_suf579}")
     _preset532 = InlineKeyboardButton("⭐ Nur Wichtiges", callback_data=f"next_live_preset:{league}:{eid}{_suf579}")  # V594 + V616 Rueckweg!
@@ -7570,16 +7635,16 @@ def _next_live_kb532(cfg, league, eid, expanded=False, uid=0, return_origin=""):
             [_b532("big", "🔄 Turnover/Big"), _b532("crunch", "Crunch-Time")],
             [_b532("period", _period_toggle_short532(league)), _b532("breaking", "🚨 Breaking")],
             [_preset532, _b532("reminder", "⏰ Reminder")],
-            [InlineKeyboardButton("🔼 Einklappen", callback_data=f"next_live_collapse:{league}:{eid}{_suf579}"), _merkliste_button(uid, league, eid, "infox", return_origin)],
-            [_btn_help(), _back579, _btn_close()],
+            [InlineKeyboardButton("🔼 Einklappen", callback_data=f"next_live_collapse:{league}:{eid}{_suf579}"), _btn_help()],
+            [_back579, _btn_close()],
         ])
     return InlineKeyboardMarkup([
         [_b532("score", "Jeder Score"), _b532("final", "Endstand")],
         [_b532("period", _period_toggle_short532(league)), _b532("crunch", "Crunch-Time")],
         [_b532("breaking", "🚨 Breaking"), _b532("reminder", "⏰ Reminder")],
         [_preset532],
-        [InlineKeyboardButton("🔼 Einklappen", callback_data=f"next_live_collapse:{league}:{eid}{_suf579}"), _merkliste_button(uid, league, eid, "infox", return_origin)],
-        [_btn_help(), _back579, _btn_close()],
+        [InlineKeyboardButton("🔼 Einklappen", callback_data=f"next_live_collapse:{league}:{eid}{_suf579}"), _btn_help()],
+        [_back579, _btn_close()],
     ])
 
 def _tables_hub_kb532():
@@ -9055,7 +9120,7 @@ async def sched_season_cmd(update, ctx):
         pass
 
 async def next_hub_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
-    await _cb_edit(update, "⏭️ Next Games\n\nHeute/Morgen, deine Favoriten oder Schedule?\n👆 Spiel antippen = Details + Meldungen + 🔖 Merkliste!", _next_hub_kb532())  # V532: kurz + zu zweit!
+    await _cb_edit(update, "⏭️ Next Games\n\nHeute/Morgen, deine Favoriten oder Schedule?\n👆 Spiel antippen = Details + Meldungen!", _next_hub_kb532())  # V532: kurz + zu zweit!
 async def next_mine_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     target = update.message or update.callback_query.message
     user = update.effective_user or (update.callback_query.from_user if update.callback_query else None)
@@ -10650,10 +10715,10 @@ async def heute_morgen(update: Update, ctx: ContextTypes.DEFAULT_TYPE, morgen=Fa
                     lines.append(f"⏰ {_slot_hm}{_cd291}")
                     lines.extend([_t291 for _, _t291 in _items_hm])
     if live_lines or _up_hm:
-        lines.append("\n👆 Zahl = Details + Meldungen + Merkliste")  # V532: kurz!
+        lines.append("\n👆 Zahl = Details + Meldungen")  # V532: kurz!
         try:
             ctx.user_data["next_games_list"] = _ng227; ctx.user_data["await_live_stats_pick"] = False  # V227: Zahlen-Liste merken! V246: Live-Flag aus!
-            ctx.user_data["my_live_list"] = None  # V227: Andere Zahlen-Listen leeren - sonst frisst die Merkliste die Zahl!
+            ctx.user_data["my_live_list"] = None  # V227: Andere Zahlen-Listen leeren - sonst frisst Meine Spiele die Zahl!
             ctx.user_data["next_live_list"] = None
             ctx.user_data["results_list"] = None
         except Exception: pass
@@ -10684,7 +10749,7 @@ async def heute_morgen(update: Update, ctx: ContextTypes.DEFAULT_TYPE, morgen=Fa
             _shown227 = sum(1 for _ln in _cut if _ln and _ln.split(". ", 1)[0].isdigit())
             ctx.user_data["next_games_list"] = _ng227[:_shown227]; ctx.user_data["await_live_stats_pick"] = False  # V246: Live-Flag aus! Diese Liste gewinnt jetzt!
             if _shown227 < len(_ng227):
-                _cut.append("👆 Zahl = Details + Meldungen + Merkliste")  # V532: kurz!
+                _cut.append("👆 Zahl = Details + Meldungen")  # V532: kurz!
         except Exception: pass
         _txt_hm = "\n".join(_cut)
     try: _kb_hm = InlineKeyboardMarkup(_pick_rows(len(ctx.user_data.get("next_games_list") or [])) + list(_kb_hm.inline_keyboard))  # V486: Zahlen-Buttons!
@@ -12902,12 +12967,12 @@ def _scoreboard_one_kb(eid, lg, origin="all", uid=0, state="in"):
     _rows531.append([_live_back_button(origin), _btn_close()])
     return InlineKeyboardMarkup(_rows531)
 def _oneoff_ensure531(uid, eid, lg, name="", date_iso=""):
-    # V531/V616: Einzel-Spiel in Settings verankern (Liga + Name + Datum), damit Live-Job + Merkliste es finden! Wie Next Games!
+    # V531/V616: Einzel-Spiel in Settings verankern (Liga + Name + Datum), damit Live-Job + Meine Spiele es finden! Wie Next Games!
     try:
         _s531 = load_settings(); _s531.setdefault(str(uid), {}); _s531[str(uid)].setdefault("oneoff_live", {}).setdefault(str(eid), {})
         _s531[str(uid)]["oneoff_live"][str(eid)]["lg"] = lg
         if name: _s531[str(uid)]["oneoff_live"][str(eid)]["name"] = name
-        if date_iso: _s531[str(uid)]["oneoff_live"][str(eid)]["date"] = date_iso  # V616: Datum fuer Merkliste!
+        if date_iso: _s531[str(uid)]["oneoff_live"][str(eid)]["date"] = date_iso  # V616: Datum fuer Meine Spiele!
         save_settings(_s531)
     except Exception: pass
 def _live_one_notif_panel(uid, eid, lg, ev, origin="all"):
@@ -12928,7 +12993,7 @@ def _live_one_notif_panel(uid, eid, lg, ev, origin="all"):
             if _f531.split(" (")[-1].replace(")", "").strip() != lg: continue
             if _f531.split(" (")[0].strip().lower() in _tt531 and any(get_live_team(uid, _f531).values()): _fav531.append(_f531.split(" (")[0].strip())
     except Exception: _fav531 = []
-    _lines531 = [f"🔔 Meldungen für dieses Spiel\n\n{LEAGUES[lg]['emoji']} {lg}" + (f" • {_name531}" if _name531 else ""), "\nTippe an / aus. Nur was du anmachst, schicke ich dir!\n🔖 Merkliste = Spiel merken, auch ohne Meldungen. Meldung an = automatisch drauf!", "⭐ Nur Wichtiges = Score" + (" + Turnover/Big" if lg in ("NFL", "NCAAF") else "") + " + Endstand."]  # V594
+    _lines531 = [f"🔔 Meldungen für dieses Spiel\n\n{LEAGUES[lg]['emoji']} {lg}" + (f" • {_name531}" if _name531 else ""), "\nTippe an / aus. Nur was du anmachst, schicke ich dir!\n🔔 Angemachte Spiele findest du unter Live → Meine Spiele, da kannst du sie jederzeit wieder bearbeiten.", "⭐ Nur Wichtiges = Score" + (" + Turnover/Big" if lg in ("NFL", "NCAAF") else "") + " + Endstand."]  # V594
     if _muted531: _lines531.append("🔇 Aktuell stumm für dieses Spiel! Schalter anmachen hebt Stumm auf.")
     if _fav531: _lines531.append(f"⭐ Favoriten-Meldungen laufen schon ({', '.join(_fav531)}). Hier kommt nur dazu, was dort aus ist - kein Doppel-Ping!")
     if not get_live_master(uid): _lines531.append("⚠️ Live-Meldungen sind global aus! Erst unten anmachen, sonst kommt nix.")
@@ -12947,7 +13012,7 @@ def _live_one_notif_panel(uid, eid, lg, ev, origin="all"):
                     [_b531("breaking", "🚨 Breaking"), _mute531],
                     [_preset531]]
     if not get_live_master(uid): _rows531.append([InlineKeyboardButton("🔴 Live-Meldungen global anmachen", callback_data=f"live_one_notif_master:{eid}:{lg}")])
-    _rows531.append([_merkliste_button(uid, lg, eid, "livepanel"), InlineKeyboardButton("📺 Zum Spielstand", callback_data=f"live_one:{eid}:{lg}")])  # V616: Merkliste direkt im Panel!
+    _rows531.append([InlineKeyboardButton("📺 Zum Spielstand", callback_data=f"live_one:{eid}:{lg}")])  # V617: Merk-Knopf raus!
     _rows531.append([_live_back_button(origin), _btn_close()])
     return "\n".join(_lines531), InlineKeyboardMarkup(_rows531), _name531
 async def live_one_notif_cmd(update, ctx, eid, lg):
@@ -13263,10 +13328,10 @@ async def live_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     # Live-Hub! Vorher: Live zeigte NUR Favoriten -> "kein Favorit live" obwohl andere Spiele liefen! Jetzt: 2 Faecher!
     kb = InlineKeyboardMarkup([
         [InlineKeyboardButton("🔴 Alle Live-Spiele", callback_data="live_all")],
-        [InlineKeyboardButton("⭐ Nur meine Favoriten", callback_data="live_mine"), InlineKeyboardButton("🔖 Merkliste", callback_data="merkliste:live")],  # V616: Merkliste statt Meine Live-Spiele!
+        [InlineKeyboardButton("⭐ Nur meine Favoriten", callback_data="live_mine"), InlineKeyboardButton("🔔 Meine Spiele", callback_data="meine_spiele:live")],  # V616: Merkliste statt Meine Live-Spiele!
         [_btn_back()],
     ])
-    await _cb_edit(update, "🔴 Live\n\nWas willst du sehen?\n🔴 Alle Live-Spiele = alles was GERADE läuft, auch ohne Favoriten!\n⭐ Nur meine Favoriten = nur deine Teams live + letzte Endergebnisse!\n🔖 Merkliste = deine gemerkten Spiele (läuft / kommt / fertig), auch ohne Meldungen!", kb)
+    await _cb_edit(update, "🔴 Live\n\nWas willst du sehen?\n🔴 Alle Live-Spiele = alles was GERADE läuft, auch ohne Favoriten!\n⭐ Nur meine Favoriten = nur deine Teams live + letzte Endergebnisse!\n🔔 Meine Spiele = deine Einzel-Spiele mit Meldung/Reminder an (läuft / kommt / fertig), direkt bearbeitbar!", kb)
 
 def _next_game_hint282(fav_map=None):
     # Naechstes kommendes Spiel (gestern/heute/morgen via _scoreboard_dates) + Countdown!
@@ -14275,12 +14340,25 @@ def _window_is_current(uid, eid, orig):
     try: return _LIVE_LAST_TXT.get((uid, str(eid))) == orig
     except Exception: return False
 async def _live_send(context, uid, eid, text, lg=None, kb=None):
-    # V471: Benachrichtigungen bleiben Benachrichtigungen! Rollend: alte Nachricht loeschen, neue schicken = Ping bei jedem Score/Halbzeit! (V470-Fenster-Edit zurueckgedreht - Scoreboard ist jetzt eigene Funktion!) Stumm? -> nix schicken!
+    # V471: Benachrichtigungen bleiben Benachrichtigungen! Rollend: alte Nachricht loeschen, neue schicken = Ping bei jedem Score/Halbzeit! Stumm? -> nix schicken!
+    # V617: Sende-Log (nur Sascha) mit Sende-Dauer + Job-Start-bis-gesendet-Spanne!
+    import time as _time617
+    _t0_617 = _time617.time()
+    def _detail617(_extra617=""):
+        _parts617 = []
+        try:
+            if _LIVE_JOB_START617 and 0 <= _t0_617 - _LIVE_JOB_START617 < 600:
+                _parts617.append(f"Job-Start→gesendet {_time617.time() - _LIVE_JOB_START617:.1f}s")
+        except Exception: pass
+        _parts617.append(f"Senden {_time617.time() - _t0_617:.1f}s")
+        if _extra617: _parts617.append(_extra617)
+        return " • ".join(_parts617)
     try:
-        if is_game_muted(uid, eid): return None
+        if is_game_muted(uid, eid):
+            _sendelog_add617(uid, "⏭️", lg, eid, text, "nicht geschickt: Spiel stumm")
+            return None
     except Exception: pass
     # Rollend! Vor jeder neuen Live-Nachricht die alte(n) dieses Spiels loeschen - nur die neueste steht im Chat!
-    # (Nur TD->XP wird NICHT hier geloescht, sondern per Edit geaendert - siehe Poller + Scorer-Job!)
     try:
         try: await _live_delete_prev(context, uid, eid)
         except Exception: pass
@@ -14291,8 +14369,9 @@ async def _live_send(context, uid, eid, text, lg=None, kb=None):
         if m and getattr(m, "message_id", None):
             _LIVE_MSG_IDS.setdefault((uid, str(eid)), []).append(int(m.message_id))
         _LIVE_LAST_TXT[(uid, str(eid))] = text
+        _sendelog_add617(uid, "✅", lg, eid, text, _detail617())
         return m
-    except Exception:
+    except Exception as _e617a:
         try:
             _kb295b = kb
             if _kb295b is None and lg:
@@ -14301,8 +14380,12 @@ async def _live_send(context, uid, eid, text, lg=None, kb=None):
             if m2 and getattr(m2, "message_id", None):
                 _LIVE_MSG_IDS.setdefault((uid, str(eid)), []).append(int(m2.message_id))
             _LIVE_LAST_TXT[(uid, str(eid))] = text
+            _sendelog_add617(uid, "✅", lg, eid, text, _detail617(f"erst 2. Versuch, vorher {type(_e617a).__name__}"))
             return m2
-        except Exception: return None
+        except Exception as _e617b:
+            _sendelog_add617(uid, "❌", lg, eid, text, f"Telegram-Fehler: {type(_e617b).__name__}: {str(_e617b)[:80]}")
+            return None
+
 
 
 # ===== V134: News + Liga-Breaking + Spiel-Breaking in einem Rutsch! =====
@@ -15928,12 +16011,12 @@ async def notif_cmd(update, ctx):
     _rows614 = [
         [InlineKeyboardButton(f"⏰ Reminder - {'pro Liga' if _ov460 else fmt_reminder(rm)}", callback_data="settings_reminder")],
         [InlineKeyboardButton(f"🔴 Live {'✅' if master else '❌'}", callback_data="notif_master"), InlineKeyboardButton(f"🚨 Änderungen {'✅' if get_fav_changes(uid) else '❌'}", callback_data="notif_favchanges")],
-        [InlineKeyboardButton("🔴 Live pro Team", callback_data="notif_teams"), InlineKeyboardButton("🔖 Merkliste", callback_data="merkliste:notif")],  # V616
+        [InlineKeyboardButton("🔴 Live pro Team", callback_data="notif_teams"), InlineKeyboardButton("🔔 Meine Spiele", callback_data="meine_spiele:notif")],  # V617
     ]
-    if _is_dev(uid): _rows614.append([InlineKeyboardButton("🧪 Meldungs-Check (nur du)", callback_data="meldungscheck")])  # V614: nur Owner sieht den!
+    if _is_dev(uid): _rows614.append([InlineKeyboardButton("🧪 Meldungs-Check (nur du)", callback_data="meldungscheck"), InlineKeyboardButton("🧪 Sende-Log (nur du)", callback_data="sendelog")])  # V614/V617: nur Owner sieht die!
     _rows614.append([InlineKeyboardButton("⬅️ Zurück", callback_data="settings")])  # V529: Zurueck allein -> Schliessen daneben statt volle Breite!
     kb = InlineKeyboardMarkup(_rows614)
-    await _cb_edit(update, "🔔 Meldungen\n\n⏰ Reminder: vor dem Spiel.\n🔴 Live: Favoriten + 🔖 Merkliste-Spiele! Pro Team einzeln: Score / Turnover+Big / Endstand + ⭐ Nur Wichtiges.\n🚨 Änderungen: wichtige News (Trade/Signing/Verletzung/Coach/Sperre) + neue schwere Verletzungen bei deinen Favoriten - 1 Nachricht, kein Spam.\n\nAlles aus = kein Spam - du entscheidest!", kb)
+    await _cb_edit(update, "🔔 Meldungen\n\n⏰ Reminder: vor dem Spiel.\n🔴 Live: Favoriten + 🔔 Meine Spiele (Einzel-Spiele)! Pro Team einzeln: Score / Turnover+Big / Endstand + ⭐ Nur Wichtiges.\n🚨 Änderungen: wichtige News (Trade/Signing/Verletzung/Coach/Sperre) + neue schwere Verletzungen bei deinen Favoriten - 1 Nachricht, kein Spam.\n\nAlles aus = kein Spam - du entscheidest!", kb)
 # V614: Meldungs-Check NUR fuer den Owner (Sascha)! Andere User sehen weder Button noch Befehl!
 _MELD_KEYS614 = ("score", "period", "final", "crunch", "start", "breaking", "big")
 def _meldungscheck_boards614(uid):
@@ -16123,14 +16206,14 @@ async def notif_teams_cmd(update, ctx):
         on = any(cfg.values())
         _team_btns527.append(InlineKeyboardButton(f"{'✅' if on else '❌'} {_fav_short527(f)}", callback_data=f"notif_team:{i}"))
     rows = [_team_btns527[_i527:_i527+2] for _i527 in range(0, len(_team_btns527), 2)]
-    # Merkliste - alle gemerkten Einzel-Spiele! (V616)
-    rows.append([InlineKeyboardButton("🔖 Merkliste", callback_data="merkliste:notif"), InlineKeyboardButton("⬅️ Zurück", callback_data="notif")])
-    await _cb_edit(update, "🔴 Live-Scores pro Team\n\nTippe ein Team an, dann kannst du pro Team einstellen: Score / Turnover+Big / Endstand + ⭐ Nur Wichtiges!\n\n🔖 Merkliste = deine gemerkten Spiele, auch ohne Meldungen!", InlineKeyboardMarkup(rows))
-async def merkliste_cmd(update, ctx, origin="live"):
-    # V616: MERKLISTE statt Meine Live-Spiele, mit Minor Leagues! Laeuft / kommt / fertig, Zahl = Spiel-Infos!
+    # Meine Spiele - alle Einzel-Spiele mit Meldung an! (V617)
+    rows.append([InlineKeyboardButton("🔔 Meine Spiele", callback_data="meine_spiele:notif"), InlineKeyboardButton("⬅️ Zurück", callback_data="notif")])
+    await _cb_edit(update, "🔴 Live-Scores pro Team\n\nTippe ein Team an, dann kannst du pro Team einstellen: Score / Turnover+Big / Endstand + ⭐ Nur Wichtiges!\n\n🔔 Meine Spiele = deine Einzel-Spiele mit Meldung/Reminder an, direkt bearbeitbar!", InlineKeyboardMarkup(rows))
+async def meine_spiele_cmd(update, ctx, origin="live"):
+    # V617: MEINE SPIELE statt Merkliste! NUR Einzel-Spiele mit Meldung/Reminder an, laeuft/kommt/fertig, Zahl = Meldungen bearbeiten!
     uid = update.effective_user.id if update.effective_user else 0
     origin = origin if origin in ("live", "notif", "top10") else "live"
-    try: ctx.user_data["merkliste_origin"] = origin
+    try: ctx.user_data["meine_spiele_origin"] = origin
     except Exception: pass
     _back579 = {"live": InlineKeyboardButton("⬅️ Live", callback_data="live"),
                 "notif": InlineKeyboardButton("⬅️ Teams", callback_data="notif_teams"),
@@ -16139,11 +16222,11 @@ async def merkliste_cmd(update, ctx, origin="live"):
         [InlineKeyboardButton("⏭️ Next Games", callback_data="next"), InlineKeyboardButton("🏆 Top 10", callback_data="top10")],
         [_back579, _btn_close()],
     ])
-    entries = _merkliste_entries(uid)
+    entries = _meine_spiele_entries(uid)
     if not entries:
         try: ctx.user_data["my_live_list"] = []
         except Exception: pass
-        await _cb_edit(update, "🔖 Merkliste\n\nNoch nix gemerkt.\nSpiel antippen (Next Games / Top 10 / Live) und 🔖 Merkliste drücken, dann steht es hier: läuft / kommt / fertig. Geht auch ohne Meldungen!", _empty_kb579); return
+        await _cb_edit(update, "🔔 Meine Spiele\n\nNoch keine Einzel-Spiele mit Meldung an.\nSpiel antippen (Next Games / Top 10 / Live) und unter 🔔 Meldungen was anmachen, dann steht es hier: läuft / kommt / fertig. Favoriten laufen extra über ihre Team-Schalter.", _empty_kb579); return
     _now579 = datetime.now(BERLIN); _today579 = _now579.date()
     _leagues579 = sorted({(m.get("lg") or "") for m in entries.values() if (m.get("lg") or "") in LEAGUES})
     async def _fetch579(_lg579):
@@ -16206,27 +16289,29 @@ async def merkliste_cmd(update, ctx, origin="live"):
                 _group579 = 2 if (_stored_dt579 and _stored_dt579 < _now579) else 1
                 _sort579 = -(_stored_dt579.timestamp()) if (_group579 == 2 and _stored_dt579) else (_stored_dt579.timestamp() if _stored_dt579 else 0.0)
                 _core579 = _name579 + (f" • ⏰ {_when579(_stored_dt579)} Uhr" if _stored_dt579 else "")
-        _prefix579 = f"{LEAGUES[_lg579]['emoji']} {_lg579}" if _lg579 in LEAGUES else "🔖"
+        _prefix579 = f"{LEAGUES[_lg579]['emoji']} {_lg579}" if _lg579 in LEAGUES else "🔔"
         _rows579.append((_group579, _sort579, str(_eid579), _lg579, f"{_prefix579} • {_core579}{_badge579(_eid579, _lg579)}"))
-    # Aufraeumen + frische Namen/Daten merken (nur Merkliste, Meldungen bleiben!)
+    # Aufraeumen + frische Namen/Daten merken! Fertig/alt fliegt aus den Einzel-Spielen raus (V617)!
     if _delete579 or _meta579:
         try:
-            _s579 = load_settings(); _m579b = _s579.get(str(uid), {}).get("merkliste", {}) or {}
-            for _eid579 in _delete579: _m579b.pop(str(_eid579), None)
+            _s579 = load_settings(); _u579b = _s579.get(str(uid), {})
+            _oo579b = _u579b.get("oneoff_live", {}) or {}; _m579b = _u579b.get("merkliste", {}) or {}
+            for _eid579 in _delete579:
+                _oo579b.pop(str(_eid579), None); _m579b.pop(str(_eid579), None)
             for _eid579, (_lg579, _nm579, _dt579) in _meta579.items():
-                if str(_eid579) in _m579b:
-                    if _lg579: _m579b[str(_eid579)]["lg"] = _lg579
-                    if _nm579: _m579b[str(_eid579)]["name"] = _nm579
-                    if _dt579: _m579b[str(_eid579)]["date"] = _dt579
+                if str(_eid579) in _oo579b:
+                    if _lg579: _oo579b[str(_eid579)]["lg"] = _lg579
+                    if _nm579: _oo579b[str(_eid579)]["name"] = _nm579
+                    if _dt579: _oo579b[str(_eid579)]["date"] = _dt579
             save_settings(_s579)
         except Exception: pass
     if not _rows579:
         try: ctx.user_data["my_live_list"] = []
         except Exception: pass
-        await _cb_edit(update, "🔖 Merkliste\n\nKeine gemerkten Spiele mehr - fertige fliegen nach 24 Std automatisch raus! 🧹\nSpiel antippen und 🔖 Merkliste drücken, dann steht es hier.", _empty_kb579); return
+        await _cb_edit(update, "🔔 Meine Spiele\n\nKeine Einzel-Spiele mit Meldung mehr - fertige fliegen nach 24 Std automatisch raus! 🧹\nSpiel antippen und unter 🔔 Meldungen was anmachen, dann steht es hier.", _empty_kb579); return
     _rows579.sort(key=lambda _r579: (_r579[0], _r579[1]))
     _shown579 = _rows579[:25]; _extra579 = len(_rows579) - len(_shown579)
-    _lines579 = [f"🔖 Merkliste ({len(_rows579)})"]
+    _lines579 = [f"🔔 Meine Spiele ({len(_rows579)})"]
     _heads579 = {0: "🔴 Läuft gerade", 1: "⏭️ Kommt noch", 2: "🏁 Fertig"}
     _last_group579 = None
     for _i579, _r579 in enumerate(_shown579, 1):
@@ -16234,16 +16319,18 @@ async def merkliste_cmd(update, ctx, origin="live"):
             _lines579.append(""); _lines579.append(_heads579[_r579[0]]); _last_group579 = _r579[0]
         _lines579.append(f"{_i579}. {_r579[4]}")
     if _extra579: _lines579.append(f"\n… +{_extra579} weitere (fertige fliegen nach 24 Std raus)")
-    _lines579.append("\n💡 Zahl antippen = Spiel-Infos + Meldungen + Merkliste an/aus. 🔔 = Meldungen an.")
+    _lines579.append("\n💡 Zahl antippen = Meldungen für dieses Spiel bearbeiten. Letzte Meldung aus = Spiel raus aus dieser Liste.")
     try:
         ctx.user_data["my_live_list"] = [(_r579[2], _r579[3]) for _r579 in _shown579]
         ctx.user_data["await_live_stats_pick"] = False
     except Exception: pass
-    _kb579 = InlineKeyboardMarkup(_pick_rows(len(_shown579)) + [[InlineKeyboardButton("🔄 Neu laden", callback_data=f"merkliste:{origin}"), _back579, _btn_close()]])
+    _kb579 = InlineKeyboardMarkup(_pick_rows(len(_shown579)) + [[InlineKeyboardButton("🔄 Neu laden", callback_data=f"meine_spiele:{origin}"), _back579, _btn_close()]])
     await _cb_edit(update, "\n".join(_lines579), _kb579)
+async def merkliste_cmd(update, ctx, origin="live"):
+    # V617: Alter Weg aus alten Nachrichten -> zeigt Meine Spiele!
+    await meine_spiele_cmd(update, ctx, origin)
 async def my_live_games_cmd(update, ctx):
-    # V616: Alter Name bleibt als Weg, zeigt jetzt die Merkliste!
-    await merkliste_cmd(update, ctx, "live")
+    await meine_spiele_cmd(update, ctx, "live")
 
 async def notif_team_cmd(update, ctx, idx):
     target = update.message or update.callback_query.message
@@ -16549,7 +16636,9 @@ def _live_board_once(_cache, lg):
     return _cache[lg]
 
 async def live_score_job(context):
+    global _LIVE_JOB_START617
     try:
+        import time as _time617j; _LIVE_JOB_START617 = _time617j.time()  # V617: fuer Sende-Log-Spanne!
         favs_all = load_favs()
         # One-Off Live-Spiele (Nicht-Favoriten) als Pseudo-Favs dazu!
         try:
@@ -16892,8 +16981,10 @@ async def live_score_job(context):
                     if dnd_active(uid) and cfg.get("final") and state == "post" and prev["state"] != "post":
                         try: add_pending(uid, eid, lg, _fav_disp)
                         except Exception: pass
+                        _sendelog_add617(uid, "⏭️", lg, eid, f"Endstand {_fav_disp}", "nicht geschickt: DND, auf Zettel")  # V617
                     elif cfg.get("final") and state == "post" and prev["state"] != "post" and is_game_muted(uid, eid):
                         # Stumm -> kein Endstand, Stumm-Eintrag loeschen (Spiel vorbei)!
+                        _sendelog_add617(uid, "⏭️", lg, eid, f"Endstand {_fav_disp}", "nicht geschickt: Spiel stumm")  # V617
                         try: unmute_game(uid, eid)
                         except Exception: pass
                     elif cfg.get("final") and state == "post" and prev["state"] != "post":
@@ -16944,6 +17035,7 @@ async def live_score_job(context):
                             try: await _live_delete_prev(context, uid, eid)
                             except Exception: pass
                             _em = await context.bot.send_message(chat_id=uid, text=_final_txt, reply_markup=_fs_kb)
+                            _sendelog_add617(uid, "✅", lg, eid, _final_txt, "Endstand direkt")  # V617
                             if _em and getattr(_em, "message_id", None): _LIVE_MSG_IDS.setdefault((uid, str(eid)), []).append(int(_em.message_id)); _save_live_msg_ids()
                         except Exception:
                             try: await _live_send(context, uid, eid, f"✅ Endstand: {_fav_disp} • {LEAGUES[lg]['emoji']} {game_line(ev, lg)}")
@@ -17332,7 +17424,9 @@ async def reminder_job(context):
                 k = dt.strftime("%d.%m. %H:%M")
                 groups.setdefault(k, []).append((dt, league, ev, name, _lm460))
             for k, items in groups.items():
-                if dnd_active(uid): continue  # V203: DND an = kein Reminder - Handy bleibt ruhig! Spiel wird per Live gesammelt!
+                if dnd_active(uid):
+                    _sendelog_add617(uid, "⏭️", items[0][1], items[0][2].get("id", ""), f"Reminder {k}", "nicht geschickt: DND")  # V617
+                    continue  # V203: DND an = kein Reminder - Handy bleibt ruhig! Spiel wird per Live gesammelt!
                 # Echte Restzeit zum Sendezeitpunkt! Vorher: starrer Text aus der Einstellung ("1h") - aber wenn DND den Reminder verzoegert, waren es nur noch 37 Min!
                 _diff_min = max(0, (items[0][0] - now).total_seconds() / 60)
                 if _diff_min >= 60:
@@ -17349,13 +17443,19 @@ async def reminder_job(context):
                 lines.append("\nViel Spaß! 🍿")
                 try:
                     _sent222 = await context.bot.send_message(chat_id=uid, text="\n".join(lines), reply_markup=InlineKeyboardMarkup([[_btn_close()]]))
+                    try:  # V617: Soll- (Start minus Reminder-Zeit) vs Ist-Zeit ins Sende-Log!
+                        _soll617 = items[0][0] - timedelta(minutes=items[0][4])
+                        _ist617 = datetime.now(BERLIN)
+                        _sendelog_add617(uid, "✅", items[0][1], items[0][2].get("id", ""), " / ".join(lines[1:-1]), f"Reminder sollte ab {_soll617.strftime('%H:%M:%S')}, geschickt {_ist617.strftime('%H:%M:%S')} (+{max(0, int((_ist617 - _soll617).total_seconds() // 60))} Min)")
+                    except Exception: pass
                     # V454: Reminder raeumt sich selbst auf! Loesch-Job: Anpfiff + Spieldauer + 30 Min Puffer, dann ist die Nachricht weg - muss keiner mehr manuell loeschen!
                     try:
                         if _sent222 and getattr(_sent222, "message_id", None) and getattr(context, "job_queue", None):
                             _delay454 = _reminder_cleanup_delay_seconds([_it[1] for _it in items], items[0][0], now)
                             context.job_queue.run_once(_reminder_cleanup_job, _delay454, data={"chat_id": uid, "mid": int(_sent222.message_id)}, chat_id=uid, name=f"reminder_del_{uid}_{int(_sent222.message_id)}")
                     except Exception: pass
-                except Exception: pass
+                except Exception as _e617r:
+                    _sendelog_add617(uid, "❌", items[0][1], items[0][2].get("id", ""), f"Reminder {k}", f"Telegram-Fehler: {type(_e617r).__name__}: {str(_e617r)[:80]}")  # V617
     except Exception as e:
         logger.warning(f"reminder_job: {e}")
 async def remind_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
@@ -17478,14 +17578,14 @@ async def on_text(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
             _uid_o = update.effective_user.id if update.effective_user else 0
             _chain_add(_uid_o, update.message.message_id)
     except Exception: pass
-    # Zahl für Merkliste! (V616, Liste heisst intern weiter my_live_list)
+    # Zahl für Meine Spiele! (V617, Liste heisst intern weiter my_live_list)
     if txt.isdigit() and ctx.user_data.get("my_live_list") and not ctx.user_data.get("awaiting_fav"):
         _ml = ctx.user_data.get("my_live_list") or []
         _nm = int(txt)
         if 1 <= _nm <= len(_ml):
             _eid_m, _lg_m = _ml[_nm-1]
             # Liste BEHALTEN! Vorher = None -> nach Schliessen passierte bei der naechsten Zahl nix mehr!
-            await next_live_pick_cmd(update, ctx, _lg_m, _eid_m, num_mid=update.message.message_id, return_origin=ctx.user_data.get("merkliste_origin") or "live"); return
+            await next_live_pick_cmd(update, ctx, _lg_m, _eid_m, num_mid=update.message.message_id, return_origin=ctx.user_data.get("meine_spiele_origin") or "live"); return
     # Zahl für Nächste Spiele Live (wie bei Favoriten!)
     if txt.isdigit() and ctx.user_data.get("next_live_list") and not ctx.user_data.get("awaiting_fav"):
         _nl = ctx.user_data.get("next_live_list") or []
@@ -17757,9 +17857,9 @@ async def on_text(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
 # Hilfe in Kategorien - nicht mehr ein Batzen Text!
 HELP_CATS = {
  "grund": "❓ Hilfe - Grundlagen\n\nGast @ Heim\nErstes Team = Auswärts, zweites = Heim!\nZ.B. Vikings @ Packers = Vikings spielt bei den Packers!\n\n⭐ = Dein Team\nDas ist einer deiner Favoriten!\n\n📺 = US-Sender\nSender in den USA (CBS / FOX / ESPN...). Deutsche Sender zeigen wir nicht, Rechte ändern sich ständig!\n\n📍 / 🏟️ = Stadion / Ort\nWo das Spiel stattfindet!\n\nKürzel in Listen\nSF = 49ers, MIN = Vikings, DAL = Cowboys - kurz + schnell! Volle Namen stehen im Detail!",
- "spiele": "❓ Hilfe - Spiele / Live / Next Games\n\n🔴 Live\nLäuft gerade! Scoreboard: Kürzel + Punktestand + Zeit! Scorer rollt rein, wenn einer punktet! Nach Spielende: Schließen reicht!\n\n🔖 Merkliste\nSpiel merken, auch ohne Favorit + ohne Meldungen! Knopf in Spiel-Infos, im Live-Meldungs-Panel + im Top-10-Detail. Liste unter 🔴 Live + Meldungen: läuft / kommt / fertig, auch AHL/ECHL/MiLB. Meldung anmachen setzt das Spiel automatisch drauf, runternehmen lässt Meldungen an!\n\n⏭️ Next Games\nHeute / Morgen = alle Spiele! Nur Favoriten = nur deine Teams! Spiel-Button antippen = Details + Spiel-Stakes + Meldungen + 🔖 Merkliste!\n\n✅ Ergebnisse\nWie die letzten Spiele ausgingen, mit Final Stats!\n\n🏥 Verletzungen im Spiel: ❌ = Out, 🟡 = Doubtful, ❓ = Questionable - Details in 📰 News / Verletzungen / Breaking!\n\nℹ️ Mehr Infos zum Spiel\nSpiel-Informationen: Kickoff (DE-Zeit zuerst, US-Zeit dahinter), Wetter, Ort + Sender als eigene Zeilen! Spiel antippen = Benachrichtigungen für das Spiel!",
- "tabellen": "❓ Hilfe - Tabellen / Top 10\n\n📊 Tabellen\nW-L-OTL = Siege - Niederlagen - Overtime-Niederlagen.\nNHL: Sieg = 2 Punkte, Overtime-Niederlage = 1 Punkt!\n\n👉 Zahlen-Button antippen = Team-Fenster!\nIn der Tabelle den Button mit der Platznummer antippen → Platz, Bilanz, Punkte/GB, Heim/Auswärts, Streak, Letzte 10, nächste 3, letzte 3, News + Key Spieler!\n\n🏆 Top 10\nSpiel-Button tippen für Radar-Rating + Warum so bewertet! ⭐ vor einem Team = dein Favorit. 🔴 LIVE = Spiel läuft gerade, mit Score + Spielzeit! 🔖 Merkliste merkt das Spiel!\nRadar-Rating (z.B. ⭐ 8,5/10) steht nur im Detail und ist unsere Einschätzung, kein offizielles Liga-Rating!\n\n🎓 CFP Top 25\nNur NCAAF und nur solange das Ranking läuft: Die besten 25 College-Teams + nächstes Ranking! In den Playoffs pausiert es, dann zählt das Bracket!",
- "benach": "❓ Hilfe - Meldungen\n\nIn ⚙️ Einstellungen → 🔔 Meldungen:\n⏰ Reminder - 3h / 2h / 1h / 30 Min / Aus. 2 Favoriten gleichzeitig = 1 Nachricht für beide, mit Sender!\n🔴 Live-Scores - Favoriten pro Team + 🔖 Merkliste-Spiele einzeln: Jeder Score / Turnover+Big Play (Football) / Spielstart + Quarter-Wechsel / Endstand / Crunch-Time / Spiel-Breaking! ⭐ Nur Wichtiges = Score + Turnover/Big + Endstand!\n🔖 Merkliste - Spiele merken ohne Meldungen geht auch! Liste unter 🔴 Live oder hier unter Live pro Team.\n🌙 DND / Nicht stören - Nachts keine Nachrichten! Danach kommt eine Zusammenfassung!\nAlles aus = kein Spam!",
+ "spiele": "❓ Hilfe - Spiele / Live / Next Games\n\n🔴 Live\nLäuft gerade! Scoreboard: Kürzel + Punktestand + Zeit! Scorer rollt rein, wenn einer punktet! Nach Spielende: Schließen reicht!\n\n🔔 Meine Spiele\nAlle Einzel-Spiele, bei denen du eine Meldung/Erinnerung an hast, auch ohne Favorit! Liste unter 🔴 Live + Meldungen: läuft / kommt / fertig, auch AHL/ECHL/MiLB. Zahl antippen = Meldungen direkt bearbeiten. Letzte Meldung aus = Spiel raus aus der Liste!\n\n⏭️ Next Games\nHeute / Morgen = alle Spiele! Nur Favoriten = nur deine Teams! Spiel-Button antippen = Details + Spiel-Stakes + Meldungen!\n\n✅ Ergebnisse\nWie die letzten Spiele ausgingen, mit Final Stats!\n\n🏥 Verletzungen im Spiel: ❌ = Out, 🟡 = Doubtful, ❓ = Questionable - Details in 📰 News / Verletzungen / Breaking!\n\nℹ️ Mehr Infos zum Spiel\nSpiel-Informationen: Kickoff (DE-Zeit zuerst, US-Zeit dahinter), Wetter, Ort + Sender als eigene Zeilen! Spiel antippen = Benachrichtigungen für das Spiel!",
+ "tabellen": "❓ Hilfe - Tabellen / Top 10\n\n📊 Tabellen\nW-L-OTL = Siege - Niederlagen - Overtime-Niederlagen.\nNHL: Sieg = 2 Punkte, Overtime-Niederlage = 1 Punkt!\n\n👉 Zahlen-Button antippen = Team-Fenster!\nIn der Tabelle den Button mit der Platznummer antippen → Platz, Bilanz, Punkte/GB, Heim/Auswärts, Streak, Letzte 10, nächste 3, letzte 3, News + Key Spieler!\n\n🏆 Top 10\nSpiel-Button tippen für Radar-Rating + Warum so bewertet! ⭐ vor einem Team = dein Favorit. 🔴 LIVE = Spiel läuft gerade, mit Score + Spielzeit! 🔔 Meine Spiele sammelt deine Einzel-Spiele mit Meldung an!\nRadar-Rating (z.B. ⭐ 8,5/10) steht nur im Detail und ist unsere Einschätzung, kein offizielles Liga-Rating!\n\n🎓 CFP Top 25\nNur NCAAF und nur solange das Ranking läuft: Die besten 25 College-Teams + nächstes Ranking! In den Playoffs pausiert es, dann zählt das Bracket!",
+ "benach": "❓ Hilfe - Meldungen\n\nIn ⚙️ Einstellungen → 🔔 Meldungen:\n⏰ Reminder - 3h / 2h / 1h / 30 Min / Aus. 2 Favoriten gleichzeitig = 1 Nachricht für beide, mit Sender!\n🔴 Live-Scores - Favoriten pro Team + 🔔 Meine Spiele einzeln: Jeder Score / Turnover+Big Play (Football) / Spielstart + Quarter-Wechsel / Endstand / Crunch-Time / Spiel-Breaking! ⭐ Nur Wichtiges = Score + Turnover/Big + Endstand!\n🔔 Meine Spiele - alle Einzel-Spiele mit Meldung/Reminder an auf einen Blick, Zahl = bearbeiten. Liste unter 🔴 Live oder hier.\n🌙 DND / Nicht stören - Nachts keine Nachrichten! Danach kommt eine Zusammenfassung!\nAlles aus = kein Spam!",
  "news": "❓ Hilfe - News / Verletzungen / Breaking\n\n📰 News - Deine Favoriten + Liga-News zum Reingucken! Headline antippen zum Lesen, dein Browser kann den Artikel übersetzen.\nQuelle: ESPN + Google! Neueste zuerst!\nKein Push-Spam - du holst dir News, wenn du willst!\n\n🌍 Liga-Breaking - In News ganz oben als Toggle! Nur große Sachen: International Series, Schedule, Super Bowl, Playoffs, Trade Deadline! Push, aber nur 1x!\n\n🚨 Spiel-Breaking - Bei Favorit / Live-Spiel: Nur OUT / RULED OUT / Ejection! Nur 1x pro Spieler!\n\n🏥 Verletzungen - Daten von Sleeper (NFL) / ESPN (NBA, NHL, MLB). Offizielle Team-Apps können bis zu 15 Min schneller sein - Bot holt alle 15 Min neu!\n\n🏥 Was heißt was?\n❌ = Out - spielt NICHT! (auch IR / PUP)\n🟡 = Doubtful - sehr unwahrscheinlich, dass er spielt!\n❓ = Questionable - fraglich, Entscheidung kurz vorm Spiel!\n✅ = Keine Meldungen - nix bekannt!\n\nSortierung: Out zuerst, dann Doubtful, dann Questionable!\nMax 4 pro Team + \u2026 +X weitere - sonst wird es zu lang!\nWo steht das? In 📋 Spiel-Informationen (Next Games / Spiel antippen), in ℹ️ Mehr Infos zu den Spielen + in 🏥 Verletzungen meiner Teams!\nNCAAF: Kein offizieller Injury Report - da zeigen wir nix an, statt zu raten!",
  "myweek": "❓ Hilfe - Meine Woche\n\n📅 Meine Woche\nAlle deine Favoriten auf einen Blick: Platz + Bilanz + neue News (24 Std.) + nächstes Spiel! Bei NCAAF auch CFP-Ranking!\n\nIn ⚙️ Einstellungen → 📅 Meine Woche anpassen stellst du ein, welche Zeilen du siehst (News / Nächstes / Letztes / CFP / Verletzungen)!\n\nKnöpfe\n⚙️ Aktionen aufklappen = Next Games / News / Tabellen / CFP Top 25 / Aktualisieren! Die öffnen sich als Unter-Fenster - Meine Woche bleibt stehen!\n\n🔄 Aktualisieren\nHolt alles neu! Innerhalb von 5 Min kommt der Cache (Stand-Zeit steht oben)!",
  "nerd": "❓ Hilfe - Nerd-Modus / Draft\n\n🧠 Nerd-Modus\nNFL, NBA, NHL, MLB, NCAAF + Hall of Famers: Pro Spieler Detail-Seite mit echten Werten (nix erfunden)! Ein Fenster, kein Stapel!\n\n🏆 NFL Draft-Vorschau\nDraft 29.04.-01.05.2027, Washington D.C.! Reihenfolge nach aktuellem Tabellenstand (schlechtestes Team zuerst) + Top-10-Prospects (DraftTek Big Board, wöchentlich frisch, Stand steht drunter)!",
@@ -17768,13 +17868,13 @@ HELP_CATS = {
  "fenster": "❓ Hilfe - Fenster\n\n🪟 Fenster\nAuswahl = Fenster ändert sich! Detail = neues Fenster! ✖️ = Fenster weg!\n\n🧹 Auto-zu\nIn ⚙️ Einstellungen: AN = altes Fenster schließt sich, wenn du aus dem Hauptmenü was Neues öffnest! Hauptmenü + Meine Woche bleiben immer! AUS = alles bleibt offen!\n\n📌 Meldungen behalten\nIn ⚙️ Einstellungen unter Auto-zu: AN = alle Live-Meldungen + Reminder bleiben stehen (Start, Tore, Drittel, Endstand)! AUS = rollend, nur die neueste Live-Meldung bleibt, Reminder räumt sich nach dem Spiel weg!\n\nEinfach auf Knöpfe drücken - kein @, kein Befehl nötig!",
 }
 HELP_SHORT = {
-    "top10": "❓ Hilfe - Top 10\n\nSpiel-Button tippen für Radar-Rating + Warum! ⭐ vor einem Team = dein Favorit.\nRadar-Rating steht nur im Detail, nicht in der Übersicht. Es ist unsere Einschätzung, kein offizielles Liga-Rating: Teamstärke/Form (max. 3), Rivalität (max. 2), Tabelle/Playoff (max. 2), Stars (max. 1,5) und Sendezeit (max. 1,5).\nIm Detail siehst du 4 Spiele auf einmal, mit ◀️ ▶️ blätterst du weiter. 🔖 Merkliste merkt das Spiel!\n\n📅 NFL/NCAAF-Top-10 nimmt die ganze Week bis Dienstag 06:00 Uhr deutscher Zeit mit, also auch Sunday/Monday Night!",
+    "top10": "❓ Hilfe - Top 10\n\nSpiel-Button tippen für Radar-Rating + Warum! ⭐ vor einem Team = dein Favorit.\nRadar-Rating steht nur im Detail, nicht in der Übersicht. Es ist unsere Einschätzung, kein offizielles Liga-Rating: Teamstärke/Form (max. 3), Rivalität (max. 2), Tabelle/Playoff (max. 2), Stars (max. 1,5) und Sendezeit (max. 1,5).\nIm Detail siehst du 4 Spiele auf einmal, mit ◀️ ▶️ blätterst du weiter. 🔔 Meine Spiele sammelt deine Einzel-Spiele mit Meldung an!\n\n📅 NFL/NCAAF-Top-10 nimmt die ganze Week bis Dienstag 06:00 Uhr deutscher Zeit mit, also auch Sunday/Monday Night!",
     "tables": "❓ Hilfe - Tabellen\n\nW-L-OTL = Siege - Niederlagen - Overtime-Niederlagen.\nBei NHL: Sieg = 2 Punkte, Overtime-Niederlage = 1 Punkt!\n\n💡 Zahlen-Button antippen = Team-Fenster! (z.B. 1 für Platz 1)",
-    "next": "❓ Hilfe - Next Games\n\nHeute / Morgen = alle Spiele!\nNur Favoriten = nur deine Teams!\n📅 Schedule = Favoriten + Suchen: vergangene Spiele mit Ergebnis + W/L, kommende Spiele, mit ⬅️ ➡️ blättern!\n👉 In Heute/Morgen: Spiel-Button antippen = Details + Spiel-Stakes + Meldungen + 🔖 Merkliste!",
-    "live": "❓ Hilfe - Live\n\nLäuft gerade! Scorer rollt rein, wenn einer punktet!\n🔖 Merkliste = deine gemerkten Spiele (läuft / kommt / fertig), auch ohne Meldungen!\nNach Spielende: Schließen reicht!",
+    "next": "❓ Hilfe - Next Games\n\nHeute / Morgen = alle Spiele!\nNur Favoriten = nur deine Teams!\n📅 Schedule = Favoriten + Suchen: vergangene Spiele mit Ergebnis + W/L, kommende Spiele, mit ⬅️ ➡️ blättern!\n👉 In Heute/Morgen: Spiel-Button antippen = Details + Spiel-Stakes + Meldungen!",
+    "live": "❓ Hilfe - Live\n\nLäuft gerade! Scorer rollt rein, wenn einer punktet!\n🔔 Meine Spiele = deine Einzel-Spiele mit Meldung/Reminder an (läuft / kommt / fertig), direkt bearbeitbar!\nNach Spielende: Schließen reicht!",
     "results": "❓ Hilfe - Ergebnisse\n\nWelche Liga? Dann siehst du, wie die letzten Spiele ausgingen!",
     "settings": "❓ Hilfe - Einstellungen\n\nHier: Favoriten + Meldungen + Nicht stören + Auto-zu + Tippspiel + Meine Woche + Ligen/Hauptteam!\n🚀 Einrichtung steht im Hauptmenü (oder /onboarding).\nReminder + Live sind unter Meldungen!",
-    "notif": "❓ Hilfe - Meldungen\n\nReminder + Live!\nLive für Favoriten + 🔖 Merkliste-Spiele, pro Team/Spiel: Score / Turnover+Big / Perioden-Ende + Weiter / Endstand! ⭐ Nur Wichtiges = Score + Turnover/Big + Endstand!",
+    "notif": "❓ Hilfe - Meldungen\n\nReminder + Live!\nLive für Favoriten + 🔔 Meine Spiele, pro Team/Spiel: Score / Turnover+Big / Perioden-Ende + Weiter / Endstand! ⭐ Nur Wichtiges = Score + Turnover/Big + Endstand!",
     "fav": "❓ Hilfe - Favoriten\n\nFavorit hinzufügen / entfernen!\n⭐ = dein Team!\n\n🚀 In der Einrichtung wählst du Teams pro Liga per Button oder schreibst den Teamnamen.",
     "injuries": "❓ Hilfe - Verletzungen\n\n❌ = Out - spielt NICHT! (auch IR / PUP)\n🟡 = Doubtful - sehr unwahrscheinlich!\n❓ = Questionable - fraglich!\n✅ = Keine Meldungen!\n\nSortiert: Out zuerst, dann Doubtful, dann Questionable! Max 4 pro Team!\n\nDaten von Sleeper / ESPN, bis zu 15 Min verzögert! Offizielle Team-Apps sind schneller! NCAAF: kein offizieller Report!",
     "game_info": "❓ Hilfe - Mehr Infos\n\nWetter, Form, Wer fehlt?\nWähle Liga → Spiel → Detail!",
@@ -18505,72 +18605,27 @@ def set_oneoff_live_toggle(uid, eid, kind):
     s[str(uid)]["oneoff_live"][str(eid)][kind] = not cur
     save_settings(s)
     return not cur
-# V616: MERKLISTE (aus V579 in V615 eingebaut)! Gemerkte Einzel-Spiele, getrennt von den Meldungen (oneoff_live)!
-# Merkliste an/aus aendert KEINE Meldung, Meldung anmachen setzt Spiel automatisch drauf!
-_MERK_KINDS579 = ("score", "period", "final", "crunch", "start", "breaking", "reminder", "big")  # V616: big dazu!
-def _merkliste_migrate579(uid):
-    # Einmalig: alte Meine-Live-Spiele (oneoff mit Meldung an) auf die Merkliste rueberholen!
-    # Flag danach gesetzt, damit bewusst runtergenommene Spiele nicht wieder auftauchen!
+# V617: MEINE SPIELE! Nur Einzel-Spiele mit Meldung/Reminder an (oneoff_live), KEIN Lesezeichen ohne Meldungen!
+_MEINE_KINDS617 = ("score", "period", "final", "crunch", "start", "breaking", "big", "reminder")
+def _meine_spiele_entries(uid):
+    # {eid: {lg, name, date}} fuer alle Einzel-Spiele mit mindestens einem Schalter an!
+    # Liga/Name/Datum notfalls aus der alten Merkliste ergaenzen (V616-Reste)!
     try:
-        if not uid: return
-        _s579 = load_settings(); _u579 = _s579.setdefault(str(uid), {})
-        if _u579.get("merkliste_migrated"): return
-        _merk579 = _u579.setdefault("merkliste", {})
-        for _eid579, _cfg579 in (_u579.get("oneoff_live", {}) or {}).items():
-            if not isinstance(_cfg579, dict): continue
-            if not any(_cfg579.get(_k579) for _k579 in _MERK_KINDS579): continue
-            _merk579.setdefault(str(_eid579), {"lg": _cfg579.get("lg", ""), "name": _cfg579.get("name", ""), "date": _cfg579.get("date", "")})
-        _u579["merkliste_migrated"] = True
-        save_settings(_s579)
-    except Exception: pass
-def _merkliste_entries(uid):
-    _merkliste_migrate579(uid)
-    try:
-        _all579 = load_settings().get(str(uid), {}) or {}
-        _m579 = _all579.get("merkliste", {}) or {}; _oo579 = _all579.get("oneoff_live", {}) or {}
-        _out579 = {}
-        for _k579, _v579 in _m579.items():
-            _e579 = dict(_v579) if isinstance(_v579, dict) else {}
-            _c579 = _oo579.get(str(_k579), {}) or {}
-            # V616: Liga/Name/Datum notfalls von den Meldungen ergaenzen (Minor-Spiele aus V579-Zeit ohne Liga-Zeile)!
-            if not _e579.get("lg") and _c579.get("lg"): _e579["lg"] = _c579.get("lg")
-            if not _e579.get("name") and _c579.get("name"): _e579["name"] = _c579.get("name")
-            if not _e579.get("date") and _c579.get("date"): _e579["date"] = _c579.get("date")
-            _out579[str(_k579)] = _e579
-        return _out579
+        _all617 = load_settings().get(str(uid), {}) or {}
+        _oo617 = _all617.get("oneoff_live", {}) or {}; _old617 = _all617.get("merkliste", {}) or {}
+        _out617 = {}
+        for _eid617, _cfg617 in _oo617.items():
+            if not isinstance(_cfg617, dict): continue
+            if not any(_cfg617.get(_k617) for _k617 in _MEINE_KINDS617): continue
+            _meta617 = _old617.get(str(_eid617), {}) or {}
+            if not isinstance(_meta617, dict): _meta617 = {}
+            _out617[str(_eid617)] = {
+                "lg": _cfg617.get("lg") or _meta617.get("lg", ""),
+                "name": _cfg617.get("name") or _meta617.get("name", ""),
+                "date": _cfg617.get("date") or _meta617.get("date", ""),
+            }
+        return _out617
     except Exception: return {}
-def is_merkliste(uid, eid):
-    if not uid or not eid: return False
-    return str(eid) in _merkliste_entries(uid)
-def _merkliste_add(uid, eid, lg="", name="", date_iso=""):
-    # Draufsetzen (oder fehlende Infos ergaenzen)! Meldungen bleiben wie sie sind!
-    try:
-        if not uid or not eid: return False
-        _merkliste_migrate579(uid)
-        _s579 = load_settings(); _u579 = _s579.setdefault(str(uid), {}); _m579 = _u579.setdefault("merkliste", {})
-        _e579 = _m579.setdefault(str(eid), {})
-        if lg: _e579["lg"] = lg
-        if name: _e579["name"] = name
-        if date_iso: _e579["date"] = date_iso
-        save_settings(_s579)
-        return True
-    except Exception: return False
-def set_merkliste_toggle(uid, eid, lg="", name="", date_iso=""):
-    # An/aus! Gibt neuen Stand zurueck (True = drauf). Meldungen (oneoff) bleiben unberuehrt!
-    try:
-        if not uid or not eid: return False
-        _merkliste_migrate579(uid)
-        _s579 = load_settings(); _u579 = _s579.setdefault(str(uid), {}); _m579 = _u579.setdefault("merkliste", {})
-        if str(eid) in _m579:
-            _m579.pop(str(eid), None); save_settings(_s579); return False
-        _m579[str(eid)] = {"lg": lg or "", "name": name or "", "date": date_iso or ""}
-        save_settings(_s579)
-        return True
-    except Exception: return False
-def _merkliste_button(uid, lg, eid, origin, return_origin=""):
-    # 🔖 Merkliste = draufsetzen, ✅ Auf Merkliste = drauf (tippen = runter)!
-    _on579 = is_merkliste(uid, eid)
-    return InlineKeyboardButton("✅ Auf Merkliste" if _on579 else "🔖 Merkliste", callback_data=f"merk_toggle:{lg}:{eid}:{origin}:{return_origin or '-'}")
 def _merk_matchup579(ev):
     # Kurzes Matchup "Patriots @ Lions" aus ESPN-Event (Gast @ Heim)!
     try:
@@ -18695,7 +18750,7 @@ def _game_weather235(city, dt_kickoff, state):
         print(f"[WETTER] Fehler: {city} -> {_e237}")
         return "", None
 
-async def next_live_pick_cmd(update, ctx, league, eid, num_mid=None, expanded235=False, return_origin="", fallback_name="", fallback_date=""):  # V616: Rueckweg Merkliste + Fallback fuer ferne Spielplan-Spiele!
+async def next_live_pick_cmd(update, ctx, league, eid, num_mid=None, expanded235=False, return_origin="", fallback_name="", fallback_date=""):  # V617: Rueckweg Meine Spiele + Fallback fuer ferne Spielplan-Spiele!
     # Spiel-Name finden
     _name = f"Spiel {eid}"
     _det230 = ""  # V230: Echte Details (Stadion + Sender + Anpfiff)!
@@ -18709,9 +18764,9 @@ async def next_live_pick_cmd(update, ctx, league, eid, num_mid=None, expanded235
     _match579 = ""; _date579 = fallback_date or ""; _found579 = False
     if fallback_name: _name = fallback_name
     if not fallback_name or not fallback_date:
-        # V616: Name/Datum notfalls von Merkliste/Meldungen holen (fernes Spiel ausserhalb Feed-Fenster)!
+        # V617: Name/Datum notfalls von Meine Spiele/Meldungen holen (fernes Spiel ausserhalb Feed-Fenster)!
         try:
-            _meta579 = _merkliste_entries(_uid579).get(str(eid), {}) or {}
+            _meta579 = _meine_spiele_entries(_uid579).get(str(eid), {}) or {}
             _oo579 = get_oneoff_live(_uid579, eid)
             if not fallback_name and (_meta579.get("name") or _oo579.get("name")):
                 _name = ((_meta579.get("name") or _oo579.get("name") or "").split(" •")[0].strip()) or _name
@@ -18822,11 +18877,11 @@ async def next_live_pick_cmd(update, ctx, league, eid, num_mid=None, expanded235
         except Exception: pass
     # Spiel schon vorbei? -> Keine Schalter mehr! Nur "Spiel vorbei" + Entfernen!
     if _post213:
-        _back579 = InlineKeyboardButton("⬅️ Merkliste", callback_data=f"merkliste:{return_origin}") if return_origin else _btn_back()
+        _back579 = InlineKeyboardButton("⬅️ Meine Spiele", callback_data=f"meine_spiele:{return_origin}") if return_origin else _btn_back()
         _rm_kb = InlineKeyboardMarkup([
-            [_merkliste_button(_uid579, league, eid, "info", return_origin), InlineKeyboardButton("🗑️ Raus aus Liste", callback_data=f"next_live_remove:{league}:{eid}")],
+            [InlineKeyboardButton("🗑️ Raus aus Liste", callback_data=f"next_live_remove:{league}:{eid}")],
             [_btn_help(), _back579, _btn_close()],
-        ])  # V616: Merkliste auch bei fertigem Spiel an/aus!
+        ])  # V617: Fertiges Spiel nur noch rauswerfen!
         _win213 = await _cb_edit(update, f"📋 Spiel-Informationen\n\n{_name}" + (f"\n{_det230}" if _det230 else "") + "\n\n🏁 Spiel schon vorbei! Da gibt's nix mehr einzustellen! 😁", _rm_kb)
         # Fenster -> Zahl mappen (wie V210), damit die getippte Zahl mitgeloescht wird!
         try:
@@ -18846,8 +18901,8 @@ async def next_live_pick_cmd(update, ctx, league, eid, num_mid=None, expanded235
     cfg = get_oneoff_live(update.effective_user.id, eid)
     # Buttons zum AUFKLAPPEN! Erst nur 1 Button - drauf tippen -> alle Schalter!
     if expanded235:
-        kb = _next_live_kb532(cfg, league, eid, expanded=True, uid=_uid579, return_origin=return_origin)  # V616: Merkliste + Rueckweg!
-        _hint235 = "🔔 Tippe an / aus. Meldung an = Spiel auf 🔖 Merkliste!"
+        kb = _next_live_kb532(cfg, league, eid, expanded=True, uid=_uid579, return_origin=return_origin)  # V617: Rueckweg Meine Spiele!
+        _hint235 = "🔔 Tippe an / aus. Angemachte Spiele stehen unter 🔔 Meine Spiele!"
     else:
         kb = _next_live_kb532(cfg, league, eid, expanded=False, uid=_uid579, return_origin=return_origin)
         _hint235 = ""  # V533: Button sagt es schon, Hinweis war doppelt!
@@ -24561,18 +24616,14 @@ async def on_cb_inner(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     # next_live_league / next_live_list RAUS - geht jetzt über Next Games Heute/Morgen + Zahl!
     elif data.startswith("next_live_pick:"):
         _pp = data.split(":"); await next_live_pick_cmd(update, ctx, _pp[1], _pp[2])
-    elif data.startswith("next_live_preset:"):  # V594 + V616 Merkliste/Rueckweg!
+    elif data.startswith("next_live_preset:"):  # V594 + V617 Rueckweg Meine Spiele!
         _pp = data.split(":"); _ret579 = _pp[3] if len(_pp) > 3 else ""
         set_oneoff_live_preset594(update.effective_user.id, _pp[2], _pp[1])
-        _oo579 = get_oneoff_live(update.effective_user.id, _pp[2])
-        _merkliste_add(update.effective_user.id, _pp[2], _pp[1], _oo579.get("name", ""), _oo579.get("date", ""))  # V616: Preset an = auf Merkliste!
         await next_live_pick_cmd(update, ctx, _pp[1], _pp[2], expanded235=True, return_origin=_ret579)
     elif data.startswith("next_live_toggle:"):
         _pp = data.split(":"); _lg3 = _pp[1]; _eid3 = _pp[2]; _kind3 = _pp[3]
         _ret579 = _pp[4] if len(_pp) > 4 else ""
-        if set_oneoff_live_toggle(update.effective_user.id, _eid3, _kind3):
-            _oo579 = get_oneoff_live(update.effective_user.id, _eid3)
-            _merkliste_add(update.effective_user.id, _eid3, _lg3, _oo579.get("name", ""), _oo579.get("date", ""))  # V616: Meldung an = auf Merkliste!
+        set_oneoff_live_toggle(update.effective_user.id, _eid3, _kind3)  # V617: Liste liest direkt die Schalter!
         await next_live_pick_cmd(update, ctx, _lg3, _eid3, expanded235=True, return_origin=_ret579)  # V235: Nach Toggle aufgeklappt bleiben!
     elif data.startswith("next_live_expand:"):
         # Buttons aufklappen!
@@ -24581,7 +24632,7 @@ async def on_cb_inner(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         # Buttons wieder einklappen!
         _pp = data.split(":"); await next_live_pick_cmd(update, ctx, _pp[1], _pp[2], expanded235=False, return_origin=_pp[3] if len(_pp) > 3 else "")
     elif data.startswith("next_live_remove:"):
-        # Fertiges Spiel von Merkliste + Meldungen werfen! (V616)
+        # Fertiges Spiel aus Meine Spiele + Meldungen werfen! (V617)
         _pp = data.split(":"); _eid3 = _pp[2]
         try:
             _s213 = load_settings(); _u213 = _s213.get(str(update.effective_user.id), {})
@@ -24896,43 +24947,16 @@ async def on_cb_inner(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     elif data=="dnd_reveal_all": await dnd_reveal_all_cmd(update, ctx)
     elif data=="dnd_done": await _cb_edit(update, "🌅 Alles klar - Zettel ist leer! Bis zum nächsten Mal! 😊", small_kb())
     elif data=="notif_teams": await notif_teams_cmd(update, ctx)
-    elif data=="my_live_games": await merkliste_cmd(update, ctx, "live")  # V616: alter Weg -> Merkliste!
-    elif data.startswith("merkliste:"):
-        await merkliste_cmd(update, ctx, data.split(":", 1)[1] if ":" in data else "live")
-    elif data.startswith("merk_toggle:"):
-        # V616: Spiel auf Merkliste drauf/runter, Meldungen bleiben wie sie sind! Fenster danach frisch!
-        _p579 = data.split(":")
-        if len(_p579) >= 5:
-            _lg579, _eid579, _org579, _ret579 = _p579[1], _p579[2], _p579[3], ("" if _p579[4] == "-" else _p579[4])
-            _uid579 = update.effective_user.id if update.effective_user else 0
-            _oo579 = get_oneoff_live(_uid579, _eid579)
-            _nm579 = ((_oo579.get("name") or "").split(" •")[0].strip()); _dt579 = _oo579.get("date", "")
-            _idx579 = 0
-            if _org579.startswith("top10_"):
-                try:
-                    _idx579 = int(_org579.split("_", 1)[1])
-                    _lst579 = ctx.user_data.get("top10_list", []) or []
-                    if 1 <= _idx579 <= len(_lst579):
-                        _ev579 = _lst579[_idx579 - 1][2] or {}
-                        _nm579 = _merk_matchup579(_ev579) or _nm579; _dt579 = _ev579.get("date", "") or _dt579
-                except Exception: pass
-            set_merkliste_toggle(_uid579, _eid579, _lg579, _nm579, _dt579)
-            if _org579 in ("info", "infox"):
-                await next_live_pick_cmd(update, ctx, _lg579, _eid579, expanded235=(_org579 == "infox"), return_origin=_ret579)
-            elif _org579 == "livepanel":
-                await live_one_notif_cmd(update, ctx, _eid579, _lg579)
-            elif _org579.startswith("top10_") and _idx579:
-                _lst579 = ctx.user_data.get("top10_list", []) or []
-                _page579 = None
-                try:
-                    for _r579 in (q.message.reply_markup.inline_keyboard if q.message and q.message.reply_markup else []):
-                        for _b579 in _r579:
-                            _cb579 = getattr(_b579, "callback_data", "") or ""
-                            if _cb579.startswith(f"top10_page:{_idx579}:") and "/" in (getattr(_b579, "text", "") or ""):
-                                _page579 = int(_cb579.split(":")[2])
-                except Exception: pass
-                try: await q.message.edit_reply_markup(reply_markup=_top10_detail_kb(_lst579, _idx579, page=_page579, fav_map=_fav_map_for(_uid579), uid=_uid579))
-                except Exception: pass
+    elif data=="my_live_games": await meine_spiele_cmd(update, ctx, "live")  # V617
+    elif data.startswith("meine_spiele:"):
+        await meine_spiele_cmd(update, ctx, data.split(":", 1)[1] if ":" in data else "live")
+    elif data.startswith("merkliste:") or data.startswith("merk_toggle:"):
+        await meine_spiele_cmd(update, ctx, "live")  # V617: alte Merkliste-Buttons aus alten Nachrichten -> Meine Spiele!
+    elif data=="sendelog": await sendelog_cmd(update, ctx)  # V617: nur Owner, Gate in der Funktion!
+    elif data=="sendelog_clear":
+        if _is_dev(update.effective_user.id if update.effective_user else 0):
+            _sendelog_clear617()
+            await sendelog_cmd(update, ctx)
     elif data.startswith("notif_team:"): await notif_team_cmd(update, ctx, int(data.split(":")[1]))
     elif data.startswith("notif_preset:"):  # V594
         _idx = int(data.split(":")[1]); _favs = favs_for(update.effective_user.id)
@@ -25134,7 +25158,6 @@ async def on_cb_inner(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
             _oneoff_ensure531(_uid531, _p531[1], _p531[2], _name531, (_ev531 or {}).get("date", ""))
             if set_oneoff_live_toggle(_uid531, _p531[1], _p531[3]):
                 unmute_game(_uid531, _p531[1])  # Anmachen hebt Stumm auf!
-                _merkliste_add(_uid531, _p531[1], _p531[2], _name531, (_ev531 or {}).get("date", ""))  # V616: Meldung an = auf Merkliste!
             await live_one_notif_cmd(update, ctx, _p531[1], _p531[2])
     elif data.startswith("live_one_notif_preset:"):  # V594
         _p531 = data.split(":")
@@ -25144,7 +25167,6 @@ async def on_cb_inner(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
             _txt531, _kb531, _name531 = _live_one_notif_panel(_uid531, _p531[1], _p531[2], _ev531, _live_origin(ctx.user_data.get("live_origin", "all")))
             _oneoff_ensure531(_uid531, _p531[1], _p531[2], _name531, (_ev531 or {}).get("date", ""))
             set_oneoff_live_preset594(_uid531, _p531[1], _p531[2]); unmute_game(_uid531, _p531[1])  # Preset an = Stumm auf!
-            _merkliste_add(_uid531, _p531[1], _p531[2], _name531, (_ev531 or {}).get("date", ""))  # V616: Preset an = auf Merkliste!
             await live_one_notif_cmd(update, ctx, _p531[1], _p531[2])
     elif data.startswith("live_one_notif_mute:"):
         _p531 = data.split(":")
@@ -25629,7 +25651,7 @@ def _selftest_v529():
     assert any("Punkte" in _t529 and "Meine Punkte" not in _t529 for _t529 in _st_texts(_kb529b)), "V529: Tippspiel-Button kurz (Punkte)!"
     _ev529 = {"competitions": [{"competitors": [{"team": {"abbreviation": "PIT"}, "homeAway": "away"}, {"team": {"abbreviation": "JAX"}, "homeAway": "home"}]}]}
     _kb529c = _top10_detail_kb([(8.0, "NFL", _ev529, {})], 1)
-    assert _st_same_row(_kb529c, "merk_toggle:NFL::top10_1:-", "help") and _st_same_row(_kb529c, "top10", "back") and _st_same_row(_kb529c, "back", "close"), "V616: Top10-Detail Merkliste|Hilfe + Top10|Zurueck|Schliessen!"
+    assert _st_same_row(_kb529c, "top10", "help") and _st_same_row(_kb529c, "back", "close"), "V617: Top10-Detail Top10|Hilfe + Zurueck|Schliessen!"
     _kb529d = _ncaaf_playoff_kb529(True, True)
     assert _st_same_row(_kb529d, "playoffs_cfp:NCAAF", "cfp_bracket") and _st_same_row(_kb529d, "cfp_top25:NCAAF", "playoffs_bowls:NCAAF"), "V529: NCAAF-Auswahl zu zweit!"
     _src529 = _insp529.getsource(playoffs_league_cmd)
@@ -26010,8 +26032,8 @@ def _selftest_v534():
 def _selftest_v533():
     # V533: Spiel-Detail Screenshot-Fixes Dolphins @ Packers!
     _kb533 = _next_live_kb532({}, "NFL", "533", expanded=False)
-    assert "🔔 Meldungen" in _st_texts(_kb533) and "🔖 Merkliste" in _st_texts(_kb533) and not any("einstellen" in _t533 for _t533 in _st_texts(_kb533)), "V616: Meldungen + Merkliste kurz!"
-    assert _st_same_row(_kb533, "next_live_expand:NFL:533", "merk_toggle:NFL:533:info:-"), "V616: Meldungen|Merkliste!"
+    assert "🔔 Meldungen" in _st_texts(_kb533) and "🔖 Merkliste" not in _st_texts(_kb533) and not any("einstellen" in _t533 for _t533 in _st_texts(_kb533)), "V617: Meldungen kurz, kein Merk-Knopf!"
+    assert _st_same_row(_kb533, "next_live_expand:NFL:533", "help"), "V617: Meldungen|Hilfe!"
     from zoneinfo import ZoneInfo as _ZI533
     _today533 = datetime(2026, 12, 20, tzinfo=BERLIN).date()
     _de533 = datetime(2026, 12, 20, 19, 0, tzinfo=BERLIN)
@@ -26436,7 +26458,7 @@ def _selftest_v578():
 
 def _selftest_v579_plays_quarter_final():
     import inspect as _insp579
-    assert BOT_VERSION == "V616"  # V595 mitgezogen
+    assert BOT_VERSION == "V617"  # V595 mitgezogen
     # Punkte: 3 Zeilen, Stand Zeile1, XP an Spieler-Zeile (Q1 aus v576-Fixture-Logik mini)
     _ev={"id":"x","status":{"period":2,"type":{"state":"in"}},"competitions":[{"competitors":[
         {"homeAway":"away","score":"7","team":{"id":"1","abbreviation":"JMU","displayName":"James Madison Dukes","shortDisplayName":"Dukes"}},
@@ -26474,7 +26496,7 @@ def _selftest_v579_plays_quarter_final():
 def _selftest_v580():
     # V580: Punkte A mit Saschas Screenshot-Texten + Highlights-Matching ESPN vor anderem Kanal!
     import inspect as _insp580
-    assert BOT_VERSION == "V616"  # V595 mitgezogen
+    assert BOT_VERSION == "V617"  # V595 mitgezogen
     _ev580 = {"id": "jmu580", "status": {"period": 4, "type": {"state": "post"}}, "competitions": [{"competitors": [
         {"homeAway": "away", "score": "31", "team": {"id": "256", "abbreviation": "JMU", "displayName": "James Madison Dukes", "shortDisplayName": "James Madison", "location": "James Madison", "name": "Dukes"}},
         {"homeAway": "home", "score": "17", "team": {"id": "221", "abbreviation": "PITT", "displayName": "Pittsburgh Panthers", "shortDisplayName": "Pitt", "location": "Pittsburgh", "name": "Panthers"}}]}]}
@@ -26511,7 +26533,7 @@ def _selftest_v580():
 
 def _selftest_v581():
     # V581 Plays A hybrid: Final chronologisch, Live neueste oben, Receiver volle Namen!
-    assert BOT_VERSION == "V616"  # V595 mitgezogen
+    assert BOT_VERSION == "V617"  # V595 mitgezogen
     assert _play_lines572("#7 J.Evans pass complete to Jeremiah Harrison for 18 yards for a 1st down") == "▶️ Pass complete • +18 Yds\n👤 J.Evans → J.Harrison • ✅ 1st Down"
     assert _play_lines572("JC Evans pass complete to Corey Scott for 50 yards") == "▶️ Pass complete • +50 Yds\n👤 JC Evans → C.Scott"
     assert _play_lines572("#7 J.Evans pass complete to #3 J. Harrison for 18 yards") == "▶️ Pass complete • +18 Yds\n👤 J.Evans → J.Harrison"
@@ -26546,7 +26568,7 @@ def _selftest_v581():
 
 def _selftest_v582():
     # V582 Plays A aufgeteilt: 6 pro Seite, Bereich im Kopf!
-    assert BOT_VERSION == "V616"  # V595 mitgezogen
+    assert BOT_VERSION == "V617"  # V595 mitgezogen
     _ev582 = {"id": "x582", "status": {"period": 4, "type": {"state": "post"}}, "competitions": [{"competitors": [
         {"homeAway": "away", "score": "7", "team": {"id": "1", "abbreviation": "JMU", "displayName": "James Madison Dukes", "shortDisplayName": "Dukes"}},
         {"homeAway": "home", "score": "0", "team": {"id": "2", "abbreviation": "PITT", "displayName": "Pittsburgh Panthers", "shortDisplayName": "Panthers"}}]}]}
@@ -26578,7 +26600,7 @@ def _selftest_v582():
 
 def _selftest_v583():
     # V583 Verlauf A: nummeriert, 2 Zeilen, Uhr raus, Seite statt von 15!
-    assert BOT_VERSION == "V616"  # V595 mitgezogen
+    assert BOT_VERSION == "V617"  # V595 mitgezogen
     assert _plays_body583(_plays_body581(_play_lines572("#7 J.Evans pass complete to Jeremiah Harrison for 18 yards for a 1st down"))) == "▶️ Pass +18 ✅\n👤 J.Evans → J.Harrison"  # langer Pfeil bleibt Zeile!
     _ev583 = {"id": "x583", "status": {"period": 4, "type": {"state": "post"}}, "competitions": [{"competitors": [
         {"homeAway": "away", "score": "31", "team": {"id": "1", "abbreviation": "JMU", "displayName": "James Madison Dukes", "shortDisplayName": "Dukes"}},
@@ -26610,7 +26632,7 @@ def _selftest_v583():
 
 def _selftest_v584():
     # V584 Kopf A: keine Play-Zahl, Seite in Kopfzeile, Buttons kurz!
-    assert BOT_VERSION == "V616"  # V595 mitgezogen
+    assert BOT_VERSION == "V617"  # V595 mitgezogen
     _ev584 = {"id": "x584", "status": {"period": 4, "type": {"state": "post"}}, "competitions": [{"competitors": [
         {"homeAway": "away", "score": "7", "team": {"id": "1", "abbreviation": "JMU", "displayName": "James Madison Dukes", "shortDisplayName": "Dukes"}},
         {"homeAway": "home", "score": "0", "team": {"id": "2", "abbreviation": "PITT", "displayName": "Pittsburgh Panthers", "shortDisplayName": "Panthers"}}]}]}
@@ -26643,7 +26665,7 @@ def _selftest_v584():
 
 def _selftest_v585():
     # V585 Clips A: Saschas JMU-PITT-Fall, Final Q1-Q4 + Live neueste oben!
-    assert BOT_VERSION == "V616"  # V595 mitgezogen
+    assert BOT_VERSION == "V617"  # V595 mitgezogen
     _ev585 = {"id": "x585", "status": {"period": 4, "type": {"state": "post"}}, "competitions": [{"competitors": [
         {"homeAway": "away", "score": "31", "team": {"id": "256", "abbreviation": "JMU", "displayName": "James Madison Dukes", "shortDisplayName": "Dukes"}},
         {"homeAway": "home", "score": "17", "team": {"id": "221", "abbreviation": "PITT", "displayName": "Pittsburgh Panthers", "shortDisplayName": "Panthers"}}]}]}
@@ -26700,7 +26722,7 @@ def _selftest_v585():
 
 def _selftest_v586():
     # V586 Clips B: Button-Label kurz, Receiver-Pfeil, Highlights, Sack!
-    assert BOT_VERSION == "V616"  # V595 mitgezogen
+    assert BOT_VERSION == "V617"  # V595 mitgezogen
     assert _plays_clip_button586({"headline": "James Madison Dukes vs. Pittsburgh Panthers: Full Highlights", "duration": "1:17"}) == "▶️ Full Highlights • 1:17"
     assert _plays_clip_button586({"headline": "x", "name": "JC Evans", "receiver_line": "→ Corey Scott", "detail": "50-Yd TD", "period": 2, "duration": "0:29"}) == "▶️ Q2 Evans→Scott 50-Yd TD • 0:29"
     assert _plays_clip_button586({"headline": "x", "name": "Corey Scott", "receiver_line": "← JC Evans", "detail": "50-Yd TD", "period": 2, "duration": "0:29"}) == "▶️ Q2 Evans→Scott 50-Yd TD • 0:29"
@@ -26712,7 +26734,7 @@ def _selftest_v586():
 
 def _selftest_v587():
     # V587: Final in 30 Sek. 1A + Big Plays 2A!
-    assert BOT_VERSION == "V616"  # V595 mitgezogen
+    assert BOT_VERSION == "V617"  # V595 mitgezogen
     _ev587 = {"id": "x587", "status": {"period": 4, "type": {"state": "post"}}, "competitions": [{"competitors": [
         {"homeAway": "away", "score": "31", "team": {"id": "256", "abbreviation": "JMU", "displayName": "James Madison Dukes", "shortDisplayName": "Dukes"}},
         {"homeAway": "home", "score": "17", "team": {"id": "221", "abbreviation": "PITT", "displayName": "Pittsburgh Panthers", "shortDisplayName": "Panthers"}}]}]}
@@ -26776,7 +26798,7 @@ def _selftest_v587():
 
 def _selftest_v588():
     # V588: Feldleiste A + 20-Sek-Einzel-Live mit Schutz + 65-Yd TD klar!
-    assert BOT_VERSION == "V616"  # V595 mitgezogen
+    assert BOT_VERSION == "V617"  # V595 mitgezogen
     _ev588 = {"id": "x588", "status": {"displayClock": "10:24", "period": 1, "type": {"state": "in", "detail": ""}},
         "competitions": [{"competitors": [
             {"homeAway": "away", "score": "0", "team": {"id": "5", "abbreviation": "CLE", "displayName": "Cleveland Browns", "shortDisplayName": "Browns"}},
@@ -26848,7 +26870,7 @@ def _selftest_v588():
 
 def _selftest_v589():
     # V589/V593: PIT/PITT getrennt, Endzonen schwarz!
-    assert BOT_VERSION == "V616"  # V595 mitgezogen
+    assert BOT_VERSION == "V617"  # V595 mitgezogen
     _ev589 = {"competitions": [{"competitors": [
         {"homeAway": "away", "team": {"abbreviation": "CAR"}},
         {"homeAway": "home", "team": {"abbreviation": "PIT"}}]}]}
@@ -26863,7 +26885,7 @@ def _selftest_v589():
 
 def _selftest_v590():
     # V590/V593: schwarze Endzonen + roter Marker, Ball/First-Down gewinnt!
-    assert BOT_VERSION == "V616"  # V595 mitgezogen
+    assert BOT_VERSION == "V617"  # V595 mitgezogen
     _ev590 = {"competitions": [{"competitors": [
         {"homeAway": "away", "team": {"abbreviation": "CAR"}},
         {"homeAway": "home", "team": {"abbreviation": "PIT"}}]}]}
@@ -26877,7 +26899,7 @@ def _selftest_v590():
 
 def _selftest_v592():
     # V592/V593: Marker rot, Endzonen schwarz statt Teamfarben!
-    assert BOT_VERSION == "V616"  # V595 mitgezogen
+    assert BOT_VERSION == "V617"  # V595 mitgezogen
     _ev592 = {"competitions": [{"competitors": [
         {"homeAway": "away", "team": {"abbreviation": "SF"}},
         {"homeAway": "home", "team": {"abbreviation": "KC"}}]}]}
@@ -26891,7 +26913,7 @@ def _selftest_v592():
 
 def _selftest_v593():
     # V593: Endzonen schwarz, Red Zone rot, keine Teamfarben!
-    assert BOT_VERSION == "V616"  # V595 mitgezogen
+    assert BOT_VERSION == "V617"  # V595 mitgezogen
     _ev593 = {"competitions": [{"competitors": [
         {"homeAway": "away", "team": {"abbreviation": "SF"}},
         {"homeAway": "home", "team": {"abbreviation": "KC"}}]}]}
@@ -26904,7 +26926,7 @@ def _selftest_v593():
 
 def _selftest_v594():
     # V594: Meldungen C - Turnover/Big-Schalter + Preset Nur Wichtiges!
-    assert BOT_VERSION == "V616"  # V595 mitgezogen
+    assert BOT_VERSION == "V617"  # V595 mitgezogen
     assert _big_preset594("NFL") == {"score": True, "final": True, "big": True, "period": False, "crunch": False, "start": False, "breaking": False}
     assert _big_preset594("NBA")["big"] is False and _big_preset594("NBA")["score"] is True
     _kb594 = _next_live_kb532({"big": True}, "NFL", "594", expanded=True)
@@ -26946,7 +26968,7 @@ def _selftest_v594():
 
 def _selftest_v595():
     # V595: Minor Leagues - Adapter MiLB (MLB Stats) + AHL/ECHL (HockeyTech) mit Fake-Daten, kein Netz!
-    assert BOT_VERSION == "V616"
+    assert BOT_VERSION == "V617"
     assert set(_MINOR595) == {"MiLB", "AHL", "ECHL"}
     assert "Wilkes-Barre/Scranton Penguins" in TEAMS["AHL"] and "Wheeling Nailers" in TEAMS["ECHL"] and "Altoona Curve" in TEAMS["MiLB"]
     assert _espn_team_news("AHL", "Wilkes-Barre/Scranton Penguins") == [] and _espn_news_uncached521("MiLB") == []
@@ -27100,7 +27122,7 @@ def _selftest_v595():
 
 def _selftest_v614():
     # V614: OT sofort Final + schneller + Meldungs-Check/Testnacht nur Owner, alles Fake, kein Netz!
-    assert BOT_VERSION == "V616"
+    assert BOT_VERSION == "V617"
     assert _ht_final614("", "2", "0", 4, "02:52", 5, 4) is True, "V614: OT-Tor = Final ohne Flag!"
     assert _ht_final614("", "2", "0", 4, "05:00", 4, 4) is False, "V614: OT unentschieden laeuft noch!"
     assert _ht_final614("", "2", "0", 3, "00:00", 2, 1) is True, "V614: P3 00:00 + Fuehrung = Final!"
@@ -27174,7 +27196,7 @@ def _selftest_v614():
 
 def _selftest_v615():
     # V615: Scorebar-Overlay + Singleflight + Alles-an-Richtung, alles Fake, kein Netz!
-    assert BOT_VERSION == "V616"
+    assert BOT_VERSION == "V617"
     import inspect as _insp615
     assert "_MINOR_LOCKS595" in _insp615.getsource(_minor_cache595), "V615: Singleflight!"
     assert "_ht_overlay615" in _insp615.getsource(_ht_events595), "V615: Overlay im Board-Abruf!"
@@ -27215,49 +27237,67 @@ def _selftest_v615():
         for _k615, _v615 in _old615.items(): globals()[_k615] = _v615
     return True
 
-def _selftest_v616_merkliste():
-    # V616: Merkliste in V615! Migration, Toggle laesst Meldungen an, Buttons ueberall, Minor-Liga + Neu laden! Migration, Toggle laesst Meldungen an, Buttons ueberall!
-    import inspect as _insp579
-    _uid579 = 999616
-    _store579 = {str(_uid579): {"oneoff_live": {"alt1": {"lg": "NFL", "name": "Patriots @ Lions", "score": True}, "alt2": {"lg": "NFL", "name": "X @ Y"}}, "merkliste": {}}}
-    _orig_load579 = globals().get("load_settings"); _orig_save579 = globals().get("save_settings")
+def _selftest_v617():
+    # V617: Meine Spiele = nur Meldung/Reminder an + Sende-Log nur Owner!
+    import inspect as _insp617
+    _uid617 = 999617
+    _store617 = {str(_uid617): {
+        "oneoff_live": {
+            "an1": {"lg": "NFL", "name": "Patriots @ Lions", "score": True},
+            "rem1": {"lg": "AHL", "name": "Checkers @ Monsters", "reminder": True},
+            "aus1": {"lg": "NFL", "name": "X @ Y"},
+            "meta1": {"score": True},
+        },
+        "merkliste": {"nurmerk": {"lg": "ECHL", "name": "Nur @ Gemerkt"}, "meta1": {"lg": "MiLB", "name": "RailRiders @ Red Sox", "date": "2027-04-01T19:00:00+02:00"}},
+    }}
+    _old_load617, _old_save617 = load_settings, save_settings
+    globals()["load_settings"] = lambda: _store617
+    globals()["save_settings"] = lambda _d617: None
     try:
-        globals()["load_settings"] = lambda: _store579
-        globals()["save_settings"] = lambda _d579: None
-        _entries579 = _merkliste_entries(_uid579)
-        assert "alt1" in _entries579 and "alt2" not in _entries579, "V616: Alte Meine-Live-Spiele wandern rueber, leere nicht!"
-        assert _store579[str(_uid579)].get("merkliste_migrated") is True, "V616: Migration nur einmal!"
-        assert set_merkliste_toggle(_uid579, "alt1", "NFL") is False, "V616: Runternehmen geht!"
-        assert get_oneoff_live(_uid579, "alt1").get("score") is True, "V616: Meldungen bleiben an beim Runternehmen!"
-        assert "alt1" not in _merkliste_entries(_uid579), "V616: Runtergenommenes taucht nicht wieder auf!"
-        assert set_merkliste_toggle(_uid579, "neu1", "NFL", "Patriots @ Lions", "2027-01-01T19:00:00+01:00") is True, "V616: Draufsetzen geht!"
-        _btn579 = _merkliste_button(_uid579, "NFL", "neu1", "info")
-        assert _btn579.text == "✅ Auf Merkliste" and _btn579.callback_data == "merk_toggle:NFL:neu1:info:-", "V616: Button zeigt drauf!"
-        _kb579 = _next_live_kb532({}, "NFL", "neu1", expanded=False, uid=_uid579, return_origin="live")
-        assert _st_same_row(_kb579, "next_live_expand:NFL:neu1:live", "merk_toggle:NFL:neu1:info:live"), "V616: Spiel-Infos Meldungen|Merkliste mit Rueckweg!"
-        assert _st_same_row(_kb579, "help", "merkliste:live") and _st_same_row(_kb579, "merkliste:live", "close"), "V616: Hilfe|Merkliste|Schliessen!"
-        _ev579 = {"id": "neu1", "date": "2027-01-01T19:00:00+01:00", "status": {"type": {"state": "pre"}},
-            "competitions": [{"competitors": [
-                {"homeAway": "away", "score": "0", "team": {"id": "1", "abbreviation": "NE", "displayName": "New England Patriots", "shortDisplayName": "Patriots"}},
-                {"homeAway": "home", "score": "0", "team": {"id": "2", "abbreviation": "DET", "displayName": "Detroit Lions", "shortDisplayName": "Lions"}}]}]}
-        assert _merk_matchup579(_ev579) == "Patriots @ Lions", "V616: Matchup kurz Gast @ Heim!"
-        _kb579b = _top10_detail_kb([(8.0, "NFL", _ev579, {})], 1, uid=_uid579)
-        assert _st_same_row(_kb579b, "merk_toggle:NFL:neu1:top10_1:-", "help"), "V616: Top10 Merkliste|Hilfe!"
-        _txt579, _kb579c, _nm579 = _live_one_notif_panel(_uid579, "neu1", "NFL", _ev579, "all")
-        assert "merk_toggle:NFL:neu1:livepanel:-" in _st_cbs(_kb579c), "V616: Merkliste im Live-Panel!"
-        assert "🔖 Merkliste" in HELP_CATS.get("spiele", "") and "🔖 Merkliste" in HELP_CATS.get("benach", ""), "V616: Hilfe erklaert Merkliste!"
-        _src579 = _insp579.getsource(on_cb_inner)
-        assert "merkliste:" in _src579 and "merk_toggle:" in _src579 and "_merkliste_add" in _src579, "V616: Callbacks + Auto-drauf bei Meldung an!"
-        _store579[str(_uid579)]["oneoff_live"]["ahl1"] = {"lg": "AHL", "name": "Checkers @ Monsters", "date": "2026-12-29T01:00:00+01:00", "score": True}
-        _store579[str(_uid579)]["merkliste"]["ahl1"] = {"lg": "", "name": "", "date": ""}
-        assert _merkliste_entries(_uid579)["ahl1"].get("lg") == "AHL", "V616: AHL-Liga wird ergaenzt, Zeile zeigt Liga!"
-        _src_cmd579 = _insp579.getsource(merkliste_cmd)
-        assert "Neu laden" in _src_cmd579 and "Turnover/Big" in _src_cmd579, "V616: Neu laden kurz + Turnover/Big im Badge!"
+        _entries617 = _meine_spiele_entries(_uid617)
+        assert set(_entries617) == {"an1", "rem1", "meta1"}, "V617: nur Spiele mit Schalter an, Lesezeichen ohne Meldung fliegt raus!"
+        assert _entries617["meta1"]["lg"] == "MiLB", "V617: Liga aus alter Merkliste ergaenzt!"
+        _store617[str(_uid617)]["oneoff_live"]["an1"]["score"] = False
+        assert "an1" not in _meine_spiele_entries(_uid617), "V617: letzte Meldung aus = raus aus Liste!"
+        _kb617 = _next_live_kb532({}, "NFL", "an1", expanded=False, uid=_uid617, return_origin="live")
+        assert _st_same_row(_kb617, "next_live_expand:NFL:an1:live", "help"), "V617: Spiel-Infos Meldungen|Hilfe!"
+        assert _st_same_row(_kb617, "meine_spiele:live", "close"), "V617: Rueckweg Meine Spiele|Schliessen!"
+        _ev617 = {"id": "neu1", "date": "2027-01-01T19:00:00+01:00", "status": {"type": {"state": "pre"}},
+                  "competitions": [{"competitors": [
+                      {"homeAway": "away", "score": "0", "team": {"id": "1", "abbreviation": "NE", "displayName": "New England Patriots", "shortDisplayName": "Patriots"}},
+                      {"homeAway": "home", "score": "0", "team": {"id": "2", "abbreviation": "DET", "displayName": "Detroit Lions", "shortDisplayName": "Lions"}}]}]}
+        _kb617b = _top10_detail_kb([(8.0, "NFL", _ev617, {})], 1, uid=_uid617)
+        assert not any("merk" in _c617 for _c617 in _st_cbs(_kb617b)), "V617: kein Merk-Knopf im Top-10-Detail!"
+        _txt617, _kb617c, _nm617 = _live_one_notif_panel(_uid617, "neu1", "NFL", _ev617, "all")
+        assert not any("merk" in _c617 for _c617 in _st_cbs(_kb617c)), "V617: kein Merk-Knopf im Live-Panel!"
+        assert "🔔 Meine Spiele" in HELP_CATS.get("spiele", "") and "🔔 Meine Spiele" in HELP_CATS.get("benach", ""), "V617: Hilfe erklaert Meine Spiele!"
+        _src617 = _insp617.getsource(on_cb_inner)
+        assert "meine_spiele:" in _src617 and "sendelog" in _src617, "V617: Callbacks Meine Spiele + Sende-Log!"
+        assert "meine_spiele_cmd" in _insp617.getsource(merkliste_cmd), "V617: alte Merkliste-Buttons landen bei Meine Spiele!"
+        # Sende-Log: nur Owner wird geloggt!
+        _old_owner617 = globals().get("OWNER_CHAT_ID", "")
+        _old_redis_get617, _old_redis_set617 = globals().get("_redis_get"), globals().get("_redis_set")
+        globals()["OWNER_CHAT_ID"] = str(_uid617)
+        globals()["_redis_get"] = lambda _k617: None
+        globals()["_redis_set"] = lambda _k617, _v617: None
+        try:
+            _sendelog_clear617()
+            _sendelog_add617(12345, "✅", "NFL", "x", "Fremder User", "")
+            assert len(_SENDELOG617) == 0, "V617: fremde User werden nicht geloggt!"
+            _sendelog_add617(_uid617, "✅", "AHL", "ahl1", "TOR! Checkers", "Job-Start→gesendet 3.2s")
+            _sendelog_add617(_uid617, "⏭️", "NFL", "nfl1", "Endstand", "nicht geschickt: DND, auf Zettel")
+            _log_txt617, _log_kb617 = _sendelog_build617()
+            assert "TOR! Checkers" in _log_txt617 and "DND" in _log_txt617 and "3.2s" in _log_txt617, "V617: Sende-Log zeigt geschickt + nicht geschickt + Spanne!"
+            assert _log_txt617.index("Endstand") < _log_txt617.index("TOR! Checkers"), "V617: neueste zuerst!"
+            _sendelog_clear617()
+        finally:
+            globals()["OWNER_CHAT_ID"] = _old_owner617
+            globals()["_redis_get"], globals()["_redis_set"] = _old_redis_get617, _old_redis_set617
     finally:
-        globals()["load_settings"] = _orig_load579; globals()["save_settings"] = _orig_save579
+        globals()["load_settings"], globals()["save_settings"] = _old_load617, _old_save617
     return True
 
-_SELFTEST_EXTRA526 = [("v526_etappe1", _selftest_v526), ("v527_etappe2", _selftest_v527), ("v528_start_leise", _selftest_v528), ("v529_etappe3", _selftest_v529), ("v530_etappe4", _selftest_v530), ("v531_live_notif_final", _selftest_v531), ("v532_etappe5", _selftest_v532), ("v533_spiel_detail", _selftest_v533), ("v534_rangliste_woche_kurz", _selftest_v534), ("v535_spiel_detail_umbruch", _selftest_v535), ("v536_widget", _selftest_v536), ("v537_widget_label", _selftest_v537), ("v538_widget_clock", _selftest_v538), ("v547_qb_wechsel", _selftest_v547), ("v548_myweek_durch", _selftest_v548), ("v549_myweek_aktionen", _selftest_v549), ("v550_start_kurz", _selftest_v550), ("v551_start_kurz_persoenlich", _selftest_v551), ("v552_start_sortiert", _selftest_v552), ("v553_name_nachricht_schliessen", _selftest_v553), ("v554_test_join", _selftest_v554), ("v555_spoiler_gameday", _selftest_v555), ("v556_playoff_bild", _selftest_v556), ("v557_pirates", _selftest_v557), ("v558_kurz_b_sender", _selftest_v558), ("v559_kurz_a2", _selftest_v559), ("v560_alle_drei", _selftest_v560), ("v562_feiertags_gruss", _selftest_v562), ("v563_playoff_rechner", _selftest_v563), ("v566_gameday_tipp_button", _selftest_v566), ("v567_gameday_ausbau", _selftest_v567), ("v568_gameday_ein_spiel", _selftest_v568), ("v569_live_knopf_position", _selftest_v569), ("v570_gameday_b_drives", _selftest_v570), ("v571_penalty_a", _selftest_v571), ("v572_play_a_penalty", _selftest_v572), ("v573_kickoff_reste", _selftest_v573), ("v574_turnover_a", _selftest_v574), ("v575_pause_a", _selftest_v575), ("v576_plays_b", _selftest_v576), ("v577_plays_aufgeraeumt", _selftest_v577), ("v578_play_arten", _selftest_v578), ("v579_plays_quarter_final", _selftest_v579_plays_quarter_final), ("v580_punkte_a_highlights", _selftest_v580), ("v581_plays_a", _selftest_v581), ("v582_plays_6er", _selftest_v582), ("v583_verlauf_a", _selftest_v583), ("v584_kopf_a", _selftest_v584), ("v585_clips_a", _selftest_v585), ("v586_clips_b", _selftest_v586), ("v587_final_big", _selftest_v587), ("v588_feldleiste_live20", _selftest_v588), ("v589_pit_pitt", _selftest_v589), ("v590_steelers_gelb_redzone", _selftest_v590), ("v592_marker_orange", _selftest_v592), ("v593_endzone_schwarz", _selftest_v593), ("v594_meldungen_c", _selftest_v594), ("v595_minor_leagues", _selftest_v595), ("v614_testnacht_speed", _selftest_v614), ("v615_scorebar_speed", _selftest_v615), ("v616_merkliste", _selftest_v616_merkliste)]  # V526: Neue Etappen-Tests hier anhaengen!
+_SELFTEST_EXTRA526 = [("v526_etappe1", _selftest_v526), ("v527_etappe2", _selftest_v527), ("v528_start_leise", _selftest_v528), ("v529_etappe3", _selftest_v529), ("v530_etappe4", _selftest_v530), ("v531_live_notif_final", _selftest_v531), ("v532_etappe5", _selftest_v532), ("v533_spiel_detail", _selftest_v533), ("v534_rangliste_woche_kurz", _selftest_v534), ("v535_spiel_detail_umbruch", _selftest_v535), ("v536_widget", _selftest_v536), ("v537_widget_label", _selftest_v537), ("v538_widget_clock", _selftest_v538), ("v547_qb_wechsel", _selftest_v547), ("v548_myweek_durch", _selftest_v548), ("v549_myweek_aktionen", _selftest_v549), ("v550_start_kurz", _selftest_v550), ("v551_start_kurz_persoenlich", _selftest_v551), ("v552_start_sortiert", _selftest_v552), ("v553_name_nachricht_schliessen", _selftest_v553), ("v554_test_join", _selftest_v554), ("v555_spoiler_gameday", _selftest_v555), ("v556_playoff_bild", _selftest_v556), ("v557_pirates", _selftest_v557), ("v558_kurz_b_sender", _selftest_v558), ("v559_kurz_a2", _selftest_v559), ("v560_alle_drei", _selftest_v560), ("v562_feiertags_gruss", _selftest_v562), ("v563_playoff_rechner", _selftest_v563), ("v566_gameday_tipp_button", _selftest_v566), ("v567_gameday_ausbau", _selftest_v567), ("v568_gameday_ein_spiel", _selftest_v568), ("v569_live_knopf_position", _selftest_v569), ("v570_gameday_b_drives", _selftest_v570), ("v571_penalty_a", _selftest_v571), ("v572_play_a_penalty", _selftest_v572), ("v573_kickoff_reste", _selftest_v573), ("v574_turnover_a", _selftest_v574), ("v575_pause_a", _selftest_v575), ("v576_plays_b", _selftest_v576), ("v577_plays_aufgeraeumt", _selftest_v577), ("v578_play_arten", _selftest_v578), ("v579_plays_quarter_final", _selftest_v579_plays_quarter_final), ("v580_punkte_a_highlights", _selftest_v580), ("v581_plays_a", _selftest_v581), ("v582_plays_6er", _selftest_v582), ("v583_verlauf_a", _selftest_v583), ("v584_kopf_a", _selftest_v584), ("v585_clips_a", _selftest_v585), ("v586_clips_b", _selftest_v586), ("v587_final_big", _selftest_v587), ("v588_feldleiste_live20", _selftest_v588), ("v589_pit_pitt", _selftest_v589), ("v590_steelers_gelb_redzone", _selftest_v590), ("v592_marker_orange", _selftest_v592), ("v593_endzone_schwarz", _selftest_v593), ("v594_meldungen_c", _selftest_v594), ("v595_minor_leagues", _selftest_v595), ("v614_testnacht_speed", _selftest_v614), ("v615_scorebar_speed", _selftest_v615), ("v617_meine_spiele_sendelog", _selftest_v617)]  # V526: Neue Etappen-Tests hier anhaengen!
 def _startup_should_notify528(last_version, current_version, fails):
     # V528: Nur melden bei neuer Version oder Selbsttest-Fehler! Gleicher Neustart = still!
     return bool(fails) or str(last_version or "") != str(current_version or "")
@@ -27321,6 +27361,7 @@ def main():
     app.add_handler(CommandHandler("fehler", fehler_cmd))  # V362: Nur Owner!
     app.add_handler(CommandHandler("fehler_leeren", fehler_clear_cmd))  # V612: Speicher leeren, nur Owner!
     app.add_handler(CommandHandler("meldungscheck", meldungscheck_cmd))  # V614: Meldungs-Check + Testnacht, nur Owner!
+    app.add_handler(CommandHandler("sendelog", sendelog_cmd))  # V617: Sende-Log, nur Owner!
     app.add_handler(CommandHandler("test", test_cmd))  # V372: Nur Owner! Live-Selbsttest!
     app.add_handler(CommandHandler("dev", dev_cmd))
     app.add_handler(CommandHandler("professor", professor_cmd))
