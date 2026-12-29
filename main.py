@@ -1,4 +1,5 @@
-# USA Sport Radar - V614
+# USA Sport Radar - V615
+# - V615: Tor wieder zu spaet (Sascha 29.12. 03:59 Sofascore 1:7 Uhr 07:19 P3, Bot-Tor erst 04:02 Uhr 05:59)! Settings waren ok (Check: kein Blocker), also Feed/Abruf: AHL/ECHL holten alle 15 Sek. den KOMPLETTEN Saison-Spielplan und bei Timeout kam still der alte Cache-Stand zurueck! Jetzt: 1) HockeyTech-Scorebar (nur letzte/naechste Spiele, klein+frisch, 10 Sek. Cache) als Overlay ueber Score/Uhr/Status der Schedule-Events, faellt sie aus bleibt alles wie V614! 2) Singleflight: parallele Abrufe desselben Boards warten auf EINEN Fetch statt HockeyTech gleichzeitig zu fluten (Live-Job + Meldungs-Check + Browsen)! 3) /fehler zeigt jetzt langsame (>6s) und fehlgeschlagene HockeyTech-Abrufe mit Dauer, damit wir Feed-langsam von Abruf-langsam unterscheiden koennen! 4) Meldungs-Check Alles-an-Knopf war bei ESPN-Ligen verkehrt rum (Penguins @ Hurricanes statt Hurricanes @ Penguins, competitors-Reihenfolge statt homeAway)! Betroffene Funktionen: AHL/ECHL Live, Meldungs-Check, /fehler
 # - V614: Testnacht-Paket (Sascha 29.12. 03:28-03:39, Checkers OT-Tor 03:28, Endstand erst 03:37, Admirals 0:6 hing hinterher)! 1) OT-Tor = sofort Final, auch wenn HockeyTech final-Flag/status erst Minuten spaeter setzt (period4 + Score ungleich = Sudden Death vorbei, P3 00:00 + ungleich = vorbei, SO nur mit Flag/Playoff)! Score-Wechsel beim Uebergang live->post kommt jetzt auch als Tor, wenn Endstand-Schalter aus ist (sonst schluckte post das Siegtor)! 2) Schneller: Live-Job 60->30 Sek., Live-Board-Cache 30->12 Sek., Minor-Cache 45->15 Sek., HockeyTech/MiLB-Timeout 12+Retry -> 8 ohne Retry + funktionierender HockeyTech-Key wird gemerkt statt jedes Mal toten Key zuerst zu probieren, alle relevanten Liga-Boards parallel vorladen statt nacheinander (haengende AHL blockiert ECHL/NHL nicht mehr), Scorer-Edit 30->12 Sek.! 3) Meldungs-Check NUR Owner (Button in Meldungen nur fuer Sascha + /meldungscheck): pro Spiel heute/morgen Favorit/Einzel, alle Schalter effektiv zusammengefuehrt, Blocker (Master/DND/Stumm/kein Schalter), Alles-an-Knopf pro Spiel + Testnacht an/aus mit Snapshot (Master/DND/Behalten/Auto-zu/Einzel-Spiele/Stumm werden exakt zurueckgestellt)! Andere User sehen nix davon!
 # - V613: /fehler-Zeiten waren UTC statt Berlin (Sascha 03:19: Fehler 02:16 = 03:16 DE, Infos 02:02 = 03:02 DE, Verwirrung pur)! _log_silent/_log_info jetzt now(BERLIN)!
 # - V612: /fehler-Speicher leeren ohne Neustart (Sascha-Idee 29.12. nach /fehler-Auslesen)! Unter /fehler jetzt Button "Speicher leeren" + Befehl /fehler_leeren als Backup, loescht Fehler UND Infos, Bestaetigung mit Anzahl, nur Owner! Texte "seit Start" -> "im Speicher" (nach Leeren waere seit Start gelogen), alte /fehler-Nachrichten bleiben als Verlauf im Chat!
@@ -297,7 +298,7 @@ for _n in ["apscheduler", "apscheduler.executors.default", "apscheduler.schedule
 # TOKEN: Auf Render kommt der Token aus der geheimen Variable BOT_TOKEN (auf der Render-Website eintragen).
 # In dieser Datei steht KEIN echter Token - so ist sie sicher fuer GitHub.
 TOKEN = os.getenv("BOT_TOKEN", "").strip()  # V476: Kein Platzhalter mehr - fehlt der Token, sagt der Env-Check das klar!
-BOT_VERSION = "V614"
+BOT_VERSION = "V615"
 # STILLE-FEHLER-SPEICHER! Statt except: pass -> Fehler landen hier (max 30, Ring)! Owner sieht sie per /fehler!
 _SILENT_ERRORS = []  # [(zeit, wo, fehler)]
 _SILENT_INFOS = []  # V408: Infos (keine Fehler!) - getrennt von _SILENT_ERRORS!
@@ -1123,13 +1124,20 @@ _HT595 = {
  "ECHL": {"client": "echl", "keys": ["2c2b89ea7345cae8", "e18cfddba0db3b21"], "site_id": 0, "league_id": 1},
 }
 _MINOR_CACHE595 = {}
+_MINOR_LOCKS595 = {}  # V615: Singleflight-Schloesser pro Cache-Key!
+_MINOR_LOCKS_GUARD595 = threading.Lock()
 def _minor_cache595(key, ttl, fn):
     _hit = _cache_get(_MINOR_CACHE595, key, ttl)
     if _hit is not _CACHE_MISS: return _hit
-    _res = fn()
-    if _res: _cache_set(_MINOR_CACHE595, key, _res)
-    elif key in _MINOR_CACHE595: return _MINOR_CACHE595[key][1]
-    return _res
+    with _MINOR_LOCKS_GUARD595:
+        _lock615 = _MINOR_LOCKS595.setdefault(key, threading.Lock())
+    with _lock615:  # V615: Nur EIN Thread fetcht, Rest wartet und nimmt dann den frischen Cache statt HockeyTech parallel zu fluten!
+        _hit = _cache_get(_MINOR_CACHE595, key, ttl)
+        if _hit is not _CACHE_MISS: return _hit
+        _res = fn()
+        if _res: _cache_set(_MINOR_CACHE595, key, _res)
+        elif key in _MINOR_CACHE595: return _MINOR_CACHE595[key][1]
+        return _res
 def _minor_range595(dates):
     _today = datetime.now(BERLIN).date()
     try:
@@ -1224,6 +1232,7 @@ def _ht_unwrap_jsonp611(txt):
     return _m.group(1).strip() if _m else _t
 _HT_KEY_OK614 = {}  # V614: Funktionierender Key pro Liga merken! Vorher jedes Mal Key1 zuerst - wenn der haengt/tot ist, wartet jeder Abruf erst auf ihn!
 def _ht_get595(league, feed, view, extra=None):
+    import time as _t615; _t0615 = _t615.time()  # V615: Dauer messen, /fehler soll Feed- von Abruf-Langsamkeit trennen!
     _cfg = _HT595[league]
     _keys614 = list(_cfg["keys"])
     _ok614 = _HT_KEY_OK614.get(league)
@@ -1246,10 +1255,13 @@ def _ht_get595(league, feed, view, extra=None):
                     _log_info(f"hockeytech:{league}:{view}", f"Feed-Fehler (Key {_key[:4]}...): {str(_d)[:200]}")  # V596: naechsten Key probieren statt Fehler als Daten zu nehmen!
                     continue
                 _HT_KEY_OK614[league] = _key  # V614: Dieser Key geht, naechstes Mal direkt den!
+                _dur615 = _t615.time() - _t0615
+                if _dur615 > 6: _log_info(f"hockeytech:{league}:{view}", f"langsam: {_dur615:.1f}s (Key {_key[:4]}...)")  # V615
                 return _d
             _log_info(f"hockeytech:{league}:{view}", f"Leere Antwort (Key {_key[:4]}...): {_txt[:160]}")
         except Exception:
             continue
+    _log_info(f"hockeytech:{league}:{view}", f"alle Keys fehlgeschlagen nach {_t615.time() - _t0615:.1f}s")  # V615: vorher still -> alter Cache-Stand sah aus wie Feed-Verzoegerung!
     return {}
 def _ht_rows595(data, *names):
     try:
@@ -1345,6 +1357,70 @@ def _ht_final614(status_label, status_code, final_flag, period, clock, a_score, 
         if _p614 == 3 and str(clock or "").strip() in ("00:00", "0:00"): return True
     except Exception: pass
     return False
+def _ht_scorebar_rows615(league):
+    # V615: Scorebar = nur letzte/naechste Spiele statt kompletter Saison-Spielplan! Klein, schnell, frisch!
+    def _fetch615():
+        _d = _ht_get595(league, "modulekit", "scorebar", {"numberofdaysback": "2", "numberofdaysahead": "1"})
+        return _ht_rows595(_d, "Scorebar", "scorebar", "Games", "games")
+    return _minor_cache595(("htscorebar", league), 10, _fetch615) or []
+def _ht_overlay615(league, events, rows=None):
+    # V615: Frische Scorebar-Werte (Score/Uhr/Period/Final) ueber die Schedule-Events legen, Match per game_id!
+    # Scorebar leer/kaputt/unbekannte Felder -> Events unveraendert (nie schlechter als V614)!
+    try:
+        if rows is None: rows = _ht_scorebar_rows615(league)
+        _by_id615 = {}
+        for _r615 in rows or []:
+            if isinstance(_r615, dict):
+                _gid615 = str(_r615.get("game_id") or _r615.get("id") or "").strip()
+                if _gid615: _by_id615[_gid615] = _r615
+        if not _by_id615: return events
+        def _int615(_v615):
+            try: return int(str(_v615).strip())
+            except Exception: return None
+        for _ev615 in events or []:
+            _r615 = _by_id615.get(str(_ev615.get("id", "")).rsplit("-", 1)[-1])
+            if not _r615: continue
+            _a615 = _int615(_r615.get("visiting_goal_count", _r615.get("visiting_team_goal_count", _r615.get("visitor_goal_count", _r615.get("away_goal_count")))))
+            _h615 = _int615(_r615.get("home_goal_count", _r615.get("home_team_goal_count")))
+            if _a615 is None or _h615 is None: continue
+            _status615 = str(_r615.get("game_status") or "").strip()
+            _code615 = str(_r615.get("status") or "").strip()
+            _clock_raw615 = str(_r615.get("game_clock") or _r615.get("clock") or "").strip()
+            _period_raw615 = str(_r615.get("period_trans") or _r615.get("period") or "").strip()
+            _period615 = 0; _pl615 = _period_raw615.lower()
+            if _pl615 in ("1", "2", "3", "4", "5"): _period615 = int(_pl615)
+            elif "so" in _pl615 or "shootout" in _pl615: _period615 = 5
+            elif "ot" in _pl615 or "overtime" in _pl615: _period615 = 4
+            if str(_r615.get("shootout", "0")).strip() not in ("", "0"): _period615 = max(_period615, 5)
+            elif str(_r615.get("overtime", "0")).strip() == "1": _period615 = max(_period615, 4)
+            _clock615 = ""
+            _cm615 = re.match(r"^\d{1,2}:(\d{2}:\d{2})$", _clock_raw615)
+            if _cm615: _clock615 = _cm615.group(1)
+            else:
+                _m615 = re.search(r"(\d{1,2}:\d{2})", _clock_raw615)
+                if _m615: _clock615 = _m615.group(1)
+            _started615 = str(_r615.get("started", "")).strip() in ("1", "true", "True") or _code615 == "2"
+            _final615 = _ht_final614(_status615, _code615, _r615.get("final", ""), _period615, _clock615, _a615, _h615)
+            if not (_started615 or _final615 or _clock615): continue  # Pre-Spiele nicht anfassen!
+            for _c615 in ((_ev615.get("competitions") or [{}])[0].get("competitors") or []):
+                _is_home615 = (_c615.get("homeAway") or "").lower() == "home"
+                _c615["score"] = str(_h615 if _is_home615 else _a615)
+                _c615["winner"] = bool(_final615 and ((_is_home615 and _h615 > _a615) or (not _is_home615 and _a615 > _h615)))
+            _st615 = _ev615.setdefault("status", {})
+            if _period615: _st615["period"] = _period615
+            if _clock615: _st615["displayClock"] = _clock615
+            _type615 = _st615.setdefault("type", {})
+            if _final615:
+                _type615["state"] = "post"; _type615["completed"] = True
+                _type615["detail"] = _type615["shortDetail"] = "Final/SO" if _period615 == 5 else "Final/OT" if _period615 == 4 else "Final"
+            elif _started615 or _clock615:
+                _type615["state"] = "in"; _type615["completed"] = False
+                if _clock615 and _period615:
+                    _ord615 = {1: "1st Period", 2: "2nd Period", 3: "3rd Period", 4: "OT", 5: "SO"}.get(_period615, f"P{_period615}")
+                    _type615["detail"] = _type615["shortDetail"] = f"{_clock615} - {_ord615}"
+        return events
+    except Exception:
+        return events
 def _ht_events595(league, a, b):
     def _fetch595():
         _out = []
@@ -1419,7 +1495,14 @@ def _ht_events595(league, a, b):
         _seen = {}
         for _ev in _out: _seen[_ev["id"]] = _ev
         return sorted(_seen.values(), key=lambda e: e.get("date", ""))
-    return _minor_cache595(("ht", league, a.isoformat(), b.isoformat()), 15, _fetch595) or []  # V614: 15 statt 45 Sek. Cache!
+    _evs615 = _minor_cache595(("ht", league, a.isoformat(), b.isoformat()), 15, _fetch595) or []  # V614: 15 statt 45 Sek. Cache!
+    try:  # V615: Scorebar-Overlay nur wenn die Range heute beruehrt (Tabellen/Spielplaene brauchen keinen Extra-Abruf)!
+        _today615 = datetime.now(BERLIN).date()
+        if _evs615 and a <= _today615 + timedelta(days=1) and b >= _today615 - timedelta(days=1):
+            import copy as _copy615
+            return _ht_overlay615(league, _copy615.deepcopy(_evs615))
+    except Exception: pass
+    return _evs615
 def _ht_goal_line609(data):
     # V609: Letztes Tor aus HockeyTech gameSummary (periods[].goals[] scoredBy/assists/properties)!
     try:
@@ -15885,8 +15968,8 @@ def _meldungscheck_games614(uid, boards=None):
                 if _oo614.get("reminder"): _rem614 = "✅ Reminder (Einzel)"
                 elif _fav_hits614 and get_reminder_minutes(uid, _lg614) is not None: _rem614 = f"✅ Reminder {get_reminder_minutes(uid, _lg614)} Min"
                 else: _rem614 = "❌ Reminder"
-                _away614 = _teams614[0][0] if _teams614 else "?"
-                _home614 = _teams614[1][0] if len(_teams614) > 1 else "?"
+                _away614 = next((x[0] for x in _teams614 if (x[1] or "").lower() == "away"), _teams614[0][0] if _teams614 else "?")  # V615: ESPN listet Home zuerst, Minor Away zuerst -> homeAway entscheidet!
+                _home614 = next((x[0] for x in _teams614 if (x[1] or "").lower() == "home"), _teams614[1][0] if len(_teams614) > 1 else "?")
                 _block614 = []
                 if _state614 != "post":
                     if not get_live_master(uid): _block614.append("Master aus")
@@ -26147,7 +26230,7 @@ def _selftest_v578():
 
 def _selftest_v579_plays_quarter_final():
     import inspect as _insp579
-    assert BOT_VERSION == "V614"  # V595 mitgezogen
+    assert BOT_VERSION == "V615"  # V595 mitgezogen
     # Punkte: 3 Zeilen, Stand Zeile1, XP an Spieler-Zeile (Q1 aus v576-Fixture-Logik mini)
     _ev={"id":"x","status":{"period":2,"type":{"state":"in"}},"competitions":[{"competitors":[
         {"homeAway":"away","score":"7","team":{"id":"1","abbreviation":"JMU","displayName":"James Madison Dukes","shortDisplayName":"Dukes"}},
@@ -26185,7 +26268,7 @@ def _selftest_v579_plays_quarter_final():
 def _selftest_v580():
     # V580: Punkte A mit Saschas Screenshot-Texten + Highlights-Matching ESPN vor anderem Kanal!
     import inspect as _insp580
-    assert BOT_VERSION == "V614"  # V595 mitgezogen
+    assert BOT_VERSION == "V615"  # V595 mitgezogen
     _ev580 = {"id": "jmu580", "status": {"period": 4, "type": {"state": "post"}}, "competitions": [{"competitors": [
         {"homeAway": "away", "score": "31", "team": {"id": "256", "abbreviation": "JMU", "displayName": "James Madison Dukes", "shortDisplayName": "James Madison", "location": "James Madison", "name": "Dukes"}},
         {"homeAway": "home", "score": "17", "team": {"id": "221", "abbreviation": "PITT", "displayName": "Pittsburgh Panthers", "shortDisplayName": "Pitt", "location": "Pittsburgh", "name": "Panthers"}}]}]}
@@ -26222,7 +26305,7 @@ def _selftest_v580():
 
 def _selftest_v581():
     # V581 Plays A hybrid: Final chronologisch, Live neueste oben, Receiver volle Namen!
-    assert BOT_VERSION == "V614"  # V595 mitgezogen
+    assert BOT_VERSION == "V615"  # V595 mitgezogen
     assert _play_lines572("#7 J.Evans pass complete to Jeremiah Harrison for 18 yards for a 1st down") == "▶️ Pass complete • +18 Yds\n👤 J.Evans → J.Harrison • ✅ 1st Down"
     assert _play_lines572("JC Evans pass complete to Corey Scott for 50 yards") == "▶️ Pass complete • +50 Yds\n👤 JC Evans → C.Scott"
     assert _play_lines572("#7 J.Evans pass complete to #3 J. Harrison for 18 yards") == "▶️ Pass complete • +18 Yds\n👤 J.Evans → J.Harrison"
@@ -26257,7 +26340,7 @@ def _selftest_v581():
 
 def _selftest_v582():
     # V582 Plays A aufgeteilt: 6 pro Seite, Bereich im Kopf!
-    assert BOT_VERSION == "V614"  # V595 mitgezogen
+    assert BOT_VERSION == "V615"  # V595 mitgezogen
     _ev582 = {"id": "x582", "status": {"period": 4, "type": {"state": "post"}}, "competitions": [{"competitors": [
         {"homeAway": "away", "score": "7", "team": {"id": "1", "abbreviation": "JMU", "displayName": "James Madison Dukes", "shortDisplayName": "Dukes"}},
         {"homeAway": "home", "score": "0", "team": {"id": "2", "abbreviation": "PITT", "displayName": "Pittsburgh Panthers", "shortDisplayName": "Panthers"}}]}]}
@@ -26289,7 +26372,7 @@ def _selftest_v582():
 
 def _selftest_v583():
     # V583 Verlauf A: nummeriert, 2 Zeilen, Uhr raus, Seite statt von 15!
-    assert BOT_VERSION == "V614"  # V595 mitgezogen
+    assert BOT_VERSION == "V615"  # V595 mitgezogen
     assert _plays_body583(_plays_body581(_play_lines572("#7 J.Evans pass complete to Jeremiah Harrison for 18 yards for a 1st down"))) == "▶️ Pass +18 ✅\n👤 J.Evans → J.Harrison"  # langer Pfeil bleibt Zeile!
     _ev583 = {"id": "x583", "status": {"period": 4, "type": {"state": "post"}}, "competitions": [{"competitors": [
         {"homeAway": "away", "score": "31", "team": {"id": "1", "abbreviation": "JMU", "displayName": "James Madison Dukes", "shortDisplayName": "Dukes"}},
@@ -26321,7 +26404,7 @@ def _selftest_v583():
 
 def _selftest_v584():
     # V584 Kopf A: keine Play-Zahl, Seite in Kopfzeile, Buttons kurz!
-    assert BOT_VERSION == "V614"  # V595 mitgezogen
+    assert BOT_VERSION == "V615"  # V595 mitgezogen
     _ev584 = {"id": "x584", "status": {"period": 4, "type": {"state": "post"}}, "competitions": [{"competitors": [
         {"homeAway": "away", "score": "7", "team": {"id": "1", "abbreviation": "JMU", "displayName": "James Madison Dukes", "shortDisplayName": "Dukes"}},
         {"homeAway": "home", "score": "0", "team": {"id": "2", "abbreviation": "PITT", "displayName": "Pittsburgh Panthers", "shortDisplayName": "Panthers"}}]}]}
@@ -26354,7 +26437,7 @@ def _selftest_v584():
 
 def _selftest_v585():
     # V585 Clips A: Saschas JMU-PITT-Fall, Final Q1-Q4 + Live neueste oben!
-    assert BOT_VERSION == "V614"  # V595 mitgezogen
+    assert BOT_VERSION == "V615"  # V595 mitgezogen
     _ev585 = {"id": "x585", "status": {"period": 4, "type": {"state": "post"}}, "competitions": [{"competitors": [
         {"homeAway": "away", "score": "31", "team": {"id": "256", "abbreviation": "JMU", "displayName": "James Madison Dukes", "shortDisplayName": "Dukes"}},
         {"homeAway": "home", "score": "17", "team": {"id": "221", "abbreviation": "PITT", "displayName": "Pittsburgh Panthers", "shortDisplayName": "Panthers"}}]}]}
@@ -26411,7 +26494,7 @@ def _selftest_v585():
 
 def _selftest_v586():
     # V586 Clips B: Button-Label kurz, Receiver-Pfeil, Highlights, Sack!
-    assert BOT_VERSION == "V614"  # V595 mitgezogen
+    assert BOT_VERSION == "V615"  # V595 mitgezogen
     assert _plays_clip_button586({"headline": "James Madison Dukes vs. Pittsburgh Panthers: Full Highlights", "duration": "1:17"}) == "▶️ Full Highlights • 1:17"
     assert _plays_clip_button586({"headline": "x", "name": "JC Evans", "receiver_line": "→ Corey Scott", "detail": "50-Yd TD", "period": 2, "duration": "0:29"}) == "▶️ Q2 Evans→Scott 50-Yd TD • 0:29"
     assert _plays_clip_button586({"headline": "x", "name": "Corey Scott", "receiver_line": "← JC Evans", "detail": "50-Yd TD", "period": 2, "duration": "0:29"}) == "▶️ Q2 Evans→Scott 50-Yd TD • 0:29"
@@ -26423,7 +26506,7 @@ def _selftest_v586():
 
 def _selftest_v587():
     # V587: Final in 30 Sek. 1A + Big Plays 2A!
-    assert BOT_VERSION == "V614"  # V595 mitgezogen
+    assert BOT_VERSION == "V615"  # V595 mitgezogen
     _ev587 = {"id": "x587", "status": {"period": 4, "type": {"state": "post"}}, "competitions": [{"competitors": [
         {"homeAway": "away", "score": "31", "team": {"id": "256", "abbreviation": "JMU", "displayName": "James Madison Dukes", "shortDisplayName": "Dukes"}},
         {"homeAway": "home", "score": "17", "team": {"id": "221", "abbreviation": "PITT", "displayName": "Pittsburgh Panthers", "shortDisplayName": "Panthers"}}]}]}
@@ -26487,7 +26570,7 @@ def _selftest_v587():
 
 def _selftest_v588():
     # V588: Feldleiste A + 20-Sek-Einzel-Live mit Schutz + 65-Yd TD klar!
-    assert BOT_VERSION == "V614"  # V595 mitgezogen
+    assert BOT_VERSION == "V615"  # V595 mitgezogen
     _ev588 = {"id": "x588", "status": {"displayClock": "10:24", "period": 1, "type": {"state": "in", "detail": ""}},
         "competitions": [{"competitors": [
             {"homeAway": "away", "score": "0", "team": {"id": "5", "abbreviation": "CLE", "displayName": "Cleveland Browns", "shortDisplayName": "Browns"}},
@@ -26559,7 +26642,7 @@ def _selftest_v588():
 
 def _selftest_v589():
     # V589/V593: PIT/PITT getrennt, Endzonen schwarz!
-    assert BOT_VERSION == "V614"  # V595 mitgezogen
+    assert BOT_VERSION == "V615"  # V595 mitgezogen
     _ev589 = {"competitions": [{"competitors": [
         {"homeAway": "away", "team": {"abbreviation": "CAR"}},
         {"homeAway": "home", "team": {"abbreviation": "PIT"}}]}]}
@@ -26574,7 +26657,7 @@ def _selftest_v589():
 
 def _selftest_v590():
     # V590/V593: schwarze Endzonen + roter Marker, Ball/First-Down gewinnt!
-    assert BOT_VERSION == "V614"  # V595 mitgezogen
+    assert BOT_VERSION == "V615"  # V595 mitgezogen
     _ev590 = {"competitions": [{"competitors": [
         {"homeAway": "away", "team": {"abbreviation": "CAR"}},
         {"homeAway": "home", "team": {"abbreviation": "PIT"}}]}]}
@@ -26588,7 +26671,7 @@ def _selftest_v590():
 
 def _selftest_v592():
     # V592/V593: Marker rot, Endzonen schwarz statt Teamfarben!
-    assert BOT_VERSION == "V614"  # V595 mitgezogen
+    assert BOT_VERSION == "V615"  # V595 mitgezogen
     _ev592 = {"competitions": [{"competitors": [
         {"homeAway": "away", "team": {"abbreviation": "SF"}},
         {"homeAway": "home", "team": {"abbreviation": "KC"}}]}]}
@@ -26602,7 +26685,7 @@ def _selftest_v592():
 
 def _selftest_v593():
     # V593: Endzonen schwarz, Red Zone rot, keine Teamfarben!
-    assert BOT_VERSION == "V614"  # V595 mitgezogen
+    assert BOT_VERSION == "V615"  # V595 mitgezogen
     _ev593 = {"competitions": [{"competitors": [
         {"homeAway": "away", "team": {"abbreviation": "SF"}},
         {"homeAway": "home", "team": {"abbreviation": "KC"}}]}]}
@@ -26615,7 +26698,7 @@ def _selftest_v593():
 
 def _selftest_v594():
     # V594: Meldungen C - Turnover/Big-Schalter + Preset Nur Wichtiges!
-    assert BOT_VERSION == "V614"  # V595 mitgezogen
+    assert BOT_VERSION == "V615"  # V595 mitgezogen
     assert _big_preset594("NFL") == {"score": True, "final": True, "big": True, "period": False, "crunch": False, "start": False, "breaking": False}
     assert _big_preset594("NBA")["big"] is False and _big_preset594("NBA")["score"] is True
     _kb594 = _next_live_kb532({"big": True}, "NFL", "594", expanded=True)
@@ -26657,7 +26740,7 @@ def _selftest_v594():
 
 def _selftest_v595():
     # V595: Minor Leagues - Adapter MiLB (MLB Stats) + AHL/ECHL (HockeyTech) mit Fake-Daten, kein Netz!
-    assert BOT_VERSION == "V614"
+    assert BOT_VERSION == "V615"
     assert set(_MINOR595) == {"MiLB", "AHL", "ECHL"}
     assert "Wilkes-Barre/Scranton Penguins" in TEAMS["AHL"] and "Wheeling Nailers" in TEAMS["ECHL"] and "Altoona Curve" in TEAMS["MiLB"]
     assert _espn_team_news("AHL", "Wilkes-Barre/Scranton Penguins") == [] and _espn_news_uncached521("MiLB") == []
@@ -26811,7 +26894,7 @@ def _selftest_v595():
 
 def _selftest_v614():
     # V614: OT sofort Final + schneller + Meldungs-Check/Testnacht nur Owner, alles Fake, kein Netz!
-    assert BOT_VERSION == "V614"
+    assert BOT_VERSION == "V615"
     assert _ht_final614("", "2", "0", 4, "02:52", 5, 4) is True, "V614: OT-Tor = Final ohne Flag!"
     assert _ht_final614("", "2", "0", 4, "05:00", 4, 4) is False, "V614: OT unentschieden laeuft noch!"
     assert _ht_final614("", "2", "0", 3, "00:00", 2, 1) is True, "V614: P3 00:00 + Fuehrung = Final!"
@@ -26882,7 +26965,51 @@ def _selftest_v614():
         for _k614, _v614 in _old614.items(): globals()[_k614] = _v614
     return True
 
-_SELFTEST_EXTRA526 = [("v526_etappe1", _selftest_v526), ("v527_etappe2", _selftest_v527), ("v528_start_leise", _selftest_v528), ("v529_etappe3", _selftest_v529), ("v530_etappe4", _selftest_v530), ("v531_live_notif_final", _selftest_v531), ("v532_etappe5", _selftest_v532), ("v533_spiel_detail", _selftest_v533), ("v534_rangliste_woche_kurz", _selftest_v534), ("v535_spiel_detail_umbruch", _selftest_v535), ("v536_widget", _selftest_v536), ("v537_widget_label", _selftest_v537), ("v538_widget_clock", _selftest_v538), ("v547_qb_wechsel", _selftest_v547), ("v548_myweek_durch", _selftest_v548), ("v549_myweek_aktionen", _selftest_v549), ("v550_start_kurz", _selftest_v550), ("v551_start_kurz_persoenlich", _selftest_v551), ("v552_start_sortiert", _selftest_v552), ("v553_name_nachricht_schliessen", _selftest_v553), ("v554_test_join", _selftest_v554), ("v555_spoiler_gameday", _selftest_v555), ("v556_playoff_bild", _selftest_v556), ("v557_pirates", _selftest_v557), ("v558_kurz_b_sender", _selftest_v558), ("v559_kurz_a2", _selftest_v559), ("v560_alle_drei", _selftest_v560), ("v562_feiertags_gruss", _selftest_v562), ("v563_playoff_rechner", _selftest_v563), ("v566_gameday_tipp_button", _selftest_v566), ("v567_gameday_ausbau", _selftest_v567), ("v568_gameday_ein_spiel", _selftest_v568), ("v569_live_knopf_position", _selftest_v569), ("v570_gameday_b_drives", _selftest_v570), ("v571_penalty_a", _selftest_v571), ("v572_play_a_penalty", _selftest_v572), ("v573_kickoff_reste", _selftest_v573), ("v574_turnover_a", _selftest_v574), ("v575_pause_a", _selftest_v575), ("v576_plays_b", _selftest_v576), ("v577_plays_aufgeraeumt", _selftest_v577), ("v578_play_arten", _selftest_v578), ("v579_plays_quarter_final", _selftest_v579_plays_quarter_final), ("v580_punkte_a_highlights", _selftest_v580), ("v581_plays_a", _selftest_v581), ("v582_plays_6er", _selftest_v582), ("v583_verlauf_a", _selftest_v583), ("v584_kopf_a", _selftest_v584), ("v585_clips_a", _selftest_v585), ("v586_clips_b", _selftest_v586), ("v587_final_big", _selftest_v587), ("v588_feldleiste_live20", _selftest_v588), ("v589_pit_pitt", _selftest_v589), ("v590_steelers_gelb_redzone", _selftest_v590), ("v592_marker_orange", _selftest_v592), ("v593_endzone_schwarz", _selftest_v593), ("v594_meldungen_c", _selftest_v594), ("v595_minor_leagues", _selftest_v595), ("v614_testnacht_speed", _selftest_v614)]  # V526: Neue Etappen-Tests hier anhaengen!
+
+def _selftest_v615():
+    # V615: Scorebar-Overlay + Singleflight + Alles-an-Richtung, alles Fake, kein Netz!
+    assert BOT_VERSION == "V615"
+    import inspect as _insp615
+    assert "_MINOR_LOCKS595" in _insp615.getsource(_minor_cache595), "V615: Singleflight!"
+    assert "_ht_overlay615" in _insp615.getsource(_ht_events595), "V615: Overlay im Board-Abruf!"
+    assert "scorebar" in _insp615.getsource(_ht_scorebar_rows615), "V615: Scorebar-View!"
+    _now615 = datetime.now(timezone.utc)
+    _ev615 = _minor_event595("ahl-99", _now615 - timedelta(hours=2), "Rockford IceHogs", "Milwaukee Admirals", 1, 6, "in", period=3, clock="07:58")
+    _rows615 = [{"game_id": "99", "visiting_goal_count": "1", "home_goal_count": "7", "game_status": "", "status": "2", "game_clock": "00:05:59", "period": "3", "started": "1"}]
+    _out615 = _ht_overlay615("AHL", [_ev615], _rows615)
+    _comps615 = _out615[0]["competitions"][0]["competitors"]
+    assert [c["score"] for c in _comps615] == ["1", "7"], _comps615
+    assert _out615[0]["status"]["displayClock"] == "05:59" and _out615[0]["status"]["type"]["state"] == "in"
+    # OT-Tor per Scorebar = sofort Final!
+    _ev615b = _minor_event595("ahl-100", _now615 - timedelta(hours=2), "Charlotte Checkers", "Cleveland Monsters", 4, 4, "in", period=4, clock="02:52")
+    _out615b = _ht_overlay615("AHL", [_ev615b], [{"game_id": "100", "visiting_goal_count": "5", "home_goal_count": "4", "status": "2", "game_clock": "00:02:52", "period": "4", "started": "1"}])
+    assert _out615b[0]["status"]["type"]["state"] == "post" and _out615b[0]["status"]["type"]["detail"] == "Final/OT"
+    # Leere/kaputte Scorebar = unveraendert, Pre-Spiel wird nicht angefasst!
+    _ev615c = _minor_event595("ahl-101", _now615 + timedelta(hours=2), "Hershey Bears", "Charlotte Checkers", None, None, "pre")
+    _out615c = _ht_overlay615("AHL", [_ev615c], [{"game_id": "101", "visiting_goal_count": "0", "home_goal_count": "0", "status": "1", "game_clock": "", "period": "", "started": "0"}])
+    assert _out615c[0]["status"]["type"]["state"] == "pre"
+    assert _ht_overlay615("AHL", [_ev615c], [])[0]["status"]["type"]["state"] == "pre"
+    # Alles-an-Richtung: ESPN listet Home zuerst -> away/home per homeAway!
+    _store615 = {"615": {"live": {"master": True, "teams": {}}, "oneoff_live": {}}}
+    _old615 = {k: globals()[k] for k in ("load_settings", "save_settings", "load_favs", "_redis_get", "_redis_set")}
+    try:
+        globals()["load_settings"] = lambda: _store615
+        globals()["save_settings"] = lambda _s: _store615.update(_s)
+        globals()["load_favs"] = lambda: {"615": ["Penguins (NHL)"]}
+        globals()["_redis_get"] = lambda k: None
+        globals()["_redis_set"] = lambda k, v: True
+        _nhl615 = {"id": "401615", "date": (_now615 + timedelta(hours=20)).strftime("%Y-%m-%dT%H:%MZ"),
+                   "status": {"period": 0, "displayClock": "", "type": {"state": "pre", "detail": "Scheduled", "shortDetail": "Scheduled", "completed": False}},
+                   "competitions": [{"competitors": [
+                       {"homeAway": "home", "score": "", "team": {"id": "16", "displayName": "Pittsburgh Penguins", "shortDisplayName": "Penguins", "abbreviation": "PIT"}},
+                       {"homeAway": "away", "score": "", "team": {"id": "12", "displayName": "Carolina Hurricanes", "shortDisplayName": "Hurricanes", "abbreviation": "CAR"}}]}]}
+        _games615 = _meldungscheck_games614(615, {"NHL": [_nhl615]})
+        assert len(_games615) == 1 and _games615[0]["away"] == "Carolina Hurricanes" and _games615[0]["home"] == "Pittsburgh Penguins", _games615
+    finally:
+        for _k615, _v615 in _old615.items(): globals()[_k615] = _v615
+    return True
+
+_SELFTEST_EXTRA526 = [("v526_etappe1", _selftest_v526), ("v527_etappe2", _selftest_v527), ("v528_start_leise", _selftest_v528), ("v529_etappe3", _selftest_v529), ("v530_etappe4", _selftest_v530), ("v531_live_notif_final", _selftest_v531), ("v532_etappe5", _selftest_v532), ("v533_spiel_detail", _selftest_v533), ("v534_rangliste_woche_kurz", _selftest_v534), ("v535_spiel_detail_umbruch", _selftest_v535), ("v536_widget", _selftest_v536), ("v537_widget_label", _selftest_v537), ("v538_widget_clock", _selftest_v538), ("v547_qb_wechsel", _selftest_v547), ("v548_myweek_durch", _selftest_v548), ("v549_myweek_aktionen", _selftest_v549), ("v550_start_kurz", _selftest_v550), ("v551_start_kurz_persoenlich", _selftest_v551), ("v552_start_sortiert", _selftest_v552), ("v553_name_nachricht_schliessen", _selftest_v553), ("v554_test_join", _selftest_v554), ("v555_spoiler_gameday", _selftest_v555), ("v556_playoff_bild", _selftest_v556), ("v557_pirates", _selftest_v557), ("v558_kurz_b_sender", _selftest_v558), ("v559_kurz_a2", _selftest_v559), ("v560_alle_drei", _selftest_v560), ("v562_feiertags_gruss", _selftest_v562), ("v563_playoff_rechner", _selftest_v563), ("v566_gameday_tipp_button", _selftest_v566), ("v567_gameday_ausbau", _selftest_v567), ("v568_gameday_ein_spiel", _selftest_v568), ("v569_live_knopf_position", _selftest_v569), ("v570_gameday_b_drives", _selftest_v570), ("v571_penalty_a", _selftest_v571), ("v572_play_a_penalty", _selftest_v572), ("v573_kickoff_reste", _selftest_v573), ("v574_turnover_a", _selftest_v574), ("v575_pause_a", _selftest_v575), ("v576_plays_b", _selftest_v576), ("v577_plays_aufgeraeumt", _selftest_v577), ("v578_play_arten", _selftest_v578), ("v579_plays_quarter_final", _selftest_v579_plays_quarter_final), ("v580_punkte_a_highlights", _selftest_v580), ("v581_plays_a", _selftest_v581), ("v582_plays_6er", _selftest_v582), ("v583_verlauf_a", _selftest_v583), ("v584_kopf_a", _selftest_v584), ("v585_clips_a", _selftest_v585), ("v586_clips_b", _selftest_v586), ("v587_final_big", _selftest_v587), ("v588_feldleiste_live20", _selftest_v588), ("v589_pit_pitt", _selftest_v589), ("v590_steelers_gelb_redzone", _selftest_v590), ("v592_marker_orange", _selftest_v592), ("v593_endzone_schwarz", _selftest_v593), ("v594_meldungen_c", _selftest_v594), ("v595_minor_leagues", _selftest_v595), ("v614_testnacht_speed", _selftest_v614), ("v615_scorebar_speed", _selftest_v615)]  # V526: Neue Etappen-Tests hier anhaengen!
 def _startup_should_notify528(last_version, current_version, fails):
     # V528: Nur melden bei neuer Version oder Selbsttest-Fehler! Gleicher Neustart = still!
     return bool(fails) or str(last_version or "") != str(current_version or "")
