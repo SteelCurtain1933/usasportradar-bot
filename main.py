@@ -1,4 +1,6 @@
-# USA Sport Radar - V609
+# USA Sport Radar - V611
+# - V611: AHL/ECHL-Scorer-Fix (Sascha /fehler 29.12. 03:06, 15 Infos 02:02-02:05)! HockeyTech gameSummary kommt als nacktes JSONP ({...}) ohne Callback-Name, _ht_get595 konnte nur callback({...}) auspacken -> Kein JSON, Keys: [], kein Torschuetze trotz V609! Jetzt Callback-Name optional, ({...}) wird ausgepackt, Scorer/Assists koennen reinrollen! Crunch kam 03:06 bei 6:52 4:4!
+# - V610: Score kleiner = jetzt "Score korrigiert!" statt TOR/TD/RUN/KORB ABERKANNT (Sascha 29.12. 03:02 Checkers@Monsters 4:4 -> 4:3 -> 4:4, Sofascore ohne Aberkannt-Eintrag)! Bot sieht nur Score runter, weiss nicht ob Review oder Feed-Korrektur -> ehrlich korrigiert statt aberkannt behauptet! Kurze Teamnamen + kurze Score-Zeile + Uhr wie Tor-Meldung (vorher lange Namen + game_line), Wieder X (-1/-7) dazu! Gilt alle Ligen!
 # - V609: AHL-Tor war KORB (Sascha 02:39 Checkers@Monsters: Tore/Drittel kamen, aber KORB + kein Torschuetze)! Label-Logik kannte nur NHL=TOR/MLB=RUN, Rest=KORB -> jetzt NHL/AHL/ECHL=TOR, MLB/MiLB=RUN, NBA=KORB (auch aberkannt/Pause/Crunch)! Torschuetze AHL/ECHL aus HockeyTech statviewfeed gameSummary (periods/goals/scoredBy/assists/PP-SH-EN), rollt per Edit in Tor-Nachricht wie ESPN-Scorer! Dazu NCAAF-Reminder-Button nur 🏈 statt 🎓🏈 (Standard-d war abgeschnitten)!
 # - V608: Schmale Tabellen-Fenster breiter (Sascha-Screenshots 28.12. 23:44, V607 fast alles gut)! ❌Schliessen in ECHL/AHL/NHL/MLB, ⭐AFC North und Southern South noch knapp, weil Nachricht Welche Division? schmal = Buttons schmal! Jetzt Welche Division willst du sehen? + ⭐ = Division mit deinem Team, Liga-Auswahl Welche Liga willst du sehen? + ⭐ Favoriten = alle deine Teams -> breitere Nachricht = breitere Buttons!
 # - V607: Alle-Ligen-Screenshot-Runde (Sascha 28.12. 23:33)! Passt: NCAAF komplett, ⭐ Meine ueberall! Abgeschnitten: NHL Metropolitan⭐ -> Metro, MLB National League⭐ -> National (American League -> American), MiLB fast alles -> Eastern NE/SW, Intl East/West, PCL East/West, Southern/Texas North/South, NFL ⭐AFC North ohne Leerzeichen nach Stern! ❌ Schliessen in schmalen ECHL/AHL-Fenstern eng -> ❌Schliessen ohne Leerzeichen ueberall!
@@ -292,7 +294,7 @@ for _n in ["apscheduler", "apscheduler.executors.default", "apscheduler.schedule
 # TOKEN: Auf Render kommt der Token aus der geheimen Variable BOT_TOKEN (auf der Render-Website eintragen).
 # In dieser Datei steht KEIN echter Token - so ist sie sicher fuer GitHub.
 TOKEN = os.getenv("BOT_TOKEN", "").strip()  # V476: Kein Platzhalter mehr - fehlt der Token, sagt der Env-Check das klar!
-BOT_VERSION = "V609"
+BOT_VERSION = "V611"
 # STILLE-FEHLER-SPEICHER! Statt except: pass -> Fehler landen hier (max 30, Ring)! Owner sieht sie per /fehler!
 _SILENT_ERRORS = []  # [(zeit, wo, fehler)]
 _SILENT_INFOS = []  # V408: Infos (keine Fehler!) - getrennt von _SILENT_ERRORS!
@@ -1025,6 +1027,13 @@ def _score_line_short(ev, lg):
     except Exception:
         try: return _score_only(ev)
         except Exception: return ""
+def _score_corrected_text610(ev, lg, team_neg, scores, d_neg):
+    # V610: Score runter = korrigiert, nicht automatisch aberkannt (Review oder Feed-Fehler sieht man nicht)!
+    try: _clk610 = live_clock(ev, lg) or ""
+    except Exception: _clk610 = ""
+    _time610 = f" • ⏰ {_clk610}" if _clk610 else ""
+    _emoji610 = (LEAGUES.get(lg) or {}).get("emoji", "🏟️")
+    return f"↩️ Score korrigiert! {_short_team(team_neg)} • {_emoji610} {_score_line_short(ev, lg)}{_time610} • Wieder {(scores or {}).get(team_neg, 0)} ({d_neg})"
 def _has_game_next_week(team_full, lg):
     # Bye Week Check! Hat Team in nächsten 7 Tagen (ab morgen) ein Spiel?
     try:
@@ -1205,6 +1214,11 @@ def _milb_events595(a, b):
         for _ev in _out: _seen[_ev["id"]] = _ev
         return sorted(_seen.values(), key=lambda e: e.get("date", ""))
     return _minor_cache595(("milb", a.isoformat(), b.isoformat()), 45, _fetch595) or []
+def _ht_unwrap_jsonp611(txt):
+    # V611: HockeyTech liefert mal callback({...}), mal nackt ({...}) - beides auspacken, reines JSON lassen!
+    _t = (txt or "").strip()
+    _m = re.match(r"^(?:[A-Za-z_$][\w$.]*)?\((.*)\)\s*;?$", _t, re.S)
+    return _m.group(1).strip() if _m else _t
 def _ht_get595(league, feed, view, extra=None):
     _cfg = _HT595[league]
     for _key in _cfg["keys"]:
@@ -1214,9 +1228,7 @@ def _ht_get595(league, feed, view, extra=None):
             _params.update(extra or {})
             _r = _http_get("https://lscluster.hockeytech.com/feed/index.php", params=_params, timeout=12, retries=1)
             if _r is None: continue
-            _txt = (_r.text or "").strip()
-            _m = re.match(r"^[A-Za-z_$][\w$.]*\((.*)\)\s*;?$", _txt, re.S)
-            if _m: _txt = _m.group(1)
+            _txt = _ht_unwrap_jsonp611(_r.text or "")  # V611: auch nacktes ({...})!
             try:
                 _d = json.loads(_txt)
             except Exception:
@@ -16280,16 +16292,11 @@ async def live_score_job(context):
                     # Score geaendert?
                     if cfg.get("score") and state == "in" and scores != prev["scores"]:
                         diffs = {k: scores.get(k, 0) - prev["scores"].get(k, 0) for k in scores}
-                        # TOR ABERKANNT! Score ist KLEINER geworden (z.B. NHL-Tor zurueckgenommen, NFL-TD overturned)!
+                        # V610: Score KLEINER = korrigiert! Ob Review/Aberkannt oder Feed-Fehler weiss der Bot nicht!
                         _neg = {k: v for k, v in diffs.items() if v < 0}
                         if _neg:
                             _team_neg = min(_neg, key=lambda k: _neg[k]); _d_neg = _neg[_team_neg]
-                            if lg in ("NHL", "AHL", "ECHL"): _label_neg = "TOR ABERKANNT"  # V609
-                            elif lg in ("NFL", "NCAAF"): _label_neg = "TOUCHDOWN ABERKANNT" if _d_neg <= -6 else "FIELD GOAL ABERKANNT" if _d_neg == -3 else "SCORE ABERKANNT"
-                            elif lg in ("MLB", "MiLB"): _label_neg = "RUN ABERKANNT"  # V609
-                            elif lg == "NBA": _label_neg = "KORB ABERKANNT"
-                            else: _label_neg = "PUNKT ABERKANNT"
-                            try: await _live_send_dnd(context, uid, eid, lg, _fav_disp, f"❌ {_label_neg}! {_team_neg} • {LEAGUES[lg]['emoji']} {game_line(ev, lg)} • Wieder {scores.get(_team_neg, 0)} - zurückgenommen!")
+                            try: await _live_send_dnd(context, uid, eid, lg, _fav_disp, _score_corrected_text610(ev, lg, _team_neg, scores, _d_neg))
                             except Exception: pass
                         scorer = max(diffs, key=lambda k: diffs[k]) if diffs else ""
                         d = diffs.get(scorer, 0)
@@ -25891,7 +25898,7 @@ def _selftest_v578():
 
 def _selftest_v579_plays_quarter_final():
     import inspect as _insp579
-    assert BOT_VERSION == "V609"  # V595 mitgezogen
+    assert BOT_VERSION == "V611"  # V595 mitgezogen
     # Punkte: 3 Zeilen, Stand Zeile1, XP an Spieler-Zeile (Q1 aus v576-Fixture-Logik mini)
     _ev={"id":"x","status":{"period":2,"type":{"state":"in"}},"competitions":[{"competitors":[
         {"homeAway":"away","score":"7","team":{"id":"1","abbreviation":"JMU","displayName":"James Madison Dukes","shortDisplayName":"Dukes"}},
@@ -25929,7 +25936,7 @@ def _selftest_v579_plays_quarter_final():
 def _selftest_v580():
     # V580: Punkte A mit Saschas Screenshot-Texten + Highlights-Matching ESPN vor anderem Kanal!
     import inspect as _insp580
-    assert BOT_VERSION == "V609"  # V595 mitgezogen
+    assert BOT_VERSION == "V611"  # V595 mitgezogen
     _ev580 = {"id": "jmu580", "status": {"period": 4, "type": {"state": "post"}}, "competitions": [{"competitors": [
         {"homeAway": "away", "score": "31", "team": {"id": "256", "abbreviation": "JMU", "displayName": "James Madison Dukes", "shortDisplayName": "James Madison", "location": "James Madison", "name": "Dukes"}},
         {"homeAway": "home", "score": "17", "team": {"id": "221", "abbreviation": "PITT", "displayName": "Pittsburgh Panthers", "shortDisplayName": "Pitt", "location": "Pittsburgh", "name": "Panthers"}}]}]}
@@ -25966,7 +25973,7 @@ def _selftest_v580():
 
 def _selftest_v581():
     # V581 Plays A hybrid: Final chronologisch, Live neueste oben, Receiver volle Namen!
-    assert BOT_VERSION == "V609"  # V595 mitgezogen
+    assert BOT_VERSION == "V611"  # V595 mitgezogen
     assert _play_lines572("#7 J.Evans pass complete to Jeremiah Harrison for 18 yards for a 1st down") == "▶️ Pass complete • +18 Yds\n👤 J.Evans → J.Harrison • ✅ 1st Down"
     assert _play_lines572("JC Evans pass complete to Corey Scott for 50 yards") == "▶️ Pass complete • +50 Yds\n👤 JC Evans → C.Scott"
     assert _play_lines572("#7 J.Evans pass complete to #3 J. Harrison for 18 yards") == "▶️ Pass complete • +18 Yds\n👤 J.Evans → J.Harrison"
@@ -26001,7 +26008,7 @@ def _selftest_v581():
 
 def _selftest_v582():
     # V582 Plays A aufgeteilt: 6 pro Seite, Bereich im Kopf!
-    assert BOT_VERSION == "V609"  # V595 mitgezogen
+    assert BOT_VERSION == "V611"  # V595 mitgezogen
     _ev582 = {"id": "x582", "status": {"period": 4, "type": {"state": "post"}}, "competitions": [{"competitors": [
         {"homeAway": "away", "score": "7", "team": {"id": "1", "abbreviation": "JMU", "displayName": "James Madison Dukes", "shortDisplayName": "Dukes"}},
         {"homeAway": "home", "score": "0", "team": {"id": "2", "abbreviation": "PITT", "displayName": "Pittsburgh Panthers", "shortDisplayName": "Panthers"}}]}]}
@@ -26033,7 +26040,7 @@ def _selftest_v582():
 
 def _selftest_v583():
     # V583 Verlauf A: nummeriert, 2 Zeilen, Uhr raus, Seite statt von 15!
-    assert BOT_VERSION == "V609"  # V595 mitgezogen
+    assert BOT_VERSION == "V611"  # V595 mitgezogen
     assert _plays_body583(_plays_body581(_play_lines572("#7 J.Evans pass complete to Jeremiah Harrison for 18 yards for a 1st down"))) == "▶️ Pass +18 ✅\n👤 J.Evans → J.Harrison"  # langer Pfeil bleibt Zeile!
     _ev583 = {"id": "x583", "status": {"period": 4, "type": {"state": "post"}}, "competitions": [{"competitors": [
         {"homeAway": "away", "score": "31", "team": {"id": "1", "abbreviation": "JMU", "displayName": "James Madison Dukes", "shortDisplayName": "Dukes"}},
@@ -26065,7 +26072,7 @@ def _selftest_v583():
 
 def _selftest_v584():
     # V584 Kopf A: keine Play-Zahl, Seite in Kopfzeile, Buttons kurz!
-    assert BOT_VERSION == "V609"  # V595 mitgezogen
+    assert BOT_VERSION == "V611"  # V595 mitgezogen
     _ev584 = {"id": "x584", "status": {"period": 4, "type": {"state": "post"}}, "competitions": [{"competitors": [
         {"homeAway": "away", "score": "7", "team": {"id": "1", "abbreviation": "JMU", "displayName": "James Madison Dukes", "shortDisplayName": "Dukes"}},
         {"homeAway": "home", "score": "0", "team": {"id": "2", "abbreviation": "PITT", "displayName": "Pittsburgh Panthers", "shortDisplayName": "Panthers"}}]}]}
@@ -26098,7 +26105,7 @@ def _selftest_v584():
 
 def _selftest_v585():
     # V585 Clips A: Saschas JMU-PITT-Fall, Final Q1-Q4 + Live neueste oben!
-    assert BOT_VERSION == "V609"  # V595 mitgezogen
+    assert BOT_VERSION == "V611"  # V595 mitgezogen
     _ev585 = {"id": "x585", "status": {"period": 4, "type": {"state": "post"}}, "competitions": [{"competitors": [
         {"homeAway": "away", "score": "31", "team": {"id": "256", "abbreviation": "JMU", "displayName": "James Madison Dukes", "shortDisplayName": "Dukes"}},
         {"homeAway": "home", "score": "17", "team": {"id": "221", "abbreviation": "PITT", "displayName": "Pittsburgh Panthers", "shortDisplayName": "Panthers"}}]}]}
@@ -26155,7 +26162,7 @@ def _selftest_v585():
 
 def _selftest_v586():
     # V586 Clips B: Button-Label kurz, Receiver-Pfeil, Highlights, Sack!
-    assert BOT_VERSION == "V609"  # V595 mitgezogen
+    assert BOT_VERSION == "V611"  # V595 mitgezogen
     assert _plays_clip_button586({"headline": "James Madison Dukes vs. Pittsburgh Panthers: Full Highlights", "duration": "1:17"}) == "▶️ Full Highlights • 1:17"
     assert _plays_clip_button586({"headline": "x", "name": "JC Evans", "receiver_line": "→ Corey Scott", "detail": "50-Yd TD", "period": 2, "duration": "0:29"}) == "▶️ Q2 Evans→Scott 50-Yd TD • 0:29"
     assert _plays_clip_button586({"headline": "x", "name": "Corey Scott", "receiver_line": "← JC Evans", "detail": "50-Yd TD", "period": 2, "duration": "0:29"}) == "▶️ Q2 Evans→Scott 50-Yd TD • 0:29"
@@ -26167,7 +26174,7 @@ def _selftest_v586():
 
 def _selftest_v587():
     # V587: Final in 30 Sek. 1A + Big Plays 2A!
-    assert BOT_VERSION == "V609"  # V595 mitgezogen
+    assert BOT_VERSION == "V611"  # V595 mitgezogen
     _ev587 = {"id": "x587", "status": {"period": 4, "type": {"state": "post"}}, "competitions": [{"competitors": [
         {"homeAway": "away", "score": "31", "team": {"id": "256", "abbreviation": "JMU", "displayName": "James Madison Dukes", "shortDisplayName": "Dukes"}},
         {"homeAway": "home", "score": "17", "team": {"id": "221", "abbreviation": "PITT", "displayName": "Pittsburgh Panthers", "shortDisplayName": "Panthers"}}]}]}
@@ -26231,7 +26238,7 @@ def _selftest_v587():
 
 def _selftest_v588():
     # V588: Feldleiste A + 20-Sek-Einzel-Live mit Schutz + 65-Yd TD klar!
-    assert BOT_VERSION == "V609"  # V595 mitgezogen
+    assert BOT_VERSION == "V611"  # V595 mitgezogen
     _ev588 = {"id": "x588", "status": {"displayClock": "10:24", "period": 1, "type": {"state": "in", "detail": ""}},
         "competitions": [{"competitors": [
             {"homeAway": "away", "score": "0", "team": {"id": "5", "abbreviation": "CLE", "displayName": "Cleveland Browns", "shortDisplayName": "Browns"}},
@@ -26303,7 +26310,7 @@ def _selftest_v588():
 
 def _selftest_v589():
     # V589/V593: PIT/PITT getrennt, Endzonen schwarz!
-    assert BOT_VERSION == "V609"  # V595 mitgezogen
+    assert BOT_VERSION == "V611"  # V595 mitgezogen
     _ev589 = {"competitions": [{"competitors": [
         {"homeAway": "away", "team": {"abbreviation": "CAR"}},
         {"homeAway": "home", "team": {"abbreviation": "PIT"}}]}]}
@@ -26318,7 +26325,7 @@ def _selftest_v589():
 
 def _selftest_v590():
     # V590/V593: schwarze Endzonen + roter Marker, Ball/First-Down gewinnt!
-    assert BOT_VERSION == "V609"  # V595 mitgezogen
+    assert BOT_VERSION == "V611"  # V595 mitgezogen
     _ev590 = {"competitions": [{"competitors": [
         {"homeAway": "away", "team": {"abbreviation": "CAR"}},
         {"homeAway": "home", "team": {"abbreviation": "PIT"}}]}]}
@@ -26332,7 +26339,7 @@ def _selftest_v590():
 
 def _selftest_v592():
     # V592/V593: Marker rot, Endzonen schwarz statt Teamfarben!
-    assert BOT_VERSION == "V609"  # V595 mitgezogen
+    assert BOT_VERSION == "V611"  # V595 mitgezogen
     _ev592 = {"competitions": [{"competitors": [
         {"homeAway": "away", "team": {"abbreviation": "SF"}},
         {"homeAway": "home", "team": {"abbreviation": "KC"}}]}]}
@@ -26346,7 +26353,7 @@ def _selftest_v592():
 
 def _selftest_v593():
     # V593: Endzonen schwarz, Red Zone rot, keine Teamfarben!
-    assert BOT_VERSION == "V609"  # V595 mitgezogen
+    assert BOT_VERSION == "V611"  # V595 mitgezogen
     _ev593 = {"competitions": [{"competitors": [
         {"homeAway": "away", "team": {"abbreviation": "SF"}},
         {"homeAway": "home", "team": {"abbreviation": "KC"}}]}]}
@@ -26359,7 +26366,7 @@ def _selftest_v593():
 
 def _selftest_v594():
     # V594: Meldungen C - Turnover/Big-Schalter + Preset Nur Wichtiges!
-    assert BOT_VERSION == "V609"  # V595 mitgezogen
+    assert BOT_VERSION == "V611"  # V595 mitgezogen
     assert _big_preset594("NFL") == {"score": True, "final": True, "big": True, "period": False, "crunch": False, "start": False, "breaking": False}
     assert _big_preset594("NBA")["big"] is False and _big_preset594("NBA")["score"] is True
     _kb594 = _next_live_kb532({"big": True}, "NFL", "594", expanded=True)
@@ -26401,7 +26408,7 @@ def _selftest_v594():
 
 def _selftest_v595():
     # V595: Minor Leagues - Adapter MiLB (MLB Stats) + AHL/ECHL (HockeyTech) mit Fake-Daten, kein Netz!
-    assert BOT_VERSION == "V609"
+    assert BOT_VERSION == "V611"
     assert set(_MINOR595) == {"MiLB", "AHL", "ECHL"}
     assert "Wilkes-Barre/Scranton Penguins" in TEAMS["AHL"] and "Wheeling Nailers" in TEAMS["ECHL"] and "Altoona Curve" in TEAMS["MiLB"]
     assert _espn_team_news("AHL", "Wilkes-Barre/Scranton Penguins") == [] and _espn_news_uncached521("MiLB") == []
@@ -26490,6 +26497,13 @@ def _selftest_v595():
         assert _ht_goal_line609({}) == "" and _ht_goal_line609({"periods": []}) == "", "V609: kein Tor = leer!"
         _src609 = _insp600.getsource(_scorer_update_job)
         assert "_ht_last_goal609" in _src609, "V609: Scorer-Job HockeyTech!"
+        _ev610 = {"status": {"displayClock": "09:23", "period": 3, "type": {"state": "in"}}, "competitions": [{"competitors": [{"homeAway": "away", "score": "4", "team": {"displayName": "Charlotte Checkers", "shortDisplayName": "Checkers"}}, {"homeAway": "home", "score": "3", "team": {"displayName": "Cleveland Monsters", "shortDisplayName": "Monsters"}}]}]}
+        _txt610 = _score_corrected_text610(_ev610, "AHL", "Cleveland Monsters", {"Charlotte Checkers": 4, "Cleveland Monsters": 3}, -1)
+        assert _txt610 == "↩️ Score korrigiert! Monsters • 🥅 Checkers 4 : 3 Monsters • ⏰ 09:23 P3 • Wieder 3 (-1)", _txt610
+        assert "ABERKANNT" not in _txt610 and "Cleveland" not in _txt610 and "Charlotte" not in _txt610, "V610: korrigiert + kurze Namen!"
+        assert json.loads(_ht_unwrap_jsonp611('({"details":{"id":1029566},"periods":[]})'))["details"]["id"] == 1029566, "V611: nacktes JSONP!"
+        assert _ht_unwrap_jsonp611('callback({"a":1});') == '{"a":1}' and _ht_unwrap_jsonp611('{"a":1}') == '{"a":1}', "V611: Callback + reines JSON!"
+        assert _ht_goal_line609(json.loads(_ht_unwrap_jsonp611('({"details":{"id":1},"periods":[{"goals":[{"team":{"name":"Cleveland Monsters"},"scoredBy":{"firstName":"Test","lastName":"Scorer"},"assists":[],"properties":{}}]}]})'))) == "🏒 Tor: Test Scorer (Monsters)", "V611: Scorer aus JSONP!"
         assert _ncaaf_conf_short604("American Conference") == "American" and _ncaaf_conf_short604("Big Ten Conference") == "Big Ten"
         globals()["_http_get"] = _fake_ht595
         # V596: Datum ohne ISO nur ueber date_played+schedule_time+timezone (Chicago = UTC-6)!
