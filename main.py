@@ -1,4 +1,5 @@
-# USA Sport Radar - V608
+# USA Sport Radar - V609
+# - V609: AHL-Tor war KORB (Sascha 02:39 Checkers@Monsters: Tore/Drittel kamen, aber KORB + kein Torschuetze)! Label-Logik kannte nur NHL=TOR/MLB=RUN, Rest=KORB -> jetzt NHL/AHL/ECHL=TOR, MLB/MiLB=RUN, NBA=KORB (auch aberkannt/Pause/Crunch)! Torschuetze AHL/ECHL aus HockeyTech statviewfeed gameSummary (periods/goals/scoredBy/assists/PP-SH-EN), rollt per Edit in Tor-Nachricht wie ESPN-Scorer! Dazu NCAAF-Reminder-Button nur 🏈 statt 🎓🏈 (Standard-d war abgeschnitten)!
 # - V608: Schmale Tabellen-Fenster breiter (Sascha-Screenshots 28.12. 23:44, V607 fast alles gut)! ❌Schliessen in ECHL/AHL/NHL/MLB, ⭐AFC North und Southern South noch knapp, weil Nachricht Welche Division? schmal = Buttons schmal! Jetzt Welche Division willst du sehen? + ⭐ = Division mit deinem Team, Liga-Auswahl Welche Liga willst du sehen? + ⭐ Favoriten = alle deine Teams -> breitere Nachricht = breitere Buttons!
 # - V607: Alle-Ligen-Screenshot-Runde (Sascha 28.12. 23:33)! Passt: NCAAF komplett, ⭐ Meine ueberall! Abgeschnitten: NHL Metropolitan⭐ -> Metro, MLB National League⭐ -> National (American League -> American), MiLB fast alles -> Eastern NE/SW, Intl East/West, PCL East/West, Southern/Texas North/South, NFL ⭐AFC North ohne Leerzeichen nach Stern! ❌ Schliessen in schmalen ECHL/AHL-Fenstern eng -> ❌Schliessen ohne Leerzeichen ueberall!
 # - V606: Tabellen-Buttons kurz (Sascha-Screenshots 28.12. 23:26)! ⭐ Meine Teams wurde in schmalen Liga-Fenstern abgeschnitten -> in Ligen jetzt ⭐ Meine, ⭐ Alle Favoriten -> ⭐ Alle, Andere Division/Conference -> Divisionen/Conferences! NCAAF-Meine-Teams-Ueberschriften endlich kurz (SEC/ACC/Big Ten/American statt Southeastern/Atlantic Coast Conference) + (Gesamt-Record) statt (Alle = Gesamt-Record)!
@@ -291,7 +292,7 @@ for _n in ["apscheduler", "apscheduler.executors.default", "apscheduler.schedule
 # TOKEN: Auf Render kommt der Token aus der geheimen Variable BOT_TOKEN (auf der Render-Website eintragen).
 # In dieser Datei steht KEIN echter Token - so ist sie sicher fuer GitHub.
 TOKEN = os.getenv("BOT_TOKEN", "").strip()  # V476: Kein Platzhalter mehr - fehlt der Token, sagt der Env-Check das klar!
-BOT_VERSION = "V608"
+BOT_VERSION = "V609"
 # STILLE-FEHLER-SPEICHER! Statt except: pass -> Fehler landen hier (max 30, Ring)! Owner sieht sie per /fehler!
 _SILENT_ERRORS = []  # [(zeit, wo, fehler)]
 _SILENT_INFOS = []  # V408: Infos (keine Fehler!) - getrennt von _SILENT_ERRORS!
@@ -1388,6 +1389,39 @@ def _ht_events595(league, a, b):
         for _ev in _out: _seen[_ev["id"]] = _ev
         return sorted(_seen.values(), key=lambda e: e.get("date", ""))
     return _minor_cache595(("ht", league, a.isoformat(), b.isoformat()), 45, _fetch595) or []
+def _ht_goal_line609(data):
+    # V609: Letztes Tor aus HockeyTech gameSummary (periods[].goals[] scoredBy/assists/properties)!
+    try:
+        _goals = []
+        for _per in (data.get("periods", []) or []) if isinstance(data, dict) else []:
+            for _g in ((_per or {}).get("goals", []) or []):
+                if isinstance(_g, dict): _goals.append(_g)
+        if not _goals: return ""
+        _g = _goals[-1]
+        _sb = _g.get("scoredBy", {}) or {}
+        _name = f"{_sb.get('firstName','')} {_sb.get('lastName','')}".strip()
+        if not _name: return ""
+        _team = _short_team(str((_g.get("team", {}) or {}).get("name", "") or ""))
+        _ass = [f"{(_a or {}).get('firstName','')} {(_a or {}).get('lastName','')}".strip() for _a in (_g.get("assists", []) or [])]
+        _ass = [x for x in _ass if x]
+        _props = _g.get("properties", {}) or {}
+        _tag = "PP" if str(_props.get("isPowerPlay", "0")) == "1" else "SH" if str(_props.get("isShortHanded", "0")) == "1" else "EN" if str(_props.get("isEmptyNet", "0")) == "1" else "Penalty Shot" if str(_props.get("isPenaltyShot", "0")) == "1" else ""
+        _txt = f"🏒 Tor: {_name}" + (f" ({_team})" if _team else "")
+        if _ass: _txt += " • Assists: " + ", ".join(_ass)
+        if _tag: _txt += f" • {_tag}"
+        return _txt
+    except Exception:
+        return ""
+def _ht_last_goal609(league, eid):
+    try:
+        _gid = str(eid or "").rsplit("-", 1)[-1].strip()
+        if not _gid.isdigit(): return ""
+        _d = _ht_get595(league, "statviewfeed", "gameSummary", {"game_id": _gid})
+        _line = _ht_goal_line609(_d)
+        if not _line: _log_info(f"hockeytech:{league}:gameSummary", f"Kein Tor-Scorer fuer game_id {_gid}, Keys: {list(_d.keys())[:8] if isinstance(_d, dict) else type(_d).__name__}")
+        return _line
+    except Exception:
+        return ""
 def _minor_scoreboard595(league, dates=None, limit=100):
     _a, _b = _minor_range595(dates)
     _evs = _milb_events595(_a, _b) if league == "MiLB" else _ht_events595(league, _a, _b)
@@ -13797,7 +13831,7 @@ async def settings_reminder_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         for _l460 in _lg460:
             _v460 = _ov460.get(_l460, "std")
             _t460 = "Standard" if _v460 == "std" else (fmt_reminder(_v460) if _v460 is not None else "Aus")
-            _lg_btns527.append(InlineKeyboardButton(f"{LEAGUES[_l460]['emoji']} {_l460}: {_t460}", callback_data=f"reminder_league:{_l460}"))
+            _lg_btns527.append(InlineKeyboardButton(f"{'🏈' if _l460 == 'NCAAF' else LEAGUES[_l460]['emoji']} {_l460}: {_t460}", callback_data=f"reminder_league:{_l460}"))  # V609: NCAAF nur 1 Emoji, Standard-d war ab!
         _rows460 += [_lg_btns527[_i527:_i527+2] for _i527 in range(0, len(_lg_btns527), 2)]
     except Exception: pass
     _rows460.append([InlineKeyboardButton("🔕 Aus" if cur is not None else "✅ Aus", callback_data="reminder_set:off"), InlineKeyboardButton(f"{'✅' if get_morning_briefing(uid) else '❌'} ☀️ Morgen", callback_data="morning_toggle")])
@@ -15959,6 +15993,24 @@ async def _scorer_update_job(context):
                         _LIVE_LAST_TXT[(uid, str(eid))] = _new_txt228
                     except Exception: pass
             except Exception: pass
+        # V609: AHL/ECHL-Scorer aus HockeyTech gameSummary statt ESPN (ESPN kennt Minor nicht)!
+        if lg in ("AHL", "ECHL"):
+            _sc609 = ""
+            try: _sc609 = (await asyncio.to_thread(_ht_last_goal609, lg, eid)) or ""
+            except Exception: _sc609 = ""
+            if _sc609.strip() and _sc609.strip() not in orig and _window_is_current(uid, eid, orig):
+                try:
+                    await context.bot.edit_message_text(chat_id=uid, message_id=mid, text=orig + "\n" + _sc609.strip())
+                    _LIVE_LAST_TXT[(uid, str(eid))] = orig + "\n" + _sc609.strip()
+                except Exception: pass
+            elif not _sc609.strip():
+                try:
+                    _try609 = int((context.job.data or {}).get("try", 1) or 1)
+                    if _try609 < 3 and context.job_queue:
+                        _nd609 = dict(context.job.data or {}); _nd609["try"] = _try609 + 1
+                        context.job_queue.run_once(_scorer_update_job, 60 if _try609 == 1 else 120, data=_nd609, name=f"scorer_ht609_{eid}_{mid}_{_try609+1}")
+                except Exception: pass
+            return
         # Summary-Details holen (da steht der Scorer wirklich drin!)
         _dets = []
         try: _dets = (await asyncio.to_thread(espn_summary_details, {"id": eid}, lg)) or []
@@ -16232,9 +16284,9 @@ async def live_score_job(context):
                         _neg = {k: v for k, v in diffs.items() if v < 0}
                         if _neg:
                             _team_neg = min(_neg, key=lambda k: _neg[k]); _d_neg = _neg[_team_neg]
-                            if lg == "NHL": _label_neg = "TOR ABERKANNT"
+                            if lg in ("NHL", "AHL", "ECHL"): _label_neg = "TOR ABERKANNT"  # V609
                             elif lg in ("NFL", "NCAAF"): _label_neg = "TOUCHDOWN ABERKANNT" if _d_neg <= -6 else "FIELD GOAL ABERKANNT" if _d_neg == -3 else "SCORE ABERKANNT"
-                            elif lg == "MLB": _label_neg = "RUN ABERKANNT"
+                            elif lg in ("MLB", "MiLB"): _label_neg = "RUN ABERKANNT"  # V609
                             elif lg == "NBA": _label_neg = "KORB ABERKANNT"
                             else: _label_neg = "PUNKT ABERKANNT"
                             try: await _live_send_dnd(context, uid, eid, lg, _fav_disp, f"❌ {_label_neg}! {_team_neg} • {LEAGUES[lg]['emoji']} {game_line(ev, lg)} • Wieder {scores.get(_team_neg, 0)} - zurückgenommen!")
@@ -16261,9 +16313,10 @@ async def live_score_job(context):
                                     try:
                                         _ltd = dict(prev.get("last_td") or {}); _ltd[scorer] = _now_ts; prev["last_td"] = _ltd
                                     except Exception: pass
-                            elif lg == "NHL": label = "TOR"
-                            elif lg == "MLB": label = "RUN"
-                            else: label = "KORB"
+                            elif lg in ("NHL", "AHL", "ECHL"): label = "TOR"  # V609: AHL war KORB!
+                            elif lg in ("MLB", "MiLB"): label = "RUN"  # V609: MiLB war KORB!
+                            elif lg == "NBA": label = "KORB"
+                            else: label = "PUNKT"
                             # XP / 2PC kurz nach TD = KEIN eigener Push! TD-Nachricht aendert sich per Edit (Scorer-Job)!
                             # Vorher: TD-Push + extra XP-Push untereinander = Stapel! Jetzt: TD-Nachricht wird zu "TD + XP" editiert!
                             _skip_xp222 = (lg in ("NFL", "NCAAF") and label in ("EXTRA POINT", "2-POINT CONVERSION") and _recent_td)
@@ -16294,8 +16347,8 @@ async def live_score_job(context):
                                 elif "EXTRA POINT" in label or "2-POINT" in label: _lbl2 = label.title() if _is_fav_scorer else label.lower()+"..."
                                 else: _lbl2 = label
                                 _emoji2 = "🔴" if "TOUCHDOWN" in label else "🏈"
-                            elif lg=="NHL": _lbl2 = "TOR!" if _is_fav_scorer else "Tor..."; _emoji2="🏒"
-                            elif lg=="MLB": _lbl2 = "RUN!" if _is_fav_scorer else "Run..."; _emoji2="⚾"
+                            elif lg in ("NHL","AHL","ECHL"): _lbl2 = "TOR!" if _is_fav_scorer else "Tor..."; _emoji2="🏒"  # V609
+                            elif lg in ("MLB","MiLB"): _lbl2 = "RUN!" if _is_fav_scorer else "Run..."; _emoji2="⚾"  # V609
                             elif lg=="NBA": _lbl2 = "Korb!" if _is_fav_scorer else "Korb..."; _emoji2="🏀"
                             else: _lbl2 = label; _emoji2=LEAGUES[lg]['emoji']
                             # Zeit dazu! Sonst weiß man nicht, wann der Score war!
@@ -16333,7 +16386,7 @@ async def live_score_job(context):
                             _ort = " in München!" if _is_muc else "!"
                             if lg in ("NFL", "NCAAF"):
                                 _ht_txt = f"⏸️ Halbzeit{_ort} • {LEAGUES[lg]['emoji']} {_score_line_short(ev, lg)} • Kurze Pause! 🥤"
-                            elif lg == "NHL":
+                            elif lg in ("NHL", "AHL", "ECHL"):  # V609
                                 _ht_txt = f"⏸️ Pause! • {LEAGUES[lg]['emoji']} {_score_line_short(ev, lg)} • Kurze Pause! 🥤"
                             elif lg == "NBA":
                                 _ht_txt = f"⏸️ Halbzeit! • {LEAGUES[lg]['emoji']} {_score_line_short(ev, lg)} • Kurze Pause! 🥤"
@@ -16362,7 +16415,7 @@ async def live_score_job(context):
                     if cfg.get("period") and state == "in" and prev.get("awaiting_resume") is not None and period is not None and int(period) == int(prev.get("awaiting_resume")):
                         try:
                             _cs = _clock_secs(ev)
-                            _max = 1200 if lg == "NHL" else 900 if lg in ("NFL", "NCAAF") else 720 if lg == "NBA" else None
+                            _max = 1200 if lg in ("NHL", "AHL", "ECHL") else 900 if lg in ("NFL", "NCAAF") else 720 if lg == "NBA" else None  # V609
                             if _cs is not None and _max is not None and _cs < _max - 5:
                                 # Nur Zeit dazu! Kurz bleibt kurz! 14:17 zeigt: schon 43 Sek gespielt, weil ESPN 50 Sek braucht!
                                 try: await _live_send_dnd(context, uid, eid, lg, _fav_disp, f"▶️ {live_period_label(lg, period)} läuft! • {LEAGUES[lg]['emoji']} {_score_line_short(ev, lg)} • ⏰ {live_clock(ev, lg) or ''}")  # V211: DND!
@@ -16379,11 +16432,11 @@ async def live_score_job(context):
                                 if period is not None and int(period) == 4 and _cs is not None and 0 < _cs <= 480:
                                     _thr = 7 if lg in ("NFL","NCAAF") else 10
                                     if _diff <= _thr: _is_crunch = True
-                            elif lg == "NHL":
+                            elif lg in ("NHL", "AHL", "ECHL"):  # V609: Crunch auch Minor-Hockey!
                                 _cs = _clock_secs(ev)
                                 if period is not None and int(period) == 3 and _cs is not None and 0 < _cs <= 480:
                                     if _diff <= 1: _is_crunch = True
-                            elif lg == "MLB":
+                            elif lg in ("MLB", "MiLB"):  # V609
                                 if period is not None and int(period) >= 8:
                                     if _diff <= 2: _is_crunch = True
                             if _is_crunch:
@@ -25838,7 +25891,7 @@ def _selftest_v578():
 
 def _selftest_v579_plays_quarter_final():
     import inspect as _insp579
-    assert BOT_VERSION == "V608"  # V595 mitgezogen
+    assert BOT_VERSION == "V609"  # V595 mitgezogen
     # Punkte: 3 Zeilen, Stand Zeile1, XP an Spieler-Zeile (Q1 aus v576-Fixture-Logik mini)
     _ev={"id":"x","status":{"period":2,"type":{"state":"in"}},"competitions":[{"competitors":[
         {"homeAway":"away","score":"7","team":{"id":"1","abbreviation":"JMU","displayName":"James Madison Dukes","shortDisplayName":"Dukes"}},
@@ -25876,7 +25929,7 @@ def _selftest_v579_plays_quarter_final():
 def _selftest_v580():
     # V580: Punkte A mit Saschas Screenshot-Texten + Highlights-Matching ESPN vor anderem Kanal!
     import inspect as _insp580
-    assert BOT_VERSION == "V608"  # V595 mitgezogen
+    assert BOT_VERSION == "V609"  # V595 mitgezogen
     _ev580 = {"id": "jmu580", "status": {"period": 4, "type": {"state": "post"}}, "competitions": [{"competitors": [
         {"homeAway": "away", "score": "31", "team": {"id": "256", "abbreviation": "JMU", "displayName": "James Madison Dukes", "shortDisplayName": "James Madison", "location": "James Madison", "name": "Dukes"}},
         {"homeAway": "home", "score": "17", "team": {"id": "221", "abbreviation": "PITT", "displayName": "Pittsburgh Panthers", "shortDisplayName": "Pitt", "location": "Pittsburgh", "name": "Panthers"}}]}]}
@@ -25913,7 +25966,7 @@ def _selftest_v580():
 
 def _selftest_v581():
     # V581 Plays A hybrid: Final chronologisch, Live neueste oben, Receiver volle Namen!
-    assert BOT_VERSION == "V608"  # V595 mitgezogen
+    assert BOT_VERSION == "V609"  # V595 mitgezogen
     assert _play_lines572("#7 J.Evans pass complete to Jeremiah Harrison for 18 yards for a 1st down") == "▶️ Pass complete • +18 Yds\n👤 J.Evans → J.Harrison • ✅ 1st Down"
     assert _play_lines572("JC Evans pass complete to Corey Scott for 50 yards") == "▶️ Pass complete • +50 Yds\n👤 JC Evans → C.Scott"
     assert _play_lines572("#7 J.Evans pass complete to #3 J. Harrison for 18 yards") == "▶️ Pass complete • +18 Yds\n👤 J.Evans → J.Harrison"
@@ -25948,7 +26001,7 @@ def _selftest_v581():
 
 def _selftest_v582():
     # V582 Plays A aufgeteilt: 6 pro Seite, Bereich im Kopf!
-    assert BOT_VERSION == "V608"  # V595 mitgezogen
+    assert BOT_VERSION == "V609"  # V595 mitgezogen
     _ev582 = {"id": "x582", "status": {"period": 4, "type": {"state": "post"}}, "competitions": [{"competitors": [
         {"homeAway": "away", "score": "7", "team": {"id": "1", "abbreviation": "JMU", "displayName": "James Madison Dukes", "shortDisplayName": "Dukes"}},
         {"homeAway": "home", "score": "0", "team": {"id": "2", "abbreviation": "PITT", "displayName": "Pittsburgh Panthers", "shortDisplayName": "Panthers"}}]}]}
@@ -25980,7 +26033,7 @@ def _selftest_v582():
 
 def _selftest_v583():
     # V583 Verlauf A: nummeriert, 2 Zeilen, Uhr raus, Seite statt von 15!
-    assert BOT_VERSION == "V608"  # V595 mitgezogen
+    assert BOT_VERSION == "V609"  # V595 mitgezogen
     assert _plays_body583(_plays_body581(_play_lines572("#7 J.Evans pass complete to Jeremiah Harrison for 18 yards for a 1st down"))) == "▶️ Pass +18 ✅\n👤 J.Evans → J.Harrison"  # langer Pfeil bleibt Zeile!
     _ev583 = {"id": "x583", "status": {"period": 4, "type": {"state": "post"}}, "competitions": [{"competitors": [
         {"homeAway": "away", "score": "31", "team": {"id": "1", "abbreviation": "JMU", "displayName": "James Madison Dukes", "shortDisplayName": "Dukes"}},
@@ -26012,7 +26065,7 @@ def _selftest_v583():
 
 def _selftest_v584():
     # V584 Kopf A: keine Play-Zahl, Seite in Kopfzeile, Buttons kurz!
-    assert BOT_VERSION == "V608"  # V595 mitgezogen
+    assert BOT_VERSION == "V609"  # V595 mitgezogen
     _ev584 = {"id": "x584", "status": {"period": 4, "type": {"state": "post"}}, "competitions": [{"competitors": [
         {"homeAway": "away", "score": "7", "team": {"id": "1", "abbreviation": "JMU", "displayName": "James Madison Dukes", "shortDisplayName": "Dukes"}},
         {"homeAway": "home", "score": "0", "team": {"id": "2", "abbreviation": "PITT", "displayName": "Pittsburgh Panthers", "shortDisplayName": "Panthers"}}]}]}
@@ -26045,7 +26098,7 @@ def _selftest_v584():
 
 def _selftest_v585():
     # V585 Clips A: Saschas JMU-PITT-Fall, Final Q1-Q4 + Live neueste oben!
-    assert BOT_VERSION == "V608"  # V595 mitgezogen
+    assert BOT_VERSION == "V609"  # V595 mitgezogen
     _ev585 = {"id": "x585", "status": {"period": 4, "type": {"state": "post"}}, "competitions": [{"competitors": [
         {"homeAway": "away", "score": "31", "team": {"id": "256", "abbreviation": "JMU", "displayName": "James Madison Dukes", "shortDisplayName": "Dukes"}},
         {"homeAway": "home", "score": "17", "team": {"id": "221", "abbreviation": "PITT", "displayName": "Pittsburgh Panthers", "shortDisplayName": "Panthers"}}]}]}
@@ -26102,7 +26155,7 @@ def _selftest_v585():
 
 def _selftest_v586():
     # V586 Clips B: Button-Label kurz, Receiver-Pfeil, Highlights, Sack!
-    assert BOT_VERSION == "V608"  # V595 mitgezogen
+    assert BOT_VERSION == "V609"  # V595 mitgezogen
     assert _plays_clip_button586({"headline": "James Madison Dukes vs. Pittsburgh Panthers: Full Highlights", "duration": "1:17"}) == "▶️ Full Highlights • 1:17"
     assert _plays_clip_button586({"headline": "x", "name": "JC Evans", "receiver_line": "→ Corey Scott", "detail": "50-Yd TD", "period": 2, "duration": "0:29"}) == "▶️ Q2 Evans→Scott 50-Yd TD • 0:29"
     assert _plays_clip_button586({"headline": "x", "name": "Corey Scott", "receiver_line": "← JC Evans", "detail": "50-Yd TD", "period": 2, "duration": "0:29"}) == "▶️ Q2 Evans→Scott 50-Yd TD • 0:29"
@@ -26114,7 +26167,7 @@ def _selftest_v586():
 
 def _selftest_v587():
     # V587: Final in 30 Sek. 1A + Big Plays 2A!
-    assert BOT_VERSION == "V608"  # V595 mitgezogen
+    assert BOT_VERSION == "V609"  # V595 mitgezogen
     _ev587 = {"id": "x587", "status": {"period": 4, "type": {"state": "post"}}, "competitions": [{"competitors": [
         {"homeAway": "away", "score": "31", "team": {"id": "256", "abbreviation": "JMU", "displayName": "James Madison Dukes", "shortDisplayName": "Dukes"}},
         {"homeAway": "home", "score": "17", "team": {"id": "221", "abbreviation": "PITT", "displayName": "Pittsburgh Panthers", "shortDisplayName": "Panthers"}}]}]}
@@ -26178,7 +26231,7 @@ def _selftest_v587():
 
 def _selftest_v588():
     # V588: Feldleiste A + 20-Sek-Einzel-Live mit Schutz + 65-Yd TD klar!
-    assert BOT_VERSION == "V608"  # V595 mitgezogen
+    assert BOT_VERSION == "V609"  # V595 mitgezogen
     _ev588 = {"id": "x588", "status": {"displayClock": "10:24", "period": 1, "type": {"state": "in", "detail": ""}},
         "competitions": [{"competitors": [
             {"homeAway": "away", "score": "0", "team": {"id": "5", "abbreviation": "CLE", "displayName": "Cleveland Browns", "shortDisplayName": "Browns"}},
@@ -26250,7 +26303,7 @@ def _selftest_v588():
 
 def _selftest_v589():
     # V589/V593: PIT/PITT getrennt, Endzonen schwarz!
-    assert BOT_VERSION == "V608"  # V595 mitgezogen
+    assert BOT_VERSION == "V609"  # V595 mitgezogen
     _ev589 = {"competitions": [{"competitors": [
         {"homeAway": "away", "team": {"abbreviation": "CAR"}},
         {"homeAway": "home", "team": {"abbreviation": "PIT"}}]}]}
@@ -26265,7 +26318,7 @@ def _selftest_v589():
 
 def _selftest_v590():
     # V590/V593: schwarze Endzonen + roter Marker, Ball/First-Down gewinnt!
-    assert BOT_VERSION == "V608"  # V595 mitgezogen
+    assert BOT_VERSION == "V609"  # V595 mitgezogen
     _ev590 = {"competitions": [{"competitors": [
         {"homeAway": "away", "team": {"abbreviation": "CAR"}},
         {"homeAway": "home", "team": {"abbreviation": "PIT"}}]}]}
@@ -26279,7 +26332,7 @@ def _selftest_v590():
 
 def _selftest_v592():
     # V592/V593: Marker rot, Endzonen schwarz statt Teamfarben!
-    assert BOT_VERSION == "V608"  # V595 mitgezogen
+    assert BOT_VERSION == "V609"  # V595 mitgezogen
     _ev592 = {"competitions": [{"competitors": [
         {"homeAway": "away", "team": {"abbreviation": "SF"}},
         {"homeAway": "home", "team": {"abbreviation": "KC"}}]}]}
@@ -26293,7 +26346,7 @@ def _selftest_v592():
 
 def _selftest_v593():
     # V593: Endzonen schwarz, Red Zone rot, keine Teamfarben!
-    assert BOT_VERSION == "V608"  # V595 mitgezogen
+    assert BOT_VERSION == "V609"  # V595 mitgezogen
     _ev593 = {"competitions": [{"competitors": [
         {"homeAway": "away", "team": {"abbreviation": "SF"}},
         {"homeAway": "home", "team": {"abbreviation": "KC"}}]}]}
@@ -26306,7 +26359,7 @@ def _selftest_v593():
 
 def _selftest_v594():
     # V594: Meldungen C - Turnover/Big-Schalter + Preset Nur Wichtiges!
-    assert BOT_VERSION == "V608"  # V595 mitgezogen
+    assert BOT_VERSION == "V609"  # V595 mitgezogen
     assert _big_preset594("NFL") == {"score": True, "final": True, "big": True, "period": False, "crunch": False, "start": False, "breaking": False}
     assert _big_preset594("NBA")["big"] is False and _big_preset594("NBA")["score"] is True
     _kb594 = _next_live_kb532({"big": True}, "NFL", "594", expanded=True)
@@ -26348,7 +26401,7 @@ def _selftest_v594():
 
 def _selftest_v595():
     # V595: Minor Leagues - Adapter MiLB (MLB Stats) + AHL/ECHL (HockeyTech) mit Fake-Daten, kein Netz!
-    assert BOT_VERSION == "V608"
+    assert BOT_VERSION == "V609"
     assert set(_MINOR595) == {"MiLB", "AHL", "ECHL"}
     assert "Wilkes-Barre/Scranton Penguins" in TEAMS["AHL"] and "Wheeling Nailers" in TEAMS["ECHL"] and "Altoona Curve" in TEAMS["MiLB"]
     assert _espn_team_news("AHL", "Wilkes-Barre/Scranton Penguins") == [] and _espn_news_uncached521("MiLB") == []
@@ -26433,6 +26486,10 @@ def _selftest_v595():
         assert _div_btn_label607("NFL", "AFC North") == "AFC North" and _btn_close().text == "❌Schließen", "V607: AFC North + Schliessen ohne Leerzeichen!"
         assert "Welche Division willst du sehen?" in _insp600.getsource(tables_league_cmd) and "⭐ = Division mit deinem Team" in _insp600.getsource(tables_league_cmd), "V608: Division-Fenster breit!"
         assert "Welche Liga willst du sehen?" in _insp600.getsource(tables_all_cmd) and "⭐ Favoriten = alle deine Teams" in _insp600.getsource(tables_all_cmd), "V608: Liga-Fenster breit!"
+        assert _ht_goal_line609({"periods": [{"goals": [{"team": {"name": "Charlotte Checkers"}, "scoredBy": {"firstName": "Nick", "lastName": "Schilkey"}, "assists": [{"firstName": "Patrick", "lastName": "Brown"}], "properties": {"isPowerPlay": "1"}}]}]}) == "🏒 Tor: Nick Schilkey (Checkers) • Assists: Patrick Brown • PP", "V609: HockeyTech-Scorer!"
+        assert _ht_goal_line609({}) == "" and _ht_goal_line609({"periods": []}) == "", "V609: kein Tor = leer!"
+        _src609 = _insp600.getsource(_scorer_update_job)
+        assert "_ht_last_goal609" in _src609, "V609: Scorer-Job HockeyTech!"
         assert _ncaaf_conf_short604("American Conference") == "American" and _ncaaf_conf_short604("Big Ten Conference") == "Big Ten"
         globals()["_http_get"] = _fake_ht595
         # V596: Datum ohne ISO nur ueber date_played+schedule_time+timezone (Chicago = UTC-6)!
