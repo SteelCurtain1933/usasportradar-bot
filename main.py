@@ -1,4 +1,5 @@
-# USA Sport Radar - V625
+# USA Sport Radar - V626
+# - V626: NHL LIVE KOMPAKT + TORE (Sascha-Idee 31.12. abends, bis 23:30 gebaut)! Einzel-Live NHL zeigt jetzt kurze Zeilen statt Wurst: Score, Uhr, Schuesse, letztes Tor, Power Play. Neue Knoepfe 🎯 Tore + 📊 Live-Stats direkt am Spiel (auch Endstand): Tore-Verlauf neueste zuerst nach Dritteln/OT/Shootout, Stand nach jedem Tor, Assists, PP/SH/EN wenn ESPN es liefert, Auto-Update pausiert auf Tore/Stats und laeuft ueber 📺 Spielstand weiter. NHL-Summary 45 Sek. Cache, Tore-Aktualisieren holt frisch. Dazu Lade-Fix: Favoriten-Live liess die Lade-Nachricht stehen, wenn ein Spiel live war. Selftest v626_nhl_live_tore!
 # - V625: ZAHLEN-KNOPF HING (Sascha 31.12. 15:35, Morgen AHL 1. MIL @ GR: oben nur tippt, sonst nix)! Ursache: Spiel-Detail lud nacheinander Scoreboard + komplette Saison-Tabelle fuer Stakes + Scorebar-Overlay auch bei Saison-Range, ohne Lade-Fenster und ohne Zeitbudget. Jetzt: sofort Lade-Fenster beim Zahlen-Knopf, Scoreboard/Stakes/Verletzungen/Wetter mit Timeout (Detail oeffnet mit Fallback-Name+Datum aus der Liste statt zu haengen), Verletzungen parallel, Scorebar-Overlay nur bei kurzen Live-Ranges (max. 7 Tage), lange HockeyTech-Ranges 5 Min. Cache statt 15 Sek., Klick-Fehler landen in /fehler statt still zu verschwinden! Selftest v625_detail_schnell!
 # - V624: SCREENSHOT-FIXES (Sascha 31.12. 11:50, V623 laeuft schon, Selbsttest OK, 0 Fehler)! 1) 1. Drittel vorbei kam 01:20 UND 01:33 doppelt, weil Deploy/Neustart in der Pause das Drittelende vergessen hatte. Abschnittenden werden jetzt wie Endstaende dauerhaft in Redis gemerkt, nach Neustart kein Doppel, Weiter-Meldung kommt trotzdem, Grund steht im Live-Protokoll. 2) Crunch bei Einzel-Spiel sagte Bruins 2:3 Penguins = Nur 1 hinten, weil ohne Favorit das erste Team als Favorit galt. Ohne Favoriten-Perspektive jetzt neutral Nur 1 Unterschied. 3) Hockey-Halbzeit/Pause doppelt raus, Drittelende macht V622 allein. Selftest v624_drittel_doppel_crunch!
 # - V623: LIVE-PROTOKOLL statt nur Sende-Log (Sascha-Idee 31.12. 01:20: Bereich, wo Live-Meldungen registriert werden oder eben nicht, mit Grund)! Sende-Log heisst jetzt Live-Protokoll (nur du, 200 Eintraege, letzte 20 sichtbar): 👀 Feed-Stand geaendert/erstmals live gesehen, ✅ geschickt, ⏭️ erkannt aber nicht geschickt (Master/Schalter aus, Stumm, DND, Endstand schon gemeldet), ⏳ Score-Korrektur gehalten, verworfene Korrektur bei Feed-Wackler, ❌ Telegram-Fehler. So sieht man danach, ob Feed, Schalter oder Bot das Problem war! Selftest v623_live_protokoll!
@@ -308,7 +309,7 @@ for _n in ["apscheduler", "apscheduler.executors.default", "apscheduler.schedule
 # TOKEN: Auf Render kommt der Token aus der geheimen Variable BOT_TOKEN (auf der Render-Website eintragen).
 # In dieser Datei steht KEIN echter Token - so ist sie sicher fuer GitHub.
 TOKEN = os.getenv("BOT_TOKEN", "").strip()  # V476: Kein Platzhalter mehr - fehlt der Token, sagt der Env-Check das klar!
-BOT_VERSION = "V625"
+BOT_VERSION = "V626"
 # STILLE-FEHLER-SPEICHER! Statt except: pass -> Fehler landen hier (max 30, Ring)! Owner sieht sie per /fehler!
 _SILENT_ERRORS = []  # [(zeit, wo, fehler)]
 _SILENT_INFOS = []  # V408: Infos (keine Fehler!) - getrennt von _SILENT_ERRORS!
@@ -12880,11 +12881,387 @@ def _field_bar588(ev, poss, dd, pos, lg="NFL"):  # V589: lg trennt PIT Steelers 
         return "⬛" + "".join(_blocks588) + "⬛", ("→" if _dir588 > 0 else "←")
     except Exception:
         return "", ""
-def _scoreboard_game_block(ev, lg, sit570=None):  # V570: sit570=(poss,dd,pos,last) = kurze Zeilen!
+
+_NHL_SUMMARY_CACHE626 = {}  # V626: eid -> (ts, summary), 45 Sek. (Auto-Update 20 Sek. darf ESPN nicht fluten)!
+def _nhl_summary626(eid, force=False):
+    # V626: NHL-Summary einmal holen (Tore + Schuesse), 45 Sek. Cache, Aktualisieren = force, Fehler = alter Stand!
+    import time as _t626
+    _key626 = str(eid or "")
+    _hit626 = _NHL_SUMMARY_CACHE626.get(_key626)
+    if _hit626 and not force and _t626.time() - _hit626[0] < 45: return _hit626[1]
+    try:
+        _r626 = _http_get("https://site.api.espn.com/apis/site/v2/sports/hockey/nhl/summary", params={"event": eid}, timeout=8)
+        _data626 = _http_json(_r626) or {}
+        if isinstance(_data626, dict) and _data626:
+            if _key626 not in _NHL_SUMMARY_CACHE626 and len(_NHL_SUMMARY_CACHE626) >= 100:
+                try: _NHL_SUMMARY_CACHE626.pop(next(iter(_NHL_SUMMARY_CACHE626)))
+                except Exception: pass
+            _NHL_SUMMARY_CACHE626[_key626] = (_t626.time(), _data626)
+            return _data626
+    except Exception: pass
+    return _hit626[1] if _hit626 else {}
+def _nhl_comp626(ev, summary=None):
+    try:
+        _comp626 = ((ev or {}).get("competitions") or [{}])[0] or {}
+        if len(_comp626.get("competitors") or []) >= 2: return _comp626
+    except Exception: pass
+    try: return (((summary or {}).get("header") or {}).get("competitions") or [{}])[0] or {}
+    except Exception: return {}
+def _nhl_teams626(ev, summary=None):
+    # V626: Away/Home sicher ueber homeAway (competitors-Reihenfolge luegt manchmal)!
+    _rows626 = []
+    for _c626 in (_nhl_comp626(ev, summary).get("competitors") or []):
+        if not isinstance(_c626, dict): continue
+        _tm626 = _c626.get("team") or {}
+        _display626 = str(_tm626.get("displayName") or _tm626.get("name") or "").strip()
+        _short626 = str(_tm626.get("shortDisplayName") or _short_team(_display626) or "").strip()
+        _abbr626 = str(_tm626.get("abbreviation") or "").strip().upper() or _short626
+        _rows626.append({"side": str(_c626.get("homeAway") or "").lower(), "abbr": _abbr626, "short": _short626,
+                         "display": _display626, "id": str(_tm626.get("id") or _c626.get("id") or ""), "score": _c626.get("score", "")})
+    _rows626.sort(key=lambda _x626: 0 if _x626.get("side") == "away" else 1 if _x626.get("side") == "home" else 2)
+    if len(_rows626) >= 2 and not all(_x626.get("side") in ("away", "home") for _x626 in _rows626[:2]):
+        _rows626[0]["side"], _rows626[1]["side"] = "away", "home"
+    return _rows626[:2]
+def _nhl_team_side626(obj, teams):
+    # V626: Team-Objekt/ID/Kuerzel/Name -> away/home, nix raten wenn nix passt!
+    if obj is None or obj == "": return ""
+    _id626 = _abbr626 = _name626 = ""
+    if isinstance(obj, dict):
+        _tm626 = obj.get("team") if isinstance(obj.get("team"), dict) else obj
+        _id626 = str(_tm626.get("id") or obj.get("teamId") or obj.get("id") or "")
+        _abbr626 = str(_tm626.get("abbreviation") or "").strip().upper()
+        _name626 = str(_tm626.get("displayName") or _tm626.get("shortDisplayName") or _tm626.get("name") or "").strip().lower()
+    else:
+        _abbr626 = str(obj).strip().upper(); _name626 = str(obj).strip().lower(); _id626 = str(obj).strip()
+    for _t626 in teams or []:
+        if _id626 and _t626.get("id") and _id626 == _t626["id"]: return _t626.get("side", "")
+    for _t626 in teams or []:
+        if _abbr626 and _abbr626 == str(_t626.get("abbr") or "").upper(): return _t626.get("side", "")
+    for _t626 in teams or []:
+        _names626 = [str(_t626.get(_k626) or "").lower() for _k626 in ("display", "short")]
+        if _name626 and any(_name626 == _n626 or (_name626 and _n626 and (_name626 in _n626 or _n626 in _name626)) for _n626 in _names626):
+            return _t626.get("side", "")
+    return ""
+def _nhl_period_clock626(d, default_period=0):
+    _per626 = 0
+    try:
+        _raw626 = (d or {}).get("period")
+        if _raw626 is None: _raw626 = (d or {}).get("periodNumber") or (d or {}).get("period_number")
+        if isinstance(_raw626, dict):
+            _txt626 = str(_raw626.get("displayValue") or _raw626.get("text") or _raw626.get("type") or "").lower()
+            if "shootout" in _txt626: _per626 = 5
+            elif "overtime" in _txt626 or _txt626.strip() == "ot": _per626 = 4
+            else: _per626 = int(_raw626.get("number") or _raw626.get("value") or 0)
+        elif isinstance(_raw626, str):
+            _low626 = _raw626.strip().lower()
+            if "shootout" in _low626 or _low626 == "so": _per626 = 5
+            elif "overtime" in _low626 or _low626 == "ot": _per626 = 4
+            else:
+                import re as _re626
+                _m626 = _re626.search(r"\d+", _low626); _per626 = int(_m626.group(0)) if _m626 else 0
+        elif _raw626 is not None: _per626 = int(_raw626)
+    except Exception: _per626 = 0
+    if not _per626:
+        try: _per626 = int(default_period or 0)
+        except Exception: _per626 = 0
+    _clock626 = ""
+    try:
+        _rawc626 = (d or {}).get("clock")
+        if isinstance(_rawc626, dict): _clock626 = str(_rawc626.get("displayValue") or _rawc626.get("value") or _rawc626.get("text") or "").strip()
+        elif _rawc626 is not None: _clock626 = str(_rawc626).strip()
+        if not _clock626: _clock626 = str((d or {}).get("time") or (d or {}).get("clockDisplay") or "").strip()
+    except Exception: _clock626 = ""
+    return _per626, _clock626
+def _nhl_person626(obj):
+    if obj is None: return ""
+    if isinstance(obj, str): return obj.strip()
+    if isinstance(obj, dict):
+        _ath626 = obj.get("athlete") if isinstance(obj.get("athlete"), dict) else obj
+        _name626 = str(_ath626.get("displayName") or _ath626.get("fullName") or _ath626.get("shortName") or _ath626.get("name") or "").strip()
+        if _name626: return _name626
+        return f"{_ath626.get('firstName', '')} {_ath626.get('lastName', '')}".strip()
+    return str(obj).strip()
+def _nhl_people626(obj):
+    _out626 = []
+    if isinstance(obj, list):
+        for _x626 in obj:
+            _n626 = _nhl_person626(_x626)
+            if _n626 and _n626 not in _out626: _out626.append(_n626)
+    elif isinstance(obj, dict):
+        _n626 = _nhl_person626(obj)
+        if _n626: _out626.append(_n626)
+    elif isinstance(obj, str) and obj.strip():
+        import re as _re626
+        for _x626 in _re626.split(r",| and ", obj):
+            _n626 = _x626.strip(" .")
+            if _n626 and _n626 not in _out626: _out626.append(_n626)
+    return _out626
+def _nhl_goal_people626(d):
+    # V626: Torschuetze + Assists aus participants/athletesInvolved/expliziten Feldern/Text, in dieser Reihenfolge!
+    import re as _re626
+    _scorer626 = ""
+    for _k626 in ("scorer", "scoredBy", "goalScorer", "athlete"):
+        _scorer626 = _nhl_person626((d or {}).get(_k626))
+        if _scorer626: break
+    _assists626 = []
+    for _k626 in ("assists", "assistedBy", "assist"):
+        _assists626 = _nhl_people626((d or {}).get(_k626))
+        if _assists626: break
+    for _k626 in ("assist1", "assist2", "primaryAssist", "secondaryAssist"):
+        _n626 = _nhl_person626((d or {}).get(_k626))
+        if _n626 and _n626 not in _assists626: _assists626.append(_n626)
+    _unknown626 = []
+    for _p626 in (d or {}).get("participants") or (d or {}).get("athletesInvolved") or []:
+        _name626 = _nhl_person626(_p626)
+        if not _name626: continue
+        _role626 = ""
+        if isinstance(_p626, dict):
+            _role626 = str(_p626.get("role") or _p626.get("type") or "").lower()
+            if isinstance(_p626.get("type"), dict): _role626 = str(_p626["type"].get("text") or _p626["type"].get("abbreviation") or "").lower()
+        if "assist" in _role626:
+            if _name626 not in _assists626: _assists626.append(_name626)
+        elif "scor" in _role626 or _role626.strip() in ("goal", "g"):
+            if not _scorer626: _scorer626 = _name626
+        elif _name626 not in _unknown626: _unknown626.append(_name626)
+    if not _scorer626 and _unknown626:
+        _scorer626 = _unknown626.pop(0)
+    for _n626 in _unknown626:
+        if _n626 != _scorer626 and _n626 not in _assists626: _assists626.append(_n626)
+    _text626 = str((d or {}).get("text") or (d or {}).get("headline") or (d or {}).get("description") or "").strip()
+    if not _assists626 and _text626:
+        _m626 = _re626.search(r"assisted by\s+(.+?)(?:\.|$)", _text626, _re626.I) or _re626.search(r"assists?\s*:\s*(.+?)(?:\.|$)", _text626, _re626.I)
+        if _m626: _assists626 = _nhl_people626(_m626.group(1).strip(" ()"))
+    if not _scorer626 and _text626:
+        _m626 = (_re626.search(r"goal scored by\s+(.+?)(?:,| assisted|\.|$)", _text626, _re626.I)
+                 or _re626.match(r"(?:[A-Z]{2,4}\s*[-:]\s*)?(.+?)\s+(?:power play |short handed |shorthanded |empty net )?goal\b", _text626, _re626.I)
+                 or _re626.match(r"(.+?)\s+(?:scores|scored)\b", _text626, _re626.I))
+        if _m626:
+            _cand626 = _re626.sub(r"^#\d+\s+", "", _m626.group(1)).strip(" -:")
+            if 2 < len(_cand626) <= 45 and "goal" not in _cand626.lower(): _scorer626 = _cand626
+    return _scorer626, [x for x in _assists626 if x != _scorer626][:2]
+def _nhl_goal_tags626(d, type_text, text):
+    _hay626 = f"{type_text} {text}".lower()
+    def _flag626(*keys):
+        for _k626 in keys:
+            _v626 = (d or {}).get(_k626)
+            if _v626 is True or str(_v626).strip().lower() in ("1", "true", "yes"): return True
+            if isinstance(_v626, str) and _v626.strip().lower() in ("pp", "power play", "powerplay", "sh", "short handed", "shorthanded", "en", "empty net"):
+                return _v626.strip().lower()
+        return False
+    _strength626 = str((d or {}).get("strength") or (d or {}).get("goalStrength") or "").lower()
+    _tags626 = []
+    if "power play" in _hay626 or "powerplay" in _hay626 or _flag626("powerPlay", "isPowerPlay", "powerPlayGoal") or _strength626 in ("pp", "power play", "powerplay"): _tags626.append("PP")
+    if "short handed" in _hay626 or "shorthanded" in _hay626 or _flag626("shortHanded", "isShortHanded", "shortHandedGoal") or _strength626 in ("sh", "short handed", "shorthanded"): _tags626.append("SH")
+    if "empty net" in _hay626 or _flag626("emptyNet", "isEmptyNet", "emptyNetGoal") or _strength626 in ("en", "empty net"): _tags626.append("EN")
+    if "penalty shot" in _hay626: _tags626.append("Penalty Shot")
+    return _tags626
+def _nhl_parse_goal626(d, teams, default_period=0):
+    if not isinstance(d, dict): return None
+    _type626 = d.get("type") or {}
+    if isinstance(_type626, dict):
+        _type_text626 = str(_type626.get("text") or _type626.get("shortText") or _type626.get("name") or "")
+        _type_abbr626 = str(_type626.get("abbreviation") or "").upper()
+    else:
+        _type_text626, _type_abbr626 = str(_type626 or ""), ""
+    _text626 = str(d.get("text") or d.get("headline") or d.get("description") or "").strip()
+    _hay626 = f"{_type_text626} {_text626}".lower()
+    if "penalty" in _type_text626.lower() and "penalty shot" not in _hay626: return None
+    if any(_x626 in _hay626 for _x626 in ("miss", "saved", "save by", "no goal", "disallowed", "waved off")): return None
+    _is_goal626 = ("goal" in _type_text626.lower() or _type_abbr626 in ("G", "PPG", "SHG", "ENG", "PS")
+                   or (bool(d.get("scoringPlay")) and "goal" in _hay626) or "goal scored" in _hay626)
+    if not _is_goal626: return None
+    _per626, _clock626 = _nhl_period_clock626(d, default_period)
+    if "shootout" in _hay626 and _per626 < 5: _per626 = 5
+    _team_obj626 = d.get("team") or d.get("scoringTeam") or d.get("teamId") or ""
+    _side626 = _nhl_team_side626(_team_obj626, teams)
+    _abbr626 = ""
+    for _t626 in teams or []:
+        if _t626.get("side") == _side626: _abbr626 = _t626.get("abbr", "")
+    if not _abbr626 and isinstance(_team_obj626, dict):
+        _abbr626 = str(_team_obj626.get("abbreviation") or _team_obj626.get("shortDisplayName") or "").strip().upper()
+    _scorer626, _assists626 = _nhl_goal_people626(d)
+    def _score626(*keys):
+        for _k626 in keys:
+            if d.get(_k626) is not None:
+                try: return int(float(str(d.get(_k626)).strip()))
+                except Exception: pass
+        return None
+    _away626 = _score626("awayScore", "away_score", "scoreAway")
+    _home626 = _score626("homeScore", "home_score", "scoreHome")
+    if (_away626 is None or _home626 is None) and isinstance(d.get("score"), dict):
+        try:
+            _away626 = int(d["score"].get("away")) if d["score"].get("away") is not None else _away626
+            _home626 = int(d["score"].get("home")) if d["score"].get("home") is not None else _home626
+        except Exception: pass
+    return {"period": _per626, "clock": _clock626, "side": _side626, "abbr": _abbr626, "scorer": _scorer626,
+            "assists": _assists626, "tags": _nhl_goal_tags626(d, _type_text626, _text626),
+            "awayScore": _away626, "homeScore": _home626, "score": "", "id": str(d.get("id") or "")}
+def _nhl_goal_sources626(ev, summary):
+    # V626: ESPN legt Tore je nach Spiel in details/keyEvents/scoringSummary/scoringPlays ab -> alle Quellen, beste gewinnt!
+    _sources626 = []
+    def _add626(items, default_period=0):
+        if isinstance(items, list):
+            _rows626 = [(x, default_period) for x in items if isinstance(x, dict)]
+            if _rows626: _sources626.append(_rows626)
+    try: _add626((((summary or {}).get("header") or {}).get("competitions") or [{}])[0].get("details"))
+    except Exception: pass
+    _add626((summary or {}).get("details")); _add626((summary or {}).get("keyEvents"))
+    _ss626 = (summary or {}).get("scoringSummary") or []
+    if isinstance(_ss626, list) and _ss626:
+        _rows626 = []
+        for _item626 in _ss626:
+            if not isinstance(_item626, dict): continue
+            _per626, _ = _nhl_period_clock626(_item626)
+            _nested626 = None
+            for _k626 in ("events", "plays", "details", "goals", "scoringPlays"):
+                if isinstance(_item626.get(_k626), list): _nested626 = _item626[_k626]; break
+            if _nested626 is not None: _rows626 += [(x, _per626) for x in _nested626 if isinstance(x, dict)]
+            else: _rows626.append((_item626, _per626))
+        if _rows626: _sources626.append(_rows626)
+    _add626((summary or {}).get("scoringPlays"))
+    _plays626 = [x for x in ((summary or {}).get("plays") or []) if isinstance(x, dict) and x.get("scoringPlay")]
+    _add626(_plays626)
+    try: _add626(((ev or {}).get("competitions") or [{}])[0].get("details"))
+    except Exception: pass
+    return _sources626
+def _nhl_goals626(ev, summary, teams):
+    _best626, _best_score626 = [], (-1, -1)
+    for _source626 in _nhl_goal_sources626(ev, summary):
+        _parsed626, _seen626 = [], set()
+        for _d626, _dp626 in _source626:
+            _g626 = _nhl_parse_goal626(_d626, teams, _dp626)
+            if not _g626: continue
+            _key626 = _g626["id"] or (_g626["period"], _g626["clock"], _g626["side"], _g626["scorer"], _g626["awayScore"], _g626["homeScore"])
+            if _key626 in _seen626: continue
+            _seen626.add(_key626); _parsed626.append(_g626)
+        _rich626 = sum(len(_g626["assists"]) + (1 if _g626["awayScore"] is not None and _g626["homeScore"] is not None else 0) for _g626 in _parsed626)
+        if (len(_parsed626), _rich626) > _best_score626:
+            _best626, _best_score626 = _parsed626, (len(_parsed626), _rich626)
+    _a626 = _h626 = 0
+    for _g626 in _best626:  # Quelle ist chronologisch, Stand nach Tor daraus zaehlen wenn ESPN ihn nicht mitschickt!
+        if _g626["period"] < 5:
+            if _g626["side"] == "away": _a626 += 1
+            elif _g626["side"] == "home": _h626 += 1
+        if _g626["awayScore"] is not None and _g626["homeScore"] is not None:
+            _g626["score"] = f"{_g626['awayScore']}:{_g626['homeScore']}"
+            if _g626["period"] < 5: _a626, _h626 = _g626["awayScore"], _g626["homeScore"]
+        elif _g626["side"] in ("away", "home") and _g626["period"] < 5:
+            _g626["score"] = f"{_a626}:{_h626}"
+    return _best626
+def _nhl_shot_value626(stats):
+    def _norm626(v): return str(v or "").lower().replace(" ", "").replace("_", "").replace("-", "")
+    _wanted626 = {"shotsongoal", "shots", "sog", "shotongoal"}
+    if isinstance(stats, dict):
+        for _k626, _v626 in stats.items():
+            if _norm626(_k626) in _wanted626 and str(_v626).strip() not in ("", "-"): return str(_v626).strip()
+    if isinstance(stats, list):
+        for _st626 in stats:
+            if not isinstance(_st626, dict): continue
+            if _norm626(_st626.get("name") or _st626.get("label") or _st626.get("abbreviation")) in _wanted626:
+                _v626 = _st626.get("displayValue")
+                if _v626 is None: _v626 = _st626.get("value")
+                if str(_v626 or "").strip() not in ("", "-"): return str(_v626).strip()
+    return ""
+def _nhl_shots626(ev, summary, teams):
+    _vals626 = {}
+    def _put626(side, value):
+        if side in ("away", "home") and value and side not in _vals626: _vals626[side] = value
+    for _comp626 in [_nhl_comp626(ev), _nhl_comp626(None, summary)]:
+        for _c626 in (_comp626.get("competitors") or []):
+            if not isinstance(_c626, dict): continue
+            _side626 = str(_c626.get("homeAway") or "").lower() or _nhl_team_side626(_c626.get("team") or {}, teams)
+            _put626(_side626, _nhl_shot_value626(_c626.get("statistics")) or _nhl_shot_value626((_c626.get("team") or {}).get("statistics")))
+    for _tm626 in (((summary or {}).get("boxscore") or {}).get("teams") or []):
+        if not isinstance(_tm626, dict): continue
+        _put626(_nhl_team_side626(_tm626.get("team") or {}, teams), _nhl_shot_value626(_tm626.get("statistics")))
+    if len(teams or []) >= 2 and _vals626.get("away") and _vals626.get("home"):
+        return f"🎯 Schüsse: {teams[0]['abbr']} {_vals626['away']} : {_vals626['home']} {teams[1]['abbr']}"
+    return ""
+def _nhl_live_extra626(ev, force=False):
+    # V626: Alles fuer die kompakte NHL-Seite in einem Rutsch (Summary gecacht)!
+    _summary626 = _nhl_summary626((ev or {}).get("id", ""), force=force)
+    _teams626 = _nhl_teams626(ev, _summary626)
+    _goals626 = _nhl_goals626(ev, _summary626, _teams626)
+    _last626 = ""
+    if _goals626:
+        _g626 = _goals626[-1]
+        if _g626["period"] >= 5: _when626 = "Shootout"
+        elif _g626["period"] == 4: _when626 = f"{_g626['clock']} OT".strip()
+        elif _g626["period"] > 0: _when626 = f"{_g626['clock']} P{_g626['period']}".strip()
+        else: _when626 = _g626["clock"]
+        _last626 = f"🏒 Letztes Tor: {_g626['scorer'] or 'Tor'}" + (f" ({_g626['abbr']})" if _g626["abbr"] else "")
+        if _when626: _last626 += f" • {_when626}"
+        if _g626["tags"]: _last626 += " • " + "/".join(_g626["tags"])
+    else:
+        try: _last626 = (last_scorer(ev, "NHL") or "").strip().replace("🏒 Tor:", "🏒 Letztes Tor:")
+        except Exception: _last626 = ""
+    return {"teams": _teams626, "goals": _goals626, "shots": _nhl_shots626(ev, _summary626, _teams626), "last": _last626}
+async def _nhl_extra_for626(ev, lg, force=False):
+    _state626 = ((ev or {}).get("status", {}) or {}).get("type", {}) or {}
+    if lg == "NHL" and _state626.get("state", "") in ("in", "post"):
+        return await asyncio.to_thread(_nhl_live_extra626, ev, force)
+    return None
+def _nhl_block626(ev, extra):
+    # V626: NHL kompakt, jede Info eigene kurze Zeile statt Wurst!
+    _sc626 = _score_line_short(ev, "NHL") or ""
+    _state626 = ((ev.get("status", {}) or {}).get("type", {}) or {}).get("state", "")
+    _lines626 = [_sc626] if _sc626 else []
+    if _state626 != "post":
+        _clk626 = live_clock(ev, "NHL") or ""
+        if _clk626 and "Endstand" not in _clk626: _lines626.append(f"⏱️ {_clk626}")
+    if (extra or {}).get("shots"): _lines626.append(extra["shots"])
+    if (extra or {}).get("last"): _lines626.append(extra["last"])
+    if _state626 != "post":
+        _sit626 = _live_situation_line("NHL", ev) or ""
+        if _sit626: _lines626.append(_sit626)  # Power Play!
+    return "\n".join(_lines626)
+def _nhl_goals_text626(ev, extra):
+    # V626: Tore-Verlauf, neueste zuerst, nach Dritteln/OT/Shootout gruppiert!
+    _state626 = ((ev.get("status", {}) or {}).get("type", {}) or {}).get("state", "")
+    _head626 = _score_line_short(ev, "NHL") or ""
+    if _state626 == "post": _head626 += " • 🏁 Endstand"
+    elif _state626 == "in":
+        _clk626 = live_clock(ev, "NHL") or ""
+        if _clk626: _head626 += f" • ⏱️ {_clk626}"
+    _lines626 = ["🎯 Tore", "", _head626]
+    if (extra or {}).get("shots"): _lines626.append(extra["shots"])
+    _goals626 = list((extra or {}).get("goals") or [])
+    if not _goals626:
+        _scores626 = []
+        for _t626 in (extra or {}).get("teams") or []:
+            try: _scores626.append(int(float(str(_t626.get("score") or 0))))
+            except Exception: _scores626.append(0)
+        _lines626 += ["", "Noch keine Tore. 😴" if sum(_scores626) == 0 else "Die Tore sind bei ESPN noch nicht angekommen. Versuch's gleich nochmal! ⏳"]
+        return "\n".join(_lines626)
+    _labels626 = {1: "P1", 2: "P2", 3: "P3", 4: "Verlängerung", 5: "Shootout"}
+    for _per626 in sorted({_g626["period"] for _g626 in _goals626}, reverse=True):
+        _lines626 += ["", _labels626.get(_per626, f"P{_per626}" if _per626 > 0 else "Spiel")]
+        for _g626 in reversed([x for x in _goals626 if x["period"] == _per626]):
+            _row626 = "🏒 "
+            if _g626["clock"] and _per626 < 5: _row626 += f"{_g626['clock']} • "
+            if _g626["abbr"]: _row626 += f"{_g626['abbr']} "
+            _row626 += _g626["scorer"] or "Tor"
+            if _g626["score"]: _row626 += f" • {_g626['score']}"
+            if _g626["tags"]: _row626 += " • " + "/".join(_g626["tags"])
+            _lines626.append(_row626)
+            if _g626["assists"]: _lines626.append("   Assists: " + ", ".join(_g626["assists"]))
+    return "\n".join(_lines626)
+def _nhl_goals_kb626(eid, origin="all"):
+    return InlineKeyboardMarkup([
+        [InlineKeyboardButton("🔄 Aktualisieren", callback_data=f"live_goals_refresh:{eid}:NHL"), InlineKeyboardButton("📊 Live-Stats", callback_data=f"live_one_stats:{eid}:NHL")],
+        [InlineKeyboardButton("📺 Spielstand", callback_data=f"live_one:{eid}:NHL")],
+        [_live_back_button(origin), _btn_close()]])
+def _nhl_stats_kb626(eid, origin="all"):
+    return InlineKeyboardMarkup([
+        [InlineKeyboardButton("🔄 Aktualisieren", callback_data=f"live_one_stats:{eid}:NHL"), InlineKeyboardButton("🎯 Tore", callback_data=f"live_goals:{eid}:NHL")],
+        [InlineKeyboardButton("📺 Spielstand", callback_data=f"live_one:{eid}:NHL")],
+        [_live_back_button(origin), _btn_close()]])
+def _scoreboard_game_block(ev, lg, sit570=None, nhl626=None):  # V570/V626: sit570 Football, nhl626 NHL kompakt!
     # V471: 1 Spiel als Scoreboard-Block! NFL/NCAAF: Score + Situation (Uhr + Ball + Down & Distance + Feldposition steckt schon in _live_situation_line)! NBA/NHL/MLB: Score + Uhr + Situation (Ball / Power Play / Outs + Count + Runner)!
     try:
         _sc = _score_line_short(ev, lg) or ""
         _state531 = ((ev.get("status", {}) or {}).get("type", {}) or {}).get("state", "")
+        if lg == "NHL" and nhl626 is not None: return _nhl_block626(ev, nhl626)  # V626: nur Einzel-Seite, Uebersicht bleibt schlank!
         if _state531 == "post": return f"{_sc}\n🏁 Spiel vorbei" if _sc else "🏁 Spiel vorbei"  # V531: keine Uhr/Situation mehr!
         _sit = _live_situation_line(lg, ev) or ""
         if lg in ("NFL", "NCAAF"):
@@ -13019,6 +13396,8 @@ def _scoreboard_one_kb(eid, lg, origin="all", uid=0, state="in"):
         _rows531[0].append(InlineKeyboardButton(_lbl531, callback_data=f"live_one_notif:{eid}:{lg}"))
     if lg in ("NFL", "NCAAF") and state in ("in", "post") and not _plays_spoiler576(uid):  # V576: Plays auch von Live-Seite!
         _rows531.append([InlineKeyboardButton("🏈 Plays", callback_data=f"plays:{eid}:{lg}:points:-1:l:0:0")])
+    if lg == "NHL" and state in ("in", "post") and not _plays_spoiler576(uid):  # V626: Tore + Stats direkt am Spiel!
+        _rows531.append([InlineKeyboardButton("🎯 Tore", callback_data=f"live_goals:{eid}:NHL"), InlineKeyboardButton("📊 Live-Stats", callback_data=f"live_one_stats:{eid}:NHL")])
     _rows531.append([_live_back_button(origin), _btn_close()])
     return InlineKeyboardMarkup(_rows531)
 def _oneoff_ensure531(uid, eid, lg, name="", date_iso=""):
@@ -13077,7 +13456,8 @@ async def live_one_notif_cmd(update, ctx, eid, lg):
     _ev531 = await asyncio.to_thread(_scoreboard_one_find, eid, lg)
     _origin531 = _live_origin(ctx.user_data.get("live_origin", "all"))
     if _ev531 and ((_ev531.get("status", {}) or {}).get("type", {}) or {}).get("state", "") == "post":
-        await _cb_edit(update, _scoreboard_one_text(_ev531, lg), _scoreboard_one_kb(eid, lg, _origin531, uid=_uid531, state="post")); return  # V531: vorbei = Endstand statt Schalter!
+        _nhl626 = await _nhl_extra_for626(_ev531, lg)  # V626
+        await _cb_edit(update, _scoreboard_one_text(_ev531, lg, nhl626=_nhl626), _scoreboard_one_kb(eid, lg, _origin531, uid=_uid531, state="post")); return  # V531: vorbei = Endstand statt Schalter!
     _txt531, _kb531, _name531 = _live_one_notif_panel(_uid531, eid, lg, _ev531, _origin531)
     _oneoff_ensure531(_uid531, eid, lg, _name531, (_ev531 or {}).get("date", ""))  # V616: Datum mit!
     await _cb_edit(update, _txt531, _kb531)
@@ -13134,14 +13514,14 @@ def _scoreboard_one_find(eid, lg):
             if str(_ev.get("id", "")) == str(eid): return _ev
     except Exception: pass
     return None
-def _scoreboard_one_text(ev, lg, sit570=None):  # V570
+def _scoreboard_one_text(ev, lg, sit570=None, nhl626=None):  # V570/V626
     # V473/V531: Per-Game-Text! Live = Live-Spielstand + Uhrzeit, vorbei = Endstand • Spiel vorbei (KEIN Live mehr im Kopf)!
     _state531 = ((ev.get("status", {}) or {}).get("type", {}) or {}).get("state", "") if ev else ""
     if _state531 == "post": _head531 = "🏁 Endstand • Spiel vorbei!"
     elif _state531 == "pre": _head531 = "⏰ Noch nicht gestartet"
     else: _head531 = f"📺 Live-Spielstand • {datetime.now(BERLIN).strftime('%H:%M')} Uhr"
     if sit570 is None and lg in ("NFL", "NCAAF") and _state531 == "in": sit570 = _football_situation569(ev) + ("", "", "")  # V570
-    return f"{_head531}\n\n{LEAGUES[lg]['emoji']} {lg}\n{_scoreboard_game_block(ev, lg, sit570=sit570)}"
+    return f"{_head531}\n\n{LEAGUES[lg]['emoji']} {lg}\n{_scoreboard_game_block(ev, lg, sit570=sit570, nhl626=nhl626)}"
 async def _scoreboard_one_update_job(context):
     # V473/V588: Per-Game-Auto-Update alle 20 Sek.! Nur bei Aenderung editieren, kein Ueberlappen,
     # Telegram-Bremse = Pause statt Job-Tod, Endstand = letzte Edit + Job aus, Event weg = Job aus!
@@ -13168,7 +13548,8 @@ async def _scoreboard_one_update_job(context):
         _st473 = ((_ev473.get("status", {}) or {}).get("type", {}) or {}).get("state", "")
         if _st473 == "in":
             _sit570 = await _football_situation_full570(_eid473, _lg473, _ev473) if _lg473 in ("NFL", "NCAAF") else None  # V570: Drives-Position!
-            _txt588 = _scoreboard_one_text(_ev473, _lg473, sit570=_sit570)
+            _nhl626 = await _nhl_extra_for626(_ev473, _lg473)  # V626: Summary 45 Sek. Cache!
+            _txt588 = _scoreboard_one_text(_ev473, _lg473, sit570=_sit570, nhl626=_nhl626)
             _kb588 = _scoreboard_one_kb(_eid473, _lg473, _d473.get("origin", "all"), uid=_uid473, state=_st473)
             _sig588 = _scoreboard_one_sig588(_txt588, _kb588)
             if _SCOREBOARD_ONE_LAST588.get(_key588) == _sig588: return  # V588: nix geaendert = kein Edit!
@@ -13188,7 +13569,8 @@ async def _scoreboard_one_update_job(context):
                 return
             _SCOREBOARD_ONE_LAST588[_key588] = _sig588
         elif _st473 == "post":
-            try: await context.bot.edit_message_text(chat_id=_uid473, message_id=_mid473, text=_scoreboard_one_text(_ev473, _lg473), reply_markup=_scoreboard_one_kb(_eid473, _lg473, _d473.get("origin", "all"), uid=_uid473, state=_st473))  # V531: Kopf sagt schon Endstand!
+            _nhl626 = await _nhl_extra_for626(_ev473, _lg473)  # V626: Endstand mit Schuessen + letztem Tor!
+            try: await context.bot.edit_message_text(chat_id=_uid473, message_id=_mid473, text=_scoreboard_one_text(_ev473, _lg473, nhl626=_nhl626), reply_markup=_scoreboard_one_kb(_eid473, _lg473, _d473.get("origin", "all"), uid=_uid473, state=_st473))  # V531: Kopf sagt schon Endstand!
             except Exception: pass
             _scoreboard_one_stop(_uid473, _eid473)
         else:
@@ -13211,10 +13593,11 @@ async def live_one_cmd(update, ctx, eid, lg):
             else: await _target.reply_text("🏁 Spiel vorbei!", reply_markup=InlineKeyboardMarkup([[_btn_close()]]))
             return
         _sit570 = await _football_situation_full570(eid, lg, _ev) if (lg in ("NFL", "NCAAF") and _state531 == "in") else None  # V570
+        _nhl626 = await _nhl_extra_for626(_ev, lg)  # V626
         if update.callback_query:
-            _m = await _cb_edit(update, _scoreboard_one_text(_ev, lg, sit570=_sit570), _scoreboard_one_kb(eid, lg, _origin500, uid=_uid, state=_state531))
+            _m = await _cb_edit(update, _scoreboard_one_text(_ev, lg, sit570=_sit570, nhl626=_nhl626), _scoreboard_one_kb(eid, lg, _origin500, uid=_uid, state=_state531))
         else:
-            _m = await _target.reply_text(_scoreboard_one_text(_ev, lg, sit570=_sit570), reply_markup=_scoreboard_one_kb(eid, lg, _origin500, uid=_uid, state=_state531))
+            _m = await _target.reply_text(_scoreboard_one_text(_ev, lg, sit570=_sit570, nhl626=_nhl626), reply_markup=_scoreboard_one_kb(eid, lg, _origin500, uid=_uid, state=_state531))
             try: _chain_add(_uid, _m.message_id)
             except Exception: pass
         if _state531 != "in": _scoreboard_one_stop(_uid, str(eid)); return  # V531: vorbei/noch nicht gestartet = Endstand zeigen, kein Auto-Job!
@@ -13232,16 +13615,55 @@ async def live_one_refresh_cmd(update, ctx, eid, lg):
             await _cb_edit(update, "🏁 Spiel vorbei!", _scoreboard_one_kb(eid, lg, _origin500, uid=_uid, state="post")); _scoreboard_one_stop(_uid, str(eid)); return
         _st = ((_ev.get("status", {}) or {}).get("type", {}) or {}).get("state", "")
         _sit570 = await _football_situation_full570(eid, lg, _ev) if (lg in ("NFL", "NCAAF") and _st == "in") else None  # V570
+        _nhl626 = await _nhl_extra_for626(_ev, lg, force=True)  # V626: manuell = frische Summary!
         if _st == "in":
-            _m = await _cb_edit(update, _scoreboard_one_text(_ev, lg, sit570=_sit570), _scoreboard_one_kb(eid, lg, _origin500, uid=_uid, state=_st))
+            _m = await _cb_edit(update, _scoreboard_one_text(_ev, lg, sit570=_sit570, nhl626=_nhl626), _scoreboard_one_kb(eid, lg, _origin500, uid=_uid, state=_st))
             _mid = getattr(_m, "message_id", None)
             if _mid: _scoreboard_one_start(_uid, str(eid), lg, int(_mid), ctx, _origin500)
         elif _st == "post":
-            await _cb_edit(update, _scoreboard_one_text(_ev, lg), _scoreboard_one_kb(eid, lg, _origin500, uid=_uid, state=_st)); _scoreboard_one_stop(_uid, str(eid))  # V531: Kopf sagt schon Endstand!
+            await _cb_edit(update, _scoreboard_one_text(_ev, lg, nhl626=_nhl626), _scoreboard_one_kb(eid, lg, _origin500, uid=_uid, state=_st)); _scoreboard_one_stop(_uid, str(eid))  # V531/V626
         else:
             await _cb_edit(update, _scoreboard_one_text(_ev, lg), _scoreboard_one_kb(eid, lg, _origin500, uid=_uid, state=_st)); _scoreboard_one_stop(_uid, str(eid))
     except Exception as e:
         logger.warning(f"live_one_refresh: {e}")
+
+async def live_goals_cmd(update, ctx, eid, lg, force=False):
+    # V626: Tore-Verlauf! Auto-Update pausiert, 📺 Spielstand startet es wieder!
+    try:
+        _uid626 = update.effective_user.id if update.effective_user else 0
+        _scoreboard_one_stop(_uid626, str(eid))
+        _origin626 = _live_origin(ctx.user_data.get("live_origin", "all"))
+        _ev626 = await asyncio.to_thread(_scoreboard_one_find, eid, lg)
+        if not _ev626:
+            await _cb_edit(update, "🏁 Spiel vorbei!", _scoreboard_one_kb(eid, lg, _origin626, uid=_uid626, state="post")); return
+        _extra626 = await asyncio.to_thread(_nhl_live_extra626, _ev626, force)
+        await _cb_edit(update, _nhl_goals_text626(_ev626, _extra626), _nhl_goals_kb626(eid, _origin626))
+    except Exception as e:
+        logger.warning(f"live_goals: {e}")
+async def live_one_stats_cmd(update, ctx, eid, lg):
+    # V626: Live-Stats direkt fuer GENAU dieses Spiel, ohne Listen-Index! Auto-Update pausiert wie bei Tore!
+    try:
+        _uid626 = update.effective_user.id if update.effective_user else 0
+        _scoreboard_one_stop(_uid626, str(eid))
+        _origin626 = _live_origin(ctx.user_data.get("live_origin", "all"))
+        _ev626 = await asyncio.to_thread(_scoreboard_one_find, eid, lg)
+        if not _ev626:
+            await _cb_edit(update, "🏁 Spiel vorbei!", _scoreboard_one_kb(eid, lg, _origin626, uid=_uid626, state="post")); return
+        _state626 = ((_ev626.get("status", {}) or {}).get("type", {}) or {}).get("state", "")
+        if _state626 == "post": _txt626 = await asyncio.to_thread(get_final_stats_text, eid, lg)
+        else: _txt626 = await asyncio.to_thread(get_live_stats_text, eid, lg)
+        if not _txt626:
+            _txt626 = f"📊 {'Final Stats' if _state626 == 'post' else 'Live-Stats'} - {game_line(_ev626, lg, show_broadcast=False)}\n\nStats sind bei ESPN noch nicht angekommen. Versuch's gleich nochmal! ⏳"
+        else:
+            _sit626 = _live_situation_line(lg, _ev626) or ""
+            _clk626 = live_clock(_ev626, lg) or ""
+            _info626 = " • ".join([x for x in (f"⏱️ {_clk626}" if _clk626 and _state626 == "in" else "", _sit626) if x])
+            if _info626:
+                _parts626 = _txt626.split("\n", 1)
+                _txt626 = _parts626[0] + "\n" + _info626 + ("\n" + _parts626[1] if len(_parts626) == 2 else "")
+        await _cb_edit(update, _txt626, _nhl_stats_kb626(eid, _origin626))
+    except Exception as e:
+        logger.warning(f"live_one_stats: {e}")
 async def live_one_pick_cmd(update, ctx):
     # V473: "📺 Spielstand: Zahl tippen"! Zahlen gehen jetzt an den Per-Game-Spielstand, nicht mehr an Live-Stats!
     try:
@@ -13578,7 +14000,7 @@ async def live_mine_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE, edit=Fal
         _kb=InlineKeyboardMarkup(_rows473m)
     else:
         _kb=InlineKeyboardMarkup([[_btn_close()]])
-        await _loading_done(ctx, update.effective_user.id if update.effective_user else 0, _load_live)
+    await _loading_done(ctx, update.effective_user.id if update.effective_user else 0, _load_live)  # V626: auch wenn live was laeuft, Lade-Nachricht weg!
     await _live_list_send(update, ctx, target, "\n".join(lines), _kb, edit=edit)
 # --- V495: Onboarding / Einrichtung fuer neue Nutzer ---
 def _onboarding_toggle_list(favs, chosen):
@@ -25435,6 +25857,15 @@ async def on_cb_inner(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         _p531 = data.split(":")
         if len(_p531) >= 3: await live_one_notif_cmd(update, ctx, _p531[1], _p531[2])
     elif data=="live_one_pick": await live_one_pick_cmd(update, ctx)
+    elif data.startswith("live_goals_refresh:"):  # V626
+        _p626 = data.split(":")
+        if len(_p626) >= 3: await live_goals_cmd(update, ctx, _p626[1], _p626[2], force=True)
+    elif data.startswith("live_goals:"):  # V626
+        _p626 = data.split(":")
+        if len(_p626) >= 3: await live_goals_cmd(update, ctx, _p626[1], _p626[2])
+    elif data.startswith("live_one_stats:"):  # V626
+        _p626 = data.split(":")
+        if len(_p626) >= 3: await live_one_stats_cmd(update, ctx, _p626[1], _p626[2])
     elif data.startswith("live_one_refresh:"):
         _p473 = data.split(":")
         if len(_p473) >= 3: await live_one_refresh_cmd(update, ctx, _p473[1], _p473[2])
@@ -26711,7 +27142,7 @@ def _selftest_v578():
 
 def _selftest_v579_plays_quarter_final():
     import inspect as _insp579
-    assert BOT_VERSION == "V625"  # V595 mitgezogen
+    assert BOT_VERSION == "V626"  # V595 mitgezogen
     # Punkte: 3 Zeilen, Stand Zeile1, XP an Spieler-Zeile (Q1 aus v576-Fixture-Logik mini)
     _ev={"id":"x","status":{"period":2,"type":{"state":"in"}},"competitions":[{"competitors":[
         {"homeAway":"away","score":"7","team":{"id":"1","abbreviation":"JMU","displayName":"James Madison Dukes","shortDisplayName":"Dukes"}},
@@ -26749,7 +27180,7 @@ def _selftest_v579_plays_quarter_final():
 def _selftest_v580():
     # V580: Punkte A mit Saschas Screenshot-Texten + Highlights-Matching ESPN vor anderem Kanal!
     import inspect as _insp580
-    assert BOT_VERSION == "V625"  # V595 mitgezogen
+    assert BOT_VERSION == "V626"  # V595 mitgezogen
     _ev580 = {"id": "jmu580", "status": {"period": 4, "type": {"state": "post"}}, "competitions": [{"competitors": [
         {"homeAway": "away", "score": "31", "team": {"id": "256", "abbreviation": "JMU", "displayName": "James Madison Dukes", "shortDisplayName": "James Madison", "location": "James Madison", "name": "Dukes"}},
         {"homeAway": "home", "score": "17", "team": {"id": "221", "abbreviation": "PITT", "displayName": "Pittsburgh Panthers", "shortDisplayName": "Pitt", "location": "Pittsburgh", "name": "Panthers"}}]}]}
@@ -26786,7 +27217,7 @@ def _selftest_v580():
 
 def _selftest_v581():
     # V581 Plays A hybrid: Final chronologisch, Live neueste oben, Receiver volle Namen!
-    assert BOT_VERSION == "V625"  # V595 mitgezogen
+    assert BOT_VERSION == "V626"  # V595 mitgezogen
     assert _play_lines572("#7 J.Evans pass complete to Jeremiah Harrison for 18 yards for a 1st down") == "▶️ Pass complete • +18 Yds\n👤 J.Evans → J.Harrison • ✅ 1st Down"
     assert _play_lines572("JC Evans pass complete to Corey Scott for 50 yards") == "▶️ Pass complete • +50 Yds\n👤 JC Evans → C.Scott"
     assert _play_lines572("#7 J.Evans pass complete to #3 J. Harrison for 18 yards") == "▶️ Pass complete • +18 Yds\n👤 J.Evans → J.Harrison"
@@ -26821,7 +27252,7 @@ def _selftest_v581():
 
 def _selftest_v582():
     # V582 Plays A aufgeteilt: 6 pro Seite, Bereich im Kopf!
-    assert BOT_VERSION == "V625"  # V595 mitgezogen
+    assert BOT_VERSION == "V626"  # V595 mitgezogen
     _ev582 = {"id": "x582", "status": {"period": 4, "type": {"state": "post"}}, "competitions": [{"competitors": [
         {"homeAway": "away", "score": "7", "team": {"id": "1", "abbreviation": "JMU", "displayName": "James Madison Dukes", "shortDisplayName": "Dukes"}},
         {"homeAway": "home", "score": "0", "team": {"id": "2", "abbreviation": "PITT", "displayName": "Pittsburgh Panthers", "shortDisplayName": "Panthers"}}]}]}
@@ -26853,7 +27284,7 @@ def _selftest_v582():
 
 def _selftest_v583():
     # V583 Verlauf A: nummeriert, 2 Zeilen, Uhr raus, Seite statt von 15!
-    assert BOT_VERSION == "V625"  # V595 mitgezogen
+    assert BOT_VERSION == "V626"  # V595 mitgezogen
     assert _plays_body583(_plays_body581(_play_lines572("#7 J.Evans pass complete to Jeremiah Harrison for 18 yards for a 1st down"))) == "▶️ Pass +18 ✅\n👤 J.Evans → J.Harrison"  # langer Pfeil bleibt Zeile!
     _ev583 = {"id": "x583", "status": {"period": 4, "type": {"state": "post"}}, "competitions": [{"competitors": [
         {"homeAway": "away", "score": "31", "team": {"id": "1", "abbreviation": "JMU", "displayName": "James Madison Dukes", "shortDisplayName": "Dukes"}},
@@ -26885,7 +27316,7 @@ def _selftest_v583():
 
 def _selftest_v584():
     # V584 Kopf A: keine Play-Zahl, Seite in Kopfzeile, Buttons kurz!
-    assert BOT_VERSION == "V625"  # V595 mitgezogen
+    assert BOT_VERSION == "V626"  # V595 mitgezogen
     _ev584 = {"id": "x584", "status": {"period": 4, "type": {"state": "post"}}, "competitions": [{"competitors": [
         {"homeAway": "away", "score": "7", "team": {"id": "1", "abbreviation": "JMU", "displayName": "James Madison Dukes", "shortDisplayName": "Dukes"}},
         {"homeAway": "home", "score": "0", "team": {"id": "2", "abbreviation": "PITT", "displayName": "Pittsburgh Panthers", "shortDisplayName": "Panthers"}}]}]}
@@ -26918,7 +27349,7 @@ def _selftest_v584():
 
 def _selftest_v585():
     # V585 Clips A: Saschas JMU-PITT-Fall, Final Q1-Q4 + Live neueste oben!
-    assert BOT_VERSION == "V625"  # V595 mitgezogen
+    assert BOT_VERSION == "V626"  # V595 mitgezogen
     _ev585 = {"id": "x585", "status": {"period": 4, "type": {"state": "post"}}, "competitions": [{"competitors": [
         {"homeAway": "away", "score": "31", "team": {"id": "256", "abbreviation": "JMU", "displayName": "James Madison Dukes", "shortDisplayName": "Dukes"}},
         {"homeAway": "home", "score": "17", "team": {"id": "221", "abbreviation": "PITT", "displayName": "Pittsburgh Panthers", "shortDisplayName": "Panthers"}}]}]}
@@ -26975,7 +27406,7 @@ def _selftest_v585():
 
 def _selftest_v586():
     # V586 Clips B: Button-Label kurz, Receiver-Pfeil, Highlights, Sack!
-    assert BOT_VERSION == "V625"  # V595 mitgezogen
+    assert BOT_VERSION == "V626"  # V595 mitgezogen
     assert _plays_clip_button586({"headline": "James Madison Dukes vs. Pittsburgh Panthers: Full Highlights", "duration": "1:17"}) == "▶️ Full Highlights • 1:17"
     assert _plays_clip_button586({"headline": "x", "name": "JC Evans", "receiver_line": "→ Corey Scott", "detail": "50-Yd TD", "period": 2, "duration": "0:29"}) == "▶️ Q2 Evans→Scott 50-Yd TD • 0:29"
     assert _plays_clip_button586({"headline": "x", "name": "Corey Scott", "receiver_line": "← JC Evans", "detail": "50-Yd TD", "period": 2, "duration": "0:29"}) == "▶️ Q2 Evans→Scott 50-Yd TD • 0:29"
@@ -26987,7 +27418,7 @@ def _selftest_v586():
 
 def _selftest_v587():
     # V587: Final in 30 Sek. 1A + Big Plays 2A!
-    assert BOT_VERSION == "V625"  # V595 mitgezogen
+    assert BOT_VERSION == "V626"  # V595 mitgezogen
     _ev587 = {"id": "x587", "status": {"period": 4, "type": {"state": "post"}}, "competitions": [{"competitors": [
         {"homeAway": "away", "score": "31", "team": {"id": "256", "abbreviation": "JMU", "displayName": "James Madison Dukes", "shortDisplayName": "Dukes"}},
         {"homeAway": "home", "score": "17", "team": {"id": "221", "abbreviation": "PITT", "displayName": "Pittsburgh Panthers", "shortDisplayName": "Panthers"}}]}]}
@@ -27051,7 +27482,7 @@ def _selftest_v587():
 
 def _selftest_v588():
     # V588: Feldleiste A + 20-Sek-Einzel-Live mit Schutz + 65-Yd TD klar!
-    assert BOT_VERSION == "V625"  # V595 mitgezogen
+    assert BOT_VERSION == "V626"  # V595 mitgezogen
     _ev588 = {"id": "x588", "status": {"displayClock": "10:24", "period": 1, "type": {"state": "in", "detail": ""}},
         "competitions": [{"competitors": [
             {"homeAway": "away", "score": "0", "team": {"id": "5", "abbreviation": "CLE", "displayName": "Cleveland Browns", "shortDisplayName": "Browns"}},
@@ -27123,7 +27554,7 @@ def _selftest_v588():
 
 def _selftest_v589():
     # V589/V593: PIT/PITT getrennt, Endzonen schwarz!
-    assert BOT_VERSION == "V625"  # V595 mitgezogen
+    assert BOT_VERSION == "V626"  # V595 mitgezogen
     _ev589 = {"competitions": [{"competitors": [
         {"homeAway": "away", "team": {"abbreviation": "CAR"}},
         {"homeAway": "home", "team": {"abbreviation": "PIT"}}]}]}
@@ -27138,7 +27569,7 @@ def _selftest_v589():
 
 def _selftest_v590():
     # V590/V593: schwarze Endzonen + roter Marker, Ball/First-Down gewinnt!
-    assert BOT_VERSION == "V625"  # V595 mitgezogen
+    assert BOT_VERSION == "V626"  # V595 mitgezogen
     _ev590 = {"competitions": [{"competitors": [
         {"homeAway": "away", "team": {"abbreviation": "CAR"}},
         {"homeAway": "home", "team": {"abbreviation": "PIT"}}]}]}
@@ -27152,7 +27583,7 @@ def _selftest_v590():
 
 def _selftest_v592():
     # V592/V593: Marker rot, Endzonen schwarz statt Teamfarben!
-    assert BOT_VERSION == "V625"  # V595 mitgezogen
+    assert BOT_VERSION == "V626"  # V595 mitgezogen
     _ev592 = {"competitions": [{"competitors": [
         {"homeAway": "away", "team": {"abbreviation": "SF"}},
         {"homeAway": "home", "team": {"abbreviation": "KC"}}]}]}
@@ -27166,7 +27597,7 @@ def _selftest_v592():
 
 def _selftest_v593():
     # V593: Endzonen schwarz, Red Zone rot, keine Teamfarben!
-    assert BOT_VERSION == "V625"  # V595 mitgezogen
+    assert BOT_VERSION == "V626"  # V595 mitgezogen
     _ev593 = {"competitions": [{"competitors": [
         {"homeAway": "away", "team": {"abbreviation": "SF"}},
         {"homeAway": "home", "team": {"abbreviation": "KC"}}]}]}
@@ -27179,7 +27610,7 @@ def _selftest_v593():
 
 def _selftest_v594():
     # V594: Meldungen C - Turnover/Big-Schalter + Preset Nur Wichtiges!
-    assert BOT_VERSION == "V625"  # V595 mitgezogen
+    assert BOT_VERSION == "V626"  # V595 mitgezogen
     assert _big_preset594("NFL") == {"score": True, "final": True, "big": True, "period": False, "crunch": False, "start": False, "breaking": False}
     assert _big_preset594("NBA")["big"] is False and _big_preset594("NBA")["score"] is True
     _kb594 = _next_live_kb532({"big": True}, "NFL", "594", expanded=True)
@@ -27221,7 +27652,7 @@ def _selftest_v594():
 
 def _selftest_v595():
     # V595: Minor Leagues - Adapter MiLB (MLB Stats) + AHL/ECHL (HockeyTech) mit Fake-Daten, kein Netz!
-    assert BOT_VERSION == "V625"
+    assert BOT_VERSION == "V626"
     assert set(_MINOR595) == {"MiLB", "AHL", "ECHL"}
     assert "Wilkes-Barre/Scranton Penguins" in TEAMS["AHL"] and "Wheeling Nailers" in TEAMS["ECHL"] and "Altoona Curve" in TEAMS["MiLB"]
     assert _espn_team_news("AHL", "Wilkes-Barre/Scranton Penguins") == [] and _espn_news_uncached521("MiLB") == []
@@ -27375,7 +27806,7 @@ def _selftest_v595():
 
 def _selftest_v614():
     # V614: OT sofort Final + schneller + Meldungs-Check/Testnacht nur Owner, alles Fake, kein Netz!
-    assert BOT_VERSION == "V625"
+    assert BOT_VERSION == "V626"
     assert _ht_final614("", "2", "0", 4, "02:52", 5, 4) is True, "V614: OT-Tor = Final ohne Flag!"
     assert _ht_final614("", "2", "0", 4, "05:00", 4, 4) is False, "V614: OT unentschieden laeuft noch!"
     assert _ht_final614("", "2", "0", 3, "00:00", 2, 1) is True, "V614: P3 00:00 + Fuehrung = Final!"
@@ -27449,7 +27880,7 @@ def _selftest_v614():
 
 def _selftest_v615():
     # V615: Scorebar-Overlay + Singleflight + Alles-an-Richtung, alles Fake, kein Netz!
-    assert BOT_VERSION == "V625"
+    assert BOT_VERSION == "V626"
     import inspect as _insp615
     assert "_MINOR_LOCKS595" in _insp615.getsource(_minor_cache595), "V615: Singleflight!"
     assert "_ht_overlay615" in _insp615.getsource(_ht_events595), "V615: Overlay im Board-Abruf!"
@@ -27748,7 +28179,75 @@ def _selftest_v625():
     assert _run625(_to_thread_timeout625(lambda: "ok", 2, "fallback")) == "ok", "V625: schneller Abruf kommt normal durch!"
     return True
 
-_SELFTEST_EXTRA526 = [("v526_etappe1", _selftest_v526), ("v527_etappe2", _selftest_v527), ("v528_start_leise", _selftest_v528), ("v529_etappe3", _selftest_v529), ("v530_etappe4", _selftest_v530), ("v531_live_notif_final", _selftest_v531), ("v532_etappe5", _selftest_v532), ("v533_spiel_detail", _selftest_v533), ("v534_rangliste_woche_kurz", _selftest_v534), ("v535_spiel_detail_umbruch", _selftest_v535), ("v536_widget", _selftest_v536), ("v537_widget_label", _selftest_v537), ("v538_widget_clock", _selftest_v538), ("v547_qb_wechsel", _selftest_v547), ("v548_myweek_durch", _selftest_v548), ("v549_myweek_aktionen", _selftest_v549), ("v550_start_kurz", _selftest_v550), ("v551_start_kurz_persoenlich", _selftest_v551), ("v552_start_sortiert", _selftest_v552), ("v553_name_nachricht_schliessen", _selftest_v553), ("v554_test_join", _selftest_v554), ("v555_spoiler_gameday", _selftest_v555), ("v556_playoff_bild", _selftest_v556), ("v557_pirates", _selftest_v557), ("v558_kurz_b_sender", _selftest_v558), ("v559_kurz_a2", _selftest_v559), ("v560_alle_drei", _selftest_v560), ("v562_feiertags_gruss", _selftest_v562), ("v563_playoff_rechner", _selftest_v563), ("v566_gameday_tipp_button", _selftest_v566), ("v567_gameday_ausbau", _selftest_v567), ("v568_gameday_ein_spiel", _selftest_v568), ("v569_live_knopf_position", _selftest_v569), ("v570_gameday_b_drives", _selftest_v570), ("v571_penalty_a", _selftest_v571), ("v572_play_a_penalty", _selftest_v572), ("v573_kickoff_reste", _selftest_v573), ("v574_turnover_a", _selftest_v574), ("v575_pause_a", _selftest_v575), ("v576_plays_b", _selftest_v576), ("v577_plays_aufgeraeumt", _selftest_v577), ("v578_play_arten", _selftest_v578), ("v579_plays_quarter_final", _selftest_v579_plays_quarter_final), ("v580_punkte_a_highlights", _selftest_v580), ("v581_plays_a", _selftest_v581), ("v582_plays_6er", _selftest_v582), ("v583_verlauf_a", _selftest_v583), ("v584_kopf_a", _selftest_v584), ("v585_clips_a", _selftest_v585), ("v586_clips_b", _selftest_v586), ("v587_final_big", _selftest_v587), ("v588_feldleiste_live20", _selftest_v588), ("v589_pit_pitt", _selftest_v589), ("v590_steelers_gelb_redzone", _selftest_v590), ("v592_marker_orange", _selftest_v592), ("v593_endzone_schwarz", _selftest_v593), ("v594_meldungen_c", _selftest_v594), ("v595_minor_leagues", _selftest_v595), ("v614_testnacht_speed", _selftest_v614), ("v615_scorebar_speed", _selftest_v615), ("v617_meine_spiele_sendelog", _selftest_v617), ("v618_fertige_loeschen", _selftest_v618), ("v619_meldungscheck_klar", _selftest_v619), ("v620_testmodus", _selftest_v620), ("v621_score_wackler", _selftest_v621), ("v622_drittelende", _selftest_v622), ("v623_live_protokoll", _selftest_v623), ("v624_drittel_doppel_crunch", _selftest_v624), ("v625_detail_schnell", _selftest_v625)]  # V526: Neue Etappen-Tests hier anhaengen!
+
+def _selftest_v626():
+    # V626: NHL kompakt + Tore-Verlauf + direkte Stats-Knoepfe + Lade-Fix!
+    assert BOT_VERSION == "V626"
+    _ev626 = {"id": "626", "status": {"displayClock": "12:34", "period": 3, "type": {"state": "in", "detail": ""}},
+        "competitions": [{"competitors": [
+            {"homeAway": "away", "score": "3", "team": {"id": "16", "abbreviation": "PIT", "displayName": "Pittsburgh Penguins", "shortDisplayName": "Penguins"}},
+            {"homeAway": "home", "score": "2", "team": {"id": "20", "abbreviation": "TB", "displayName": "Tampa Bay Lightning", "shortDisplayName": "Lightning"}}],
+            "situation": {"powerPlay": True, "possession": "16"}}]}
+    def _goal626(per, clock, tid, abbr, scorer, assists, a, h, typ="Goal"):
+        return {"type": {"text": typ}, "period": per, "clock": {"displayValue": clock}, "team": {"id": tid, "abbreviation": abbr},
+                "athletesInvolved": [{"displayName": scorer}] + [{"displayName": x} for x in assists], "awayScore": a, "homeScore": h}
+    _sum626 = {"header": {"competitions": [{"details": [
+                    _goal626(1, "18:12", "20", "TB", "Nikita Kucherov", ["Brayden Point", "Victor Hedman"], 0, 1),
+                    _goal626(1, "10:05", "16", "PIT", "Sidney Crosby", ["Evgeni Malkin", "Bryan Rust"], 1, 1, "Power Play Goal"),
+                    _goal626(2, "19:36", "16", "PIT", "Rickard Rakell", ["Sidney Crosby"], 2, 1),
+                    _goal626(2, "08:44", "20", "TB", "Brayden Point", ["Nikita Kucherov"], 2, 2),
+                    _goal626(3, "15:20", "16", "PIT", "Sidney Crosby", ["Erik Karlsson", "Bryan Rust"], 3, 2)]}]},
+               "boxscore": {"teams": [
+                    {"team": {"id": "20", "abbreviation": "TB"}, "statistics": [{"name": "shotsOnGoal", "displayValue": "24"}]},
+                    {"team": {"id": "16", "abbreviation": "PIT"}, "statistics": [{"name": "shotsOnGoal", "displayValue": "31"}]}]}}
+    _old_sum626 = globals().get("_nhl_summary626")
+    try:
+        globals()["_nhl_summary626"] = lambda eid, force=False: _sum626
+        _extra626 = _nhl_live_extra626(_ev626)
+    finally:
+        globals()["_nhl_summary626"] = _old_sum626
+    assert _extra626["shots"] == "🎯 Schüsse: PIT 31 : 24 TB", _extra626
+    assert _extra626["last"] == "🏒 Letztes Tor: Sidney Crosby (PIT) • 15:20 P3", _extra626
+    _txt626 = _scoreboard_one_text(_ev626, "NHL", nhl626=_extra626)
+    _order626 = [_txt626.index(x) for x in ("Penguins 3 : 2 Lightning", "⏱️ 12:34 P3", "🎯 Schüsse: PIT 31 : 24 TB", "🏒 Letztes Tor: Sidney Crosby", "Power Play: PIT")]
+    assert _order626 == sorted(_order626), _txt626
+    assert "Penguins 3 : 2 Lightning • 12:34" not in _txt626, "V626: keine Wurst mehr!"
+    _goals626 = _nhl_goals_text626(_ev626, _extra626)
+    assert _goals626.index("P3") < _goals626.index("P2") < _goals626.index("P1"), _goals626
+    assert "🏒 15:20 • PIT Sidney Crosby • 3:2" in _goals626 and "Assists: Erik Karlsson, Bryan Rust" in _goals626, _goals626
+    assert "🏒 10:05 • PIT Sidney Crosby • 1:1 • PP" in _goals626, _goals626
+    assert _goals626.index("3:2") < _goals626.index("2:2") < _goals626.index("0:1"), _goals626
+    _kb626 = _scoreboard_one_kb("626", "NHL", "mine", uid=999626, state="in")
+    _cbs626 = [b.callback_data for r in _kb626.inline_keyboard for b in r]
+    assert "live_goals:626:NHL" in _cbs626 and "live_one_stats:626:NHL" in _cbs626, _cbs626
+    _kb626p = _scoreboard_one_kb("626", "NHL", "mine", uid=999626, state="post")
+    assert "live_goals:626:NHL" in [b.callback_data for r in _kb626p.inline_keyboard for b in r], "V626: Tore auch bei Endstand!"
+    assert "live_one:626:NHL" in [b.callback_data for r in _nhl_goals_kb626("626", "mine").inline_keyboard for b in r], "V626: Tore -> Spielstand startet Auto wieder!"
+    assert "live_goals:626:NHL" in [b.callback_data for r in _nhl_stats_kb626("626", "mine").inline_keyboard for b in r], "V626: Stats -> Tore!"
+    # Summary-Cache: 2x normal = 1 Fetch, force = neuer Fetch!
+    _old_get626, _old_json626 = globals().get("_http_get"), globals().get("_http_json")
+    _calls626 = {"n": 0}
+    try:
+        globals()["_http_get"] = lambda *a, **k: (_calls626.__setitem__("n", _calls626["n"] + 1), object())[1]
+        globals()["_http_json"] = lambda r: {"ok": True}
+        _NHL_SUMMARY_CACHE626.pop("test626", None)
+        _nhl_summary626("test626"); _nhl_summary626("test626")
+        assert _calls626["n"] == 1, _calls626
+        _nhl_summary626("test626", force=True)
+        assert _calls626["n"] == 2, _calls626
+    finally:
+        globals()["_http_get"], globals()["_http_json"] = _old_get626, _old_json626
+        _NHL_SUMMARY_CACHE626.pop("test626", None)
+    import inspect as _insp626
+    _mine626 = _insp626.getsource(live_mine_cmd)
+    _tail626 = _mine626[_mine626.index("if live_found and _live_list:"):]
+    assert "_loading_done" in _tail626 and _tail626.index("_loading_done") < _tail626.index("_live_list_send"), "V626: Lade-Nachricht auch bei live weg!"
+    _cb626 = _insp626.getsource(on_cb_inner)
+    assert "live_goals_refresh:" in _cb626 and "live_one_stats:" in _cb626, "V626: Callbacks verdrahtet!"
+    assert "_scoreboard_one_stop" in _insp626.getsource(live_goals_cmd), "V626: Tore pausiert Auto-Update!"
+    return True
+
+_SELFTEST_EXTRA526 = [("v526_etappe1", _selftest_v526), ("v527_etappe2", _selftest_v527), ("v528_start_leise", _selftest_v528), ("v529_etappe3", _selftest_v529), ("v530_etappe4", _selftest_v530), ("v531_live_notif_final", _selftest_v531), ("v532_etappe5", _selftest_v532), ("v533_spiel_detail", _selftest_v533), ("v534_rangliste_woche_kurz", _selftest_v534), ("v535_spiel_detail_umbruch", _selftest_v535), ("v536_widget", _selftest_v536), ("v537_widget_label", _selftest_v537), ("v538_widget_clock", _selftest_v538), ("v547_qb_wechsel", _selftest_v547), ("v548_myweek_durch", _selftest_v548), ("v549_myweek_aktionen", _selftest_v549), ("v550_start_kurz", _selftest_v550), ("v551_start_kurz_persoenlich", _selftest_v551), ("v552_start_sortiert", _selftest_v552), ("v553_name_nachricht_schliessen", _selftest_v553), ("v554_test_join", _selftest_v554), ("v555_spoiler_gameday", _selftest_v555), ("v556_playoff_bild", _selftest_v556), ("v557_pirates", _selftest_v557), ("v558_kurz_b_sender", _selftest_v558), ("v559_kurz_a2", _selftest_v559), ("v560_alle_drei", _selftest_v560), ("v562_feiertags_gruss", _selftest_v562), ("v563_playoff_rechner", _selftest_v563), ("v566_gameday_tipp_button", _selftest_v566), ("v567_gameday_ausbau", _selftest_v567), ("v568_gameday_ein_spiel", _selftest_v568), ("v569_live_knopf_position", _selftest_v569), ("v570_gameday_b_drives", _selftest_v570), ("v571_penalty_a", _selftest_v571), ("v572_play_a_penalty", _selftest_v572), ("v573_kickoff_reste", _selftest_v573), ("v574_turnover_a", _selftest_v574), ("v575_pause_a", _selftest_v575), ("v576_plays_b", _selftest_v576), ("v577_plays_aufgeraeumt", _selftest_v577), ("v578_play_arten", _selftest_v578), ("v579_plays_quarter_final", _selftest_v579_plays_quarter_final), ("v580_punkte_a_highlights", _selftest_v580), ("v581_plays_a", _selftest_v581), ("v582_plays_6er", _selftest_v582), ("v583_verlauf_a", _selftest_v583), ("v584_kopf_a", _selftest_v584), ("v585_clips_a", _selftest_v585), ("v586_clips_b", _selftest_v586), ("v587_final_big", _selftest_v587), ("v588_feldleiste_live20", _selftest_v588), ("v589_pit_pitt", _selftest_v589), ("v590_steelers_gelb_redzone", _selftest_v590), ("v592_marker_orange", _selftest_v592), ("v593_endzone_schwarz", _selftest_v593), ("v594_meldungen_c", _selftest_v594), ("v595_minor_leagues", _selftest_v595), ("v614_testnacht_speed", _selftest_v614), ("v615_scorebar_speed", _selftest_v615), ("v617_meine_spiele_sendelog", _selftest_v617), ("v618_fertige_loeschen", _selftest_v618), ("v619_meldungscheck_klar", _selftest_v619), ("v620_testmodus", _selftest_v620), ("v621_score_wackler", _selftest_v621), ("v622_drittelende", _selftest_v622), ("v623_live_protokoll", _selftest_v623), ("v624_drittel_doppel_crunch", _selftest_v624), ("v625_detail_schnell", _selftest_v625), ("v626_nhl_live_tore", _selftest_v626)]  # V526: Neue Etappen-Tests hier anhaengen!
 def _startup_should_notify528(last_version, current_version, fails):
     # V528: Nur melden bei neuer Version oder Selbsttest-Fehler! Gleicher Neustart = still!
     return bool(fails) or str(last_version or "") != str(current_version or "")
