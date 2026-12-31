@@ -1,4 +1,5 @@
-# USA Sport Radar - V622
+# USA Sport Radar - V623
+# - V623: LIVE-PROTOKOLL statt nur Sende-Log (Sascha-Idee 31.12. 01:20: Bereich, wo Live-Meldungen registriert werden oder eben nicht, mit Grund)! Sende-Log heisst jetzt Live-Protokoll (nur du, 200 Eintraege, letzte 20 sichtbar): 👀 Feed-Stand geaendert/erstmals live gesehen, ✅ geschickt, ⏭️ erkannt aber nicht geschickt (Master/Schalter aus, Stumm, DND, Endstand schon gemeldet), ⏳ Score-Korrektur gehalten, verworfene Korrektur bei Feed-Wackler, ❌ Telegram-Fehler. So sieht man danach, ob Feed, Schalter oder Bot das Problem war! Selftest v623_live_protokoll!
 # - V622: DRITTELENDE SOFORT MELDEN (Sascha-Screenshots 31.12. 01:13 AHL Bruins@Baby Pens: oben Ende P1, Start+Drittel an, aber keine Drittel-vorbei-Meldung)! Live-Job wartete bisher, bis period von 1 auf 2 springt. Jetzt wird Ende P1/P2 (und Ende Q1/Q3) direkt erkannt, einmal pro Abschnitt gemeldet, danach kommt Abschnitt-laeuft wie bisher. Kein Doppel, wenn period spaeter springt! Selftest v622_drittelende!
 # - V621: KEINE FALSCHE SCORE-KORREKTUR BEI FEED-WACKLER (Sascha-Screenshot 31.12. 01:09 AHL Bruins@Baby Pens: 01:05 Tor 1:0 Steeves, 01:06 Score korrigiert 0:0, 01:06 Tor 2:0 Eyssimont)! Score runter wird jetzt 75 Sek. gehalten statt sofort gemeldet: kommt der Score zurueck oder springt hoeher (zweites Tor), wird die Korrektur verworfen und das Tor normal gemeldet. Bleibt der niedrigere Score bestehen, kommt die Korrektur danach immer noch. Dazu Rueckweg-Button ⬅️ Favoriten statt abgeschnittenem Nur meine Favoriten! Selftest v621_score_wackler!
 # - V620: TESTNACHT HEISST JETZT TESTMODUS (Sascha 29.12. 20:27, wird vielleicht auch tagsueber getestet)! Sichtbar ueberall 🧪 Testmodus an/aus statt 🌙 Testnacht, aktive Zeile angepasst. Interner Snapshot-Schluessel bleibt testnacht614, damit ein schon aktiver alter Stand weiter exakt zurueckgestellt werden kann! Selftest v620_testmodus!
@@ -305,7 +306,7 @@ for _n in ["apscheduler", "apscheduler.executors.default", "apscheduler.schedule
 # TOKEN: Auf Render kommt der Token aus der geheimen Variable BOT_TOKEN (auf der Render-Website eintragen).
 # In dieser Datei steht KEIN echter Token - so ist sie sicher fuer GitHub.
 TOKEN = os.getenv("BOT_TOKEN", "").strip()  # V476: Kein Platzhalter mehr - fehlt der Token, sagt der Env-Check das klar!
-BOT_VERSION = "V622"
+BOT_VERSION = "V623"
 # STILLE-FEHLER-SPEICHER! Statt except: pass -> Fehler landen hier (max 30, Ring)! Owner sieht sie per /fehler!
 _SILENT_ERRORS = []  # [(zeit, wo, fehler)]
 _SILENT_INFOS = []  # V408: Infos (keine Fehler!) - getrennt von _SILENT_ERRORS!
@@ -335,7 +336,7 @@ def _sendelog_load617():
     try:
         _v617 = _redis_get("sendelog617")
         if isinstance(_v617, list):
-            _SENDELOG617[:] = [x for x in _v617 if isinstance(x, dict)][-60:]
+            _SENDELOG617[:] = [x for x in _v617 if isinstance(x, dict)][-200:]
     except Exception: pass
 def _sendelog_add617(uid, status, lg, eid, text, detail=""):
     # status: ✅ geschickt / ⏭️ nicht geschickt / ❌ Fehler! Zeit mit Sekunden, damit man die Spanne sieht!
@@ -349,7 +350,7 @@ def _sendelog_add617(uid, status, lg, eid, text, detail=""):
             "text": " ".join(str(text or "").split())[:150],
             "detail": str(detail or "")[:140],
         })
-        del _SENDELOG617[:-60]
+        del _SENDELOG617[:-200]
         try: _redis_set("sendelog617", list(_SENDELOG617))
         except Exception: pass
     except Exception: pass
@@ -360,13 +361,31 @@ def _sendelog_clear617():
     try: _redis_set("sendelog617", [])
     except Exception: pass
     return _n617
+_PROTO_SEEN623 = {}
+def _proto_once623(uid, key, status, lg, eid, text, detail="", ttl=21600):
+    # V623: Gleicher Grund nicht alle 30 Sek. ins Protokoll, nur einmal pro Zeitfenster!
+    try:
+        import time as _time623
+        _k623 = f"{uid}|{key}"; _now623 = _time623.time()
+        if _now623 - float(_PROTO_SEEN623.get(_k623, 0)) < ttl: return False
+        _PROTO_SEEN623[_k623] = _now623
+        if len(_PROTO_SEEN623) > 500:
+            for _old623 in [k for k, v in _PROTO_SEEN623.items() if _now623 - float(v) > 86400]: _PROTO_SEEN623.pop(_old623, None)
+        _sendelog_add617(uid, status, lg, eid, text, detail)
+        return True
+    except Exception:
+        return False
+def _proto_cfg623(cfg):
+    # V623: Schalterstand kurz ins Protokoll, damit man spaeter sieht, was an war!
+    _labels623 = (("score", "Score"), ("period", "Abschnitt"), ("final", "Endstand"), ("crunch", "Crunch"), ("big", "Big"))
+    return " ".join(f"{_lab623}{'✅' if (cfg or {}).get(_k623) or (_k623 == 'period' and (cfg or {}).get('start')) else '❌'}" for _k623, _lab623 in _labels623)
 def _sendelog_build617():
     _sendelog_load617()
-    _lines617 = ["🧪 Sende-Log (nur du)\n",
-                 "Zeit = wann der Bot es geschickt (oder eben nicht geschickt) hat. Spanne = Live-Job-Start bis gesendet. Wie lange ESPN/HockeyTech vorher gebraucht haben, sieht der Bot nicht.\n"]
+    _lines617 = ["🧪 Live-Protokoll (nur du)\n",
+                 "👀 Feed erkannt • ✅ geschickt • ⏭️ nicht geschickt + Grund • ⏳ gehalten • ❌ Fehler. Zeit = wann der Bot es gesehen/geschickt hat. Wie lange ESPN/HockeyTech vorher gebraucht haben, sieht der Bot nicht.\n"]
     if not _SENDELOG617:
-        _lines617.append("Noch nix geloggt. Ab jetzt landet hier jede Live-Meldung + jeder Reminder an dich, auch Stumm/DND/Fehler.")
-    for _e617 in reversed(_SENDELOG617[-15:]):
+        _lines617.append("Noch nix registriert. Ab jetzt landet hier jede erkannte Live-Aenderung an deinen Spielen, auch wenn nix geschickt wurde, mit Grund.")
+    for _e617 in reversed(_SENDELOG617[-20:]):
         _kopf617 = f"{_e617.get('status','')} {_e617.get('ts','')}"
         if _e617.get("lg"): _kopf617 += f" • {_e617['lg']}"
         if _e617.get("detail"): _kopf617 += f" • {_e617['detail']}"
@@ -16042,7 +16061,7 @@ async def notif_cmd(update, ctx):
     ]
     if _is_dev(uid):  # V618: je volle Breite, nebeneinander war Meldungs-Check abgeschnitten!
         _rows614.append([InlineKeyboardButton("🧪 Meldungs-Check (nur du)", callback_data="meldungscheck")])
-        _rows614.append([InlineKeyboardButton("🧪 Sende-Log (nur du)", callback_data="sendelog")])
+        _rows614.append([InlineKeyboardButton("🧪 Live-Protokoll (nur du)", callback_data="sendelog")])
     _rows614.append([InlineKeyboardButton("⬅️ Zurück", callback_data="settings")])  # V529: Zurueck allein -> Schliessen daneben statt volle Breite!
     kb = InlineKeyboardMarkup(_rows614)
     await _cb_edit(update, "🔔 Meldungen\n\n⏰ Reminder: vor dem Spiel.\n🔴 Live: Favoriten + 🔔 Meine Spiele (Einzel-Spiele)! Pro Team einzeln: Score / Turnover+Big / Endstand + ⭐ Nur Wichtiges.\n🚨 Änderungen: wichtige News (Trade/Signing/Verletzung/Coach/Sperre) + neue schwere Verletzungen bei deinen Favoriten - 1 Nachricht, kein Spam.\n\nAlles aus = kein Spam - du entscheidest!", kb)
@@ -16755,7 +16774,9 @@ async def live_score_job(context):
             if not favs: continue
             try: uid = int(uid_str)
             except Exception: continue
-            if not get_live_master(uid): continue
+            if not get_live_master(uid):
+                _proto_once623(uid, "master_off", "⏭️", "", "", "Live-Meldungen", "nicht geschickt: Master aus", ttl=3600)  # V623
+                continue
             for fav in favs:
                 # One-Off oder Favorit?
                 _is_oneoff = fav.startswith("ONEOFF:")
@@ -16809,22 +16830,42 @@ async def live_score_job(context):
                         _fd433 = (state == "post") and bool(await asyncio.to_thread(_final_done_has, uid, eid))  # V433
                         _LIVE_SEEN[key] = {"scores": scores, "period": period, "state": ("post" if _fd433 else ("pre" if state == "post" else state)), "last_td": {}, "awaiting_resume": None, "halftime_sent": False, "crunch_sent": False, "start_sent": False, "ints_sent": [], "big_sent": [], "big_seeded": False}
                         prev = _LIVE_SEEN[key]  # V432 FIX: vorher blieb prev=None -> "NoneType has no attribute get" bei fertigem Spiel nach Neustart!
+                        if _fd433: _sendelog_add617(uid, "⏭️", lg, eid, f"Endstand {_score_line_short(ev, lg)}", "nicht geschickt: Endstand schon frueher gemeldet")  # V623
+                        elif state == "in": _sendelog_add617(uid, "👀", lg, eid, f"Feed erstmals live: {_score_line_short(ev, lg)} • {live_clock(ev, lg) or ''}", f"Ausgangspunkt, kein rueckwirkender Ping • Schalter {_proto_cfg623(cfg)}")  # V623
                         if state != "post": continue
+                    # V623: Feed-Aenderung registrieren (Score/Abschnitt/Status), auch wenn danach nix geschickt wird!
+                    _snap623 = f"{state}|{scores}|{period}|{_period_end_num622(ev, lg)}"
+                    if state in ("in", "post") and prev.get("proto_snap623") != _snap623:
+                        _sendelog_add617(uid, "👀", lg, eid, f"Feed: {_score_line_short(ev, lg)} • {live_clock(ev, lg) or state}", f"erkannt • Schalter {_proto_cfg623(cfg)}")
+                        prev["proto_snap623"] = _snap623
                     # SPIELSTART gehört zu PERIOD! Wer Quarter-Ende + Beginn will, will auch Spielstart!
                     # (cfg.start noch drin für alle, die V118 schon an hatten - sonst geht nix verloren!)
                     if (cfg.get("period") or cfg.get("start")) and state == "in" and prev.get("state") == "pre" and not prev.get("start_sent"):
                         try: await _live_send_dnd(context, uid, eid, lg, _fav_disp, f"🚨 Es geht los! {game_start_label(lg)} • {LEAGUES[lg]['emoji']} {_score_line_short(ev, lg) if _score_line_short(ev, lg) else game_line(ev, lg)} • Viel Spaß! 🔥")
                         except Exception: pass
                         prev["start_sent"] = True
+                    elif state == "in" and prev.get("state") == "pre" and not prev.get("start_sent"):
+                        _sendelog_add617(uid, "⏭️", lg, eid, f"Spielstart {_score_line_short(ev, lg)}", "nicht geschickt: Start + Abschnitt aus")  # V623
+                        prev["start_sent"] = True
                     _store_scores621 = scores
                     _pending621 = None if state == "post" else prev.get("pending_neg621")
+                    if _pending621 and scores == prev["scores"]:
+                        _sendelog_add617(uid, "⏭️", lg, eid, f"Score-Korrektur verworfen: {_score_line_short(ev, lg)}", "Feed-Wackler, Score ist zurueck")  # V623
+                        _pending621 = None
+                    if not cfg.get("score") and scores != prev["scores"] and state == "in":
+                        _sendelog_add617(uid, "⏭️", lg, eid, f"Score geaendert: {_score_line_short(ev, lg)} • {live_clock(ev, lg) or ''}", "nicht geschickt: Jeder Score aus")  # V623
                     # Score geaendert?
                     if cfg.get("score") and scores != prev["scores"] and (state == "in" or (state == "post" and prev.get("state") == "in" and not cfg.get("final"))):  # V614: Siegtor + sofort post (OT) darf nicht geschluckt werden! Endstand an = Endstand-Meldung zeigt Score, kein Doppel-Ping!
                         diffs = {k: scores.get(k, 0) - prev["scores"].get(k, 0) for k in scores}
                         # V610: Score KLEINER = korrigiert! V621: aber erst 75 Sek. halten, Feed-Wackler nicht melden!
                         _neg = {k: v for k, v in diffs.items() if v < 0}
                         import time as _time621
+                        _had_pending623 = bool(_pending621)
                         _act621, _pending621, _store_scores621 = _score_neg_decision621(prev["scores"], scores, _pending621, _time621.time())
+                        if _neg and _act621 == "hold" and not _had_pending623:
+                            _sendelog_add617(uid, "⏳", lg, eid, f"Score runter erkannt: {_score_line_short(ev, lg)} • {live_clock(ev, lg) or ''}", "Korrektur 75 Sek. gehalten, Feed-Wackler abwarten")  # V623
+                        elif _had_pending623 and _act621 == "none":
+                            _sendelog_add617(uid, "⏭️", lg, eid, f"Score-Korrektur verworfen: {_score_line_short(ev, lg)}", "Feed-Wackler oder naechster Score, keine Korrektur geschickt")  # V623
                         if _neg and _act621 == "send":
                             _team_neg = min(_neg, key=lambda k: _neg[k]); _d_neg = _neg[_team_neg]
                             try: await _live_send_dnd(context, uid, eid, lg, _fav_disp, _score_corrected_text610(ev, lg, _team_neg, scores, _d_neg))
@@ -16943,6 +16984,9 @@ async def live_score_job(context):
                     # V622: Abschnittende direkt melden (Ende P1 steht schon da, period springt erst spaeter)!
                     _end622 = _period_end_num622(ev, lg)
                     _sent622 = [int(_x622) for _x622 in (prev.get("period_end_sent622") or [])]
+                    if not cfg.get("period") and state == "in" and _end622 and _end622 not in _sent622:
+                        _sendelog_add617(uid, "⏭️", lg, eid, f"{live_period_label(lg, _end622)} vorbei: {_score_line_short(ev, lg)}", "nicht geschickt: Start + Abschnitt aus")  # V623
+                        _sent622.append(_end622); prev["period_end_sent622"] = _sent622
                     if cfg.get("period") and state == "in" and _end622 and _end622 not in _sent622:
                         try: await _live_send_dnd(context, uid, eid, lg, _fav_disp, f"⏸️ {live_period_label(lg, _end622)} vorbei! • {LEAGUES[lg]['emoji']} {_score_line_short(ev, lg)} • Kurze Pause! 🥤")
                         except Exception: pass
@@ -16968,6 +17012,13 @@ async def live_score_job(context):
                                 except Exception: pass
                                 prev["awaiting_resume"] = None
                         except Exception: pass
+                    # V623: Crunch erkannt, aber Schalter aus = Grund ins Protokoll!
+                    try:
+                        if not cfg.get("crunch") and state == "in":
+                            _cs623 = _clock_secs(ev); _diff623 = abs(list(scores.values())[0] - list(scores.values())[1]) if len(scores) >= 2 else 999
+                            _crunch623 = bool((lg in ("NFL", "NCAAF", "NBA") and period is not None and int(period) == 4 and _cs623 is not None and 0 < _cs623 <= 480 and _diff623 <= (7 if lg in ("NFL", "NCAAF") else 10)) or (lg in ("NHL", "AHL", "ECHL") and period is not None and int(period) == 3 and _cs623 is not None and 0 < _cs623 <= 480 and _diff623 <= 1) or (lg in ("MLB", "MiLB") and period is not None and int(period) >= 8 and _diff623 <= 2))
+                            if _crunch623: _proto_once623(uid, f"crunch_off:{eid}", "⏭️", lg, eid, f"Crunch-Time: {_score_line_short(ev, lg)}", "nicht geschickt: Crunch-Time aus")
+                    except Exception: pass
                     # Crunch-Time! 1x pro Spiel, wenn knapp + 8:00 auf ESPN-Uhr (=5-6 Min echt)!
                     try:
                         if cfg.get("crunch") and state == "in" and not prev.get("crunch_sent"):
@@ -17066,6 +17117,8 @@ async def live_score_job(context):
                                     except Exception: pass
                     except Exception: pass
                     # Endstand?
+                    if not cfg.get("final") and state == "post" and prev["state"] != "post":
+                        _sendelog_add617(uid, "⏭️", lg, eid, f"Endstand {_score_line_short(ev, lg)}", "nicht geschickt: Endstand aus")  # V623
                     # DND an? -> Endstand nur sammeln, NIX schicken! Vorher ging der Endstand direkt raus - nie auf dem Zettel!
                     if dnd_active(uid) and cfg.get("final") and state == "post" and prev["state"] != "post":
                         try: add_pending(uid, eid, lg, _fav_disp)
@@ -17136,7 +17189,7 @@ async def live_score_job(context):
                             if _qm and getattr(_qm, "message_id", None): _LIVE_MSG_IDS.setdefault((uid, str(eid)), []).append(int(_qm.message_id)); _save_live_msg_ids()
                         except Exception: pass
                     if state == "post": await asyncio.to_thread(_final_done_add, uid, eid)  # V433
-                    _LIVE_SEEN[key] = {"scores": _store_scores621, "pending_neg621": _pending621, "period_end_sent622": prev.get("period_end_sent622") or [], "period": period, "state": state, "last_td": prev.get("last_td") or {}, "awaiting_resume": prev.get("awaiting_resume"), "halftime_sent": prev.get("halftime_sent", False), "crunch_sent": prev.get("crunch_sent", False), "start_sent": prev.get("start_sent", False), "2min_sent": prev.get("2min_sent", False), "ints_sent": prev.get("ints_sent") or [], "big_sent": prev.get("big_sent") or [], "big_seeded": bool(prev.get("big_seeded"))}  # V594
+                    _LIVE_SEEN[key] = {"scores": _store_scores621, "pending_neg621": _pending621, "period_end_sent622": prev.get("period_end_sent622") or [], "proto_snap623": prev.get("proto_snap623"), "period": period, "state": state, "last_td": prev.get("last_td") or {}, "awaiting_resume": prev.get("awaiting_resume"), "halftime_sent": prev.get("halftime_sent", False), "crunch_sent": prev.get("crunch_sent", False), "start_sent": prev.get("start_sent", False), "2min_sent": prev.get("2min_sent", False), "ints_sent": prev.get("ints_sent") or [], "big_sent": prev.get("big_sent") or [], "big_seeded": bool(prev.get("big_seeded"))}  # V594
     except Exception as e:
         logger.warning(f"live_score_job: {e}", exc_info=True)
 _REMEMBER = None
@@ -26602,7 +26655,7 @@ def _selftest_v578():
 
 def _selftest_v579_plays_quarter_final():
     import inspect as _insp579
-    assert BOT_VERSION == "V622"  # V595 mitgezogen
+    assert BOT_VERSION == "V623"  # V595 mitgezogen
     # Punkte: 3 Zeilen, Stand Zeile1, XP an Spieler-Zeile (Q1 aus v576-Fixture-Logik mini)
     _ev={"id":"x","status":{"period":2,"type":{"state":"in"}},"competitions":[{"competitors":[
         {"homeAway":"away","score":"7","team":{"id":"1","abbreviation":"JMU","displayName":"James Madison Dukes","shortDisplayName":"Dukes"}},
@@ -26640,7 +26693,7 @@ def _selftest_v579_plays_quarter_final():
 def _selftest_v580():
     # V580: Punkte A mit Saschas Screenshot-Texten + Highlights-Matching ESPN vor anderem Kanal!
     import inspect as _insp580
-    assert BOT_VERSION == "V622"  # V595 mitgezogen
+    assert BOT_VERSION == "V623"  # V595 mitgezogen
     _ev580 = {"id": "jmu580", "status": {"period": 4, "type": {"state": "post"}}, "competitions": [{"competitors": [
         {"homeAway": "away", "score": "31", "team": {"id": "256", "abbreviation": "JMU", "displayName": "James Madison Dukes", "shortDisplayName": "James Madison", "location": "James Madison", "name": "Dukes"}},
         {"homeAway": "home", "score": "17", "team": {"id": "221", "abbreviation": "PITT", "displayName": "Pittsburgh Panthers", "shortDisplayName": "Pitt", "location": "Pittsburgh", "name": "Panthers"}}]}]}
@@ -26677,7 +26730,7 @@ def _selftest_v580():
 
 def _selftest_v581():
     # V581 Plays A hybrid: Final chronologisch, Live neueste oben, Receiver volle Namen!
-    assert BOT_VERSION == "V622"  # V595 mitgezogen
+    assert BOT_VERSION == "V623"  # V595 mitgezogen
     assert _play_lines572("#7 J.Evans pass complete to Jeremiah Harrison for 18 yards for a 1st down") == "▶️ Pass complete • +18 Yds\n👤 J.Evans → J.Harrison • ✅ 1st Down"
     assert _play_lines572("JC Evans pass complete to Corey Scott for 50 yards") == "▶️ Pass complete • +50 Yds\n👤 JC Evans → C.Scott"
     assert _play_lines572("#7 J.Evans pass complete to #3 J. Harrison for 18 yards") == "▶️ Pass complete • +18 Yds\n👤 J.Evans → J.Harrison"
@@ -26712,7 +26765,7 @@ def _selftest_v581():
 
 def _selftest_v582():
     # V582 Plays A aufgeteilt: 6 pro Seite, Bereich im Kopf!
-    assert BOT_VERSION == "V622"  # V595 mitgezogen
+    assert BOT_VERSION == "V623"  # V595 mitgezogen
     _ev582 = {"id": "x582", "status": {"period": 4, "type": {"state": "post"}}, "competitions": [{"competitors": [
         {"homeAway": "away", "score": "7", "team": {"id": "1", "abbreviation": "JMU", "displayName": "James Madison Dukes", "shortDisplayName": "Dukes"}},
         {"homeAway": "home", "score": "0", "team": {"id": "2", "abbreviation": "PITT", "displayName": "Pittsburgh Panthers", "shortDisplayName": "Panthers"}}]}]}
@@ -26744,7 +26797,7 @@ def _selftest_v582():
 
 def _selftest_v583():
     # V583 Verlauf A: nummeriert, 2 Zeilen, Uhr raus, Seite statt von 15!
-    assert BOT_VERSION == "V622"  # V595 mitgezogen
+    assert BOT_VERSION == "V623"  # V595 mitgezogen
     assert _plays_body583(_plays_body581(_play_lines572("#7 J.Evans pass complete to Jeremiah Harrison for 18 yards for a 1st down"))) == "▶️ Pass +18 ✅\n👤 J.Evans → J.Harrison"  # langer Pfeil bleibt Zeile!
     _ev583 = {"id": "x583", "status": {"period": 4, "type": {"state": "post"}}, "competitions": [{"competitors": [
         {"homeAway": "away", "score": "31", "team": {"id": "1", "abbreviation": "JMU", "displayName": "James Madison Dukes", "shortDisplayName": "Dukes"}},
@@ -26776,7 +26829,7 @@ def _selftest_v583():
 
 def _selftest_v584():
     # V584 Kopf A: keine Play-Zahl, Seite in Kopfzeile, Buttons kurz!
-    assert BOT_VERSION == "V622"  # V595 mitgezogen
+    assert BOT_VERSION == "V623"  # V595 mitgezogen
     _ev584 = {"id": "x584", "status": {"period": 4, "type": {"state": "post"}}, "competitions": [{"competitors": [
         {"homeAway": "away", "score": "7", "team": {"id": "1", "abbreviation": "JMU", "displayName": "James Madison Dukes", "shortDisplayName": "Dukes"}},
         {"homeAway": "home", "score": "0", "team": {"id": "2", "abbreviation": "PITT", "displayName": "Pittsburgh Panthers", "shortDisplayName": "Panthers"}}]}]}
@@ -26809,7 +26862,7 @@ def _selftest_v584():
 
 def _selftest_v585():
     # V585 Clips A: Saschas JMU-PITT-Fall, Final Q1-Q4 + Live neueste oben!
-    assert BOT_VERSION == "V622"  # V595 mitgezogen
+    assert BOT_VERSION == "V623"  # V595 mitgezogen
     _ev585 = {"id": "x585", "status": {"period": 4, "type": {"state": "post"}}, "competitions": [{"competitors": [
         {"homeAway": "away", "score": "31", "team": {"id": "256", "abbreviation": "JMU", "displayName": "James Madison Dukes", "shortDisplayName": "Dukes"}},
         {"homeAway": "home", "score": "17", "team": {"id": "221", "abbreviation": "PITT", "displayName": "Pittsburgh Panthers", "shortDisplayName": "Panthers"}}]}]}
@@ -26866,7 +26919,7 @@ def _selftest_v585():
 
 def _selftest_v586():
     # V586 Clips B: Button-Label kurz, Receiver-Pfeil, Highlights, Sack!
-    assert BOT_VERSION == "V622"  # V595 mitgezogen
+    assert BOT_VERSION == "V623"  # V595 mitgezogen
     assert _plays_clip_button586({"headline": "James Madison Dukes vs. Pittsburgh Panthers: Full Highlights", "duration": "1:17"}) == "▶️ Full Highlights • 1:17"
     assert _plays_clip_button586({"headline": "x", "name": "JC Evans", "receiver_line": "→ Corey Scott", "detail": "50-Yd TD", "period": 2, "duration": "0:29"}) == "▶️ Q2 Evans→Scott 50-Yd TD • 0:29"
     assert _plays_clip_button586({"headline": "x", "name": "Corey Scott", "receiver_line": "← JC Evans", "detail": "50-Yd TD", "period": 2, "duration": "0:29"}) == "▶️ Q2 Evans→Scott 50-Yd TD • 0:29"
@@ -26878,7 +26931,7 @@ def _selftest_v586():
 
 def _selftest_v587():
     # V587: Final in 30 Sek. 1A + Big Plays 2A!
-    assert BOT_VERSION == "V622"  # V595 mitgezogen
+    assert BOT_VERSION == "V623"  # V595 mitgezogen
     _ev587 = {"id": "x587", "status": {"period": 4, "type": {"state": "post"}}, "competitions": [{"competitors": [
         {"homeAway": "away", "score": "31", "team": {"id": "256", "abbreviation": "JMU", "displayName": "James Madison Dukes", "shortDisplayName": "Dukes"}},
         {"homeAway": "home", "score": "17", "team": {"id": "221", "abbreviation": "PITT", "displayName": "Pittsburgh Panthers", "shortDisplayName": "Panthers"}}]}]}
@@ -26942,7 +26995,7 @@ def _selftest_v587():
 
 def _selftest_v588():
     # V588: Feldleiste A + 20-Sek-Einzel-Live mit Schutz + 65-Yd TD klar!
-    assert BOT_VERSION == "V622"  # V595 mitgezogen
+    assert BOT_VERSION == "V623"  # V595 mitgezogen
     _ev588 = {"id": "x588", "status": {"displayClock": "10:24", "period": 1, "type": {"state": "in", "detail": ""}},
         "competitions": [{"competitors": [
             {"homeAway": "away", "score": "0", "team": {"id": "5", "abbreviation": "CLE", "displayName": "Cleveland Browns", "shortDisplayName": "Browns"}},
@@ -27014,7 +27067,7 @@ def _selftest_v588():
 
 def _selftest_v589():
     # V589/V593: PIT/PITT getrennt, Endzonen schwarz!
-    assert BOT_VERSION == "V622"  # V595 mitgezogen
+    assert BOT_VERSION == "V623"  # V595 mitgezogen
     _ev589 = {"competitions": [{"competitors": [
         {"homeAway": "away", "team": {"abbreviation": "CAR"}},
         {"homeAway": "home", "team": {"abbreviation": "PIT"}}]}]}
@@ -27029,7 +27082,7 @@ def _selftest_v589():
 
 def _selftest_v590():
     # V590/V593: schwarze Endzonen + roter Marker, Ball/First-Down gewinnt!
-    assert BOT_VERSION == "V622"  # V595 mitgezogen
+    assert BOT_VERSION == "V623"  # V595 mitgezogen
     _ev590 = {"competitions": [{"competitors": [
         {"homeAway": "away", "team": {"abbreviation": "CAR"}},
         {"homeAway": "home", "team": {"abbreviation": "PIT"}}]}]}
@@ -27043,7 +27096,7 @@ def _selftest_v590():
 
 def _selftest_v592():
     # V592/V593: Marker rot, Endzonen schwarz statt Teamfarben!
-    assert BOT_VERSION == "V622"  # V595 mitgezogen
+    assert BOT_VERSION == "V623"  # V595 mitgezogen
     _ev592 = {"competitions": [{"competitors": [
         {"homeAway": "away", "team": {"abbreviation": "SF"}},
         {"homeAway": "home", "team": {"abbreviation": "KC"}}]}]}
@@ -27057,7 +27110,7 @@ def _selftest_v592():
 
 def _selftest_v593():
     # V593: Endzonen schwarz, Red Zone rot, keine Teamfarben!
-    assert BOT_VERSION == "V622"  # V595 mitgezogen
+    assert BOT_VERSION == "V623"  # V595 mitgezogen
     _ev593 = {"competitions": [{"competitors": [
         {"homeAway": "away", "team": {"abbreviation": "SF"}},
         {"homeAway": "home", "team": {"abbreviation": "KC"}}]}]}
@@ -27070,7 +27123,7 @@ def _selftest_v593():
 
 def _selftest_v594():
     # V594: Meldungen C - Turnover/Big-Schalter + Preset Nur Wichtiges!
-    assert BOT_VERSION == "V622"  # V595 mitgezogen
+    assert BOT_VERSION == "V623"  # V595 mitgezogen
     assert _big_preset594("NFL") == {"score": True, "final": True, "big": True, "period": False, "crunch": False, "start": False, "breaking": False}
     assert _big_preset594("NBA")["big"] is False and _big_preset594("NBA")["score"] is True
     _kb594 = _next_live_kb532({"big": True}, "NFL", "594", expanded=True)
@@ -27112,7 +27165,7 @@ def _selftest_v594():
 
 def _selftest_v595():
     # V595: Minor Leagues - Adapter MiLB (MLB Stats) + AHL/ECHL (HockeyTech) mit Fake-Daten, kein Netz!
-    assert BOT_VERSION == "V622"
+    assert BOT_VERSION == "V623"
     assert set(_MINOR595) == {"MiLB", "AHL", "ECHL"}
     assert "Wilkes-Barre/Scranton Penguins" in TEAMS["AHL"] and "Wheeling Nailers" in TEAMS["ECHL"] and "Altoona Curve" in TEAMS["MiLB"]
     assert _espn_team_news("AHL", "Wilkes-Barre/Scranton Penguins") == [] and _espn_news_uncached521("MiLB") == []
@@ -27266,7 +27319,7 @@ def _selftest_v595():
 
 def _selftest_v614():
     # V614: OT sofort Final + schneller + Meldungs-Check/Testnacht nur Owner, alles Fake, kein Netz!
-    assert BOT_VERSION == "V622"
+    assert BOT_VERSION == "V623"
     assert _ht_final614("", "2", "0", 4, "02:52", 5, 4) is True, "V614: OT-Tor = Final ohne Flag!"
     assert _ht_final614("", "2", "0", 4, "05:00", 4, 4) is False, "V614: OT unentschieden laeuft noch!"
     assert _ht_final614("", "2", "0", 3, "00:00", 2, 1) is True, "V614: P3 00:00 + Fuehrung = Final!"
@@ -27340,7 +27393,7 @@ def _selftest_v614():
 
 def _selftest_v615():
     # V615: Scorebar-Overlay + Singleflight + Alles-an-Richtung, alles Fake, kein Netz!
-    assert BOT_VERSION == "V622"
+    assert BOT_VERSION == "V623"
     import inspect as _insp615
     assert "_MINOR_LOCKS595" in _insp615.getsource(_minor_cache595), "V615: Singleflight!"
     assert "_ht_overlay615" in _insp615.getsource(_ht_events595), "V615: Overlay im Board-Abruf!"
@@ -27481,7 +27534,7 @@ def _selftest_v618():
     assert "meine_spiele_clear_finished:" in _insp618.getsource(on_cb_inner), "V618: Callback da!"
     _notif_src618 = _insp618.getsource(notif_cmd)
     assert 'append([InlineKeyboardButton("🧪 Meldungs-Check (nur du)"' in _notif_src618, "V618: Meldungs-Check volle Breite!"
-    assert 'append([InlineKeyboardButton("🧪 Sende-Log (nur du)"' in _notif_src618, "V618: Sende-Log volle Breite!"
+    assert 'append([InlineKeyboardButton("🧪 Live-Protokoll (nur du)"' in _notif_src618, "V618: Sende-Log volle Breite!"
     return True
 
 def _selftest_v619():
@@ -27569,7 +27622,31 @@ def _selftest_v622():
     assert "_period_end_num622" in _job622 and "period_end_sent622" in _job622, "V622: Drittelende im Live-Job, kein Doppel!"
     return True
 
-_SELFTEST_EXTRA526 = [("v526_etappe1", _selftest_v526), ("v527_etappe2", _selftest_v527), ("v528_start_leise", _selftest_v528), ("v529_etappe3", _selftest_v529), ("v530_etappe4", _selftest_v530), ("v531_live_notif_final", _selftest_v531), ("v532_etappe5", _selftest_v532), ("v533_spiel_detail", _selftest_v533), ("v534_rangliste_woche_kurz", _selftest_v534), ("v535_spiel_detail_umbruch", _selftest_v535), ("v536_widget", _selftest_v536), ("v537_widget_label", _selftest_v537), ("v538_widget_clock", _selftest_v538), ("v547_qb_wechsel", _selftest_v547), ("v548_myweek_durch", _selftest_v548), ("v549_myweek_aktionen", _selftest_v549), ("v550_start_kurz", _selftest_v550), ("v551_start_kurz_persoenlich", _selftest_v551), ("v552_start_sortiert", _selftest_v552), ("v553_name_nachricht_schliessen", _selftest_v553), ("v554_test_join", _selftest_v554), ("v555_spoiler_gameday", _selftest_v555), ("v556_playoff_bild", _selftest_v556), ("v557_pirates", _selftest_v557), ("v558_kurz_b_sender", _selftest_v558), ("v559_kurz_a2", _selftest_v559), ("v560_alle_drei", _selftest_v560), ("v562_feiertags_gruss", _selftest_v562), ("v563_playoff_rechner", _selftest_v563), ("v566_gameday_tipp_button", _selftest_v566), ("v567_gameday_ausbau", _selftest_v567), ("v568_gameday_ein_spiel", _selftest_v568), ("v569_live_knopf_position", _selftest_v569), ("v570_gameday_b_drives", _selftest_v570), ("v571_penalty_a", _selftest_v571), ("v572_play_a_penalty", _selftest_v572), ("v573_kickoff_reste", _selftest_v573), ("v574_turnover_a", _selftest_v574), ("v575_pause_a", _selftest_v575), ("v576_plays_b", _selftest_v576), ("v577_plays_aufgeraeumt", _selftest_v577), ("v578_play_arten", _selftest_v578), ("v579_plays_quarter_final", _selftest_v579_plays_quarter_final), ("v580_punkte_a_highlights", _selftest_v580), ("v581_plays_a", _selftest_v581), ("v582_plays_6er", _selftest_v582), ("v583_verlauf_a", _selftest_v583), ("v584_kopf_a", _selftest_v584), ("v585_clips_a", _selftest_v585), ("v586_clips_b", _selftest_v586), ("v587_final_big", _selftest_v587), ("v588_feldleiste_live20", _selftest_v588), ("v589_pit_pitt", _selftest_v589), ("v590_steelers_gelb_redzone", _selftest_v590), ("v592_marker_orange", _selftest_v592), ("v593_endzone_schwarz", _selftest_v593), ("v594_meldungen_c", _selftest_v594), ("v595_minor_leagues", _selftest_v595), ("v614_testnacht_speed", _selftest_v614), ("v615_scorebar_speed", _selftest_v615), ("v617_meine_spiele_sendelog", _selftest_v617), ("v618_fertige_loeschen", _selftest_v618), ("v619_meldungscheck_klar", _selftest_v619), ("v620_testmodus", _selftest_v620), ("v621_score_wackler", _selftest_v621), ("v622_drittelende", _selftest_v622)]  # V526: Neue Etappen-Tests hier anhaengen!
+def _selftest_v623():
+    # V623: Live-Protokoll registriert erkannt/nicht geschickt mit Grund, ohne Spam!
+    _old_owner623 = globals().get("OWNER_CHAT_ID", "")
+    _old_get623, _old_set623 = globals().get("_redis_get"), globals().get("_redis_set")
+    globals()["OWNER_CHAT_ID"] = "424242"
+    globals()["_redis_get"] = lambda _k623: None
+    globals()["_redis_set"] = lambda _k623, _v623: None
+    try:
+        _sendelog_clear617(); _PROTO_SEEN623.clear()
+        assert _proto_once623(424242, "master_off", "⏭️", "", "", "Live-Meldungen", "nicht geschickt: Master aus", ttl=3600), "V623: Grund registriert!"
+        assert not _proto_once623(424242, "master_off", "⏭️", "", "", "Live-Meldungen", "nicht geschickt: Master aus", ttl=3600), "V623: kein Spam alle 30 Sek.!"
+        assert _proto_cfg623({"score": True, "period": False, "final": True, "crunch": False}) == "Score✅ Abschnitt❌ Endstand✅ Crunch❌ Big❌", "V623: Schalterstand kurz!"
+        _txt623, _kb623 = _sendelog_build617()
+        assert "Live-Protokoll" in _txt623 and "nicht geschickt + Grund" in _txt623 and "Master aus" in _txt623, "V623: Protokoll erklaert sich selbst!"
+        _sendelog_clear617(); _PROTO_SEEN623.clear()
+    finally:
+        globals()["OWNER_CHAT_ID"] = _old_owner623
+        globals()["_redis_get"], globals()["_redis_set"] = _old_get623, _old_set623
+    import inspect as _insp623
+    _job623 = _insp623.getsource(live_score_job)
+    for _grund623 in ("Feed erstmals live", "Jeder Score aus", "Start + Abschnitt aus", "Endstand aus", "Crunch-Time aus", "Korrektur 75 Sek. gehalten", "Score-Korrektur verworfen"):
+        assert _grund623 in _job623, f"V623: Grund fehlt: {_grund623}"
+    return True
+
+_SELFTEST_EXTRA526 = [("v526_etappe1", _selftest_v526), ("v527_etappe2", _selftest_v527), ("v528_start_leise", _selftest_v528), ("v529_etappe3", _selftest_v529), ("v530_etappe4", _selftest_v530), ("v531_live_notif_final", _selftest_v531), ("v532_etappe5", _selftest_v532), ("v533_spiel_detail", _selftest_v533), ("v534_rangliste_woche_kurz", _selftest_v534), ("v535_spiel_detail_umbruch", _selftest_v535), ("v536_widget", _selftest_v536), ("v537_widget_label", _selftest_v537), ("v538_widget_clock", _selftest_v538), ("v547_qb_wechsel", _selftest_v547), ("v548_myweek_durch", _selftest_v548), ("v549_myweek_aktionen", _selftest_v549), ("v550_start_kurz", _selftest_v550), ("v551_start_kurz_persoenlich", _selftest_v551), ("v552_start_sortiert", _selftest_v552), ("v553_name_nachricht_schliessen", _selftest_v553), ("v554_test_join", _selftest_v554), ("v555_spoiler_gameday", _selftest_v555), ("v556_playoff_bild", _selftest_v556), ("v557_pirates", _selftest_v557), ("v558_kurz_b_sender", _selftest_v558), ("v559_kurz_a2", _selftest_v559), ("v560_alle_drei", _selftest_v560), ("v562_feiertags_gruss", _selftest_v562), ("v563_playoff_rechner", _selftest_v563), ("v566_gameday_tipp_button", _selftest_v566), ("v567_gameday_ausbau", _selftest_v567), ("v568_gameday_ein_spiel", _selftest_v568), ("v569_live_knopf_position", _selftest_v569), ("v570_gameday_b_drives", _selftest_v570), ("v571_penalty_a", _selftest_v571), ("v572_play_a_penalty", _selftest_v572), ("v573_kickoff_reste", _selftest_v573), ("v574_turnover_a", _selftest_v574), ("v575_pause_a", _selftest_v575), ("v576_plays_b", _selftest_v576), ("v577_plays_aufgeraeumt", _selftest_v577), ("v578_play_arten", _selftest_v578), ("v579_plays_quarter_final", _selftest_v579_plays_quarter_final), ("v580_punkte_a_highlights", _selftest_v580), ("v581_plays_a", _selftest_v581), ("v582_plays_6er", _selftest_v582), ("v583_verlauf_a", _selftest_v583), ("v584_kopf_a", _selftest_v584), ("v585_clips_a", _selftest_v585), ("v586_clips_b", _selftest_v586), ("v587_final_big", _selftest_v587), ("v588_feldleiste_live20", _selftest_v588), ("v589_pit_pitt", _selftest_v589), ("v590_steelers_gelb_redzone", _selftest_v590), ("v592_marker_orange", _selftest_v592), ("v593_endzone_schwarz", _selftest_v593), ("v594_meldungen_c", _selftest_v594), ("v595_minor_leagues", _selftest_v595), ("v614_testnacht_speed", _selftest_v614), ("v615_scorebar_speed", _selftest_v615), ("v617_meine_spiele_sendelog", _selftest_v617), ("v618_fertige_loeschen", _selftest_v618), ("v619_meldungscheck_klar", _selftest_v619), ("v620_testmodus", _selftest_v620), ("v621_score_wackler", _selftest_v621), ("v622_drittelende", _selftest_v622), ("v623_live_protokoll", _selftest_v623)]  # V526: Neue Etappen-Tests hier anhaengen!
 def _startup_should_notify528(last_version, current_version, fails):
     # V528: Nur melden bei neuer Version oder Selbsttest-Fehler! Gleicher Neustart = still!
     return bool(fails) or str(last_version or "") != str(current_version or "")
