@@ -1,4 +1,5 @@
-# USA Sport Radar - V632
+# USA Sport Radar - V633
+# - V633: WETTER-CACHE + OPEN-METEO-PAUSE (Sascha /diagnose 01.01. 20:08: HTTP 429 alle paar Min. in /fehler)! Ursache: Wetter wurde bei jedem Startseiten-/Detail-Aufbau neu bei Open-Meteo geholt, ohne Cache, mit Retries. Jetzt: Geo pro Stadt 7 Tage Cache, Wetter pro Stadt+Spielstunde Cache (live 30 Min., vorher 3 Std., leer/Fehler 20 Min.), nach Open-Meteo-Fehler/429 30 Min. Pause und direkt wttr.in-Fallback, alle Wetter-Abrufe quiet + retries=0 (erwartete Fallback-Fehler spammen /fehler nicht mehr, Detail wartet nicht auf Retry-Schleifen). Stadion-Zeitzone bleibt im Cache erhalten. Selftest v633_wetter_cache!
 # - V632: MINOR-TESTNACHT-FIXES (Sascha 01.01. Screenshots Admirals 3:2 + Walleye 1:3)! 1) Endstand doppelt bei BEIDEN (02:25+02:26, 02:39+02:40): jetzt harte Sperre, Claim im Speicher + Redis-Pruefung VOR jedem Endstand, Feed-Kipper post->in->post = kein 2. Ping, Grund ins Protokoll. 2) Griffins 3:2 ohne Torschuetze: Crunch kam in gleicher Minute, Tor-Nachricht war nicht mehr "aktuell", Scorer-Edit wurde geblockt, obwohl Behalten an war und Nachricht gar nicht geloescht wird. Jetzt Edit auch bei Behalten erlaubt + Scorer/Assists/PP bis 5 Versuche nachladen und Zeile ersetzen statt nur 1x anhaengen, Tor wird per Gesamtzahl+Team geprueft (kein falscher alter Scorer). 3) Walleye-Start 15 Min zu frueh: Minor-Start erst wenn Uhr laeuft oder Anpfiffzeit erreicht, sonst warten statt Puck Drop raten. 4) 4 Tore im Haenger verloren: letzter Stand pro Spiel in Redis, nach Neustart 1 Aufhol-Nachricht wenn Score sich geaendert hat. 5) Meldungs-Check: nur Reminder an = nicht mehr "blockiert". 6) Live-Protokoll blaettern (Aeltere/Neuere), Nacht rutscht nicht mehr raus. Selftest v632_minor_testnacht!
 # - V631: ROTE START-NACHRICHT SCHLAUER (Sascha 01.01.: kam anscheinend immer wieder, weil was nicht passte)! Vorher: jeder Selbsttest-Fehler = Ping bei JEDEM Neustart, auch gleicher Fehler + gleiche Version. Jetzt: Fehler-Signatur in Redis (startup_last_fail_sig631), gleicher Fehler wird nur 1x gemeldet, erst wieder bei Aenderung/neuer Version/Luecke. Text klarer: Bot laeuft weiter, X von Y Checks rot, betroffener Bereich (CFP/Bowls, Live, Menues, News...), Auswirkung ehrlich (kritisch nur Start/Menues/Live, sonst orange statt rot), max. 6 Fehler + Rest-Zaehler. Buttons direkt in der Nachricht: Diagnose + Fehler ansehen (fehler631, fehler_cmd geht jetzt auch per Button). Wird der Selbsttest wieder gruen, kommt 1x Entwarnung. Selftest v631_start_nachricht!
 # - V630: STANDHAFTIGKEIT + NACHVERFOLGBARKEIT (Sascha 01.01. 01:33, Bot hing 00:09-01:19, /start tot, Tore verpasst, keiner wusste warum)! 1) WATCHDOG-Thread: Heartbeat-Job alle 60 Sek., bleibt er >4 Min. aus (+90 Sek. Gnade gegen Render-Schlaf), schreibt der Watchdog den Vorfall nach Redis und beendet den Prozess -> Render startet neu, statt 70 Min. tot zu haengen. Nur scharf wenn JobQueue laeuft, 10 Min. Start-Schonfrist. 2) JOB-REGISTRY: jeder Haupt-Job (Live/Reminder/DND/Morgen/Woche/Fav-Changes/YouTube/Heartbeat) mit Start/Ende/Dauer/Laeufe/Fehler, Timeout pro Job (Live 180 Sek.), haengender Job steht rot in der Diagnose statt still die naechsten Laeufe zu schlucken. 3) HEARTBEAT + SNAPSHOT jede Minute nach Redis (Version, Jobs, letztes Telegram-Update, letzter Button+Dauer): nach Neustart rechnet der Bot die Luecke aus und meldet sie dem Owner (war weg von-bis, letzter Live-Job ok/lief schon, Watchdog-Grund), auch bei gleicher Version. 4) FEHLER + VORFAELLE persistent in Redis (Ring 60, gedrosselt, Hintergrund-Thread, Selbsttest-Rauschen ausgenommen) statt nur RAM bis Neustart. 5) NEU /diagnose + Button in Meldungen (nur Owner): Laufzeit, Heartbeat-Alter, letztes Update, Jobs gruen/rot, letzte Luecke, Vorfaelle, persistierte Fehler. 6) CFP-JANUAR-FIX: Selection im Jan/Feb = Dezember davor (Bracket + Bowl-Countdown + Selbsttest rot seit UTC-Jahreswechsel 01:00), Bracket-Datum jetzt Berlin statt Server-UTC. Selftest v630_diagnose_watchdog!
@@ -315,7 +316,7 @@ for _n in ["apscheduler", "apscheduler.executors.default", "apscheduler.schedule
 # TOKEN: Auf Render kommt der Token aus der geheimen Variable BOT_TOKEN (auf der Render-Website eintragen).
 # In dieser Datei steht KEIN echter Token - so ist sie sicher fuer GitHub.
 TOKEN = os.getenv("BOT_TOKEN", "").strip()  # V476: Kein Platzhalter mehr - fehlt der Token, sagt der Env-Check das klar!
-BOT_VERSION = "V632"
+BOT_VERSION = "V633"
 # STILLE-FEHLER-SPEICHER! Statt except: pass -> Fehler landen hier (max 30, Ring)! Owner sieht sie per /fehler!
 _SILENT_ERRORS = []  # [(zeit, wo, fehler)]
 _SILENT_INFOS = []  # V408: Infos (keine Fehler!) - getrennt von _SILENT_ERRORS!
@@ -20459,8 +20460,64 @@ def _wetter_emoji281(cond):
         return "🌦️"
     except Exception:
         return "🌦️"
-def _game_weather235(city, dt_kickoff, state):
-    # ZWEITE Quelle als Fallback (wttr.in)! Open-Meteo liefert "Forecast leer" (Geo geht, Forecast kommt ohne Daten zurueck) - statt weiter zu raten, einfach zweite Quelle nehmen! + Explizite Stadion-Zeitzone statt auto!
+
+# V633: Wetter-Cache + Open-Meteo-Pause! Vorher hat jeder Startseiten-/Detail-Aufbau frisch Geo+Forecast geholt -> HTTP 429 alle paar Minuten.
+_WETTER_CACHE633 = {}  # (stadt, state, spielstunde) -> (ablauf_ts, wetter_zeile, tzname)
+_WETTER_GEO_CACHE633 = {}  # stadt -> (ablauf_ts, geo_dict oder {})
+_WETTER_OM_COOLDOWN633 = 0.0  # bis wann Open-Meteo Pause hat (429/Fehler), dann direkt wttr.in!
+_WETTER_LOCK633 = threading.Lock()
+def _wetter_now633(now_ts=None):
+    import time as _t633
+    return float(now_ts if now_ts is not None else _t633.time())
+def _wetter_cache_key633(city, dt_kickoff, state):
+    try: _hour633 = int(dt_kickoff.timestamp() // 3600)
+    except Exception: _hour633 = str(dt_kickoff or "")
+    return (str(city or "").strip().lower(), str(state or ""), _hour633)
+def _wetter_cache_get633(key, now_ts=None):
+    _now633 = _wetter_now633(now_ts)
+    with _WETTER_LOCK633:
+        _hit633 = _WETTER_CACHE633.get(key)
+        if not _hit633: return None
+        if float(_hit633[0]) <= _now633:
+            _WETTER_CACHE633.pop(key, None); return None
+        return _hit633[1], _hit633[2]
+def _wetter_cache_put633(key, line, tzname, ttl, now_ts=None):
+    _now633 = _wetter_now633(now_ts)
+    with _WETTER_LOCK633:
+        if len(_WETTER_CACHE633) > 300:
+            for _k633 in [k for k, v in list(_WETTER_CACHE633.items()) if float(v[0]) <= _now633]: _WETTER_CACHE633.pop(_k633, None)
+            if len(_WETTER_CACHE633) > 300: _WETTER_CACHE633.clear()
+        _WETTER_CACHE633[key] = (_now633 + float(ttl), line or "", tzname or "")
+def _wetter_geo_get633(city_key, now_ts=None):
+    _now633 = _wetter_now633(now_ts)
+    with _WETTER_LOCK633:
+        _hit633 = _WETTER_GEO_CACHE633.get(city_key)
+        if not _hit633: return None
+        if float(_hit633[0]) <= _now633:
+            _WETTER_GEO_CACHE633.pop(city_key, None); return None
+        return _hit633[1]
+def _wetter_geo_put633(city_key, res, now_ts=None):
+    _now633 = _wetter_now633(now_ts)
+    _ttl633 = 7 * 24 * 3600 if res else 6 * 3600  # Stadt-Koordinaten aendern sich nicht, "nicht gefunden" auch nicht alle 3 Min. neu fragen!
+    with _WETTER_LOCK633:
+        if len(_WETTER_GEO_CACHE633) > 300: _WETTER_GEO_CACHE633.clear()
+        _WETTER_GEO_CACHE633[city_key] = (_now633 + _ttl633, res or {})
+def _wetter_om_cooldown_active633(now_ts=None):
+    return _wetter_now633(now_ts) < float(_WETTER_OM_COOLDOWN633 or 0)
+def _wetter_om_mark_fail633(now_ts=None, pause=1800):
+    global _WETTER_OM_COOLDOWN633
+    _until633 = _wetter_now633(now_ts) + float(pause)
+    with _WETTER_LOCK633:
+        _WETTER_OM_COOLDOWN633 = max(float(_WETTER_OM_COOLDOWN633 or 0), _until633)
+        return _WETTER_OM_COOLDOWN633
+def _wetter_tz633(tzname):
+    try:
+        from zoneinfo import ZoneInfo as _ZI633
+        return _ZI633(tzname) if tzname else None
+    except Exception:
+        return None
+def _game_weather_fetch633(city, dt_kickoff, state, allow_om633=True):
+    # V633: Eigentlicher Abruf (Cache macht der Wrapper unten)! Open-Meteo zuerst, wttr.in Fallback, bei OM-Pause direkt wttr.in!
     global _WETTER_DEBUG238
     _WETTER_DEBUG238 = ""
     _HDR238 = {"User-Agent": "Mozilla/5.0"}
@@ -20470,63 +20527,90 @@ def _game_weather235(city, dt_kickoff, state):
             if getattr(dt_kickoff, "tzinfo", None) is None:
                 dt_kickoff = dt_kickoff.replace(tzinfo=BERLIN)
         except Exception: pass
+        # --- Geo: Cache zuerst, sonst Open-Meteo (quiet, keine Retries: Fallback-Kette, kein /fehler-Spam!) ---
         res = None
-        for _q237 in (city, f"{city}, USA"):
-            try:
-                g = _http_json(_http_get("https://geocoding-api.open-meteo.com/v1/search", params={"name": _q237, "count": 1, "language": "de", "format": "json"}, timeout=8, headers=_HDR238)) or {}
-                res = (g.get("results") or [None])[0]
-                if res: break
-            except Exception: continue
-        if not res:
-            _WETTER_DEBUG238 = "Geo leer"
-            print(f"[WETTER] Geo nix gefunden: {city}")
-            return "", None
-        lat, lon = res.get("latitude"), res.get("longitude")
-        tzname = res.get("timezone") or "America/New_York"
-        try:
-            from zoneinfo import ZoneInfo
-            tz = ZoneInfo(tzname)
-        except Exception: tz = None
-        if lat is None or lon is None: return "", tz
-        temp = code = None
-        # --- Quelle 1: Open-Meteo (V239: explizite Zeitzone statt auto!) ---
-        try:
-            if state == "in":
-                f = _http_json(_http_get("https://api.open-meteo.com/v1/forecast", params={"latitude": lat, "longitude": lon, "current": "temperature_2m,weather_code", "timezone": tzname}, timeout=8, headers=_HDR238)) or {}
-                cur = f.get("current") or {}
-                temp, code = cur.get("temperature_2m"), cur.get("weather_code")
-                _om_reason = str(f.get("reason") or "")[:60]
+        tz = None
+        tzname = ""
+        lat = lon = None
+        _city_key633 = str(city or "").strip().lower()
+        _geo_hit633 = _wetter_geo_get633(_city_key633)
+        if _geo_hit633 is not None:
+            res = _geo_hit633 or None
+            if not res: _om_reason = "Geo leer (Cache)"
+        elif allow_om633 and not _wetter_om_cooldown_active633():
+            _geo_resp633 = False
+            for _q237 in (city, f"{city}, USA"):
+                try:
+                    _resp633 = _http_get("https://geocoding-api.open-meteo.com/v1/search", params={"name": _q237, "count": 1, "language": "de", "format": "json"}, timeout=8, retries=0, quiet=True, headers=_HDR238)
+                    if _resp633 is not None: _geo_resp633 = True
+                    g = _http_json(_resp633) or {}
+                    res = (g.get("results") or [None])[0]
+                    if res: break
+                except Exception: continue
+            if _geo_resp633:
+                _wetter_geo_put633(_city_key633, res)  # Antwort kam: Treffer 7 Tage, "nicht gefunden" 6 Std. merken!
+                if not res: _om_reason = "Geo leer"
             else:
-                f = _http_json(_http_get("https://api.open-meteo.com/v1/forecast", params={"latitude": lat, "longitude": lon, "hourly": "temperature_2m,weather_code", "current": "temperature_2m,weather_code", "timezone": tzname, "forecast_days": 3}, timeout=8, headers=_HDR238)) or {}
-                _om_reason = str(f.get("reason") or "")[:60]
-                off = f.get("utc_offset_seconds", 0) or 0
-                from datetime import timezone as _tzmod235
-                ko_local = dt_kickoff.astimezone(_tzmod235.utc) + timedelta(seconds=off)
-                want = ko_local.strftime("%Y-%m-%dT%H:00")
-                hours = ((f.get("hourly") or {}).get("time") or [])
-                temps = ((f.get("hourly") or {}).get("temperature_2m") or [])
-                codes = ((f.get("hourly") or {}).get("weather_code") or [])
-                if want in hours:
-                    idx = hours.index(want); temp, code = temps[idx], codes[idx]
-                elif hours and len(temps) == len(hours) and len(codes) == len(hours):
-                    try:
-                        from datetime import datetime as _dt237
-                        best = min(range(len(hours)), key=lambda i: abs((_dt237.strptime(hours[i], "%Y-%m-%dT%H:%M") - ko_local.replace(tzinfo=None)).total_seconds()))
-                        temp, code = temps[best], codes[best]
-                    except Exception: pass
-                if temp is None:
+                _wetter_om_mark_fail633(); _om_reason = "Open-Meteo Pause"
+        else:
+            _om_reason = "Open-Meteo Pause"
+        if res:
+            lat, lon = res.get("latitude"), res.get("longitude")
+            tzname = res.get("timezone") or "America/New_York"
+            tz = _wetter_tz633(tzname)
+            if lat is None or lon is None:
+                res = None; lat = lon = None
+        temp = code = None
+        # --- Quelle 1: Open-Meteo (nur ohne Pause, quiet, keine Retries!) ---
+        if res and allow_om633 and not _wetter_om_cooldown_active633():
+            try:
+                if state == "in":
+                    _resp633 = _http_get("https://api.open-meteo.com/v1/forecast", params={"latitude": lat, "longitude": lon, "current": "temperature_2m,weather_code", "timezone": tzname}, timeout=8, retries=0, quiet=True, headers=_HDR238)
+                    if _resp633 is None:
+                        _wetter_om_mark_fail633(); _om_reason = "Open-Meteo Pause"
+                    f = _http_json(_resp633) or {}
                     cur = f.get("current") or {}
                     temp, code = cur.get("temperature_2m"), cur.get("weather_code")
-        except Exception as _e239:
-            _om_reason = f"Abruf-Fehler: {str(_e239)[:50]}"
+                    _om_reason = str(f.get("reason") or _om_reason or "")[:60]
+                else:
+                    _resp633 = _http_get("https://api.open-meteo.com/v1/forecast", params={"latitude": lat, "longitude": lon, "hourly": "temperature_2m,weather_code", "current": "temperature_2m,weather_code", "timezone": tzname, "forecast_days": 3}, timeout=8, retries=0, quiet=True, headers=_HDR238)
+                    if _resp633 is None:
+                        _wetter_om_mark_fail633(); _om_reason = "Open-Meteo Pause"
+                    f = _http_json(_resp633) or {}
+                    _om_reason = str(f.get("reason") or _om_reason or "")[:60]
+                    off = f.get("utc_offset_seconds", 0) or 0
+                    from datetime import timezone as _tzmod235
+                    ko_local = dt_kickoff.astimezone(_tzmod235.utc) + timedelta(seconds=off)
+                    want = ko_local.strftime("%Y-%m-%dT%H:00")
+                    hours = ((f.get("hourly") or {}).get("time") or [])
+                    temps = ((f.get("hourly") or {}).get("temperature_2m") or [])
+                    codes = ((f.get("hourly") or {}).get("weather_code") or [])
+                    if want in hours:
+                        idx = hours.index(want); temp, code = temps[idx], codes[idx]
+                    elif hours and len(temps) == len(hours) and len(codes) == len(hours):
+                        try:
+                            from datetime import datetime as _dt237
+                            best = min(range(len(hours)), key=lambda i: abs((_dt237.strptime(hours[i], "%Y-%m-%dT%H:%M") - ko_local.replace(tzinfo=None)).total_seconds()))
+                            temp, code = temps[best], codes[best]
+                        except Exception: pass
+                    if temp is None:
+                        cur = f.get("current") or {}
+                        temp, code = cur.get("temperature_2m"), cur.get("weather_code")
+                if "limit" in _om_reason.lower() or "429" in _om_reason:
+                    _wetter_om_mark_fail633()
+            except Exception as _e239:
+                _om_reason = f"Abruf-Fehler: {str(_e239)[:50]}"
+        elif res:
+            _om_reason = "Open-Meteo Pause"
         if temp is not None and code is not None:
             fahr = round(float(temp) * 9/5 + 32)
             cond = _WETTER235.get(int(code), "Wechselhaft")
             return f"{_wetter_emoji281(cond)} {cond}, {round(float(temp))}°C ({fahr}°F)", tz  # V535: Wetter-Wort raus, kein Umbruch!
-        # --- Quelle 2: wttr.in (V239: falls Open-Meteo leer ist!) ---
+        # --- Quelle 2: wttr.in (Fallback, auch bei OM-Pause oder Geo leer; quiet, keine Retries!) ---
         _wt_reason = ""
         try:
-            w = _http_json(_http_get(f"https://wttr.in/{city}", params={"format": "j1"}, timeout=8, headers=_HDR238)) or {}
+            _resp633 = _http_get(f"https://wttr.in/{city}", params={"format": "j1"}, timeout=8, retries=0, quiet=True, headers=_HDR238)
+            w = _http_json(_resp633) or {}
             _cc = ((w.get("current_condition") or [None])[0] or {})
             _tf, _tc = _cc.get("temp_F"), _cc.get("temp_C")
             _desc = ((_cc.get("weatherDesc") or [{}])[0] or {}).get("value") or ""
@@ -20542,6 +20626,26 @@ def _game_weather235(city, dt_kickoff, state):
     except Exception as _e237:
         _WETTER_DEBUG238 = f"Fehler: {str(_e237)[:60]}"
         print(f"[WETTER] Fehler: {city} -> {_e237}")
+        return "", None
+def _game_weather235(city, dt_kickoff, state):
+    # V633: Cache-Wrapper! Gleiches Spiel/gleiche Stadt = nicht alle paar Minuten neu fragen (war die 429-Ursache)!
+    global _WETTER_DEBUG238
+    try:
+        _dt633 = dt_kickoff
+        try:
+            if getattr(_dt633, "tzinfo", None) is None:
+                _dt633 = _dt633.replace(tzinfo=BERLIN)
+        except Exception: pass
+        _key633 = _wetter_cache_key633(city, _dt633, state)
+        _hit633 = _wetter_cache_get633(_key633)
+        if _hit633 is not None:
+            _WETTER_DEBUG238 = "" if _hit633[0] else "Wetter gerade nicht verfuegbar (Cache/Pause)"
+            return _hit633[0], _wetter_tz633(_hit633[1])
+        _line633, _tz633 = _game_weather_fetch633(city, _dt633, state, allow_om633=not _wetter_om_cooldown_active633())
+        _ttl633 = (30 * 60 if state == "in" else 3 * 3600) if _line633 else 20 * 60
+        _wetter_cache_put633(_key633, _line633, str(_tz633) if _tz633 else "", _ttl633)
+        return _line633, _tz633
+    except Exception:
         return "", None
 
 async def _to_thread_timeout625(fn, timeout, default=None):
@@ -28310,7 +28414,7 @@ def _selftest_v578():
 
 def _selftest_v579_plays_quarter_final():
     import inspect as _insp579
-    assert BOT_VERSION == "V632"  # V595 mitgezogen
+    assert BOT_VERSION == "V633"  # V595 mitgezogen
     # Punkte: 3 Zeilen, Stand Zeile1, XP an Spieler-Zeile (Q1 aus v576-Fixture-Logik mini)
     _ev={"id":"x","status":{"period":2,"type":{"state":"in"}},"competitions":[{"competitors":[
         {"homeAway":"away","score":"7","team":{"id":"1","abbreviation":"JMU","displayName":"James Madison Dukes","shortDisplayName":"Dukes"}},
@@ -28348,7 +28452,7 @@ def _selftest_v579_plays_quarter_final():
 def _selftest_v580():
     # V580: Punkte A mit Saschas Screenshot-Texten + Highlights-Matching ESPN vor anderem Kanal!
     import inspect as _insp580
-    assert BOT_VERSION == "V632"  # V595 mitgezogen
+    assert BOT_VERSION == "V633"  # V595 mitgezogen
     _ev580 = {"id": "jmu580", "status": {"period": 4, "type": {"state": "post"}}, "competitions": [{"competitors": [
         {"homeAway": "away", "score": "31", "team": {"id": "256", "abbreviation": "JMU", "displayName": "James Madison Dukes", "shortDisplayName": "James Madison", "location": "James Madison", "name": "Dukes"}},
         {"homeAway": "home", "score": "17", "team": {"id": "221", "abbreviation": "PITT", "displayName": "Pittsburgh Panthers", "shortDisplayName": "Pitt", "location": "Pittsburgh", "name": "Panthers"}}]}]}
@@ -28385,7 +28489,7 @@ def _selftest_v580():
 
 def _selftest_v581():
     # V581 Plays A hybrid: Final chronologisch, Live neueste oben, Receiver volle Namen!
-    assert BOT_VERSION == "V632"  # V595 mitgezogen
+    assert BOT_VERSION == "V633"  # V595 mitgezogen
     assert _play_lines572("#7 J.Evans pass complete to Jeremiah Harrison for 18 yards for a 1st down") == "▶️ Pass complete • +18 Yds\n👤 J.Evans → J.Harrison • ✅ 1st Down"
     assert _play_lines572("JC Evans pass complete to Corey Scott for 50 yards") == "▶️ Pass complete • +50 Yds\n👤 JC Evans → C.Scott"
     assert _play_lines572("#7 J.Evans pass complete to #3 J. Harrison for 18 yards") == "▶️ Pass complete • +18 Yds\n👤 J.Evans → J.Harrison"
@@ -28420,7 +28524,7 @@ def _selftest_v581():
 
 def _selftest_v582():
     # V582 Plays A aufgeteilt: 6 pro Seite, Bereich im Kopf!
-    assert BOT_VERSION == "V632"  # V595 mitgezogen
+    assert BOT_VERSION == "V633"  # V595 mitgezogen
     _ev582 = {"id": "x582", "status": {"period": 4, "type": {"state": "post"}}, "competitions": [{"competitors": [
         {"homeAway": "away", "score": "7", "team": {"id": "1", "abbreviation": "JMU", "displayName": "James Madison Dukes", "shortDisplayName": "Dukes"}},
         {"homeAway": "home", "score": "0", "team": {"id": "2", "abbreviation": "PITT", "displayName": "Pittsburgh Panthers", "shortDisplayName": "Panthers"}}]}]}
@@ -28452,7 +28556,7 @@ def _selftest_v582():
 
 def _selftest_v583():
     # V583 Verlauf A: nummeriert, 2 Zeilen, Uhr raus, Seite statt von 15!
-    assert BOT_VERSION == "V632"  # V595 mitgezogen
+    assert BOT_VERSION == "V633"  # V595 mitgezogen
     assert _plays_body583(_plays_body581(_play_lines572("#7 J.Evans pass complete to Jeremiah Harrison for 18 yards for a 1st down"))) == "▶️ Pass +18 ✅\n👤 J.Evans → J.Harrison"  # langer Pfeil bleibt Zeile!
     _ev583 = {"id": "x583", "status": {"period": 4, "type": {"state": "post"}}, "competitions": [{"competitors": [
         {"homeAway": "away", "score": "31", "team": {"id": "1", "abbreviation": "JMU", "displayName": "James Madison Dukes", "shortDisplayName": "Dukes"}},
@@ -28484,7 +28588,7 @@ def _selftest_v583():
 
 def _selftest_v584():
     # V584 Kopf A: keine Play-Zahl, Seite in Kopfzeile, Buttons kurz!
-    assert BOT_VERSION == "V632"  # V595 mitgezogen
+    assert BOT_VERSION == "V633"  # V595 mitgezogen
     _ev584 = {"id": "x584", "status": {"period": 4, "type": {"state": "post"}}, "competitions": [{"competitors": [
         {"homeAway": "away", "score": "7", "team": {"id": "1", "abbreviation": "JMU", "displayName": "James Madison Dukes", "shortDisplayName": "Dukes"}},
         {"homeAway": "home", "score": "0", "team": {"id": "2", "abbreviation": "PITT", "displayName": "Pittsburgh Panthers", "shortDisplayName": "Panthers"}}]}]}
@@ -28517,7 +28621,7 @@ def _selftest_v584():
 
 def _selftest_v585():
     # V585 Clips A: Saschas JMU-PITT-Fall, Final Q1-Q4 + Live neueste oben!
-    assert BOT_VERSION == "V632"  # V595 mitgezogen
+    assert BOT_VERSION == "V633"  # V595 mitgezogen
     _ev585 = {"id": "x585", "status": {"period": 4, "type": {"state": "post"}}, "competitions": [{"competitors": [
         {"homeAway": "away", "score": "31", "team": {"id": "256", "abbreviation": "JMU", "displayName": "James Madison Dukes", "shortDisplayName": "Dukes"}},
         {"homeAway": "home", "score": "17", "team": {"id": "221", "abbreviation": "PITT", "displayName": "Pittsburgh Panthers", "shortDisplayName": "Panthers"}}]}]}
@@ -28574,7 +28678,7 @@ def _selftest_v585():
 
 def _selftest_v586():
     # V586 Clips B: Button-Label kurz, Receiver-Pfeil, Highlights, Sack!
-    assert BOT_VERSION == "V632"  # V595 mitgezogen
+    assert BOT_VERSION == "V633"  # V595 mitgezogen
     assert _plays_clip_button586({"headline": "James Madison Dukes vs. Pittsburgh Panthers: Full Highlights", "duration": "1:17"}) == "▶️ Full Highlights • 1:17"
     assert _plays_clip_button586({"headline": "x", "name": "JC Evans", "receiver_line": "→ Corey Scott", "detail": "50-Yd TD", "period": 2, "duration": "0:29"}) == "▶️ Q2 Evans→Scott 50-Yd TD • 0:29"
     assert _plays_clip_button586({"headline": "x", "name": "Corey Scott", "receiver_line": "← JC Evans", "detail": "50-Yd TD", "period": 2, "duration": "0:29"}) == "▶️ Q2 Evans→Scott 50-Yd TD • 0:29"
@@ -28586,7 +28690,7 @@ def _selftest_v586():
 
 def _selftest_v587():
     # V587: Final in 30 Sek. 1A + Big Plays 2A!
-    assert BOT_VERSION == "V632"  # V595 mitgezogen
+    assert BOT_VERSION == "V633"  # V595 mitgezogen
     _ev587 = {"id": "x587", "status": {"period": 4, "type": {"state": "post"}}, "competitions": [{"competitors": [
         {"homeAway": "away", "score": "31", "team": {"id": "256", "abbreviation": "JMU", "displayName": "James Madison Dukes", "shortDisplayName": "Dukes"}},
         {"homeAway": "home", "score": "17", "team": {"id": "221", "abbreviation": "PITT", "displayName": "Pittsburgh Panthers", "shortDisplayName": "Panthers"}}]}]}
@@ -28650,7 +28754,7 @@ def _selftest_v587():
 
 def _selftest_v588():
     # V588: Feldleiste A + 20-Sek-Einzel-Live mit Schutz + 65-Yd TD klar!
-    assert BOT_VERSION == "V632"  # V595 mitgezogen
+    assert BOT_VERSION == "V633"  # V595 mitgezogen
     _ev588 = {"id": "x588", "status": {"displayClock": "10:24", "period": 1, "type": {"state": "in", "detail": ""}},
         "competitions": [{"competitors": [
             {"homeAway": "away", "score": "0", "team": {"id": "5", "abbreviation": "CLE", "displayName": "Cleveland Browns", "shortDisplayName": "Browns"}},
@@ -28722,7 +28826,7 @@ def _selftest_v588():
 
 def _selftest_v589():
     # V589/V593: PIT/PITT getrennt, Endzonen schwarz!
-    assert BOT_VERSION == "V632"  # V595 mitgezogen
+    assert BOT_VERSION == "V633"  # V595 mitgezogen
     _ev589 = {"competitions": [{"competitors": [
         {"homeAway": "away", "team": {"abbreviation": "CAR"}},
         {"homeAway": "home", "team": {"abbreviation": "PIT"}}]}]}
@@ -28737,7 +28841,7 @@ def _selftest_v589():
 
 def _selftest_v590():
     # V590/V593: schwarze Endzonen + roter Marker, Ball/First-Down gewinnt!
-    assert BOT_VERSION == "V632"  # V595 mitgezogen
+    assert BOT_VERSION == "V633"  # V595 mitgezogen
     _ev590 = {"competitions": [{"competitors": [
         {"homeAway": "away", "team": {"abbreviation": "CAR"}},
         {"homeAway": "home", "team": {"abbreviation": "PIT"}}]}]}
@@ -28751,7 +28855,7 @@ def _selftest_v590():
 
 def _selftest_v592():
     # V592/V593: Marker rot, Endzonen schwarz statt Teamfarben!
-    assert BOT_VERSION == "V632"  # V595 mitgezogen
+    assert BOT_VERSION == "V633"  # V595 mitgezogen
     _ev592 = {"competitions": [{"competitors": [
         {"homeAway": "away", "team": {"abbreviation": "SF"}},
         {"homeAway": "home", "team": {"abbreviation": "KC"}}]}]}
@@ -28765,7 +28869,7 @@ def _selftest_v592():
 
 def _selftest_v593():
     # V593: Endzonen schwarz, Red Zone rot, keine Teamfarben!
-    assert BOT_VERSION == "V632"  # V595 mitgezogen
+    assert BOT_VERSION == "V633"  # V595 mitgezogen
     _ev593 = {"competitions": [{"competitors": [
         {"homeAway": "away", "team": {"abbreviation": "SF"}},
         {"homeAway": "home", "team": {"abbreviation": "KC"}}]}]}
@@ -28778,7 +28882,7 @@ def _selftest_v593():
 
 def _selftest_v594():
     # V594: Meldungen C - Turnover/Big-Schalter + Preset Nur Wichtiges!
-    assert BOT_VERSION == "V632"  # V595 mitgezogen
+    assert BOT_VERSION == "V633"  # V595 mitgezogen
     assert _big_preset594("NFL") == {"score": True, "final": True, "big": True, "period": False, "crunch": False, "start": False, "breaking": False}
     assert _big_preset594("NBA")["big"] is False and _big_preset594("NBA")["score"] is True
     _kb594 = _next_live_kb532({"big": True}, "NFL", "594", expanded=True)
@@ -28820,7 +28924,7 @@ def _selftest_v594():
 
 def _selftest_v595():
     # V595: Minor Leagues - Adapter MiLB (MLB Stats) + AHL/ECHL (HockeyTech) mit Fake-Daten, kein Netz!
-    assert BOT_VERSION == "V632"
+    assert BOT_VERSION == "V633"
     assert set(_MINOR595) == {"MiLB", "AHL", "ECHL"}
     assert "Wilkes-Barre/Scranton Penguins" in TEAMS["AHL"] and "Wheeling Nailers" in TEAMS["ECHL"] and "Altoona Curve" in TEAMS["MiLB"]
     assert _espn_team_news("AHL", "Wilkes-Barre/Scranton Penguins") == [] and _espn_news_uncached521("MiLB") == []
@@ -28974,7 +29078,7 @@ def _selftest_v595():
 
 def _selftest_v614():
     # V614: OT sofort Final + schneller + Meldungs-Check/Testnacht nur Owner, alles Fake, kein Netz!
-    assert BOT_VERSION == "V632"
+    assert BOT_VERSION == "V633"
     assert _ht_final614("", "2", "0", 4, "02:52", 5, 4) is True, "V614: OT-Tor = Final ohne Flag!"
     assert _ht_final614("", "2", "0", 4, "05:00", 4, 4) is False, "V614: OT unentschieden laeuft noch!"
     assert _ht_final614("", "2", "0", 3, "00:00", 2, 1) is True, "V614: P3 00:00 + Fuehrung = Final!"
@@ -29048,7 +29152,7 @@ def _selftest_v614():
 
 def _selftest_v615():
     # V615: Scorebar-Overlay + Singleflight + Alles-an-Richtung, alles Fake, kein Netz!
-    assert BOT_VERSION == "V632"
+    assert BOT_VERSION == "V633"
     import inspect as _insp615
     assert "_MINOR_LOCKS595" in _insp615.getsource(_minor_cache595), "V615: Singleflight!"
     assert "_ht_overlay615" in _insp615.getsource(_ht_events595), "V615: Overlay im Board-Abruf!"
@@ -29350,7 +29454,7 @@ def _selftest_v625():
 
 def _selftest_v626():
     # V626: NHL kompakt + Tore-Verlauf + direkte Stats-Knoepfe + Lade-Fix!
-    assert BOT_VERSION == "V632"
+    assert BOT_VERSION == "V633"
     _ev626 = {"id": "626", "status": {"displayClock": "12:34", "period": 3, "type": {"state": "in", "detail": ""}},
         "competitions": [{"competitors": [
             {"homeAway": "away", "score": "3", "team": {"id": "16", "abbreviation": "PIT", "displayName": "Pittsburgh Penguins", "shortDisplayName": "Penguins"}},
@@ -29418,7 +29522,7 @@ def _selftest_v626():
 
 def _selftest_v627():
     # V627: Baseball kompakt + Bases B + Runs + Home-Run-Banner nur mit Favorit!
-    assert BOT_VERSION == "V632"
+    assert BOT_VERSION == "V633"
     _ev627 = {"id": "627", "status": {"period": 7, "type": {"state": "in", "detail": "Top 7th"}},
         "competitions": [{"competitors": [
             {"homeAway": "away", "score": "5", "team": {"id": "23", "abbreviation": "PIT", "displayName": "Pittsburgh Pirates", "shortDisplayName": "Pirates"}},
@@ -29519,7 +29623,7 @@ def _selftest_v627():
 
 def _selftest_v628():
     # V628: Home Run Mega-Banner Eskalation + Kontext + Push!
-    assert BOT_VERSION == "V632"
+    assert BOT_VERSION == "V633"
     _teams628 = [{"side": "away", "abbr": "PIT", "short": "Pirates", "display": "Pittsburgh Pirates", "score": "5"},
                  {"side": "home", "abbr": "STL", "short": "Cardinals", "display": "St. Louis Cardinals", "score": "2"}]
     def _hr628(side="away", abbr="PIT", player="Bryan Reynolds", rbi=1, a=1, h=0, inn=7, half="top", kind="Home Run"):
@@ -29578,7 +29682,7 @@ def _selftest_v628():
 
 def _selftest_v629():
     # V629: HR-Anzeigetafel nur neuer HR in offener Nachricht, 30 Sek., Refresh beendet, danach Banner weg!
-    assert BOT_VERSION == "V632"
+    assert BOT_VERSION == "V633"
     _ev629 = {"id": "629", "status": {"period": 7, "type": {"state": "in", "detail": "Top 7th"}},
         "competitions": [{"competitors": [
             {"homeAway": "away", "score": "3", "team": {"id": "23", "abbreviation": "PIT", "displayName": "Pittsburgh Pirates", "shortDisplayName": "Pirates"}},
@@ -29649,7 +29753,7 @@ def _selftest_v630():
     # V630: Diagnose/Watchdog/Luecke/CFP-Januar, alles Fake, kein Netz, kein Prozess-Exit!
     import inspect as _insp630
     from datetime import date as _d630
-    assert BOT_VERSION == "V632"
+    assert BOT_VERSION == "V633"
     # CFP: Jan/Feb = Selection Dezember davor, Rest wie bisher!
     assert _cfp_sel_info(_d630(2027, 1, 1))[0].year == 2026, _cfp_sel_info(_d630(2027, 1, 1))
     assert _cfp_sel_info(_d630(2027, 2, 10))[0].year == 2026
@@ -29690,7 +29794,7 @@ def _selftest_v630():
 def _selftest_v631():
     # V631: Rote Start-Nachricht nur bei neuem/geaendertem Fehler, klarer Text, Entwarnung bei gruen!
     import inspect as _insp631
-    assert BOT_VERSION == "V632"
+    assert BOT_VERSION == "V633"
     _f631 = ["cfp_bracket_back_in_place: AssertionError: Bracket"]
     _sig631 = _startup_fail_sig631("V631", _f631)
     assert _sig631 and _sig631 == _startup_fail_sig631("V631", list(_f631))
@@ -29722,7 +29826,7 @@ def _selftest_v631():
 def _selftest_v632():
     # V632: Minor-Testnacht-Fixes: Endstand 1x, Scorer trotz Crunch, Start nicht zu frueh, Aufholen, Protokoll blaettern!
     import inspect as _insp632
-    assert BOT_VERSION == "V632"
+    assert BOT_VERSION == "V633"
     _FINAL_CLAIMED632.discard(("632", "ahl-x"))
     assert _final_claim632(632, "ahl-x") is True and _final_claim632(632, "ahl-x") is False, "V632: Endstand-Claim nur 1x!"
     _FINAL_CLAIMED632.discard(("632", "ahl-x"))
@@ -29766,7 +29870,45 @@ def _selftest_v632():
     assert "_scorer_edit_allowed632" in _insp632.getsource(_scorer_update_job)
     assert '_rem614.startswith("❌")' in _insp632.getsource(_meldungscheck_games614), "V632: Reminder-only kein Blocker!"
     return True
-_SELFTEST_EXTRA526 = [("v526_etappe1", _selftest_v526), ("v527_etappe2", _selftest_v527), ("v528_start_leise", _selftest_v528), ("v529_etappe3", _selftest_v529), ("v530_etappe4", _selftest_v530), ("v531_live_notif_final", _selftest_v531), ("v532_etappe5", _selftest_v532), ("v533_spiel_detail", _selftest_v533), ("v534_rangliste_woche_kurz", _selftest_v534), ("v535_spiel_detail_umbruch", _selftest_v535), ("v536_widget", _selftest_v536), ("v537_widget_label", _selftest_v537), ("v538_widget_clock", _selftest_v538), ("v547_qb_wechsel", _selftest_v547), ("v548_myweek_durch", _selftest_v548), ("v549_myweek_aktionen", _selftest_v549), ("v550_start_kurz", _selftest_v550), ("v551_start_kurz_persoenlich", _selftest_v551), ("v552_start_sortiert", _selftest_v552), ("v553_name_nachricht_schliessen", _selftest_v553), ("v554_test_join", _selftest_v554), ("v555_spoiler_gameday", _selftest_v555), ("v556_playoff_bild", _selftest_v556), ("v557_pirates", _selftest_v557), ("v558_kurz_b_sender", _selftest_v558), ("v559_kurz_a2", _selftest_v559), ("v560_alle_drei", _selftest_v560), ("v562_feiertags_gruss", _selftest_v562), ("v563_playoff_rechner", _selftest_v563), ("v566_gameday_tipp_button", _selftest_v566), ("v567_gameday_ausbau", _selftest_v567), ("v568_gameday_ein_spiel", _selftest_v568), ("v569_live_knopf_position", _selftest_v569), ("v570_gameday_b_drives", _selftest_v570), ("v571_penalty_a", _selftest_v571), ("v572_play_a_penalty", _selftest_v572), ("v573_kickoff_reste", _selftest_v573), ("v574_turnover_a", _selftest_v574), ("v575_pause_a", _selftest_v575), ("v576_plays_b", _selftest_v576), ("v577_plays_aufgeraeumt", _selftest_v577), ("v578_play_arten", _selftest_v578), ("v579_plays_quarter_final", _selftest_v579_plays_quarter_final), ("v580_punkte_a_highlights", _selftest_v580), ("v581_plays_a", _selftest_v581), ("v582_plays_6er", _selftest_v582), ("v583_verlauf_a", _selftest_v583), ("v584_kopf_a", _selftest_v584), ("v585_clips_a", _selftest_v585), ("v586_clips_b", _selftest_v586), ("v587_final_big", _selftest_v587), ("v588_feldleiste_live20", _selftest_v588), ("v589_pit_pitt", _selftest_v589), ("v590_steelers_gelb_redzone", _selftest_v590), ("v592_marker_orange", _selftest_v592), ("v593_endzone_schwarz", _selftest_v593), ("v594_meldungen_c", _selftest_v594), ("v595_minor_leagues", _selftest_v595), ("v614_testnacht_speed", _selftest_v614), ("v615_scorebar_speed", _selftest_v615), ("v617_meine_spiele_sendelog", _selftest_v617), ("v618_fertige_loeschen", _selftest_v618), ("v619_meldungscheck_klar", _selftest_v619), ("v620_testmodus", _selftest_v620), ("v621_score_wackler", _selftest_v621), ("v622_drittelende", _selftest_v622), ("v623_live_protokoll", _selftest_v623), ("v624_drittel_doppel_crunch", _selftest_v624), ("v625_detail_schnell", _selftest_v625), ("v626_nhl_live_tore", _selftest_v626), ("v627_baseball_live_runs_hr", _selftest_v627), ("v628_home_run_mega", _selftest_v628), ("v629_hr_anzeigetafel", _selftest_v629), ("v630_diagnose_watchdog", _selftest_v630), ("v631_start_nachricht", _selftest_v631), ("v632_minor_testnacht", _selftest_v632)]  # V526: Neue Etappen-Tests hier anhaengen!
+def _selftest_v633():
+    # V633: Wetter-Cache + Open-Meteo-Pause: gleiches Spiel nur 1x abrufen, 429 = Pause, Fallback-Fehler leise!
+    import inspect as _insp633
+    assert BOT_VERSION == "V633"
+    _dt633 = datetime(2027, 1, 4, 19, 0, tzinfo=BERLIN)
+    _key633 = _wetter_cache_key633("Pittsburgh", _dt633, "pre")
+    assert _key633 == _wetter_cache_key633(" pittsburgh ", _dt633, "pre"), "V633: Cache-Key Stadt normalisiert!"
+    _wetter_cache_put633(_key633, "❄️ Schnee, -1°C (30°F)", "America/New_York", 60, now_ts=1000)
+    assert _wetter_cache_get633(_key633, now_ts=1030)[0].startswith("❄️")
+    assert _wetter_cache_get633(_key633, now_ts=2000) is None, "V633: Cache laeuft ab!"
+    _wetter_geo_put633("teststadt633", {"latitude": 1, "longitude": 2, "timezone": "America/New_York"}, now_ts=1000)
+    assert _wetter_geo_get633("teststadt633", now_ts=2000)["latitude"] == 1
+    _WETTER_GEO_CACHE633.pop("teststadt633", None)
+    _old_fetch633 = globals().get("_game_weather_fetch633")
+    _old_cd633 = _WETTER_OM_COOLDOWN633
+    _calls633 = []
+    def _fake633(city, dt_kickoff, state, allow_om633=True):
+        _calls633.append(allow_om633)
+        return "❄️ Schnee, -1°C (30°F)", _wetter_tz633("America/New_York")
+    try:
+        globals()["_game_weather_fetch633"] = _fake633
+        globals()["_WETTER_OM_COOLDOWN633"] = 0.0
+        _WETTER_CACHE633.pop(_key633, None)
+        _a633 = _game_weather235("Pittsburgh", _dt633, "pre")
+        _b633 = _game_weather235("Pittsburgh", _dt633, "pre")
+        assert _a633[0] == _b633[0] and len(_calls633) == 1, "V633: zweiter Aufruf aus Cache, kein neuer Abruf!"
+        assert str(_b633[1]) == "America/New_York", "V633: Stadion-Zeitzone bleibt im Cache!"
+        _wetter_om_mark_fail633(now_ts=1000, pause=1800)
+        assert _wetter_om_cooldown_active633(now_ts=2000) is True, "V633: OM-Pause aktiv!"
+        assert _wetter_om_cooldown_active633(now_ts=3000) is False, "V633: OM-Pause endet!"
+        _src633 = _insp633.getsource(_old_fetch633)
+        assert _src633.count("quiet=True") >= 3 and _src633.count("retries=0") >= 3, "V633: Wetter-Abrufe leise + ohne Retry-Schleife!"
+        assert "_wetter_om_mark_fail633" in _src633 and "wttr.in" in _src633, "V633: Pause + wttr-Fallback verdrahtet!"
+    finally:
+        globals()["_game_weather_fetch633"] = _old_fetch633
+        globals()["_WETTER_OM_COOLDOWN633"] = _old_cd633
+        _WETTER_CACHE633.pop(_key633, None)
+    return True
+_SELFTEST_EXTRA526 = [("v526_etappe1", _selftest_v526), ("v527_etappe2", _selftest_v527), ("v528_start_leise", _selftest_v528), ("v529_etappe3", _selftest_v529), ("v530_etappe4", _selftest_v530), ("v531_live_notif_final", _selftest_v531), ("v532_etappe5", _selftest_v532), ("v533_spiel_detail", _selftest_v533), ("v534_rangliste_woche_kurz", _selftest_v534), ("v535_spiel_detail_umbruch", _selftest_v535), ("v536_widget", _selftest_v536), ("v537_widget_label", _selftest_v537), ("v538_widget_clock", _selftest_v538), ("v547_qb_wechsel", _selftest_v547), ("v548_myweek_durch", _selftest_v548), ("v549_myweek_aktionen", _selftest_v549), ("v550_start_kurz", _selftest_v550), ("v551_start_kurz_persoenlich", _selftest_v551), ("v552_start_sortiert", _selftest_v552), ("v553_name_nachricht_schliessen", _selftest_v553), ("v554_test_join", _selftest_v554), ("v555_spoiler_gameday", _selftest_v555), ("v556_playoff_bild", _selftest_v556), ("v557_pirates", _selftest_v557), ("v558_kurz_b_sender", _selftest_v558), ("v559_kurz_a2", _selftest_v559), ("v560_alle_drei", _selftest_v560), ("v562_feiertags_gruss", _selftest_v562), ("v563_playoff_rechner", _selftest_v563), ("v566_gameday_tipp_button", _selftest_v566), ("v567_gameday_ausbau", _selftest_v567), ("v568_gameday_ein_spiel", _selftest_v568), ("v569_live_knopf_position", _selftest_v569), ("v570_gameday_b_drives", _selftest_v570), ("v571_penalty_a", _selftest_v571), ("v572_play_a_penalty", _selftest_v572), ("v573_kickoff_reste", _selftest_v573), ("v574_turnover_a", _selftest_v574), ("v575_pause_a", _selftest_v575), ("v576_plays_b", _selftest_v576), ("v577_plays_aufgeraeumt", _selftest_v577), ("v578_play_arten", _selftest_v578), ("v579_plays_quarter_final", _selftest_v579_plays_quarter_final), ("v580_punkte_a_highlights", _selftest_v580), ("v581_plays_a", _selftest_v581), ("v582_plays_6er", _selftest_v582), ("v583_verlauf_a", _selftest_v583), ("v584_kopf_a", _selftest_v584), ("v585_clips_a", _selftest_v585), ("v586_clips_b", _selftest_v586), ("v587_final_big", _selftest_v587), ("v588_feldleiste_live20", _selftest_v588), ("v589_pit_pitt", _selftest_v589), ("v590_steelers_gelb_redzone", _selftest_v590), ("v592_marker_orange", _selftest_v592), ("v593_endzone_schwarz", _selftest_v593), ("v594_meldungen_c", _selftest_v594), ("v595_minor_leagues", _selftest_v595), ("v614_testnacht_speed", _selftest_v614), ("v615_scorebar_speed", _selftest_v615), ("v617_meine_spiele_sendelog", _selftest_v617), ("v618_fertige_loeschen", _selftest_v618), ("v619_meldungscheck_klar", _selftest_v619), ("v620_testmodus", _selftest_v620), ("v621_score_wackler", _selftest_v621), ("v622_drittelende", _selftest_v622), ("v623_live_protokoll", _selftest_v623), ("v624_drittel_doppel_crunch", _selftest_v624), ("v625_detail_schnell", _selftest_v625), ("v626_nhl_live_tore", _selftest_v626), ("v627_baseball_live_runs_hr", _selftest_v627), ("v628_home_run_mega", _selftest_v628), ("v629_hr_anzeigetafel", _selftest_v629), ("v630_diagnose_watchdog", _selftest_v630), ("v631_start_nachricht", _selftest_v631), ("v632_minor_testnacht", _selftest_v632), ("v633_wetter_cache", _selftest_v633)]  # V526: Neue Etappen-Tests hier anhaengen!
 # V631: Start-Nachricht schlauer! Gleicher Selbsttest-Fehler nicht bei jedem Neustart pingen.
 def _startup_fail_area631(fail):
     # Testname -> Bereich in Klartext, damit Sascha sofort sieht, was betroffen ist!
