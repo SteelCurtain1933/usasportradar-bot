@@ -1,4 +1,5 @@
-# USA Sport Radar - V633
+# USA Sport Radar - V634
+# - V634: BIG-PLAYS-FUMBLE + GOOGLE-NEWS-PAUSE (Sascha 01.01. 21:16 Iowa@ND: Fumble Recovery Campbell im Drive da, in Big Plays fehlte sie zwischen Carr-25 und Brown-34)! 1) Big Plays: Turnover (INT/Fumble/Downs) schlaegt Wort-Filter (Timeout/Injury/Under Review im ESPN-Text wirft Turnover nicht mehr raus, Penalty nur wenn Drive-Ergebnis Turnover bestaetigt), Recovery-Team wie bei Alle + Fallback Drive-Ergebnis Fumble = Gegner kriegt Eintrag auch ohne Team-Kuerzel im Text, eigene Recovery bleibt draussen. 2) Google News wie Wetter V633: quiet + keine Retries, bei Fehler/429 30 Min. Pause (kein /fehler-Spam, keine zweite Query hinterher), Team- + Liga-News, ESPN bleibt Fallback. Selftest v634!
 # - V633: WETTER-CACHE + OPEN-METEO-PAUSE (Sascha /diagnose 01.01. 20:08: HTTP 429 alle paar Min. in /fehler)! Ursache: Wetter wurde bei jedem Startseiten-/Detail-Aufbau neu bei Open-Meteo geholt, ohne Cache, mit Retries. Jetzt: Geo pro Stadt 7 Tage Cache, Wetter pro Stadt+Spielstunde Cache (live 30 Min., vorher 3 Std., leer/Fehler 20 Min.), nach Open-Meteo-Fehler/429 30 Min. Pause und direkt wttr.in-Fallback, alle Wetter-Abrufe quiet + retries=0 (erwartete Fallback-Fehler spammen /fehler nicht mehr, Detail wartet nicht auf Retry-Schleifen). Stadion-Zeitzone bleibt im Cache erhalten. Selftest v633_wetter_cache!
 # - V632: MINOR-TESTNACHT-FIXES (Sascha 01.01. Screenshots Admirals 3:2 + Walleye 1:3)! 1) Endstand doppelt bei BEIDEN (02:25+02:26, 02:39+02:40): jetzt harte Sperre, Claim im Speicher + Redis-Pruefung VOR jedem Endstand, Feed-Kipper post->in->post = kein 2. Ping, Grund ins Protokoll. 2) Griffins 3:2 ohne Torschuetze: Crunch kam in gleicher Minute, Tor-Nachricht war nicht mehr "aktuell", Scorer-Edit wurde geblockt, obwohl Behalten an war und Nachricht gar nicht geloescht wird. Jetzt Edit auch bei Behalten erlaubt + Scorer/Assists/PP bis 5 Versuche nachladen und Zeile ersetzen statt nur 1x anhaengen, Tor wird per Gesamtzahl+Team geprueft (kein falscher alter Scorer). 3) Walleye-Start 15 Min zu frueh: Minor-Start erst wenn Uhr laeuft oder Anpfiffzeit erreicht, sonst warten statt Puck Drop raten. 4) 4 Tore im Haenger verloren: letzter Stand pro Spiel in Redis, nach Neustart 1 Aufhol-Nachricht wenn Score sich geaendert hat. 5) Meldungs-Check: nur Reminder an = nicht mehr "blockiert". 6) Live-Protokoll blaettern (Aeltere/Neuere), Nacht rutscht nicht mehr raus. Selftest v632_minor_testnacht!
 # - V631: ROTE START-NACHRICHT SCHLAUER (Sascha 01.01.: kam anscheinend immer wieder, weil was nicht passte)! Vorher: jeder Selbsttest-Fehler = Ping bei JEDEM Neustart, auch gleicher Fehler + gleiche Version. Jetzt: Fehler-Signatur in Redis (startup_last_fail_sig631), gleicher Fehler wird nur 1x gemeldet, erst wieder bei Aenderung/neuer Version/Luecke. Text klarer: Bot laeuft weiter, X von Y Checks rot, betroffener Bereich (CFP/Bowls, Live, Menues, News...), Auswirkung ehrlich (kritisch nur Start/Menues/Live, sonst orange statt rot), max. 6 Fehler + Rest-Zaehler. Buttons direkt in der Nachricht: Diagnose + Fehler ansehen (fehler631, fehler_cmd geht jetzt auch per Button). Wird der Selbsttest wieder gruen, kommt 1x Entwarnung. Selftest v631_start_nachricht!
@@ -316,7 +317,7 @@ for _n in ["apscheduler", "apscheduler.executors.default", "apscheduler.schedule
 # TOKEN: Auf Render kommt der Token aus der geheimen Variable BOT_TOKEN (auf der Render-Website eintragen).
 # In dieser Datei steht KEIN echter Token - so ist sie sicher fuer GitHub.
 TOKEN = os.getenv("BOT_TOKEN", "").strip()  # V476: Kein Platzhalter mehr - fehlt der Token, sagt der Env-Check das klar!
-BOT_VERSION = "V633"
+BOT_VERSION = "V634"
 # STILLE-FEHLER-SPEICHER! Statt except: pass -> Fehler landen hier (max 30, Ring)! Owner sieht sie per /fehler!
 _SILENT_ERRORS = []  # [(zeit, wo, fehler)]
 _SILENT_INFOS = []  # V408: Infos (keine Fehler!) - getrennt von _SILENT_ERRORS!
@@ -12801,13 +12802,18 @@ def _plays_big587(drives, scoring=None, clips=None):
     _out587 = []; _seen587 = set()
     for _drive587 in drives or []:
         _team587 = _drive587.get("team") or ""; _other587 = _drive587.get("other") or ""
-        for _play587 in _drive587.get("plays") or []:
+        _result587 = str(_drive587.get("result") or "").strip().lower()  # V634: Drive-Ergebnis bestaetigt Turnover!
+        _plays587 = _drive587.get("plays") or []
+        for _idx587, _play587 in enumerate(_plays587):
+            _is_last587 = _idx587 == len(_plays587) - 1
             _pid587 = str(_play587.get("id") or "")
             if _pid587 and _pid587 in _seen587: continue
             _text587 = str(_play587.get("text") or "").strip(); _low587 = _text587.lower()
             if not _text587 or _text587.upper().startswith("PENALTY"): continue
-            if "penalty" in _low587 and "declined" not in _low587: continue
-            if any(_x587 in _low587 for _x587 in ("timeout", "end of", "injury", "under review", "coin toss", "kneel", "spike", "spiked")): continue
+            _turnover587 = any(_x587 in _low587 for _x587 in ("intercepted", "fumble", "turnover on downs"))  # V634: Turnover schlaegt Wort-Filter (Iowa-Fumble fehlte in Big)!
+            _result_turnover587 = _is_last587 and (_result587 == "int" or any(_x587 in _result587 for _x587 in ("fumble", "interception", "downs")))
+            if "penalty" in _low587 and "declined" not in _low587 and not (_turnover587 and _result_turnover587): continue  # V634: Penalty nur raus, wenn Drive-Ergebnis Turnover nicht bestaetigt!
+            if any(_x587 in _low587 for _x587 in ("timeout", "end of", "injury", "under review", "coin toss", "kneel", "spike", "spiked")) and not _turnover587: continue  # V634: Timeout/Injury/Review im Text wirft INT/Fumble/Downs nicht mehr raus!
             _per587, _clock587 = _plays_period_clock576(_play587)
             if not _per587: _per587 = int(_drive587.get("period") or _drive587.get("start_period") or 0)
             try: _stat587 = int(_play587.get("statYardage"))
@@ -12832,7 +12838,7 @@ def _plays_big587(drives, scoring=None, clips=None):
                 _who587 = _find587(r"(?:sacked|tackled|forced) by\s+" + _name_pat587, _text587, _play587)
                 _label_team587 = _other587; _body587 = "Safety"
             elif "fumble" in _low587:
-                _rec_team_m587 = _re587.search(r"recovered by\s+([A-Z]{2,4})\b", _text587)
+                _rec_team_m587 = _re587.search(r"recovered by\s+(?:([A-Z]{2,4})\s+(?=#|[A-Z]\.))", _text587) or _re587.search(r"recovered by\s+([A-Z]{2,4})\b", _text587)  # V634: wie Alle, Team-Kuerzel vor Spieler, sonst Fallback ohne Spieler!
                 _rec_team587 = _alias572((_rec_team_m587.group(1) or "") + " ").strip() if _rec_team_m587 else ""
                 _rec_name587 = _find587(r"recovered by\s+(?:[A-Z]{2,4}\s+)?" + _name_pat587, _text587, _play587)
                 _forced587 = _find587(r"forced by\s+" + _name_pat587, _text587, _play587)
@@ -12842,6 +12848,9 @@ def _plays_big587(drives, scoring=None, clips=None):
                     _body587 = "Fumble TD" if _is_td587 else "Fumble" + (f" • Return +{_return_yds587}" if _return_yds587 else "")
                 elif _is_td587:
                     _who587 = _rec_name587 or _forced587 or _lost587; _label_team587 = _rec_team587 or _other587; _body587 = "Fumble TD"
+                elif not _rec_team587 and _other587 and _is_last587 and "fumble" in _result587:  # V634: kein Team-Kuerzel im Text, Drive-Ergebnis Fumble = Gegner hat ihn!
+                    _who587 = _rec_name587 or _forced587 or _lost587; _label_team587 = _other587
+                    _body587 = "Fumble" + (f" \u2022 Return +{_return_yds587}" if _return_yds587 else "")
                 else:
                     continue
             elif "sacked" in _low587 or _re587.search(_name_pat587 + r"\s+sacks?\s+", _text587):
@@ -17217,15 +17226,30 @@ def _espn_rss_league_news(league, team_full="", limit=8):
         return out
     except Exception: return []
 
+# V634: Google-News-Pause wie Open-Meteo V633! Fehler/429 = 30 Min. keine Google-Query, ESPN traegt, kein /fehler-Spam!
+_GOOGLE_NEWS_COOLDOWN634 = 0.0  # bis wann Google News Pause hat
+_GOOGLE_NEWS_LOCK634 = threading.Lock()
+def _google_news_now634(now_ts=None):
+    import time as _t634
+    return float(now_ts if now_ts is not None else _t634.time())
+def _google_news_cooldown_active634(now_ts=None):
+    return _google_news_now634(now_ts) < float(_GOOGLE_NEWS_COOLDOWN634 or 0)
+def _google_news_mark_fail634(now_ts=None, pause=1800):
+    global _GOOGLE_NEWS_COOLDOWN634
+    _until634 = _google_news_now634(now_ts) + float(pause)
+    with _GOOGLE_NEWS_LOCK634:
+        _GOOGLE_NEWS_COOLDOWN634 = max(float(_GOOGLE_NEWS_COOLDOWN634 or 0), _until634)
+        return _GOOGLE_NEWS_COOLDOWN634
 def _google_news_rss(team_full, league, limit=8):
     try:
+        if _google_news_cooldown_active634(): return []  # V634: Pause = gar nicht erst fragen, ESPN-Fallback laeuft!
         import urllib.parse as _up, xml.etree.ElementTree as _ET
         _queries=[f"{team_full} {league} news", f"{team_full} news"]
         _all_out=[]
         for q in _queries:
             url="https://news.google.com/rss/search?q="+_up.quote(q)+"&hl=en-US&gl=US&ceid=US:en"
-            r=_http_get(url,timeout=4,retries=0,headers={"User-Agent":"Mozilla/5.0"})
-            if r is None: continue
+            r=_http_get(url,timeout=4,retries=0,quiet=True,headers={"User-Agent":"Mozilla/5.0"})  # V634: leise, Fallback-Kette!
+            if r is None: _google_news_mark_fail634(); break  # V634: Fehler/429 = Pause, keine zweite Query hinterher!
             root=_ET.fromstring(r.content or b"")
             out=[]
             for it in root.iter("item"):
@@ -17253,7 +17277,8 @@ def _google_news_rss(team_full, league, limit=8):
             _h=(a.get("headline","") or "").lower().strip()
             if _h and _h not in _seen2: _seen2.add(_h); _ded.append(a)
         return _ded[:limit]
-    except Exception: return []
+    except Exception:
+        _google_news_mark_fail634(); return []  # V634: kaputte Antwort = auch Pause statt Spam!
 _V215_OPP_NICKS = ["eagles","cowboys","giants","commanders","packers","bears","lions","vikings","falcons","panthers","saints","buccaneers","cardinals","rams","49ers","seahawks","chiefs","bills","dolphins","jets","patriots","ravens","bengals","browns","texans","colts","jaguars","titans","broncos","raiders","chargers","lakers","celtics","knicks","nets","warriors","clippers","suns","mavericks","nuggets","bucks","heat","sixers","hawks","bulls","cavaliers","pistons","raptors","wizards","hornets","magic","pacers","grizzlies","pelicans","thunder","jazz","kings","blazers","spurs","rockets","timberwolves","bruins","rangers","islanders","devils","flyers","hurricanes","lightning","maple leafs","senators","canadiens","red wings","blue jackets","wild","avalanche","stars","blues","predators","jets","flames","oilers","canucks","kraken","ducks","golden knights","kings","sharks","yankees","red sox","dodgers","giants","cubs","cardinals","mets","phillies","braves","astros","orioles","rays","blue jays","mariners","guardians","tigers","royals","twins","white sox","angels","athletics","marlins","nationals","pirates","reds","brewers","rockies","diamondbacks","padres","aggies","tigers","bulldogs","buckeyes","wolverines","crimson tide","volunteers","gators","seminoles","hurricanes","sooners","ducks","bruins","trojans","irish","badgers","hawkeyes"]
 def _v215_is_opponent_news(headline, team_full):
     # Headline faengt mit ANDEREM Team an ("Eagles Get Back Star WR vs. Steelers",
@@ -17445,7 +17470,8 @@ async def news_league_cmd(update, ctx, league):
                 import urllib.parse as _up2, xml.etree.ElementTree as _ET2
                 q=f"{league} news"
                 url="https://news.google.com/rss/search?q="+_up2.quote(q)+"&hl=en-US&gl=US&ceid=US:en"
-                r=await asyncio.to_thread(_http_get, url, timeout=8, headers={"User-Agent":"Mozilla/5.0"})
+                r=None if _google_news_cooldown_active634() else await asyncio.to_thread(_http_get, url, timeout=4, retries=0, quiet=True, headers={"User-Agent":"Mozilla/5.0"})  # V634: Pause + leise wie Team-News!
+                if r is None and not _google_news_cooldown_active634(): _google_news_mark_fail634()
                 root=_ET2.fromstring((r.content if r is not None else b"") or b"")
                 for it in root.iter("item"):
                     tt=it.findtext("title") or ""; lk=it.findtext("link") or ""; _pd=it.findtext("pubDate") or ""
@@ -28414,7 +28440,7 @@ def _selftest_v578():
 
 def _selftest_v579_plays_quarter_final():
     import inspect as _insp579
-    assert BOT_VERSION == "V633"  # V595 mitgezogen
+    assert BOT_VERSION == "V634"  # V595 mitgezogen
     # Punkte: 3 Zeilen, Stand Zeile1, XP an Spieler-Zeile (Q1 aus v576-Fixture-Logik mini)
     _ev={"id":"x","status":{"period":2,"type":{"state":"in"}},"competitions":[{"competitors":[
         {"homeAway":"away","score":"7","team":{"id":"1","abbreviation":"JMU","displayName":"James Madison Dukes","shortDisplayName":"Dukes"}},
@@ -28452,7 +28478,7 @@ def _selftest_v579_plays_quarter_final():
 def _selftest_v580():
     # V580: Punkte A mit Saschas Screenshot-Texten + Highlights-Matching ESPN vor anderem Kanal!
     import inspect as _insp580
-    assert BOT_VERSION == "V633"  # V595 mitgezogen
+    assert BOT_VERSION == "V634"  # V595 mitgezogen
     _ev580 = {"id": "jmu580", "status": {"period": 4, "type": {"state": "post"}}, "competitions": [{"competitors": [
         {"homeAway": "away", "score": "31", "team": {"id": "256", "abbreviation": "JMU", "displayName": "James Madison Dukes", "shortDisplayName": "James Madison", "location": "James Madison", "name": "Dukes"}},
         {"homeAway": "home", "score": "17", "team": {"id": "221", "abbreviation": "PITT", "displayName": "Pittsburgh Panthers", "shortDisplayName": "Pitt", "location": "Pittsburgh", "name": "Panthers"}}]}]}
@@ -28489,7 +28515,7 @@ def _selftest_v580():
 
 def _selftest_v581():
     # V581 Plays A hybrid: Final chronologisch, Live neueste oben, Receiver volle Namen!
-    assert BOT_VERSION == "V633"  # V595 mitgezogen
+    assert BOT_VERSION == "V634"  # V595 mitgezogen
     assert _play_lines572("#7 J.Evans pass complete to Jeremiah Harrison for 18 yards for a 1st down") == "▶️ Pass complete • +18 Yds\n👤 J.Evans → J.Harrison • ✅ 1st Down"
     assert _play_lines572("JC Evans pass complete to Corey Scott for 50 yards") == "▶️ Pass complete • +50 Yds\n👤 JC Evans → C.Scott"
     assert _play_lines572("#7 J.Evans pass complete to #3 J. Harrison for 18 yards") == "▶️ Pass complete • +18 Yds\n👤 J.Evans → J.Harrison"
@@ -28524,7 +28550,7 @@ def _selftest_v581():
 
 def _selftest_v582():
     # V582 Plays A aufgeteilt: 6 pro Seite, Bereich im Kopf!
-    assert BOT_VERSION == "V633"  # V595 mitgezogen
+    assert BOT_VERSION == "V634"  # V595 mitgezogen
     _ev582 = {"id": "x582", "status": {"period": 4, "type": {"state": "post"}}, "competitions": [{"competitors": [
         {"homeAway": "away", "score": "7", "team": {"id": "1", "abbreviation": "JMU", "displayName": "James Madison Dukes", "shortDisplayName": "Dukes"}},
         {"homeAway": "home", "score": "0", "team": {"id": "2", "abbreviation": "PITT", "displayName": "Pittsburgh Panthers", "shortDisplayName": "Panthers"}}]}]}
@@ -28556,7 +28582,7 @@ def _selftest_v582():
 
 def _selftest_v583():
     # V583 Verlauf A: nummeriert, 2 Zeilen, Uhr raus, Seite statt von 15!
-    assert BOT_VERSION == "V633"  # V595 mitgezogen
+    assert BOT_VERSION == "V634"  # V595 mitgezogen
     assert _plays_body583(_plays_body581(_play_lines572("#7 J.Evans pass complete to Jeremiah Harrison for 18 yards for a 1st down"))) == "▶️ Pass +18 ✅\n👤 J.Evans → J.Harrison"  # langer Pfeil bleibt Zeile!
     _ev583 = {"id": "x583", "status": {"period": 4, "type": {"state": "post"}}, "competitions": [{"competitors": [
         {"homeAway": "away", "score": "31", "team": {"id": "1", "abbreviation": "JMU", "displayName": "James Madison Dukes", "shortDisplayName": "Dukes"}},
@@ -28588,7 +28614,7 @@ def _selftest_v583():
 
 def _selftest_v584():
     # V584 Kopf A: keine Play-Zahl, Seite in Kopfzeile, Buttons kurz!
-    assert BOT_VERSION == "V633"  # V595 mitgezogen
+    assert BOT_VERSION == "V634"  # V595 mitgezogen
     _ev584 = {"id": "x584", "status": {"period": 4, "type": {"state": "post"}}, "competitions": [{"competitors": [
         {"homeAway": "away", "score": "7", "team": {"id": "1", "abbreviation": "JMU", "displayName": "James Madison Dukes", "shortDisplayName": "Dukes"}},
         {"homeAway": "home", "score": "0", "team": {"id": "2", "abbreviation": "PITT", "displayName": "Pittsburgh Panthers", "shortDisplayName": "Panthers"}}]}]}
@@ -28621,7 +28647,7 @@ def _selftest_v584():
 
 def _selftest_v585():
     # V585 Clips A: Saschas JMU-PITT-Fall, Final Q1-Q4 + Live neueste oben!
-    assert BOT_VERSION == "V633"  # V595 mitgezogen
+    assert BOT_VERSION == "V634"  # V595 mitgezogen
     _ev585 = {"id": "x585", "status": {"period": 4, "type": {"state": "post"}}, "competitions": [{"competitors": [
         {"homeAway": "away", "score": "31", "team": {"id": "256", "abbreviation": "JMU", "displayName": "James Madison Dukes", "shortDisplayName": "Dukes"}},
         {"homeAway": "home", "score": "17", "team": {"id": "221", "abbreviation": "PITT", "displayName": "Pittsburgh Panthers", "shortDisplayName": "Panthers"}}]}]}
@@ -28678,7 +28704,7 @@ def _selftest_v585():
 
 def _selftest_v586():
     # V586 Clips B: Button-Label kurz, Receiver-Pfeil, Highlights, Sack!
-    assert BOT_VERSION == "V633"  # V595 mitgezogen
+    assert BOT_VERSION == "V634"  # V595 mitgezogen
     assert _plays_clip_button586({"headline": "James Madison Dukes vs. Pittsburgh Panthers: Full Highlights", "duration": "1:17"}) == "▶️ Full Highlights • 1:17"
     assert _plays_clip_button586({"headline": "x", "name": "JC Evans", "receiver_line": "→ Corey Scott", "detail": "50-Yd TD", "period": 2, "duration": "0:29"}) == "▶️ Q2 Evans→Scott 50-Yd TD • 0:29"
     assert _plays_clip_button586({"headline": "x", "name": "Corey Scott", "receiver_line": "← JC Evans", "detail": "50-Yd TD", "period": 2, "duration": "0:29"}) == "▶️ Q2 Evans→Scott 50-Yd TD • 0:29"
@@ -28690,7 +28716,7 @@ def _selftest_v586():
 
 def _selftest_v587():
     # V587: Final in 30 Sek. 1A + Big Plays 2A!
-    assert BOT_VERSION == "V633"  # V595 mitgezogen
+    assert BOT_VERSION == "V634"  # V595 mitgezogen
     _ev587 = {"id": "x587", "status": {"period": 4, "type": {"state": "post"}}, "competitions": [{"competitors": [
         {"homeAway": "away", "score": "31", "team": {"id": "256", "abbreviation": "JMU", "displayName": "James Madison Dukes", "shortDisplayName": "Dukes"}},
         {"homeAway": "home", "score": "17", "team": {"id": "221", "abbreviation": "PITT", "displayName": "Pittsburgh Panthers", "shortDisplayName": "Panthers"}}]}]}
@@ -28754,7 +28780,7 @@ def _selftest_v587():
 
 def _selftest_v588():
     # V588: Feldleiste A + 20-Sek-Einzel-Live mit Schutz + 65-Yd TD klar!
-    assert BOT_VERSION == "V633"  # V595 mitgezogen
+    assert BOT_VERSION == "V634"  # V595 mitgezogen
     _ev588 = {"id": "x588", "status": {"displayClock": "10:24", "period": 1, "type": {"state": "in", "detail": ""}},
         "competitions": [{"competitors": [
             {"homeAway": "away", "score": "0", "team": {"id": "5", "abbreviation": "CLE", "displayName": "Cleveland Browns", "shortDisplayName": "Browns"}},
@@ -28826,7 +28852,7 @@ def _selftest_v588():
 
 def _selftest_v589():
     # V589/V593: PIT/PITT getrennt, Endzonen schwarz!
-    assert BOT_VERSION == "V633"  # V595 mitgezogen
+    assert BOT_VERSION == "V634"  # V595 mitgezogen
     _ev589 = {"competitions": [{"competitors": [
         {"homeAway": "away", "team": {"abbreviation": "CAR"}},
         {"homeAway": "home", "team": {"abbreviation": "PIT"}}]}]}
@@ -28841,7 +28867,7 @@ def _selftest_v589():
 
 def _selftest_v590():
     # V590/V593: schwarze Endzonen + roter Marker, Ball/First-Down gewinnt!
-    assert BOT_VERSION == "V633"  # V595 mitgezogen
+    assert BOT_VERSION == "V634"  # V595 mitgezogen
     _ev590 = {"competitions": [{"competitors": [
         {"homeAway": "away", "team": {"abbreviation": "CAR"}},
         {"homeAway": "home", "team": {"abbreviation": "PIT"}}]}]}
@@ -28855,7 +28881,7 @@ def _selftest_v590():
 
 def _selftest_v592():
     # V592/V593: Marker rot, Endzonen schwarz statt Teamfarben!
-    assert BOT_VERSION == "V633"  # V595 mitgezogen
+    assert BOT_VERSION == "V634"  # V595 mitgezogen
     _ev592 = {"competitions": [{"competitors": [
         {"homeAway": "away", "team": {"abbreviation": "SF"}},
         {"homeAway": "home", "team": {"abbreviation": "KC"}}]}]}
@@ -28869,7 +28895,7 @@ def _selftest_v592():
 
 def _selftest_v593():
     # V593: Endzonen schwarz, Red Zone rot, keine Teamfarben!
-    assert BOT_VERSION == "V633"  # V595 mitgezogen
+    assert BOT_VERSION == "V634"  # V595 mitgezogen
     _ev593 = {"competitions": [{"competitors": [
         {"homeAway": "away", "team": {"abbreviation": "SF"}},
         {"homeAway": "home", "team": {"abbreviation": "KC"}}]}]}
@@ -28882,7 +28908,7 @@ def _selftest_v593():
 
 def _selftest_v594():
     # V594: Meldungen C - Turnover/Big-Schalter + Preset Nur Wichtiges!
-    assert BOT_VERSION == "V633"  # V595 mitgezogen
+    assert BOT_VERSION == "V634"  # V595 mitgezogen
     assert _big_preset594("NFL") == {"score": True, "final": True, "big": True, "period": False, "crunch": False, "start": False, "breaking": False}
     assert _big_preset594("NBA")["big"] is False and _big_preset594("NBA")["score"] is True
     _kb594 = _next_live_kb532({"big": True}, "NFL", "594", expanded=True)
@@ -28924,7 +28950,7 @@ def _selftest_v594():
 
 def _selftest_v595():
     # V595: Minor Leagues - Adapter MiLB (MLB Stats) + AHL/ECHL (HockeyTech) mit Fake-Daten, kein Netz!
-    assert BOT_VERSION == "V633"
+    assert BOT_VERSION == "V634"
     assert set(_MINOR595) == {"MiLB", "AHL", "ECHL"}
     assert "Wilkes-Barre/Scranton Penguins" in TEAMS["AHL"] and "Wheeling Nailers" in TEAMS["ECHL"] and "Altoona Curve" in TEAMS["MiLB"]
     assert _espn_team_news("AHL", "Wilkes-Barre/Scranton Penguins") == [] and _espn_news_uncached521("MiLB") == []
@@ -29078,7 +29104,7 @@ def _selftest_v595():
 
 def _selftest_v614():
     # V614: OT sofort Final + schneller + Meldungs-Check/Testnacht nur Owner, alles Fake, kein Netz!
-    assert BOT_VERSION == "V633"
+    assert BOT_VERSION == "V634"
     assert _ht_final614("", "2", "0", 4, "02:52", 5, 4) is True, "V614: OT-Tor = Final ohne Flag!"
     assert _ht_final614("", "2", "0", 4, "05:00", 4, 4) is False, "V614: OT unentschieden laeuft noch!"
     assert _ht_final614("", "2", "0", 3, "00:00", 2, 1) is True, "V614: P3 00:00 + Fuehrung = Final!"
@@ -29152,7 +29178,7 @@ def _selftest_v614():
 
 def _selftest_v615():
     # V615: Scorebar-Overlay + Singleflight + Alles-an-Richtung, alles Fake, kein Netz!
-    assert BOT_VERSION == "V633"
+    assert BOT_VERSION == "V634"
     import inspect as _insp615
     assert "_MINOR_LOCKS595" in _insp615.getsource(_minor_cache595), "V615: Singleflight!"
     assert "_ht_overlay615" in _insp615.getsource(_ht_events595), "V615: Overlay im Board-Abruf!"
@@ -29454,7 +29480,7 @@ def _selftest_v625():
 
 def _selftest_v626():
     # V626: NHL kompakt + Tore-Verlauf + direkte Stats-Knoepfe + Lade-Fix!
-    assert BOT_VERSION == "V633"
+    assert BOT_VERSION == "V634"
     _ev626 = {"id": "626", "status": {"displayClock": "12:34", "period": 3, "type": {"state": "in", "detail": ""}},
         "competitions": [{"competitors": [
             {"homeAway": "away", "score": "3", "team": {"id": "16", "abbreviation": "PIT", "displayName": "Pittsburgh Penguins", "shortDisplayName": "Penguins"}},
@@ -29522,7 +29548,7 @@ def _selftest_v626():
 
 def _selftest_v627():
     # V627: Baseball kompakt + Bases B + Runs + Home-Run-Banner nur mit Favorit!
-    assert BOT_VERSION == "V633"
+    assert BOT_VERSION == "V634"
     _ev627 = {"id": "627", "status": {"period": 7, "type": {"state": "in", "detail": "Top 7th"}},
         "competitions": [{"competitors": [
             {"homeAway": "away", "score": "5", "team": {"id": "23", "abbreviation": "PIT", "displayName": "Pittsburgh Pirates", "shortDisplayName": "Pirates"}},
@@ -29623,7 +29649,7 @@ def _selftest_v627():
 
 def _selftest_v628():
     # V628: Home Run Mega-Banner Eskalation + Kontext + Push!
-    assert BOT_VERSION == "V633"
+    assert BOT_VERSION == "V634"
     _teams628 = [{"side": "away", "abbr": "PIT", "short": "Pirates", "display": "Pittsburgh Pirates", "score": "5"},
                  {"side": "home", "abbr": "STL", "short": "Cardinals", "display": "St. Louis Cardinals", "score": "2"}]
     def _hr628(side="away", abbr="PIT", player="Bryan Reynolds", rbi=1, a=1, h=0, inn=7, half="top", kind="Home Run"):
@@ -29682,7 +29708,7 @@ def _selftest_v628():
 
 def _selftest_v629():
     # V629: HR-Anzeigetafel nur neuer HR in offener Nachricht, 30 Sek., Refresh beendet, danach Banner weg!
-    assert BOT_VERSION == "V633"
+    assert BOT_VERSION == "V634"
     _ev629 = {"id": "629", "status": {"period": 7, "type": {"state": "in", "detail": "Top 7th"}},
         "competitions": [{"competitors": [
             {"homeAway": "away", "score": "3", "team": {"id": "23", "abbreviation": "PIT", "displayName": "Pittsburgh Pirates", "shortDisplayName": "Pirates"}},
@@ -29753,7 +29779,7 @@ def _selftest_v630():
     # V630: Diagnose/Watchdog/Luecke/CFP-Januar, alles Fake, kein Netz, kein Prozess-Exit!
     import inspect as _insp630
     from datetime import date as _d630
-    assert BOT_VERSION == "V633"
+    assert BOT_VERSION == "V634"
     # CFP: Jan/Feb = Selection Dezember davor, Rest wie bisher!
     assert _cfp_sel_info(_d630(2027, 1, 1))[0].year == 2026, _cfp_sel_info(_d630(2027, 1, 1))
     assert _cfp_sel_info(_d630(2027, 2, 10))[0].year == 2026
@@ -29794,7 +29820,7 @@ def _selftest_v630():
 def _selftest_v631():
     # V631: Rote Start-Nachricht nur bei neuem/geaendertem Fehler, klarer Text, Entwarnung bei gruen!
     import inspect as _insp631
-    assert BOT_VERSION == "V633"
+    assert BOT_VERSION == "V634"
     _f631 = ["cfp_bracket_back_in_place: AssertionError: Bracket"]
     _sig631 = _startup_fail_sig631("V631", _f631)
     assert _sig631 and _sig631 == _startup_fail_sig631("V631", list(_f631))
@@ -29826,7 +29852,7 @@ def _selftest_v631():
 def _selftest_v632():
     # V632: Minor-Testnacht-Fixes: Endstand 1x, Scorer trotz Crunch, Start nicht zu frueh, Aufholen, Protokoll blaettern!
     import inspect as _insp632
-    assert BOT_VERSION == "V633"
+    assert BOT_VERSION == "V634"
     _FINAL_CLAIMED632.discard(("632", "ahl-x"))
     assert _final_claim632(632, "ahl-x") is True and _final_claim632(632, "ahl-x") is False, "V632: Endstand-Claim nur 1x!"
     _FINAL_CLAIMED632.discard(("632", "ahl-x"))
@@ -29873,7 +29899,7 @@ def _selftest_v632():
 def _selftest_v633():
     # V633: Wetter-Cache + Open-Meteo-Pause: gleiches Spiel nur 1x abrufen, 429 = Pause, Fallback-Fehler leise!
     import inspect as _insp633
-    assert BOT_VERSION == "V633"
+    assert BOT_VERSION == "V634"
     _dt633 = datetime(2027, 1, 4, 19, 0, tzinfo=BERLIN)
     _key633 = _wetter_cache_key633("Pittsburgh", _dt633, "pre")
     assert _key633 == _wetter_cache_key633(" pittsburgh ", _dt633, "pre"), "V633: Cache-Key Stadt normalisiert!"
@@ -29908,7 +29934,39 @@ def _selftest_v633():
         globals()["_WETTER_OM_COOLDOWN633"] = _old_cd633
         _WETTER_CACHE633.pop(_key633, None)
     return True
-_SELFTEST_EXTRA526 = [("v526_etappe1", _selftest_v526), ("v527_etappe2", _selftest_v527), ("v528_start_leise", _selftest_v528), ("v529_etappe3", _selftest_v529), ("v530_etappe4", _selftest_v530), ("v531_live_notif_final", _selftest_v531), ("v532_etappe5", _selftest_v532), ("v533_spiel_detail", _selftest_v533), ("v534_rangliste_woche_kurz", _selftest_v534), ("v535_spiel_detail_umbruch", _selftest_v535), ("v536_widget", _selftest_v536), ("v537_widget_label", _selftest_v537), ("v538_widget_clock", _selftest_v538), ("v547_qb_wechsel", _selftest_v547), ("v548_myweek_durch", _selftest_v548), ("v549_myweek_aktionen", _selftest_v549), ("v550_start_kurz", _selftest_v550), ("v551_start_kurz_persoenlich", _selftest_v551), ("v552_start_sortiert", _selftest_v552), ("v553_name_nachricht_schliessen", _selftest_v553), ("v554_test_join", _selftest_v554), ("v555_spoiler_gameday", _selftest_v555), ("v556_playoff_bild", _selftest_v556), ("v557_pirates", _selftest_v557), ("v558_kurz_b_sender", _selftest_v558), ("v559_kurz_a2", _selftest_v559), ("v560_alle_drei", _selftest_v560), ("v562_feiertags_gruss", _selftest_v562), ("v563_playoff_rechner", _selftest_v563), ("v566_gameday_tipp_button", _selftest_v566), ("v567_gameday_ausbau", _selftest_v567), ("v568_gameday_ein_spiel", _selftest_v568), ("v569_live_knopf_position", _selftest_v569), ("v570_gameday_b_drives", _selftest_v570), ("v571_penalty_a", _selftest_v571), ("v572_play_a_penalty", _selftest_v572), ("v573_kickoff_reste", _selftest_v573), ("v574_turnover_a", _selftest_v574), ("v575_pause_a", _selftest_v575), ("v576_plays_b", _selftest_v576), ("v577_plays_aufgeraeumt", _selftest_v577), ("v578_play_arten", _selftest_v578), ("v579_plays_quarter_final", _selftest_v579_plays_quarter_final), ("v580_punkte_a_highlights", _selftest_v580), ("v581_plays_a", _selftest_v581), ("v582_plays_6er", _selftest_v582), ("v583_verlauf_a", _selftest_v583), ("v584_kopf_a", _selftest_v584), ("v585_clips_a", _selftest_v585), ("v586_clips_b", _selftest_v586), ("v587_final_big", _selftest_v587), ("v588_feldleiste_live20", _selftest_v588), ("v589_pit_pitt", _selftest_v589), ("v590_steelers_gelb_redzone", _selftest_v590), ("v592_marker_orange", _selftest_v592), ("v593_endzone_schwarz", _selftest_v593), ("v594_meldungen_c", _selftest_v594), ("v595_minor_leagues", _selftest_v595), ("v614_testnacht_speed", _selftest_v614), ("v615_scorebar_speed", _selftest_v615), ("v617_meine_spiele_sendelog", _selftest_v617), ("v618_fertige_loeschen", _selftest_v618), ("v619_meldungscheck_klar", _selftest_v619), ("v620_testmodus", _selftest_v620), ("v621_score_wackler", _selftest_v621), ("v622_drittelende", _selftest_v622), ("v623_live_protokoll", _selftest_v623), ("v624_drittel_doppel_crunch", _selftest_v624), ("v625_detail_schnell", _selftest_v625), ("v626_nhl_live_tore", _selftest_v626), ("v627_baseball_live_runs_hr", _selftest_v627), ("v628_home_run_mega", _selftest_v628), ("v629_hr_anzeigetafel", _selftest_v629), ("v630_diagnose_watchdog", _selftest_v630), ("v631_start_nachricht", _selftest_v631), ("v632_minor_testnacht", _selftest_v632), ("v633_wetter_cache", _selftest_v633)]  # V526: Neue Etappen-Tests hier anhaengen!
+def _selftest_v634():
+    # V634: Big-Plays-Fumble (Iowa@ND) + Google-News-Pause wie Wetter!
+    import inspect as _insp634
+    assert BOT_VERSION == "V634"
+    _drives634 = [
+        {"team": "ND", "other": "IOWA", "result": "Fumble", "plays": [
+            {"id": "a634", "text": "CJ Carr pass complete to J.Faison for 25 yards", "statYardage": 25, "period": {"number": 4}, "clock": {"displayValue": "7:00"}},
+            {"id": "b634", "text": "CJ Carr fumbled, recovered by IOWA D.Campbell at IOWA 22, timeout IOWA, play under review", "period": {"number": 4}, "clock": {"displayValue": "5:36"}}]},
+        {"team": "ND", "other": "IOWA", "result": "Fumble", "plays": [
+            {"id": "c634", "text": "CJ Carr fumbled, recovered by D.Campbell, PENALTY ND Illegal Formation", "period": {"number": 4}, "clock": {"displayValue": "5:30"}}]},
+        {"team": "ND", "other": "IOWA", "result": "Punt", "plays": [
+            {"id": "d634", "text": "J.Walton fumbled, recovered by ND J.Walton", "period": {"number": 4}, "clock": {"displayValue": "5:00"}},
+            {"id": "e634", "text": "A.Punter punts 40 yards", "statYardage": 40, "period": {"number": 4}, "clock": {"displayValue": "4:50"}}]},
+    ]
+    _big634 = _plays_big587(_drives634, [], [])
+    assert len(_big634) == 3, _big634  # 25er + 2x Fumble-Turnover, eigene Recovery + Punt bleiben draussen!
+    assert _big634[1]["team"] == "IOWA" and _big634[1]["body"] == "Fumble" and _big634[1]["who"].endswith("Campbell"), _big634
+    assert _big634[2]["team"] == "IOWA" and _big634[2]["body"] == "Fumble", _big634  # ohne Team-Kuerzel + Penalty, Drive-Ergebnis bestaetigt!
+    _old_http634 = globals().get("_http_get"); _old_cd634 = _GOOGLE_NEWS_COOLDOWN634; _calls634 = []
+    def _fake634(url, **kw):
+        _calls634.append(kw); return None
+    try:
+        globals()["_http_get"] = _fake634; globals()["_GOOGLE_NEWS_COOLDOWN634"] = 0.0
+        assert _google_news_rss("Iowa Hawkeyes", "NCAAF") == []
+        assert len(_calls634) == 1 and _calls634[0].get("quiet") is True and _calls634[0].get("retries") == 0, _calls634  # leise + keine zweite Query!
+        assert _google_news_cooldown_active634() is True, "V634: Google-Pause aktiv!"
+        assert _google_news_rss("Iowa Hawkeyes", "NCAAF") == [] and len(_calls634) == 1, "V634: Pause = gar nicht erst fragen!"
+        _src634 = _insp634.getsource(news_league_cmd)
+        assert "_google_news_cooldown_active634" in _src634 and "quiet=True" in _src634, "V634: Liga-News Google auch leise + Pause!"
+    finally:
+        globals()["_http_get"] = _old_http634; globals()["_GOOGLE_NEWS_COOLDOWN634"] = _old_cd634
+    return True
+_SELFTEST_EXTRA526 = [("v526_etappe1", _selftest_v526), ("v527_etappe2", _selftest_v527), ("v528_start_leise", _selftest_v528), ("v529_etappe3", _selftest_v529), ("v530_etappe4", _selftest_v530), ("v531_live_notif_final", _selftest_v531), ("v532_etappe5", _selftest_v532), ("v533_spiel_detail", _selftest_v533), ("v534_rangliste_woche_kurz", _selftest_v534), ("v535_spiel_detail_umbruch", _selftest_v535), ("v536_widget", _selftest_v536), ("v537_widget_label", _selftest_v537), ("v538_widget_clock", _selftest_v538), ("v547_qb_wechsel", _selftest_v547), ("v548_myweek_durch", _selftest_v548), ("v549_myweek_aktionen", _selftest_v549), ("v550_start_kurz", _selftest_v550), ("v551_start_kurz_persoenlich", _selftest_v551), ("v552_start_sortiert", _selftest_v552), ("v553_name_nachricht_schliessen", _selftest_v553), ("v554_test_join", _selftest_v554), ("v555_spoiler_gameday", _selftest_v555), ("v556_playoff_bild", _selftest_v556), ("v557_pirates", _selftest_v557), ("v558_kurz_b_sender", _selftest_v558), ("v559_kurz_a2", _selftest_v559), ("v560_alle_drei", _selftest_v560), ("v562_feiertags_gruss", _selftest_v562), ("v563_playoff_rechner", _selftest_v563), ("v566_gameday_tipp_button", _selftest_v566), ("v567_gameday_ausbau", _selftest_v567), ("v568_gameday_ein_spiel", _selftest_v568), ("v569_live_knopf_position", _selftest_v569), ("v570_gameday_b_drives", _selftest_v570), ("v571_penalty_a", _selftest_v571), ("v572_play_a_penalty", _selftest_v572), ("v573_kickoff_reste", _selftest_v573), ("v574_turnover_a", _selftest_v574), ("v575_pause_a", _selftest_v575), ("v576_plays_b", _selftest_v576), ("v577_plays_aufgeraeumt", _selftest_v577), ("v578_play_arten", _selftest_v578), ("v579_plays_quarter_final", _selftest_v579_plays_quarter_final), ("v580_punkte_a_highlights", _selftest_v580), ("v581_plays_a", _selftest_v581), ("v582_plays_6er", _selftest_v582), ("v583_verlauf_a", _selftest_v583), ("v584_kopf_a", _selftest_v584), ("v585_clips_a", _selftest_v585), ("v586_clips_b", _selftest_v586), ("v587_final_big", _selftest_v587), ("v588_feldleiste_live20", _selftest_v588), ("v589_pit_pitt", _selftest_v589), ("v590_steelers_gelb_redzone", _selftest_v590), ("v592_marker_orange", _selftest_v592), ("v593_endzone_schwarz", _selftest_v593), ("v594_meldungen_c", _selftest_v594), ("v595_minor_leagues", _selftest_v595), ("v614_testnacht_speed", _selftest_v614), ("v615_scorebar_speed", _selftest_v615), ("v617_meine_spiele_sendelog", _selftest_v617), ("v618_fertige_loeschen", _selftest_v618), ("v619_meldungscheck_klar", _selftest_v619), ("v620_testmodus", _selftest_v620), ("v621_score_wackler", _selftest_v621), ("v622_drittelende", _selftest_v622), ("v623_live_protokoll", _selftest_v623), ("v624_drittel_doppel_crunch", _selftest_v624), ("v625_detail_schnell", _selftest_v625), ("v626_nhl_live_tore", _selftest_v626), ("v627_baseball_live_runs_hr", _selftest_v627), ("v628_home_run_mega", _selftest_v628), ("v629_hr_anzeigetafel", _selftest_v629), ("v630_diagnose_watchdog", _selftest_v630), ("v631_start_nachricht", _selftest_v631), ("v632_minor_testnacht", _selftest_v632), ("v633_wetter_cache", _selftest_v633), ("v634_big_fumble_google_pause", _selftest_v634)]  # V526: Neue Etappen-Tests hier anhaengen!
 # V631: Start-Nachricht schlauer! Gleicher Selbsttest-Fehler nicht bei jedem Neustart pingen.
 def _startup_fail_area631(fail):
     # Testname -> Bereich in Klartext, damit Sascha sofort sieht, was betroffen ist!
