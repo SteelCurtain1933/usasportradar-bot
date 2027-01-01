@@ -1,0 +1,85 @@
+name: CI
+
+on:
+  push:
+    branches: ["main"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    name: Bot-Check
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Code holen
+        uses: actions/checkout@v7
+
+      - name: Python einrichten
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.12.0"
+          cache: "pip"
+
+      - name: Libraries installieren
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements.txt pip-audit
+
+      - name: Syntax pruefen
+        run: python -m py_compile main.py
+
+      - name: Secrets im Code suchen
+        shell: bash
+        run: |
+          set +e
+          grep -RInE --exclude-dir=.git --exclude=ci.yml \
+            '([0-9]{8,10}:[A-Za-z0-9_-]{35}|gh[pousr]_[A-Za-z0-9]{30,}|BEGIN (RSA |EC |OPENSSH )?PRIVATE KEY|(BOT_TOKEN|UPSTASH_REDIS_REST_TOKEN|WIDGET_KEY)[[:space:]]*=[[:space:]]*["'"'"'][^"'"'"']{8,}["'"'"'])' \
+            .
+          code=$?
+          if [ "$code" -eq 0 ]; then
+            echo "::error::Moegliches Secret im Repo gefunden. Nicht deployen, Wert entfernen und Token rotieren."
+            exit 1
+          fi
+          if [ "$code" -ne 1 ]; then
+            echo "::error::Secret-Suche ist technisch fehlgeschlagen."
+            exit "$code"
+          fi
+          echo "Keine bekannten Secret-Muster gefunden."
+
+      - name: Verwundbare Libraries suchen (Phase 1 nur Warnung)
+        continue-on-error: true
+        run: pip-audit -r requirements.txt
+
+      - name: Bot importieren und Kern-Selftests laufen lassen
+        env:
+          BOT_TOKEN: ""
+          OWNER_CHAT_ID: ""
+          UPSTASH_REDIS_REST_URL: ""
+          UPSTASH_REDIS_REST_TOKEN: ""
+        run: |
+          python - <<'PY'
+          import main
+
+          main.main_kb()
+          print("OK main_kb")
+          main.small_kb()
+          print("OK small_kb")
+          names = sorted(
+              name for name in dir(main)
+              if name.startswith("_selftest_v") and callable(getattr(main, name))
+          )
+          if not names:
+              raise SystemExit("Keine Selftests gefunden")
+          for name in names:
+              getattr(main, name)()
+              print(f"OK {name}")
+          print(f"CI-Import und {len(names) + 2} Kern-Checks gruen, Bot-Version {main.BOT_VERSION}")
+          PY
